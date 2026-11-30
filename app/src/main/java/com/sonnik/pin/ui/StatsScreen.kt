@@ -123,6 +123,10 @@ fun StatsScreen(
                     Modifier.weight(1f),
                 )
             }
+            // Пункты списков («- [ ]» в описании) — только если ими вообще пользовались в этот период.
+            if (summary.itemsDone > 0) {
+                Tile("Подпункты", "${summary.itemsDone}", "пунктов списков в выполненных задачах", Modifier.fillMaxWidth())
+            }
 
             if (com.sonnik.pin.engine.Feature.FOCUS.on()) Card("Фокус") {
                 val week = (today - 6..today).sumOf { focusMinutes(events, it) }

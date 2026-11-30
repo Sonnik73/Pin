@@ -40,12 +40,14 @@ import androidx.compose.ui.window.rememberDialogState
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.EntryType
+import com.sonnik.pin.engine.History
 import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.Reminders
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.ui.HistoryBlock
 import java.awt.FileDialog
 import java.io.File
 import java.time.LocalDate
@@ -325,6 +327,11 @@ internal fun EditorContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            // История повторов — только периодической задаче; блок общий с телефоном.
+            val history = remember(entry?.id, data) {
+                entry?.takeIf { it.schedule != null }?.let { e -> History.build(data.statEvents().filter { ev -> ev.entryId == e.id }) }
+            }
+            if (history != null) HistoryBlock(history, today)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

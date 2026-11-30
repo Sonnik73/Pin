@@ -52,6 +52,10 @@ interface EntryDao {
     @Query("SELECT * FROM entries WHERE deleted = 0 AND status = 'OPEN' AND completedDay IS NOT NULL AND completedBody IS NULL")
     suspend fun openWithoutCompletedBody(): List<EntryEntity>
 
+    /** Периодические, застрявшие «выполненными» (см. [revived]). */
+    @Query("SELECT * FROM entries WHERE deleted = 0 AND type = 'RECURRING' AND status = 'DONE'")
+    suspend fun doneRecurring(): List<EntryEntity>
+
     /** Сколько записей выполнено в логический день [day]. */
     @Query("SELECT COUNT(*) FROM entries WHERE deleted = 0 AND completedDay = :day")
     suspend fun doneCount(day: Long): Int
@@ -129,6 +133,10 @@ interface JournalDao {
     @Query("SELECT * FROM journal WHERE entryId = :entryId AND event = 'DONE' ORDER BY at DESC LIMIT 1")
     suspend fun lastDone(entryId: String): JournalEntity?
 
+    /** Выполнения и пропуски одной записи — «История повторов», новые сверху. */
+    @Query("SELECT * FROM journal WHERE entryId = :entryId AND event IN ('DONE', 'MISSED') ORDER BY day DESC, at DESC")
+    fun observeHistory(entryId: String): Flow<List<JournalEntity>>
+
     @Upsert
     suspend fun upsertAll(events: List<JournalEntity>)
 
@@ -156,7 +164,7 @@ interface SettingsDao {
 
 @Database(
     entities = [EntryEntity::class, JournalEntity::class, SettingsEntity::class, PersonEntity::class, ListEntity::class],
-    version = 16,
+    version = 17,
     exportSchema = true,
 )
 abstract class PinDatabase : RoomDatabase() {
@@ -299,9 +307,18 @@ abstract class PinDatabase : RoomDatabase() {
             }
         }
 
+        /** 0.98: пункты списка в событии выполнения — «История повторов» и «Подпункты» в «Итогах». */
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE journal ADD COLUMN itemsDone INTEGER")
+                db.execSQL("ALTER TABLE journal ADD COLUMN itemsTotal INTEGER")
+            }
+        }
+
         val MIGRATIONS = arrayOf<Migration>(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
             MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
+            MIGRATION_16_17,
         )
 
         fun create(context: Context): PinDatabase =

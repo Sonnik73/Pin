@@ -5,9 +5,11 @@ import com.sonnik.pin.data.bodyFor
 import com.sonnik.pin.data.JournalEvent
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.EntryType
+import com.sonnik.pin.engine.History
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.QuickAdd
 import com.sonnik.pin.engine.RepeatRule
+import com.sonnik.pin.engine.Stats
 import com.sonnik.pin.engine.TaskStatus
 import java.time.LocalDate
 import java.time.ZoneId
@@ -154,6 +156,45 @@ class EditsTest {
         assertEquals(t0, settled.updatedAt)
         // После отметки правили — не трогаем.
         assertEquals(list, Edits.rolled(old.copy(updatedAt = t0 + 60_000), today).body)
+    }
+
+    @Test
+    fun `отметка считает пункты списка — история повторов и «Подпункты» в «Итогах»`() {
+        val (d, id) = Edits.create(data(), Draft("Уборка", body = "- [x] пыль\n- [ ] пол", day = today, repeat = RepeatRule.parse("daily")), t0)
+        val done = Edits.setDone(d, id, true, today, t0 + 1000)
+        val event = done.journal.single { it.event == JournalEvent.DONE }
+        assertEquals(1, event.itemsDone)
+        assertEquals(2, event.itemsTotal)
+        assertEquals(1, roundTrip(done).journal.single { it.event == JournalEvent.DONE }.itemsDone)
+        // Следующий повтор пропущен, ещё один выполнен.
+        val skipped = Edits.skipOccurrence(roundTrip(done), id, today + 1, t0 + 2000)
+        val again = Edits.setDone(roundTrip(skipped), id, true, today + 2, t0 + 3000)
+        val history = History.build(again.statEvents())
+        assertEquals(listOf(today + 2L, today + 1L, today), history.occurrences.map { it.day })
+        assertEquals(listOf(true, false, true), history.occurrences.map { it.done })
+        assertEquals(1, history.itemsDone)
+        assertEquals(4, history.itemsTotal)
+        assertEquals(1, Stats.summary(again.statEvents(), today, today + 2, today + 2, { emptyList() }).itemsDone)
+    }
+
+    @Test
+    fun `выполненной разовой задаче задали повтор — открыта, а зависшая открывается на сегодняшний повтор`() {
+        val (d, id) = Edits.create(data(), Draft("Отчёт", day = today), t0)
+        val done = Edits.setDone(d, id, true, today, t0 + 1000)
+        val updated = Edits.update(done, id, Draft("Отчёт", day = today, repeat = RepeatRule.parse("daily")), today, t0 + 2000)
+        assertEquals(TaskStatus.OPEN, updated.byId.getValue(id).entryStatus)
+
+        // Зависшая — как её оставляла версия до 0.98.
+        val stuck = done.byId.getValue(id).copy(type = EntryType.RECURRING.name, repeatRule = "daily", repeatAnchor = today)
+        val revived = Edits.rolled(stuck, today + 5)
+        assertEquals(TaskStatus.OPEN, revived.entryStatus)
+        assertEquals(today + 5, revived.originalDay)
+        assertEquals(TaskStatus.DONE, stuck.entryStatus)
+        // Видна на «Сегодня», а «вернуть в работу» открывает (событие выполнения — как у настоящей зависшей).
+        val s = PinData(listOf(stuck), emptyList(), emptyList(), done.journal, emptyMap())
+        assertTrue(s.board(today + 5).today.any { it.id == id })
+        val back = Edits.setDone(s, id, false, today + 5, t0 + 3000)
+        assertEquals(TaskStatus.OPEN, back.byId.getValue(id).entryStatus)
     }
 
     @Test

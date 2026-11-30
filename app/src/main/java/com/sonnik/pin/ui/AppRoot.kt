@@ -219,9 +219,12 @@ fun AppRoot(viewModel: PinViewModel) {
             when {
                 id != null -> {
                     val entry = if (id == NEW) null else state.entries[id]
+                    // История повторов нужна только периодической задаче.
+                    val history = remember(entry?.id, entry?.rule) { entry?.takeIf { it.rule != null }?.let { e -> viewModel.history(e.id) } }
                     key(id) {
                         EditorScreen(
                             entry = entry,
+                            history = history?.collectAsStateWithLifecycle()?.value,
                             today = state.today,
                             newDay = if (newDay == Long.MIN_VALUE) state.today else newDay,
                             allTags = state.allTags,

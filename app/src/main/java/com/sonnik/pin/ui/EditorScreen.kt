@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.PinRepository
 import com.sonnik.pin.data.TaskDraft
+import com.sonnik.pin.engine.OccurrenceHistory
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.Reminders
 import com.sonnik.pin.engine.RepeatRule
@@ -68,6 +69,8 @@ fun EditorScreen(
     newDay: Long = today,
     allTags: Collection<String> = emptyList(),
     lists: List<com.sonnik.pin.data.ListEntity> = emptyList(),
+    /** История повторов — для периодической задачи; null — не показывать. */
+    history: OccurrenceHistory? = null,
     onSave: (TaskDraft) -> Unit,
     onDelete: () -> Unit,
     onToggleDone: (Boolean) -> Unit,
@@ -211,6 +214,7 @@ fun EditorScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (entry.rule != null && history != null) HistoryBlock(history, today)
                 val done = entry.entryStatus == TaskStatus.DONE
                 if (!done && onFocus != null && com.sonnik.pin.engine.Feature.FOCUS.on()) {
                     TextButton(onClick = onFocus) { Text("⏱ Фокус на задаче — 25 минут") }

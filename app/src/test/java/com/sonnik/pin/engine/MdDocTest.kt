@@ -69,15 +69,18 @@ class MdDocTest {
         val day = LocalDate.of(2026, 11, 3).toEpochDay()
         val rows = listOf(
             JournalTable.Row(day, "ROLLED", "id-1", 1_000_000L, "ONE_TIME", 1, 1, false, day),
-            JournalTable.Row(day + 2, "DONE", "id-1", 2_000_000L, "RECURRING", 2, 2, true, day),
+            JournalTable.Row(day + 2, "DONE", "id-1", 2_000_000L, "RECURRING", 2, 2, true, day, 2, 3),
         )
         val text = JournalTable.render("2026-11", rows, zone)
-        assertTrue(text.contains("| 2026-11-05 | DONE | id-1 |"))
+        assertTrue(text.contains("| day | event | id | at | kind | priority | rollovers | on_time | occurrence | items_done | items_total |"))
+        assertTrue(text.contains("| true | 2026-11-03 | 2 | 3 |"))
         assertEquals(rows, JournalTable.parse(text, zone))
-        // Столбцы в другом порядке и мусорные строки.
+        // Столбцы в другом порядке и мусорные строки; старого файла без пунктов — null.
         val manual = "| id | event | day |\n|---|---|---|\n| x | done | 2026-11-01 |\n| | | |\n"
         val parsed = JournalTable.parse(manual, zone).single()
         assertEquals("DONE", parsed.event)
         assertEquals(LocalDate.of(2026, 11, 1).toEpochDay(), parsed.day)
+        assertNull(parsed.itemsDone)
+        assertNull(parsed.itemsTotal)
     }
 }

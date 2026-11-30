@@ -17,6 +17,7 @@ import com.sonnik.pin.engine.FocusState
 import com.sonnik.pin.engine.GiftStatus
 import com.sonnik.pin.engine.HabitInfo
 import com.sonnik.pin.engine.RepeatRule
+import com.sonnik.pin.engine.OccurrenceHistory
 import com.sonnik.pin.engine.StatEvent
 import com.sonnik.pin.sync.SyncWorker
 import com.sonnik.pin.engine.Occasions
@@ -217,12 +218,19 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val statEvents: StateFlow<List<StatEvent>> = today.filterNotNull().flatMapLatest { day ->
         repo.journalSince(day - 730).map { list ->
-            list.map { StatEvent(it.entryId, it.event, it.day, EntryType.parse(it.kind) ?: EntryType.ONE_TIME, it.priority, it.rollovers, it.onTime) }
+            list.map { StatEvent(it.entryId, it.event, it.day, EntryType.parse(it.kind) ?: EntryType.ONE_TIME, it.priority, it.rollovers, it.onTime, it.occurrenceDay, it.itemsDone, it.itemsTotal) }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Выполнения за отрезок дней — для календаря. */
     fun doneBetween(from: Long, to: Long): Flow<List<JournalEntity>> = repo.doneBetween(from, to)
+
+    /** История повторов по задачам, которые открывали в редакторе: поток на задачу, живёт, пока экран открыт. */
+    private val histories = java.util.concurrent.ConcurrentHashMap<String, StateFlow<OccurrenceHistory>>()
+
+    fun history(entryId: String): StateFlow<OccurrenceHistory> = histories.getOrPut(entryId) {
+        repo.history(entryId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OccurrenceHistory(emptyList()))
+    }
 
     fun save(id: String?, draft: TaskDraft) {
         viewModelScope.launch {

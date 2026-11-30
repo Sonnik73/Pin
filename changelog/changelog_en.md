@@ -1,5 +1,11 @@
 # Pin changelog
 
+## 0.98
+
+- "Occurrence history" in a recurring task: see how its occurrences went — "30 November · done · 5 of 5 items", "29 November · missed" — and the totals: how many times done, how many missed. The dates come from the journal, so the history reaches back into the past; checklist items are counted from this version on. Phone and Pin for Windows.
+- "Checklist items" in "Stats": how many checklist items were checked in completed tasks over the period. The tile appears when there is something to count.
+- Fixed: a completed task that was given a repeat used to vanish while staying "done" — it never showed up on "Today" and never reminded. Such a task is now open and rolls over like any recurring task, and the ones stuck earlier reopen on today's occurrence.
+
 ## 0.97
 
 - A recurring task with a checklist starts over: checked items no longer carry over to the next occurrence. Whether the task is completed, skipped, or its occurrence is closed by the nightly rollover, the next occurrence's description has a clean list with the same item text — no more unchecking by hand.

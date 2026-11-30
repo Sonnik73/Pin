@@ -18,15 +18,18 @@ import com.sonnik.pin.engine.GiftStatus
 import com.sonnik.pin.engine.HabitInfo
 import com.sonnik.pin.engine.Habits
 import com.sonnik.pin.engine.HabitAlarm
+import com.sonnik.pin.engine.History
 import com.sonnik.pin.engine.Holidays
 import com.sonnik.pin.engine.ListColor
 import com.sonnik.pin.engine.Lists
+import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.TaskListRef
 import com.sonnik.pin.engine.JournalTable
 import com.sonnik.pin.engine.MdDoc
 import com.sonnik.pin.engine.Occasion
 import com.sonnik.pin.engine.OccasionNotice
 import com.sonnik.pin.engine.Occasions
+import com.sonnik.pin.engine.OccurrenceHistory
 import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.LogicalDay
@@ -127,14 +130,18 @@ class PinRepository(
 
     /**
      * Досчитывает перенос невыполненных задач до сегодняшнего дня. Безопасно вызывать сколько угодно раз.
-     * Другой повтор периодической задачи начинается с чистого списка в описании; заодно снимаются галочки,
-     * унесённые на новый повтор прежними версиями (см. [withoutLeftoverChecks]).
-     * @return сколько записей изменилось — перенесено или с очищенным списком.
+     * Другой повтор периодической задачи начинается с чистым списком в описании; заодно снимаются галочки,
+     * унесённые на новый повтор прежними версиями (см. [withoutLeftoverChecks]), и открываются периодические,
+     * застрявшие «выполненными» (см. [revived]).
+     * @return сколько записей изменилось — перенесено или поправлено этими расчётами.
      */
     suspend fun rollover(): Int {
         val moved = db.withTransaction {
             val day = logicalDay()
             val today = day.today()
+            // Зависшие «выполненными» периодические открываются на сегодняшний повтор — тем же расчётом, без правки времени.
+            val revived = entries.doneRecurring().mapNotNull { e -> e.revived(today).takeIf { it != e } }
+            if (revived.isNotEmpty()) entries.upsertAll(revived)
             val stale = entries.openBefore(today)
             val byId = stale.associateBy { it.id }
             val results = Rollover.applyAll(stale.mapNotNull { it.toSnapshot() }, today) { byId[it.id]?.schedule }
@@ -192,14 +199,19 @@ class PinRepository(
             val settled = entries.openWithoutCompletedBody().mapNotNull { e -> e.withoutLeftoverChecks().takeIf { it != e } }
             if (settled.isNotEmpty()) entries.upsertAll(settled)
             val s = settings()
-            settingsDao.put(s.copy(lastRolloverDay = today, lastChangedAt = if (results.isEmpty() && settled.isEmpty()) s.lastChangedAt else at))
-            results.size + settled.size
+            val changed = results.isNotEmpty() || settled.isNotEmpty() || revived.isNotEmpty()
+            settingsDao.put(s.copy(lastRolloverDay = today, lastChangedAt = if (changed) at else s.lastChangedAt))
+            results.size + settled.size + revived.size
         }
         if (moved > 0) onChanged?.invoke()
         return moved
     }
 
     suspend fun get(id: String): EntryEntity? = entries.get(id)
+
+    /** История повторов периодической задачи — выполнения и пропуски из журнала, новые сверху. */
+    fun history(entryId: String): Flow<OccurrenceHistory> =
+        journal.observeHistory(entryId).map { list -> History.build(list.map { it.toStatEvent() }) }
 
     /** Первый повтор правила начиная с [day] включительно. */
     private fun firstOccurrence(rule: RepeatRule, day: Long): Long = rule.nextAfter(day - 1, day)
@@ -248,6 +260,8 @@ class PinRepository(
             val ruleText = rule?.let { RepeatRule.format(it) }
             val oldStart = if (old.repeatRule != null) old.repeatAnchor ?: old.dueDay else old.dueDay
             val replanned = oldStart != draft.day || ruleText != old.repeatRule
+            // Разовая задача стала периодической — она открыта: «выполнена» осталась бы у неё навсегда.
+            val becameRecurring = rule != null && old.entryType != EntryType.RECURRING
             val first = rule?.let { firstOccurrence(it, draft.day) } ?: draft.day
             entries.upsert(
                 old.copy(
@@ -256,6 +270,7 @@ class PinRepository(
                         old.entryType == EntryType.RECURRING -> EntryType.ONE_TIME.name
                         else -> old.type
                     },
+                    status = if (becameRecurring) TaskStatus.OPEN.name else old.status,
                     title = draft.title.trim(),
                     body = draft.body,
                     dueDay = if (replanned) first else old.dueDay,
@@ -302,6 +317,8 @@ class PinRepository(
             when {
                 done && old.entryStatus == TaskStatus.OPEN -> {
                     val snapshot = old.toSnapshot() ?: return@withTransaction false
+                    // Пункты списка на момент выполнения — «История повторов» и «Подпункты» в «Итогах».
+                    val (itemsDone, itemsTotal) = Markdown.checklist(old.body)
                     journal.insert(
                         JournalEntity(
                             entryId = id,
@@ -313,6 +330,8 @@ class PinRepository(
                             rollovers = old.rollovers,
                             onTime = Completion.isOnTime(snapshot, day),
                             occurrenceDay = snapshot.originalDay,
+                            itemsDone = itemsDone.takeIf { itemsTotal > 0 },
+                            itemsTotal = itemsTotal.takeIf { it > 0 },
                         ),
                     )
                     if (schedule != null) {
@@ -334,6 +353,8 @@ class PinRepository(
                     val restored = if (old.updatedAt == old.completedAt) old.completedBody ?: old.body else old.body
                     entries.upsert(
                         old.copy(
+                            // Периодическая всегда открыта: «выполнена» могла остаться от разовой задачи, которой задали повтор (до 0.98).
+                            status = TaskStatus.OPEN.name,
                             originalDay = occurrence,
                             dueDay = occurrence + last.rollovers,
                             rollovers = last.rollovers,
@@ -1203,8 +1224,9 @@ class PinRepository(
         /** entryId записи фокуса без задачи. */
         const val FOCUS_NO_TASK = "focus"
 
-        fun JournalEntity.toStatEvent() =
-            StatEvent(entryId, event, day, EntryType.parse(kind) ?: EntryType.ONE_TIME, priority, rollovers, onTime)
+        fun JournalEntity.toStatEvent() = StatEvent(
+            entryId, event, day, EntryType.parse(kind) ?: EntryType.ONE_TIME, priority, rollovers, onTime, occurrenceDay, itemsDone, itemsTotal,
+        )
 
         /** События дня: праздники сегодня; и напоминания о ближайших поводах. Чистая функция над записями. */
         fun occasionNotices(all: List<EntryEntity>, people: List<PersonEntity>, today: Long): Pair<List<String>, List<OccasionNotice>> {

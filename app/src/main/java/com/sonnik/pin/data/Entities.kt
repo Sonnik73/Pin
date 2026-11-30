@@ -162,6 +162,18 @@ fun EntryEntity.withoutLeftoverChecks(): EntryEntity {
     return copy(body = fresh, completedBody = body)
 }
 
+/**
+ * Периодическая задача, застрявшая «выполненной»: до 0.98 выполненной разовой задаче можно было задать повтор,
+ * и она оставалась со статусом DONE — не переносилась, не показывалась на «Сегодня» и не напоминала.
+ * Открывается на ближайший повтор с сегодняшнего дня, как новый план: пропуски за прошлое не считаются.
+ * Расчёт, а не правка: `updatedAt` не меняется.
+ */
+fun EntryEntity.revived(today: Long): EntryEntity {
+    if (entryType != EntryType.RECURRING || entryStatus != TaskStatus.DONE) return this
+    val first = schedule?.let { s -> s.rule.nextAfter(today - 1, s.anchor) }
+    return copy(status = TaskStatus.OPEN.name, originalDay = first ?: originalDay, dueDay = first ?: dueDay, rollovers = 0)
+}
+
 /** Карточка показывает повтор периодической задачи, закрытый отметкой в день [task.currentDay]. */
 fun EntryEntity.isCompletedOccurrence(task: TaskSnapshot): Boolean =
     task.status == TaskStatus.DONE && schedule != null && completedDay == task.currentDay
@@ -231,6 +243,12 @@ data class JournalEntity(
     val onTime: Boolean = false,
     /** День повтора (для периодических) или исходный день задачи. */
     val occurrenceDay: Long? = null,
+    /**
+     * Для DONE: отмечено пунктов списка в описании из скольких на момент выполнения (0.98) — «История повторов»
+     * и «Подпункты» в «Итогах». null — списка не было или событие записано старой версией.
+     */
+    val itemsDone: Int? = null,
+    val itemsTotal: Int? = null,
 )
 
 object JournalEvent {

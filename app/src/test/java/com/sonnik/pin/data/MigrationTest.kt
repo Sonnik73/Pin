@@ -38,7 +38,7 @@ class MigrationTest {
     )
 
     @Test
-    fun `миграция 1 → 16`() = runBlocking {
+    fun `миграция 1 → 17`() = runBlocking {
         val name = "migration-test.db"
         context.deleteDatabase(name)
         SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name).apply { parentFile?.mkdirs() }, null).use { db ->
@@ -64,6 +64,8 @@ class MigrationTest {
             assertTrue(settings.morningEnabled)
             assertEquals(480, settings.morningMinutes)
             assertNull(room.journal().between(99, 99).single().occurrenceDay)
+            assertNull(room.journal().between(99, 99).single().itemsDone)
+            assertNull(room.journal().between(99, 99).single().itemsTotal)
             assertTrue(room.people().allWithDeleted().isEmpty())
             assertEquals(false, entry.disabled)
             assertNull(entry.listId)

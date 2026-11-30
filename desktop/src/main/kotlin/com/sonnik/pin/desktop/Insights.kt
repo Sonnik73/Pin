@@ -80,8 +80,12 @@ import kotlinx.coroutines.delay
 
 // ---------- Итоги ----------
 
-internal fun PinData.statEvents(): List<StatEvent> =
-    journal.map { StatEvent(it.entryId, it.event, it.day, EntryType.parse(it.kind) ?: EntryType.ONE_TIME, it.priority, it.rollovers, it.onTime) }
+internal fun PinData.statEvents(): List<StatEvent> = journal.map {
+    StatEvent(
+        it.entryId, it.event, it.day, EntryType.parse(it.kind) ?: EntryType.ONE_TIME, it.priority, it.rollovers, it.onTime,
+        it.occurrenceDay, it.itemsDone, it.itemsTotal,
+    )
+}
 
 internal fun focusMinutes(events: List<StatEvent>, day: Long): Int =
     events.filter { it.event == JournalEvent.FOCUS && it.day == day }.sumOf { it.rollovers }
@@ -125,6 +129,10 @@ internal fun StatsPane(data: PinData, today: Long, onFocus: () -> Unit = {}) {
                     "${RuText.plural(summary.currentStreak, "день", "дня", "дней")} без долгов · лучшая ${summary.bestStreak}",
                     Modifier.weight(1f),
                 )
+            }
+            // Пункты списков («- [ ]» в описании) — только если ими вообще пользовались в этот период.
+            if (summary.itemsDone > 0) {
+                Tile("Подпункты", "${summary.itemsDone}", "пунктов списков в выполненных задачах", Modifier.fillMaxWidth())
             }
             if (Feature.MOMENTS.on()) {
                 val moments = remember(data) { data.entries.mapNotNull { it.toMoment() } }

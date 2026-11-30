@@ -60,6 +60,17 @@ class StatsTest {
     }
 
     @Test
+    fun `подпункты — сумма по выполненным задачам со списком`() {
+        val withItems = events + listOf(
+            ev("x", "DONE", 996).copy(itemsDone = 3, itemsTotal = 5),
+            ev("y", "DONE", 997).copy(itemsDone = 1, itemsTotal = 2),
+            ev("z", "ROLLED", 997).copy(itemsDone = 9, itemsTotal = 9),
+        )
+        assertEquals(4, Stats.summary(withItems, 995, 999, today, { emptyList() }).itemsDone)
+        assertEquals(0, Stats.summary(events, 995, 999, today, { emptyList() }).itemsDone)
+    }
+
+    @Test
     fun `группы для графика`() {
         val jan31 = java.time.LocalDate.of(2026, 1, 31).toEpochDay()
         val days = Stats.days(listOf(ev("x", "DONE", jan31), ev("y", "ROLLED", jan31 + 1)), jan31, jan31 + 1)

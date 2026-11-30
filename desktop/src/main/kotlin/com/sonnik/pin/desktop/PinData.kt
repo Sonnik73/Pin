@@ -7,6 +7,7 @@ import com.sonnik.pin.data.JournalEvent
 import com.sonnik.pin.data.ListEntity
 import com.sonnik.pin.data.MdFiles
 import com.sonnik.pin.data.PersonEntity
+import com.sonnik.pin.data.revived
 import com.sonnik.pin.data.toMoment
 import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.CalendarEvent
@@ -58,7 +59,8 @@ class PinData(
      * только для показа, в файл ничего не пишется.
      */
     fun board(today: Long): TodayBoard {
-        val dated = live.filter { it.dueDay != null }
+        // Зависшая «выполненной» периодическая показывается открытой на сегодняшнем повторе — телефон откроет её при переносе.
+        val dated = live.filter { it.dueDay != null }.map { it.revived(today) }
         val snapshots = dated.mapNotNull { it.toSnapshot() }.map { s ->
             Rollover.apply(s, today, byId[s.id]?.schedule)?.task ?: s
         }

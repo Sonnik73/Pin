@@ -293,11 +293,12 @@ object MdFiles {
     fun isJournal(path: String, doc: MdDoc?): Boolean =
         path.startsWith("journal/") || doc?.string("type").equals("journal", ignoreCase = true)
 
-    fun journalRow(j: JournalEntity) = JournalTable.Row(j.day, j.event, j.entryId, j.at, j.kind, j.priority, j.rollovers, j.onTime, j.occurrenceDay)
+    fun journalRow(j: JournalEntity) =
+        JournalTable.Row(j.day, j.event, j.entryId, j.at, j.kind, j.priority, j.rollovers, j.onTime, j.occurrenceDay, j.itemsDone, j.itemsTotal)
 
     fun journalEntity(r: JournalTable.Row) = JournalEntity(
         entryId = r.entryId, event = r.event, day = r.day, at = r.at, kind = r.kind, priority = r.priority,
-        rollovers = r.rollovers, onTime = r.onTime, occurrenceDay = r.occurrence,
+        rollovers = r.rollovers, onTime = r.onTime, occurrenceDay = r.occurrence, itemsDone = r.itemsDone, itemsTotal = r.itemsTotal,
     )
 
     /** Ключ события журнала для слияния без дублей. */

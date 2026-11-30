@@ -9,6 +9,8 @@ import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.RepeatRule
+import com.sonnik.pin.engine.StatEvent
+import com.sonnik.pin.engine.Stats
 import com.sonnik.pin.engine.TaskStatus
 import java.time.Clock
 import java.time.LocalDateTime
@@ -739,6 +741,98 @@ class RepositoryTest {
         repoA.removeAttachment(id, a.id)
         assertNull(db.entries().get(id)!!.attachments)
         assertTrue(!repoA.attachmentFile(a)!!.exists())
+    }
+
+    @Test
+    fun `отметка считает пункты списка — история повторов и «Подпункты» в «Итогах»`() = runBlocking {
+        val day0 = today()
+        val id = repo.create(TaskDraft("Уборка", "- [ ] пыль\n- [ ] пол\n- [ ] окна", day0, repeat = RepeatRule.Daily))
+        repo.setBody(id, "- [x] пыль\n- [x] пол\n- [ ] окна")
+        repo.setDone(id, true)
+        val first = db.journal().between(day0, day0).single()
+        assertEquals(2, first.itemsDone)
+        assertEquals(3, first.itemsTotal)
+
+        // Следующий повтор пропущен, ещё один выполнен целиком.
+        now = now.plusDays(2)
+        repo.rollover()
+        repo.setBody(id, "- [x] пыль\n- [x] пол\n- [x] окна")
+        repo.setDone(id, true)
+        val history = repo.history(id).first()
+        assertEquals(listOf(day0 + 2, day0 + 1, day0), history.occurrences.map { it.day })
+        assertEquals(listOf(true, false, true), history.occurrences.map { it.done })
+        assertEquals(5, history.itemsDone)
+        assertEquals(6, history.itemsTotal)
+        val events = db.journal().between(day0, day0 + 2).map {
+            StatEvent(it.entryId, it.event, it.day, EntryType.parse(it.kind) ?: EntryType.ONE_TIME, it.priority, it.rollovers, it.onTime, it.occurrenceDay, it.itemsDone, it.itemsTotal)
+        }
+        assertEquals(5, Stats.summary(events, day0, day0 + 2, day0 + 2, { emptyList() }).itemsDone)
+    }
+
+    @Test
+    fun `пункты списка в журнале доезжают через файл`() = runBlocking {
+        val day0 = today()
+        val id = repo.create(TaskDraft("Уборка", "- [x] пыль\n- [ ] пол", day0))
+        repo.setDone(id, true)
+        val files = repo.exportFiles()
+        assertTrue(files.first { it.path.startsWith("journal/") }.text.endsWith("| 1 | 2 |\n"))
+        val other = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), PinDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            PinRepository(other) { Clock.fixed(now.atZone(zone).toInstant(), zone) }.importFiles(files.map { it.path to it.text })
+            val event = other.journal().between(day0, day0).single()
+            assertEquals(1, event.itemsDone)
+            assertEquals(2, event.itemsTotal)
+        } finally {
+            other.close()
+        }
+    }
+
+    @Test
+    fun `выполненной разовой задаче задали повтор — она открыта и переносится`() = runBlocking {
+        val day0 = today()
+        val id = repo.create(TaskDraft("Отчёт", day = day0))
+        repo.setDone(id, true)
+        repo.update(id, TaskDraft("Отчёт", day = day0, repeat = RepeatRule.Daily))
+        var entry = repo.get(id)!!
+        assertEquals(EntryType.RECURRING, entry.entryType)
+        assertEquals(TaskStatus.OPEN, entry.entryStatus)
+
+        now = now.plusDays(3)
+        repo.rollover()
+        entry = repo.get(id)!!
+        assertEquals(TaskStatus.OPEN, entry.entryStatus)
+        assertEquals(day0 + 3, entry.dueDay)
+        assertTrue(repo.openDated().any { it.id == id })
+    }
+
+    @Test
+    fun `зависшая «выполненной» периодическая открывается на сегодняшний повтор`() = runBlocking {
+        val day0 = today()
+        val id = repo.create(TaskDraft("Отчёт", day = day0, repeat = RepeatRule.Daily))
+        // Так её оставляла версия до 0.98.
+        val at = repo.now()
+        db.entries().upsert(repo.get(id)!!.copy(status = TaskStatus.DONE.name, completedAt = at, completedDay = day0, updatedAt = at))
+        now = now.plusDays(5)
+        assertEquals(1, repo.rollover())
+        val entry = repo.get(id)!!
+        assertEquals(TaskStatus.OPEN, entry.entryStatus)
+        assertEquals(day0 + 5, entry.originalDay)
+        assertEquals(0, entry.rollovers)
+        // Расчёт, а не правка: время прежнее, прошлое не превращается в пять пропусков.
+        assertEquals(at, entry.updatedAt)
+        assertTrue(db.journal().between(day0, day0 + 5).none { it.event == JournalEvent.MISSED })
+        assertEquals(0, repo.rollover())
+    }
+
+    @Test
+    fun `«вернуть в работу» открывает и периодическую, застрявшую «выполненной»`() = runBlocking {
+        val day0 = today()
+        val id = repo.create(TaskDraft("Отчёт", day = day0, repeat = RepeatRule.Daily))
+        repo.setDone(id, true)
+        db.entries().upsert(repo.get(id)!!.copy(status = TaskStatus.DONE.name))
+        now = now.plusMinutes(5)
+        repo.setDone(id, false)
+        assertEquals(TaskStatus.OPEN, repo.get(id)!!.entryStatus)
     }
 
     @Test

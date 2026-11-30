@@ -160,7 +160,7 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
 
 /** Журнал месяца — таблица markdown, по строке на событие. */
 object JournalTable {
-    val COLUMNS = listOf("day", "event", "id", "at", "kind", "priority", "rollovers", "on_time", "occurrence")
+    val COLUMNS = listOf("day", "event", "id", "at", "kind", "priority", "rollovers", "on_time", "occurrence", "items_done", "items_total")
 
     data class Row(
         val day: Long,
@@ -172,6 +172,9 @@ object JournalTable {
         val rollovers: Int,
         val onTime: Boolean,
         val occurrence: Long?,
+        /** Для DONE: отмечено пунктов списка из скольких; null — списка не было или файл записан старой версией. */
+        val itemsDone: Int? = null,
+        val itemsTotal: Int? = null,
     )
 
     fun render(month: String, rows: List<Row>, zone: ZoneId): String = buildString {
@@ -183,6 +186,7 @@ object JournalTable {
                 MdDoc.formatDay(r.day), r.event, r.entryId, MdDoc.formatInstant(r.at, zone), r.kind.lowercase(),
                 r.priority.toString(), r.rollovers.toString(), if (r.event == "DONE") r.onTime.toString() else "",
                 r.occurrence?.let { MdDoc.formatDay(it) } ?: "",
+                r.itemsDone?.toString() ?: "", r.itemsTotal?.toString() ?: "",
             )
             append("| ").append(cells.joinToString(" | ")).append(" |\n")
         }
@@ -211,6 +215,8 @@ object JournalTable {
                 rollovers = get("rollovers").toIntOrNull() ?: 0,
                 onTime = get("on_time").equals("true", ignoreCase = true),
                 occurrence = runCatching { LocalDate.parse(get("occurrence")).toEpochDay() }.getOrNull(),
+                itemsDone = get("items_done").toIntOrNull(),
+                itemsTotal = get("items_total").toIntOrNull(),
             )
         }
     }

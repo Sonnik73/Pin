@@ -12,6 +12,11 @@ data class StatEvent(
     val priority: Int,
     val rollovers: Int,
     val onTime: Boolean,
+    /** День повтора (для периодических) или исходный день задачи. */
+    val occurrenceDay: Long? = null,
+    /** Для DONE: отмечено пунктов списка в описании из скольких на момент выполнения; null — списка не было или отметка старой версии. */
+    val itemsDone: Int? = null,
+    val itemsTotal: Int? = null,
 )
 
 /** Итог одного дня. Тот же набор цифр отдаётся Крепости (`day_stats`). */
@@ -46,6 +51,8 @@ data class StatsSummary(
     val bestStreak: Int,
     val byKind: List<Pair<EntryType, Int>>,
     val byTag: List<Pair<String, Int>>,
+    /** Сколько пунктов списка (подпунктов «- [ ]») отмечено в выполненных задачах. */
+    val itemsDone: Int = 0,
 ) {
     val onTimeShare: Double? get() = if (done == 0) null else onTime.toDouble() / done
     val doneShare: Double? get() = if (planned == 0) null else done.toDouble() / planned
@@ -131,6 +138,7 @@ object Stats {
             byTag = done.flatMap { e -> tagsOf(e.entryId).ifEmpty { listOf("") }.map { it } }
                 .groupingBy { it }.eachCount().toList()
                 .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first }),
+            itemsDone = done.sumOf { it.itemsDone ?: 0 },
         )
     }
 

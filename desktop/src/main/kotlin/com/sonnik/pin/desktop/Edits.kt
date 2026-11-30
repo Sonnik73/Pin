@@ -9,6 +9,7 @@ import com.sonnik.pin.data.MdFiles
 import com.sonnik.pin.data.momentEntry
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.data.atOccurrence
+import com.sonnik.pin.data.revived
 import com.sonnik.pin.data.withoutLeftoverChecks
 import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Attachments
@@ -22,6 +23,7 @@ import com.sonnik.pin.engine.Search
 import com.sonnik.pin.engine.SharedPerson
 import com.sonnik.pin.engine.ListColor
 import com.sonnik.pin.engine.Lists
+import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.engine.Priority
@@ -86,12 +88,12 @@ object Edits {
 
     /**
      * Запись на сегодня (без событий журнала — их пишет телефон): с досчитанным переносом и чек-листом текущего повтора —
-     * пропущенный повтор начинается с чистого списка, галочки от прежних версий сняты. Отставшую от переноса запись
-     * правят и показывают через неё: иначе телефон, получив её на прежнем повторе, закроет его как пропущенный
-     * и снимет галочки уже вместе с правкой.
+     * пропущенный повтор начинается с чистого списка, галочки от прежних версий сняты, застрявшая «выполненной»
+     * периодическая открыта на сегодняшний повтор. Отставшую от переноса запись правят и показывают через неё:
+     * иначе телефон, получив её на прежнем повторе, закроет его как пропущенный и снимет галочки уже вместе с правкой.
      */
     fun rolled(e: EntryEntity, today: Long): EntryEntity {
-        val settled = e.withoutLeftoverChecks()
+        val settled = e.revived(today).withoutLeftoverChecks()
         val snapshot = settled.toSnapshot() ?: return settled
         val r = Rollover.apply(snapshot, today, settled.schedule) ?: return settled
         return settled.atOccurrence(r.task)
@@ -151,6 +153,8 @@ object Edits {
         val ruleText = rule?.let { RepeatRule.format(it) }
         val oldStart = if (old.repeatRule != null) old.repeatAnchor ?: old.dueDay else old.dueDay
         val replanned = oldStart != draft.day || ruleText != old.repeatRule
+        // Разовая задача стала периодической — она открыта: «выполнена» осталась бы у неё навсегда.
+        val becameRecurring = rule != null && old.entryType != EntryType.RECURRING
         val first = rule?.let { firstOccurrence(it, draft.day) } ?: draft.day
         return data.put(
             old.copy(
@@ -159,6 +163,7 @@ object Edits {
                     old.entryType == EntryType.RECURRING -> EntryType.ONE_TIME.name
                     else -> old.type
                 },
+                status = if (becameRecurring) TaskStatus.OPEN.name else old.status,
                 title = draft.title.trim(),
                 body = draft.body,
                 dueDay = if (replanned) first else old.dueDay,
@@ -190,6 +195,8 @@ object Edits {
         return when {
             done && old.entryStatus == TaskStatus.OPEN -> {
                 val snapshot = old.toSnapshot() ?: return data
+                // Пункты списка на момент выполнения — «История повторов» и «Подпункты» в «Итогах».
+                val (itemsDone, itemsTotal) = Markdown.checklist(old.body)
                 val event = JournalEntity(
                     entryId = id,
                     event = JournalEvent.DONE,
@@ -200,6 +207,8 @@ object Edits {
                     rollovers = old.rollovers,
                     onTime = Completion.isOnTime(snapshot, today),
                     occurrenceDay = snapshot.originalDay,
+                    itemsDone = itemsDone.takeIf { itemsTotal > 0 },
+                    itemsTotal = itemsTotal.takeIf { it > 0 },
                 )
                 val updated = if (schedule != null) {
                     val next = Rollover.nextOccurrence(snapshot, today, schedule)
@@ -216,6 +225,8 @@ object Edits {
                 // Галочки выполненного повтора возвращаются, только если с отметки запись не правили.
                 val restored = if (old.updatedAt == old.completedAt) old.completedBody ?: old.body else old.body
                 val back = old.copy(
+                    // Периодическая всегда открыта: «выполнена» могла остаться от разовой задачи, которой задали повтор (до 0.98).
+                    status = TaskStatus.OPEN.name,
                     originalDay = occurrence,
                     dueDay = occurrence + last.rollovers,
                     rollovers = last.rollovers,
