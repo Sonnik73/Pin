@@ -137,7 +137,8 @@ internal fun EditorContent(
     onCreateList: (String) -> Unit,
     pickFile: () -> File?,
 ) {
-    val entry = target.id?.let(data.byId::get)
+    // Правка начинается с записи на сегодня: отставшая от переноса задача не утащит галочки пропущенного повтора в новый.
+    val entry = target.id?.let { data.byId[it]?.let { e -> Edits.rolled(e, today) } }
     val initial = remember(target) { entry?.let(Draft::of) ?: Draft(title = "", day = target.day) }
     var title by remember(target) { mutableStateOf(initial.title) }
     var dateText by remember(target) { mutableStateOf(DateText.format(initial.day)) }

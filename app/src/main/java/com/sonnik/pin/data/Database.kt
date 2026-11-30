@@ -48,6 +48,10 @@ interface EntryDao {
     @Query("SELECT * FROM entries WHERE deleted = 0 AND status = 'OPEN' AND dueDay IS NOT NULL")
     suspend fun openDated(): List<EntryEntity>
 
+    /** Периодические после отметки: следующий повтор уже открыт, а сохранённого описания выполненного нет — см. [withoutLeftoverChecks]. */
+    @Query("SELECT * FROM entries WHERE deleted = 0 AND status = 'OPEN' AND completedDay IS NOT NULL AND completedBody IS NULL")
+    suspend fun openWithoutCompletedBody(): List<EntryEntity>
+
     /** Сколько записей выполнено в логический день [day]. */
     @Query("SELECT COUNT(*) FROM entries WHERE deleted = 0 AND completedDay = :day")
     suspend fun doneCount(day: Long): Int
@@ -152,7 +156,7 @@ interface SettingsDao {
 
 @Database(
     entities = [EntryEntity::class, JournalEntity::class, SettingsEntity::class, PersonEntity::class, ListEntity::class],
-    version = 15,
+    version = 16,
     exportSchema = true,
 )
 abstract class PinDatabase : RoomDatabase() {
@@ -288,9 +292,16 @@ abstract class PinDatabase : RoomDatabase() {
             }
         }
 
+        /** 0.97: описание выполненного повтора периодической задачи — новый повтор начинается с чистым списком. */
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE entries ADD COLUMN completedBody TEXT")
+            }
+        }
+
         val MIGRATIONS = arrayOf<Migration>(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
-            MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
+            MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
         )
 
         fun create(context: Context): PinDatabase =

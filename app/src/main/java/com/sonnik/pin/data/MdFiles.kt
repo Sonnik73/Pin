@@ -35,7 +35,7 @@ object MdFiles {
         "id", "type", "title", "due", "original", "time", "priority", "tags", "rollovers", "status", "completed",
         "completed_day", "repeat", "repeat_from", "person", "person_id", "birth_year", "remind", "gift_status", "price",
         "link", "occasion", "plan", "disabled", "deleted", "created", "updated", "remind_before", "list", "list_id", "attachments",
-        "reminders", "date", "end", "group", "ongoing", "remind_every",
+        "reminders", "date", "end", "group", "ongoing", "remind_every", "completed_body",
     )
     private val PERSON_KEYS = setOf("id", "type", "name", "relation", "created", "updated", "deleted")
 
@@ -84,6 +84,7 @@ object MdFiles {
         if (e.dueDay != null && e.entryType != EntryType.HOLIDAY) f["status"] = e.status.lowercase()
         e.completedAt?.let { f["completed"] = MdDoc.formatInstant(it, zone) }
         e.completedDay?.let { f["completed_day"] = MdDoc.formatDay(it) }
+        e.completedBody?.let { f["completed_body"] = it }
         e.repeatRule?.let { f["repeat"] = it }
         e.repeatAnchor?.let { f["repeat_from"] = MdDoc.formatDay(it) }
         e.personId?.let { id ->
@@ -195,6 +196,7 @@ object MdFiles {
             status = if (has("status")) TaskStatus.parse(doc.string("status")).name else base.status,
             completedAt = field("completed", { doc.instant("completed", zone) }, null, base.completedAt),
             completedDay = field("completed_day", { doc.day("completed_day") }, null, base.completedDay),
+            completedBody = field("completed_body", { doc.string("completed_body") }, null, base.completedBody),
             repeatRule = field("repeat", { doc.string("repeat") }, null, base.repeatRule),
             repeatAnchor = field("repeat_from", { doc.day("repeat_from") }, null, base.repeatAnchor),
             personId = if (has("person_id") || has("person")) personId else if (full) null else base.personId,

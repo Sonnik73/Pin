@@ -127,7 +127,9 @@ class PinRepository(
 
     /**
      * Досчитывает перенос невыполненных задач до сегодняшнего дня. Безопасно вызывать сколько угодно раз.
-     * @return сколько задач перенесено.
+     * Другой повтор периодической задачи начинается с чистого списка в описании; заодно снимаются галочки,
+     * унесённые на новый повтор прежними версиями (см. [withoutLeftoverChecks]).
+     * @return сколько записей изменилось — перенесено или с очищенным списком.
      */
     suspend fun rollover(): Int {
         val moved = db.withTransaction {
@@ -142,11 +144,7 @@ class PinRepository(
                     results.map { r ->
                         // Время изменения не трогаем: перенос — расчёт, который каждое устройство повторяет само.
                         // Иначе ночной перенос «новее» правки, сделанной вечером на другом устройстве, и затирает её.
-                        byId.getValue(r.task.id).copy(
-                            dueDay = r.task.currentDay,
-                            originalDay = r.task.originalDay,
-                            rollovers = r.task.rollovers,
-                        )
+                        byId.getValue(r.task.id).atOccurrence(r.task)
                     },
                 )
                 val events = ArrayList<JournalEntity>()
@@ -190,9 +188,12 @@ class PinRepository(
                 }
                 journal.insertAll(events)
             }
+            // Галочки, унесённые на новый повтор прежними версиями, снимаются тем же расчётом — без правки времени.
+            val settled = entries.openWithoutCompletedBody().mapNotNull { e -> e.withoutLeftoverChecks().takeIf { it != e } }
+            if (settled.isNotEmpty()) entries.upsertAll(settled)
             val s = settings()
-            settingsDao.put(s.copy(lastRolloverDay = today, lastChangedAt = if (results.isEmpty()) s.lastChangedAt else at))
-            results.size
+            settingsDao.put(s.copy(lastRolloverDay = today, lastChangedAt = if (results.isEmpty() && settled.isEmpty()) s.lastChangedAt else at))
+            results.size + settled.size
         }
         if (moved > 0) onChanged?.invoke()
         return moved
@@ -316,15 +317,9 @@ class PinRepository(
                     )
                     if (schedule != null) {
                         val next = Rollover.nextOccurrence(snapshot, day, schedule)
+                        // Следующий повтор — с чистым списком; описание выполненного хранится для «Выполнено» и снятия отметки.
                         entries.upsert(
-                            old.copy(
-                                dueDay = next.currentDay,
-                                originalDay = next.originalDay,
-                                rollovers = 0,
-                                completedAt = at,
-                                completedDay = day,
-                                updatedAt = at,
-                            ),
+                            old.atOccurrence(next).copy(completedBody = old.body.ifBlank { null }, completedAt = at, completedDay = day, updatedAt = at),
                         )
                     } else {
                         entries.upsert(old.copy(status = TaskStatus.DONE.name, completedAt = at, completedDay = day, updatedAt = at))
@@ -334,11 +329,16 @@ class PinRepository(
                     val last = journal.lastDone(id) ?: return@withTransaction false
                     removeEvent(last)
                     val occurrence = last.occurrenceDay ?: last.day
+                    // Галочки выполненного повтора возвращаются, только если с отметки запись не правили:
+                    // иначе в описании — уже работа над следующим повтором, её не затираем.
+                    val restored = if (old.updatedAt == old.completedAt) old.completedBody ?: old.body else old.body
                     entries.upsert(
                         old.copy(
                             originalDay = occurrence,
                             dueDay = occurrence + last.rollovers,
                             rollovers = last.rollovers,
+                            body = restored,
+                            completedBody = null,
                             completedAt = null,
                             completedDay = null,
                             updatedAt = at,
@@ -1020,7 +1020,8 @@ class PinRepository(
                     occurrenceDay = missed.occurrenceDay,
                 ),
             )
-            entries.upsert(old.copy(dueDay = next.currentDay, originalDay = next.originalDay, rollovers = 0, updatedAt = at))
+            // Пропущенный повтор закрыт: следующий начинается с чистого списка.
+            entries.upsert(old.atOccurrence(next).copy(updatedAt = at))
             touch(at)
         }
         onChanged?.invoke()

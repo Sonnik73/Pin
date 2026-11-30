@@ -1,5 +1,11 @@
 # Pin changelog
 
+## 0.97
+
+- A recurring task with a checklist starts over: checked items no longer carry over to the next occurrence. Whether the task is completed, skipped, or its occurrence is closed by the nightly rollover, the next occurrence's description has a clean list with the same item text — no more unchecking by hand.
+- In "Done" the completed occurrence is shown as it was at the moment you checked it off, with its checkmarks (view only). Unchecking the task brings the checkmarks back, as long as the description hasn't been edited since.
+- After the update, checkmarks that the previous version already carried over to the current occurrence are cleared on their own for tasks untouched since they were completed. Phone and Pin for Windows.
+
 ## 0.96
 
 - The home-screen icon now follows the theme: each palette has its own icon background ("Cyberpunk" gets a dark neon night). Changing the theme in "Appearance" updates the icon within seconds; the pin itself stays the same and always reads as Pin.

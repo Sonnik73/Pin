@@ -70,4 +70,15 @@ class MarkdownTest {
         assertEquals(1 to 2, Markdown.checklist(text))
         assertEquals(0 to 0, Markdown.checklist("нет списка"))
     }
+
+    @Test
+    fun `новый повтор начинается с чистого списка`() {
+        val text = "Список:\r\n- [x] хлеб\r\n  * [X] молоко\r\n    - [Х] сыр\r\n+ [х] чай\n- обычный пункт\n1. нумерованный\n"
+        assertEquals("Список:\r\n- [ ] хлеб\r\n  * [ ] молоко\r\n    - [ ] сыр\r\n+ [ ] чай\n- обычный пункт\n1. нумерованный\n", Markdown.resetChecklist(text))
+        // Нечего снимать — тот же текст, а не копия.
+        val clean = "- [ ] хлеб\n\nТекст [x] в скобках не трогаем: `- [x] не список`"
+        assertTrue(Markdown.resetChecklist(clean) === clean)
+        assertEquals(4 to 4, Markdown.checklist(text))
+        assertEquals(0 to 4, Markdown.checklist(Markdown.resetChecklist(text)))
+    }
 }

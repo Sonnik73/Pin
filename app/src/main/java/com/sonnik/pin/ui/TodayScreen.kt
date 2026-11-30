@@ -61,6 +61,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.bodyFor
+import com.sonnik.pin.data.isCompletedOccurrence
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.FocusState
 import com.sonnik.pin.engine.Habits
@@ -320,6 +322,10 @@ private fun TaskRow(
     val done = realDone || completing
     val fade by androidx.compose.animation.core.animateFloatAsState(if (completing) 0.55f else 1f, label = "fade")
     var expanded by rememberSaveable(task.id) { mutableStateOf(startExpanded) }
+    // Выполненный повтор периодической задачи: в записи уже чистый список следующего, здесь — описание на момент
+    // отметки, только смотреть.
+    val completedOccurrence = entry.isCompletedOccurrence(task)
+    val body = entry.bodyFor(task)
     // Карточка: кружок галочки — цвета списка, а без списка — важности.
     val ring = when {
         list != null -> list.color()
@@ -358,7 +364,7 @@ private fun TaskRow(
                 if (entry.entryType == EntryType.RECURRING) entry.rule?.let { add("↻ " + RepeatRule.describe(it) to Color.Unspecified) }
                 entry.tagList.forEach { add("#$it" to Color.Unspecified) }
             }
-            if (meta.isNotEmpty() || entry.body.isNotBlank() || entry.attachments != null) {
+            if (meta.isNotEmpty() || body.isNotBlank() || entry.attachments != null) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     meta.forEach { (text, color) ->
                         Text(
@@ -368,14 +374,15 @@ private fun TaskRow(
                             maxLines = 1,
                         )
                     }
-                    BodyToggle(entry.body, expanded, { expanded = it }, Modifier)
+                    BodyToggle(body, expanded, { expanded = it }, Modifier)
                     AttachmentButton(com.sonnik.pin.engine.Attachments.parse(entry.attachments), LocalOpenAttachment.current)
                 }
             }
         }
     }
-    if (expanded && entry.body.isNotBlank()) {
-        ExpandedBody(entry.body, onBody, Modifier.fillMaxWidth().padding(start = 52.dp, end = 14.dp, bottom = 10.dp))
+    if (expanded && body.isNotBlank()) {
+        val modifier = Modifier.fillMaxWidth().padding(start = 52.dp, end = 14.dp, bottom = 10.dp)
+        if (completedOccurrence) MarkdownView(body, modifier) else ExpandedBody(body, onBody, modifier)
     }
     }
     }

@@ -210,7 +210,7 @@ internal fun ReviewContent(data: PinData, today: Long, actions: Actions, onClose
     var index by remember { mutableIntStateOf(0) }
     var dateText by remember { mutableStateOf(DateText.format(today + 1)) }
     val position = (index until queue.size).firstOrNull { data.byId[queue[it]]?.let { e -> !e.deleted } == true } ?: queue.size
-    val entry = queue.getOrNull(position)?.let(data.byId::get)
+    val entry = queue.getOrNull(position)?.let { data.byId[it]?.let { e -> Edits.rolled(e, today) } }
     fun next() { index = position + 1 }
 
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

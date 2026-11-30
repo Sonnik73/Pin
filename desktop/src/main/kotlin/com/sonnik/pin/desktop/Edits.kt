@@ -8,6 +8,8 @@ import com.sonnik.pin.data.ListEntity
 import com.sonnik.pin.data.MdFiles
 import com.sonnik.pin.data.momentEntry
 import com.sonnik.pin.data.PersonEntity
+import com.sonnik.pin.data.atOccurrence
+import com.sonnik.pin.data.withoutLeftoverChecks
 import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.Completion
@@ -82,11 +84,17 @@ object Edits {
     private fun PinData.put(e: EntryEntity): PinData =
         with(entries = if (byId.containsKey(e.id)) entries.map { if (it.id == e.id) e else it } else entries + e)
 
-    /** Запись с досчитанным переносом на [today] (без событий журнала — их пишет телефон). */
+    /**
+     * Запись на сегодня (без событий журнала — их пишет телефон): с досчитанным переносом и чек-листом текущего повтора —
+     * пропущенный повтор начинается с чистого списка, галочки от прежних версий сняты. Отставшую от переноса запись
+     * правят и показывают через неё: иначе телефон, получив её на прежнем повторе, закроет его как пропущенный
+     * и снимет галочки уже вместе с правкой.
+     */
     fun rolled(e: EntryEntity, today: Long): EntryEntity {
-        val snapshot = e.toSnapshot() ?: return e
-        val r = Rollover.apply(snapshot, today, e.schedule) ?: return e
-        return e.copy(dueDay = r.task.currentDay, originalDay = r.task.originalDay, rollovers = r.task.rollovers)
+        val settled = e.withoutLeftoverChecks()
+        val snapshot = settled.toSnapshot() ?: return settled
+        val r = Rollover.apply(snapshot, today, settled.schedule) ?: return settled
+        return settled.atOccurrence(r.task)
     }
 
     fun create(data: PinData, draft: Draft, now: Long): Pair<PinData, String> {
@@ -195,7 +203,8 @@ object Edits {
                 )
                 val updated = if (schedule != null) {
                     val next = Rollover.nextOccurrence(snapshot, today, schedule)
-                    old.copy(dueDay = next.currentDay, originalDay = next.originalDay, rollovers = 0, completedAt = now, completedDay = today, updatedAt = now)
+                    // Следующий повтор — с чистым списком; описание выполненного хранится для «Выполнено» и снятия отметки.
+                    old.atOccurrence(next).copy(completedBody = old.body.ifBlank { null }, completedAt = now, completedDay = today, updatedAt = now)
                 } else {
                     old.copy(status = TaskStatus.DONE.name, completedAt = now, completedDay = today, updatedAt = now)
                 }
@@ -204,16 +213,21 @@ object Edits {
             !done && schedule != null && old.completedDay != null -> {
                 val last = lastDone(data, id) ?: return data
                 val occurrence = last.occurrenceDay ?: last.day
-                data.put(
-                    old.copy(
-                        originalDay = occurrence,
-                        dueDay = occurrence + last.rollovers,
-                        rollovers = last.rollovers,
-                        completedAt = null,
-                        completedDay = null,
-                        updatedAt = now,
-                    ),
-                ).let { it.with(journal = it.journal.withRemoved(last)) }
+                // Галочки выполненного повтора возвращаются, только если с отметки запись не правили.
+                val restored = if (old.updatedAt == old.completedAt) old.completedBody ?: old.body else old.body
+                val back = old.copy(
+                    originalDay = occurrence,
+                    dueDay = occurrence + last.rollovers,
+                    rollovers = last.rollovers,
+                    body = restored,
+                    completedBody = null,
+                    completedAt = null,
+                    completedDay = null,
+                    updatedAt = now,
+                )
+                // Повтор, который уже закрыт следующим, остаётся в прошлом: телефон, приняв запись, закроет его
+                // пропуском в журнале и досчитает перенос — как после снятия отметки у себя.
+                data.put(back).let { it.with(journal = it.journal.withRemoved(last)) }
             }
             !done && old.entryStatus == TaskStatus.DONE -> {
                 val last = lastDone(data, id)
@@ -252,13 +266,14 @@ object Edits {
             entryId = id, event = JournalEvent.MISSED, day = missed.occurrenceDay, at = now, kind = old.type,
             priority = old.priority, rollovers = missed.rollovers, occurrenceDay = missed.occurrenceDay,
         )
-        return data.put(old.copy(dueDay = next.currentDay, originalDay = next.originalDay, rollovers = 0, updatedAt = now))
+        // Пропущенный повтор закрыт: следующий начинается с чистого списка.
+        return data.put(old.atOccurrence(next).copy(updatedAt = now))
             .let { it.with(journal = it.journal + event) }
     }
 
-    /** Новое описание (пункты списка отмечаются прямо в строке задачи). */
-    fun setBody(data: PinData, id: String, body: String, now: Long): PinData {
-        val old = data.byId[id] ?: return data
+    /** Новое описание (пункты списка отмечаются прямо в строке задачи) — как всякая правка, поверх записи на сегодня. */
+    fun setBody(data: PinData, id: String, body: String, today: Long, now: Long): PinData {
+        val old = rolled(data.byId[id] ?: return data, today)
         if (old.body == body) return data
         return data.put(old.copy(body = body, updatedAt = now))
     }

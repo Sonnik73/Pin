@@ -141,6 +141,129 @@ class RepositoryTest {
     }
 
     @Test
+    fun `периодическая — новый повтор с чистым списком, снятие отметки возвращает галочки`() = runBlocking {
+        val day0 = today()
+        val id = repo.create(TaskDraft("Уборка", "- [ ] пыль\n- [ ] пол\n- [ ] окна", day0, repeat = RepeatRule.Daily))
+        repo.setBody(id, "- [x] пыль\n- [x] пол\n- [ ] окна")
+        repo.setDone(id, true)
+
+        // Следующий повтор — с чистым списком; описание выполненного сохранено для «Выполнено».
+        var entry = repo.get(id)!!
+        assertEquals(day0 + 1, entry.dueDay)
+        assertEquals("- [ ] пыль\n- [ ] пол\n- [ ] окна", entry.body)
+        assertEquals("- [x] пыль\n- [x] пол\n- [ ] окна", entry.completedBody)
+        val doneCard = entry.toSnapshot()!!.copy(status = TaskStatus.DONE, currentDay = day0, originalDay = day0)
+        assertEquals("- [x] пыль\n- [x] пол\n- [ ] окна", entry.bodyFor(doneCard))
+        assertEquals("- [ ] пыль\n- [ ] пол\n- [ ] окна", entry.bodyFor(entry.toSnapshot()!!))
+
+        now = now.plusMinutes(5)
+        repo.setDone(id, false)
+        entry = repo.get(id)!!
+        assertEquals(day0, entry.dueDay)
+        assertEquals("- [x] пыль\n- [x] пол\n- [ ] окна", entry.body)
+        assertNull(entry.completedBody)
+    }
+
+    @Test
+    fun `снятие отметки не затирает работу над описанием следующего повтора`() = runBlocking {
+        val day0 = today()
+        val id = repo.create(TaskDraft("Уборка", "- [ ] пыль\n- [ ] пол", day0, repeat = RepeatRule.Daily))
+        repo.setBody(id, "- [x] пыль\n- [ ] пол")
+        repo.setDone(id, true)
+        assertEquals("- [ ] пыль\n- [ ] пол", repo.get(id)!!.body)
+        // Следующий повтор уже начат…
+        now = now.plusMinutes(5)
+        repo.setBody(id, "- [ ] пыль\n- [x] пол")
+        now = now.plusMinutes(5)
+        repo.setDone(id, false)
+        // …повтор вернулся, а правка осталась.
+        val entry = repo.get(id)!!
+        assertEquals(day0, entry.dueDay)
+        assertEquals("- [ ] пыль\n- [x] пол", entry.body)
+        assertNull(entry.completedBody)
+    }
+
+    @Test
+    fun `периодическая — пропуск повтора снимает галочки`() = runBlocking {
+        val day0 = today()
+        val id = repo.create(TaskDraft("Уборка", "- [x] пыль\n- [ ] пол", day0, repeat = RepeatRule.Daily))
+        repo.skipOccurrence(id)
+        val entry = repo.get(id)!!
+        assertEquals(day0 + 1, entry.dueDay)
+        assertEquals("- [ ] пыль\n- [ ] пол", entry.body)
+        assertNull(entry.completedBody)
+    }
+
+    @Test
+    fun `периодическая — пропущенный ночью повтор начинается с чистого списка`() = runBlocking {
+        val day0 = today()
+        val id = repo.create(TaskDraft("Уборка", "- [ ] пыль\n- [ ] пол", day0, repeat = RepeatRule.Daily))
+        repo.setBody(id, "- [x] пыль\n- [ ] пол")
+        val before = repo.get(id)!!.updatedAt
+        now = now.plusDays(1)
+        assertEquals(1, repo.rollover())
+        // Повтор закрыт как пропущенный, следующий — с чистым списком; время изменения прежнее — это расчёт.
+        val entry = repo.get(id)!!
+        assertEquals(day0 + 1, entry.originalDay)
+        assertEquals("- [ ] пыль\n- [ ] пол", entry.body)
+        assertEquals(before, entry.updatedAt)
+        assertEquals(0, repo.rollover())
+    }
+
+    @Test
+    fun `периодическая — перенос в пределах повтора сохраняет галочки`() = runBlocking {
+        val day0 = today()
+        val id = repo.create(TaskDraft("Отчёт", "- [x] сводка\n- [ ] выводы", day0, repeat = RepeatRule.EveryNDays(3)))
+        now = now.plusDays(1)
+        repo.rollover()
+        val entry = repo.get(id)!!
+        assertEquals(day0, entry.originalDay)
+        assertEquals(day0 + 1, entry.dueDay)
+        assertEquals("- [x] сводка\n- [ ] выводы", entry.body)
+    }
+
+    @Test
+    fun `галочки, унесённые на новый повтор прежней версией, снимаются — пока запись не правили с отметки`() = runBlocking {
+        val day0 = today()
+        val list = "- [x] пыль\n- [ ] пол"
+        val a = repo.create(TaskDraft("Уборка", list, day0, repeat = RepeatRule.Daily))
+        val b = repo.create(TaskDraft("Полив", list, day0, repeat = RepeatRule.Daily))
+        // Так их оставила версия до 0.97: выполненный повтор уведён на следующий, галочки и время изменения на месте.
+        val at = repo.now()
+        for (id in listOf(a, b)) {
+            db.entries().upsert(repo.get(id)!!.copy(originalDay = day0 + 1, dueDay = day0 + 1, completedAt = at, completedDay = day0, updatedAt = at))
+        }
+        // А эту после отметки уже правили — не трогаем.
+        db.entries().upsert(repo.get(b)!!.copy(updatedAt = at + 60_000))
+
+        assertEquals(1, repo.rollover())
+        assertEquals("- [ ] пыль\n- [ ] пол", repo.get(a)!!.body)
+        assertEquals(list, repo.get(a)!!.completedBody)
+        assertEquals(at, repo.get(a)!!.updatedAt)
+        assertEquals(list, repo.get(b)!!.body)
+        assertNull(repo.get(b)!!.completedBody)
+        assertEquals(0, repo.rollover())
+    }
+
+    @Test
+    fun `описание выполненного повтора доезжает через файл`() = runBlocking {
+        val day0 = today()
+        val body = "Заметка: \"всё\" и C:\\new\n- [x] пыль\n- [ ] пол"
+        val id = repo.create(TaskDraft("Уборка", body, day0, repeat = RepeatRule.Daily))
+        repo.setDone(id, true)
+        val files = repo.exportFiles()
+        // В шапке — одной строкой в кавычках: кавычки и обратные слэши удвоены, переводы строк — как \n.
+        assertTrue(files.first { it.path.startsWith("tasks/") }.text.contains("""completed_body: "Заметка: \"всё\" и C:\\new\n- [x] пыль\n- [ ] пол${'"'}"""))
+        val other = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), PinDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            PinRepository(other) { Clock.fixed(now.atZone(zone).toInstant(), zone) }.importFiles(files.map { it.path to it.text })
+            assertEquals(repo.get(id), other.entries().get(id))
+        } finally {
+            other.close()
+        }
+    }
+
+    @Test
     fun `периодическая — пропущенные повторы закрываются без дублей`() = runBlocking {
         val day0 = today()
         val id = repo.create(TaskDraft("Полив", day = day0, repeat = RepeatRule.EveryNDays(2)))

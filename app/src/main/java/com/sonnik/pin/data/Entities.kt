@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.sonnik.pin.engine.EntryType
+import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Rollover
@@ -90,6 +91,12 @@ data class EntryEntity(
     val momentOngoing: Boolean = false,
     /** «Напоминать каждый…» у важной даты: «year», «month», «week:2»; null — не напоминать. */
     val momentRemind: String? = null,
+    /**
+     * Описание повтора периодической задачи на момент отметки выполнения (0.97). С этого момента в [body] — чистый
+     * список следующего повтора, а по этому «Выполнено» показывает, что было отмечено, и возвращаются галочки,
+     * если отметку снять. null — описание было пустым или повтор закрыла старая версия.
+     */
+    val completedBody: String? = null,
 ) {
     val reminderList: List<Int> get() = com.sonnik.pin.engine.Reminders.parse(reminders, remindBefore)
 
@@ -126,6 +133,41 @@ data class EntryEntity(
         )
     }
 }
+
+/**
+ * Запись периодической задачи встала на повтор [occurrence] (результат [Rollover]). Другой повтор начинается
+ * с чистого списка: галочки в описании снимаются, текст пунктов остаётся. Тот же повтор (переносится, не закрывшись) —
+ * описание не трогается. Время изменения не меняется: ночной перенос — расчёт, его устройство повторяет само.
+ */
+fun EntryEntity.atOccurrence(occurrence: TaskSnapshot): EntryEntity {
+    val same = occurrence.originalDay == (originalDay ?: dueDay)
+    return copy(
+        dueDay = occurrence.currentDay,
+        originalDay = occurrence.originalDay,
+        rollovers = occurrence.rollovers,
+        body = if (same) body else Markdown.resetChecklist(body),
+    )
+}
+
+/**
+ * Галочки, перенесённые на новый повтор прежними версиями: до 0.97 выполненный повтор уводил задачу на следующий,
+ * не снимая их. Если с отметки запись не правили (`updatedAt` равен моменту отметки), отмеченные пункты —
+ * наследство выполненного повтора: они снимаются, а его описание запоминается как [EntryEntity.completedBody].
+ * Расчёт, а не правка: `updatedAt` не меняется, каждое устройство приводит свою копию к тому же виду.
+ */
+fun EntryEntity.withoutLeftoverChecks(): EntryEntity {
+    if (completedBody != null || completedAt == null || updatedAt != completedAt || entryStatus != TaskStatus.OPEN || schedule == null) return this
+    val fresh = Markdown.resetChecklist(body)
+    if (fresh == body) return this
+    return copy(body = fresh, completedBody = body)
+}
+
+/** Карточка показывает повтор периодической задачи, закрытый отметкой в день [task.currentDay]. */
+fun EntryEntity.isCompletedOccurrence(task: TaskSnapshot): Boolean =
+    task.status == TaskStatus.DONE && schedule != null && completedDay == task.currentDay
+
+/** Описание для карточки [task]: выполненный повтор — каким оно было в момент отметки, в [EntryEntity.body] уже следующий. */
+fun EntryEntity.bodyFor(task: TaskSnapshot): String = if (isCompletedOccurrence(task)) completedBody ?: body else body
 
 /**
  * Важная дата или период — одно правило для телефона и Windows. [end] раньше или равен [day] — просто дата.

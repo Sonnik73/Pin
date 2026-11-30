@@ -67,6 +67,8 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.bodyFor
+import com.sonnik.pin.data.isCompletedOccurrence
 import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.CalendarEvent
@@ -99,6 +101,11 @@ internal fun TaskCard(task: TaskSnapshot, entry: EntryEntity, data: PinData, tod
     val list = entry.listId?.let(data.listsById::get)
     val stripe = list?.let { listColor(it.color) } ?: Color.Transparent
     val menu = taskMenu(entry, done, today, actions)
+    // Запись в памяти могла отстать от ночного переноса (файл давно не перечитан): показываем её на сегодняшнем повторе.
+    val shown = remember(entry, today) { Edits.rolled(entry, today) }
+    // Выполненный повтор периодической задачи — описание на момент отметки; в записи уже чистый список следующего, его не трогаем.
+    val body = shown.bodyFor(task)
+    val locked = shown.isCompletedOccurrence(task)
     androidx.compose.foundation.ContextMenuArea(items = { menu.map { (label, act) -> androidx.compose.foundation.ContextMenuItem(label, act) } }) {
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -130,7 +137,7 @@ internal fun TaskCard(task: TaskSnapshot, entry: EntryEntity, data: PinData, tod
                     entry.tagList.forEach { add("#$it" to null) }
                 }
                 val attachments = Attachments.parse(entry.attachments)
-                if (meta.isNotEmpty() || entry.body.isNotBlank() || attachments.isNotEmpty()) {
+                if (meta.isNotEmpty() || body.isNotBlank() || attachments.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
                     FlowRow(
                         Modifier.padding(start = 34.dp),
@@ -140,17 +147,17 @@ internal fun TaskCard(task: TaskSnapshot, entry: EntryEntity, data: PinData, tod
                         meta.forEach { (text, color) ->
                             Text(text, style = MaterialTheme.typography.labelLarge, color = color ?: MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
-                        if (entry.body.isNotBlank()) {
-                            val (checked, total) = Markdown.checklist(entry.body)
+                        if (body.isNotBlank()) {
+                            val (checked, total) = Markdown.checklist(body)
                             Chip((if (expanded) "▾ " else "▸ ") + if (total > 0) "пункты $checked/$total" else "описание") { expanded = !expanded }
                         }
                         attachments.forEach { a -> Chip("📎 " + a.name) { openAttachment(data, a) } }
                     }
                 }
-                if (expanded && entry.body.isNotBlank()) {
+                if (expanded && body.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))
                     Box(Modifier.padding(start = 34.dp)) {
-                        MarkdownText(entry.body, onToggleTask = { line -> actions.setBody(entry, Markdown.toggleTask(entry.body, line)) })
+                        MarkdownText(body, onToggleTask = if (locked) null else ({ line -> actions.setBody(entry, Markdown.toggleTask(body, line)) }))
                     }
                 }
             }

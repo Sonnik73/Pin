@@ -146,6 +146,24 @@ object Markdown {
         return lines.joinToString("\n")
     }
 
+    /**
+     * Снять все галочки: новый повтор периодической задачи начинается с чистого списка. Текст пунктов, отступы
+     * и маркеры остаются как были, строки без чекбокса не меняются. Нечего снимать — тот же текст.
+     */
+    fun resetChecklist(text: String): String {
+        val lines = text.split('\n').toMutableList()
+        var changed = false
+        for (i in lines.indices) {
+            val line = lines[i]
+            val m = TASK.matchEntire(line.removeSuffix("\r")) ?: continue
+            if (m.groupValues[2] == " ") continue
+            val mark = m.groups[2]!!.range.first
+            lines[i] = line.substring(0, mark) + ' ' + line.substring(mark + 1)
+            changed = true
+        }
+        return if (changed) lines.joinToString("\n") else text
+    }
+
     private val CONTINUE = Regex("""^(\s*)([-*+] \[[ xXхХ]] |[-*+] |(\d{1,3})([.)]) |> )(.*)$""")
 
     /**

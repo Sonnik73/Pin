@@ -320,7 +320,7 @@ private fun App(window: ComposeWindow) {
             toPlans = { e -> store.commit { Edits.moveToPlans(it, e.id, System.currentTimeMillis()) } },
             skip = { e -> store.commit { Edits.skipOccurrence(it, e.id, currentDay(), System.currentTimeMillis()) } },
             delete = { e -> store.commit { Edits.delete(it, e.id, System.currentTimeMillis()) } },
-            setBody = { e, body -> store.commit { Edits.setBody(it, e.id, body, System.currentTimeMillis()) } },
+            setBody = { e, body -> store.commit { Edits.setBody(it, e.id, body, currentDay(), System.currentTimeMillis()) } },
             toggleHabit = { id, day -> store.commit { Edits.toggleHabit(it, id, day, currentDay(), System.currentTimeMillis()) } },
             review = { reviewing = true },
             search = { state -> searchState = state; searchKey++; tab = Tab.SEARCH },

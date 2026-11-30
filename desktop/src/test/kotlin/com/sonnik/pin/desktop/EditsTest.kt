@@ -1,6 +1,7 @@
 package com.sonnik.pin.desktop
 
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.bodyFor
 import com.sonnik.pin.data.JournalEvent
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.EntryType
@@ -96,6 +97,63 @@ class EditsTest {
         val back = Edits.setDone(done, id, false, today, t0 + 2000)
         assertEquals(today, back.byId.getValue(id).dueDay)
         assertNull(back.byId.getValue(id).completedDay)
+    }
+
+    @Test
+    fun `периодическая — следующий повтор с чистым списком, описание выполненного доезжает через файл`() {
+        val list = "- [x] пыль\n- [ ] пол"
+        val (d, id) = Edits.create(data(), Draft("Уборка", body = list, day = today, repeat = RepeatRule.parse("daily")), t0)
+        val done = Edits.setDone(d, id, true, today, t0 + 1000)
+        val e = done.byId.getValue(id)
+        assertEquals(today + 1, e.dueDay)
+        assertEquals("- [ ] пыль\n- [ ] пол", e.body)
+        assertEquals(list, e.completedBody)
+        // «Выполнено» показывает выполненный повтор таким, каким он был в момент отметки.
+        assertEquals(list, e.bodyFor(e.toSnapshot()!!.copy(status = TaskStatus.DONE, currentDay = today, originalDay = today)))
+        assertEquals("- [ ] пыль\n- [ ] пол", e.bodyFor(e.toSnapshot()!!))
+        assertEquals(e, roundTrip(done).byId.getValue(id))
+        // Снятие отметки возвращает галочки.
+        val back = Edits.setDone(roundTrip(done), id, false, today, t0 + 2000)
+        assertEquals(today, back.byId.getValue(id).dueDay)
+        assertEquals(list, back.byId.getValue(id).body)
+        assertNull(back.byId.getValue(id).completedBody)
+    }
+
+    @Test
+    fun `пропуск повтора снимает галочки`() {
+        val (d, id) = Edits.create(data(), Draft("Уборка", body = "- [x] пыль\n- [ ] пол", day = today, repeat = RepeatRule.parse("daily")), t0)
+        val skipped = Edits.skipOccurrence(d, id, today, t0 + 1000).byId.getValue(id)
+        assertEquals(today + 1, skipped.dueDay)
+        assertEquals("- [ ] пыль\n- [ ] пол", skipped.body)
+    }
+
+    @Test
+    fun `отставшая от переноса запись — на сегодняшнем повторе с чистым списком, и правка пункта не теряется`() {
+        val (d, id) = Edits.create(data(), Draft("Уборка", body = "- [x] пыль\n- [ ] пол", day = today - 3, repeat = RepeatRule.parse("daily")), t0)
+        // Файл давно не перечитан: в памяти запись ещё на повторе трёхдневной давности.
+        val shown = Edits.rolled(d.byId.getValue(id), today)
+        assertEquals(today, shown.dueDay)
+        assertEquals("- [ ] пыль\n- [ ] пол", shown.body)
+        // Отмечаем пункт в карточке — и телефон получает запись уже на сегодняшнем повторе.
+        val edited = Edits.setBody(d, id, com.sonnik.pin.engine.Markdown.toggleTask(shown.body, 1), today, t0 + 1000)
+        val e = roundTrip(edited).byId.getValue(id)
+        assertEquals(today, e.originalDay)
+        assertEquals("- [ ] пыль\n- [x] пол", e.body)
+        // Его перенос ничего не снимает.
+        assertEquals(e.body, Edits.rolled(e, today).body)
+    }
+
+    @Test
+    fun `галочки, унесённые прежней версией, снимаются у записи, которую не правили с отметки`() {
+        val list = "- [x] пыль\n- [ ] пол"
+        val (d, id) = Edits.create(data(), Draft("Уборка", body = list, day = today, repeat = RepeatRule.parse("daily")), t0)
+        val old = d.byId.getValue(id).copy(originalDay = today + 1, dueDay = today + 1, completedAt = t0, completedDay = today)
+        val settled = Edits.rolled(old, today)
+        assertEquals("- [ ] пыль\n- [ ] пол", settled.body)
+        assertEquals(list, settled.completedBody)
+        assertEquals(t0, settled.updatedAt)
+        // После отметки правили — не трогаем.
+        assertEquals(list, Edits.rolled(old.copy(updatedAt = t0 + 60_000), today).body)
     }
 
     @Test
@@ -229,7 +287,7 @@ class EditsTest {
     fun `пункт описания отмечается в строке задачи`() {
         val d = data(entry("1", "Покупки", today).copy(body = "- [ ] хлеб\n- [ ] молоко"))
         val e = d.byId.getValue("1")
-        val toggled = Edits.setBody(d, "1", com.sonnik.pin.engine.Markdown.toggleTask(e.body, 1), t0 + 1000)
+        val toggled = Edits.setBody(d, "1", com.sonnik.pin.engine.Markdown.toggleTask(e.body, 1), today, t0 + 1000)
         assertEquals("- [ ] хлеб\n- [x] молоко", toggled.byId.getValue("1").body)
     }
 
