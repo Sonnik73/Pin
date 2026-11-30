@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import android.app.Application
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
@@ -11,9 +12,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Значок следует за темой: включён ровно один алиас, у каждой палитры — свой. */
+/**
+ * Значок следует за темой: включён ровно один алиас, у каждой палитры — свой.
+ * Обычное Application, без PinApp: его onCreate применяет значок стартовой палитры в фоновой корутине —
+ * она могла вернуть алиас «Pin» уже после apply() в тесте, и первая проверка падала от случая к случаю.
+ */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], application = Application::class)
 class LauncherIconTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
