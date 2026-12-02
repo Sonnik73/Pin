@@ -134,46 +134,8 @@ class PinRepository(
                         byId.getValue(r.task.id).atOccurrence(r.task)
                     },
                 )
-                val events = ArrayList<JournalEntity>()
-                for (r in results) {
-                    val entry = byId.getValue(r.task.id)
-                    // Праздник — событие, а не задача: в журнал и статистику не попадает.
-                    if (entry.entryType == EntryType.HOLIDAY) continue
-                    // Счётчик переносов для каждой ночи: досчитываем от сохранённого, обнуляя на пропущенных повторах.
-                    var counter = entry.rollovers
-                    var occurrence = entry.originalDay ?: entry.dueDay
-                    val timeline = (r.events.map { it.toDay to null } + r.missed.map { it.closedOn to it }).sortedBy { it.first }
-                    for ((toDay, missed) in timeline) {
-                        if (missed != null) {
-                            events += JournalEntity(
-                                entryId = entry.id,
-                                event = JournalEvent.MISSED,
-                                day = missed.occurrenceDay,
-                                at = day.startOf(missed.closedOn),
-                                kind = entry.type,
-                                priority = entry.priority,
-                                rollovers = missed.rollovers,
-                                occurrenceDay = missed.occurrenceDay,
-                            )
-                            counter = 0
-                            occurrence = missed.closedOn
-                        } else {
-                            counter++
-                            events += JournalEntity(
-                                entryId = entry.id,
-                                event = JournalEvent.ROLLED,
-                                day = toDay - 1,
-                                // Время события — граница дня, когда перенос «случился», а не момент досчёта.
-                                at = day.startOf(toDay),
-                                kind = entry.type,
-                                priority = entry.priority,
-                                rollovers = counter,
-                                occurrenceDay = occurrence,
-                            )
-                        }
-                    }
-                }
-                journal.insertAll(events)
+                // Журнал: событие на каждую ночь и на каждый повтор, закрытый следующим.
+                journal.insertAll(results.flatMap { r -> byId.getValue(r.task.id).rolloverEvents(r, day::startOf) })
             }
             // Галочки, унесённые на новый повтор прежними версиями, снимаются тем же расчётом — без правки времени.
             val settled = entries.openWithoutCompletedBody().mapNotNull { e -> e.withoutLeftoverChecks().takeIf { it != e } }
@@ -208,6 +170,19 @@ class PinRepository(
         db.withTransaction {
             apply(TaskEdits.create(draft, at, id))
             touch(at)
+        }
+        onChanged?.invoke()
+        return id
+    }
+
+    /** Быстрое добавление одной строкой: «@дом» кладёт в список (создаёт, если такого нет); [body] — описание (из «Поделиться»). */
+    suspend fun quickAdd(d: com.sonnik.pin.engine.QuickDraft, body: String = ""): String {
+        val at = now()
+        val id = db.withTransaction {
+            val (c, id) = TaskEdits.quickAdd(listDao.allWithDeleted(), d, body, at) { UUID.randomUUID().toString() }
+            apply(c)
+            touch(at)
+            id
         }
         onChanged?.invoke()
         return id
@@ -391,8 +366,10 @@ class PinRepository(
     ): String {
         val at = now()
         val momentId = id ?: UUID.randomUUID().toString()
-        entries.upsert(momentEntry(entries.get(momentId), momentId, title, body, day, end, normalizeTags(tags), at, group, ongoing, remind))
-        touch(at)
+        db.withTransaction {
+            apply(RecordEdits.saveMoment(entries.get(momentId), momentId, title, body, day, end, tags, at, group, ongoing, remind))
+            touch(at)
+        }
         onChanged?.invoke()
         return momentId
     }
@@ -463,33 +440,33 @@ class PinRepository(
 
     /** Приложить файл к записи. Больше [com.sonnik.pin.engine.Attachments.MAX_BYTES] — ошибка. */
     suspend fun addAttachment(entryId: String, name: String, bytes: ByteArray): com.sonnik.pin.engine.Attachment {
-        require(bytes.size <= com.sonnik.pin.engine.Attachments.MAX_BYTES) { "файл больше 10 МБ" }
         val used = attachmentsBytes()
-        require(used + bytes.size <= com.sonnik.pin.engine.Attachments.MAX_TOTAL_BYTES) {
-            "вложения уже занимают ${com.sonnik.pin.engine.Attachments.megabytes(used)} МБ, а всего в Pin.zip помещается 50 МБ"
-        }
+        val at = now()
         val old = entries.get(entryId) ?: error("запись не найдена")
-        val a = com.sonnik.pin.engine.Attachment(UUID.randomUUID().toString().take(8), com.sonnik.pin.engine.Attachments.safeName(name))
+        val (c, a) = RecordEdits.addAttachment(old, name, bytes.size, used, UUID.randomUUID().toString().take(8), at)
+        // Файл — первым: запись в базе не должна ссылаться на то, чего нет на диске.
         attachmentFile(a)?.let { f ->
             f.parentFile?.mkdirs()
             f.writeBytes(bytes)
         }
-        val at = now()
-        val list = com.sonnik.pin.engine.Attachments.parse(old.attachments) + a
-        entries.upsert(old.copy(attachments = com.sonnik.pin.engine.Attachments.format(list), updatedAt = at))
-        touch(at)
+        db.withTransaction {
+            apply(c)
+            touch(at)
+        }
         onChanged?.invoke()
         return a
     }
 
     suspend fun removeAttachment(entryId: String, attachmentId: String) {
         val old = entries.get(entryId) ?: return
-        val list = com.sonnik.pin.engine.Attachments.parse(old.attachments)
-        val gone = list.firstOrNull { it.id == attachmentId } ?: return
         val at = now()
-        entries.upsert(old.copy(attachments = com.sonnik.pin.engine.Attachments.format(list - gone), updatedAt = at))
+        val (c, gone) = RecordEdits.removeAttachment(old, attachmentId, at)
+        if (gone == null) return
+        db.withTransaction {
+            apply(c)
+            touch(at)
+        }
         attachmentFile(gone)?.parentFile?.deleteRecursively()
-        touch(at)
         onChanged?.invoke()
     }
 
@@ -583,18 +560,10 @@ class PinRepository(
     suspend fun saveHabit(id: String?, title: String, rule: RepeatRule?, remindAt: Int? = null): String {
         val at = now()
         val habitId = id ?: UUID.randomUUID().toString()
-        val old = entries.get(habitId)
-        entries.upsert(
-            (old ?: EntryEntity(
-                id = habitId,
-                type = EntryType.HABIT.name,
-                title = "",
-                repeatAnchor = logicalDay().today(),
-                createdAt = at,
-                updatedAt = at,
-            )).copy(title = title.trim(), repeatRule = rule?.let { RepeatRule.format(it) }, timeMinutes = remindAt, updatedAt = at),
-        )
-        touch(at)
+        db.withTransaction {
+            apply(RecordEdits.saveHabit(entries.get(habitId), habitId, title, rule, remindAt, logicalDay().today(), at))
+            touch(at)
+        }
         onChanged?.invoke()
         return habitId
     }
@@ -686,12 +655,6 @@ class PinRepository(
     }
 
     /** Отметить привычку за [day], если ещё не отмечена (кнопка в уведомлении). */
-    /** Снять событие журнала так, чтобы снятие доехало до других устройств (см. [JournalEvent.removed]). */
-    private suspend fun removeEvent(e: JournalEntity) {
-        journal.deleteById(e.id)
-        journal.insert(e.copy(id = 0, event = JournalEvent.removed(e.event), onTime = false))
-    }
-
     suspend fun markHabit(id: String, day: Long) {
         if (journal.habitDoneOn(id, day) == null) toggleHabit(id, day)
     }
@@ -700,27 +663,11 @@ class PinRepository(
     suspend fun toggleHabit(id: String, day: Long) {
         val today = logicalDay().today()
         if (day > today) return
-        val habit = entries.get(id) ?: return
         val at = now()
         db.withTransaction {
-            val existing = journal.habitDoneOn(id, day)
-            if (existing != null) {
-                removeEvent(existing)
-            } else {
-                journal.insert(
-                    JournalEntity(
-                        entryId = id,
-                        event = JournalEvent.DONE,
-                        day = day,
-                        at = at,
-                        kind = EntryType.HABIT.name,
-                        priority = habit.priority,
-                        rollovers = 0,
-                        onTime = day == today,
-                        occurrenceDay = day,
-                    ),
-                )
-            }
+            val habit = entries.get(id) ?: return@withTransaction
+            val c = RecordEdits.toggleHabit(habit, day, today, journal.habitDoneOn(id, day), at) ?: return@withTransaction
+            apply(c)
             touch(at)
         }
         onChanged?.invoke()
@@ -731,19 +678,12 @@ class PinRepository(
     /** Записать минуты фокуса: событие журнала `FOCUS`, минуты — в поле rollovers (см. docs/FORMAT.md). */
     suspend fun logFocus(taskId: String?, minutes: Int, startedAt: Long) {
         val day = logicalDay().dayOf(startedAt)
-        val task = taskId?.let { entries.get(it) }
-        journal.insert(
-            JournalEntity(
-                entryId = taskId ?: FOCUS_NO_TASK,
-                event = JournalEvent.FOCUS,
-                day = day,
-                at = startedAt,
-                kind = task?.type ?: JournalEvent.FOCUS,
-                priority = task?.priority ?: Priority.NORMAL.level,
-                rollovers = minutes,
-            ),
-        )
-        touch(now())
+        val at = now()
+        db.withTransaction {
+            val c = RecordEdits.logFocus(taskId?.let { entries.get(it) }, taskId, minutes, startedAt, day) ?: return@withTransaction
+            apply(c)
+            touch(at)
+        }
         onChanged?.invoke()
     }
 
@@ -968,7 +908,7 @@ class PinRepository(
 
     companion object {
         /** entryId записи фокуса без задачи. */
-        const val FOCUS_NO_TASK = "focus"
+        const val FOCUS_NO_TASK = RecordEdits.FOCUS_NO_TASK
 
         fun JournalEntity.toStatEvent() = StatEvent(
             entryId, event, day, EntryType.parse(kind) ?: EntryType.ONE_TIME, priority, rollovers, onTime, occurrenceDay, itemsDone, itemsTotal,

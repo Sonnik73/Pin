@@ -1,5 +1,9 @@
 # Pin changelog
 
+## 1.01
+
+- The third and last stage of the rework: the rules for habits and their marks, the focus timer, attachments, key dates and quick add are now written once and shared by the phone and Pin for Windows too, as is the calculation of rollover events in the journal. Every edit of a record is now written once; only the sync merge and "snooze" in notifications remain platform-specific (the latter has no counterpart on Windows). Behavior is unchanged, and the data and sync files keep the same format.
+
 ## 1.00
 
 - The second stage of the rework begun in 0.99: the rules for people and birthdays, holidays, gifts, plans and lists (projects) are now written once and shared by the phone and Pin for Windows too — those duplicate copies are gone. On the phone such edits are applied in a single transaction, like tasks. Behavior is unchanged, and the data and sync files keep the same format. One stage remains: habits, focus, attachments and quick add.

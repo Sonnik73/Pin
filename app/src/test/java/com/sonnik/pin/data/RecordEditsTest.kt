@@ -1,5 +1,7 @@
 package com.sonnik.pin.data
 
+import com.sonnik.pin.engine.Attachment
+import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.GiftStatus
 import com.sonnik.pin.engine.Holidays
@@ -8,12 +10,15 @@ import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.RepeatRule
+import com.sonnik.pin.engine.Rollover
+import com.sonnik.pin.engine.RolloverResult
 import com.sonnik.pin.engine.SharedPerson
 import com.sonnik.pin.engine.TaskStatus
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -297,5 +302,164 @@ class RecordEditsTest {
         assertNull(c.entries.getValue("b").listId)
         assertTrue(c.entries.getValue("b").deleted)
         assertTrue(c.people.isEmpty())
+    }
+
+    @Test
+    fun `важная дата — запись момента с периодом, та же при правке`() {
+        val m = RecordEdits.saveMoment(null, "m", "  Отпуск  ", "море", today, today + 16, listOf("#Отпуск"), t0, group = "отпуска").entries.getValue("m")
+        assertEquals(EntryType.MOMENT.name, m.type)
+        assertEquals("Отпуск", m.title)
+        assertEquals("море", m.body)
+        assertEquals(today, m.momentDay)
+        assertEquals(today + 16, m.momentEnd)
+        assertEquals("Отпуска", m.momentGroup)
+        assertEquals("отпуск", m.tags)
+        assertNull(m.dueDay)
+        assertEquals(today + 16, m.toMoment()!!.end)
+        // Период «по настоящее время» — без конца.
+        val ongoing = RecordEdits.saveMoment(m, "m", "Отпуск", "море", today, today + 16, emptyList(), t0 + 1, ongoing = true).entries.getValue("m")
+        assertNull(ongoing.momentEnd)
+        assertEquals("m", ongoing.id)
+    }
+
+    @Test
+    fun `привычка — новая с сегодняшнего дня, правка той же записи`() {
+        val habit = RecordEdits.saveHabit(null, "h", "  Зарядка  ", RepeatRule.parse("weekly mon,wed"), 8 * 60, today, t0).entries.getValue("h")
+        assertEquals(EntryType.HABIT.name, habit.type)
+        assertEquals("Зарядка", habit.title)
+        assertEquals("weekly mon,wed", habit.repeatRule)
+        assertEquals(today, habit.repeatAnchor)
+        assertEquals(8 * 60, habit.timeMinutes)
+        assertEquals(t0, habit.createdAt)
+        // Ведётся с того дня, с которого велись отметки, — правка это не сбрасывает.
+        val edited = RecordEdits.saveHabit(habit, "h", "Зарядка", null, null, today + 5, t0 + 1).entries.getValue("h")
+        assertEquals(today, edited.repeatAnchor)
+        assertNull(edited.repeatRule)
+        assertNull(edited.timeMinutes)
+        assertEquals(t0, edited.createdAt)
+    }
+
+    @Test
+    fun `отметка привычки — событие за день, снятие — надгробие, будущий день не отмечается`() {
+        val habit = RecordEdits.saveHabit(null, "h", "Зарядка", null, null, today, t0).entries.getValue("h")
+        val c = RecordEdits.toggleHabit(habit, today, today, null, t0 + 1)!!
+        val e = c.added.single()
+        assertEquals(JournalEvent.DONE, e.event)
+        assertEquals("h", e.entryId)
+        assertEquals(today, e.day)
+        assertEquals(t0 + 1, e.at)
+        assertEquals(EntryType.HABIT.name, e.kind)
+        assertEquals(habit.priority, e.priority)
+        assertEquals(today, e.occurrenceDay)
+        assertTrue(e.onTime)
+        assertTrue(c.entries.isEmpty())
+
+        val mark = e.copy(id = 9)
+        val off = RecordEdits.toggleHabit(habit, today, today, mark, t0 + 2)!!
+        assertEquals(listOf(mark), off.removed)
+        val tomb = off.added.single()
+        assertEquals(JournalEvent.removed(JournalEvent.DONE), tomb.event)
+        assertFalse(tomb.onTime)
+
+        // Вчерашний день отмечается, но не считается «вовремя».
+        assertFalse(RecordEdits.toggleHabit(habit, today - 1, today, null, t0 + 3)!!.added.single().onTime)
+        assertNull(RecordEdits.toggleHabit(habit, today + 1, today, null, t0 + 3))
+    }
+
+    @Test
+    fun `фокус — минуты в событии журнала, с задачей и без`() {
+        val task = TaskEdits.create(TaskDraft("Отчёт", day = today), t0, "t").entries.getValue("t").copy(priority = Priority.HIGH.level)
+        val c = RecordEdits.logFocus(task, "t", 25, t0 + 60_000, today)!!
+        val e = c.added.single()
+        assertEquals(JournalEvent.FOCUS, e.event)
+        assertEquals("t", e.entryId)
+        assertEquals(25, e.rollovers)
+        assertEquals(t0 + 60_000, e.at)
+        assertEquals(today, e.day)
+        assertEquals(EntryType.ONE_TIME.name, e.kind)
+        assertEquals(Priority.HIGH.level, e.priority)
+        assertTrue(c.entries.isEmpty())
+
+        val noTask = RecordEdits.logFocus(null, null, 12, t0, today - 1)!!.added.single()
+        assertEquals("focus", noTask.entryId)
+        assertEquals(JournalEvent.FOCUS, noTask.kind)
+        assertEquals(Priority.NORMAL.level, noTask.priority)
+        assertEquals(today - 1, noTask.day)
+        // Ссылка на задачу, которой нет, — как без задачи; минут нет — ничего не записывается.
+        assertEquals(JournalEvent.FOCUS, RecordEdits.logFocus(null, "gone", 5, t0, today)!!.added.single().kind)
+        assertNull(RecordEdits.logFocus(null, null, 0, t0, today))
+        assertNull(RecordEdits.logFocus(task, "t", -5, t0, today))
+    }
+
+    @Test
+    fun `вложение — добавляется к записи и убирается, лимиты — ошибка`() {
+        val task = TaskEdits.create(TaskDraft("Отчёт", day = today), t0, "t").entries.getValue("t")
+        val (first, a) = RecordEdits.addAttachment(task, "../Отчёт.pdf", 1000, used = 0, id = "ab12cd34", now = t0 + 1)
+        assertEquals(Attachment("ab12cd34", "Отчёт.pdf"), a)
+        assertEquals("ab12cd34/Отчёт.pdf", first.entries.getValue("t").attachments)
+        assertEquals(t0 + 1, first.entries.getValue("t").updatedAt)
+
+        val (second, b) = RecordEdits.addAttachment(first.entries.getValue("t"), "photo.jpg", 500, used = 1000, id = "x", now = t0 + 2)
+        assertEquals(listOf(a, b), Attachments.parse(second.entries.getValue("t").attachments))
+
+        val (removed, gone) = RecordEdits.removeAttachment(second.entries.getValue("t"), "ab12cd34", t0 + 3)
+        assertEquals(a, gone)
+        assertEquals(listOf(b), Attachments.parse(removed.entries.getValue("t").attachments))
+        val (last, bGone) = RecordEdits.removeAttachment(removed.entries.getValue("t"), b.id, t0 + 4)
+        assertEquals(b, bGone)
+        assertNull(last.entries.getValue("t").attachments)
+
+        // Нет такого вложения — ничего не делать.
+        val (none, missing) = RecordEdits.removeAttachment(second.entries.getValue("t"), "zzz", t0 + 5)
+        assertNull(missing)
+        assertTrue(none.isEmpty)
+        // Больше 10 МБ — ошибка; больше 50 МБ всего — тоже.
+        assertThrows(IllegalArgumentException::class.java) { RecordEdits.addAttachment(task, "big", Attachments.MAX_BYTES + 1, 0, "x", t0) }
+        assertThrows(IllegalArgumentException::class.java) { RecordEdits.addAttachment(task, "big", Attachments.MAX_BYTES, Attachments.MAX_TOTAL_BYTES, "x", t0) }
+        RecordEdits.addAttachment(task, "ok", Attachments.MAX_BYTES, Attachments.MAX_TOTAL_BYTES - Attachments.MAX_BYTES, "x", t0)
+    }
+
+    @Test
+    fun `события журнала переноса — ночь за ночью, день события и его время`() {
+        val start = { day: Long -> day * 86_400_000L }
+        // Разовая висела три ночи: по событию на каждую, счётчик растёт от сохранённого.
+        val one = TaskEdits.create(TaskDraft("Отчёт", day = today - 3), t0, "1").entries.getValue("1")
+        val events = one.rolloverEvents(Rollover.apply(one.toSnapshot()!!, today, null)!!, start)
+        assertEquals(listOf("ROLLED", "ROLLED", "ROLLED"), events.map { it.event })
+        assertEquals(listOf(today - 3, today - 2, today - 1), events.map { it.day })
+        assertEquals(listOf(1, 2, 3), events.map { it.rollovers })
+        assertEquals(listOf(today - 3L), events.map { it.occurrenceDay }.distinct())
+        assertEquals(listOf(start(today - 2), start(today - 1), start(today)), events.map { it.at })
+        assertEquals(EntryType.ONE_TIME.name, events[0].kind)
+        assertEquals("1", events[0].entryId)
+        // Переносить нечего — пусто.
+        assertTrue(one.rolloverEvents(RolloverResult(one.toSnapshot()!!, emptyList()), start).isEmpty())
+
+        // «По понедельникам» с понедельника девять дней назад: тот повтор висел шесть ночей и закрыт пропуском, новый висит две.
+        val weekly = TaskEdits.create(TaskDraft("Отчёт", day = today - 9, repeat = RepeatRule.parse("weekly mon")), t0, "3").entries.getValue("3")
+        val w = weekly.rolloverEvents(Rollover.apply(weekly.toSnapshot()!!, today, weekly.schedule)!!, start)
+        assertEquals(
+            listOf("ROLLED", "ROLLED", "ROLLED", "ROLLED", "ROLLED", "ROLLED", "MISSED", "ROLLED", "ROLLED"),
+            w.map { it.event },
+        )
+        // Событие относится к ночи, которая не выполнена: toDay - 1; время — граница следующего дня.
+        assertEquals((today - 9 until today - 3).toList(), w.take(6).map { it.day })
+        assertEquals((1..6).toList(), w.take(6).map { it.rollovers })
+        assertEquals(listOf(today - 9L), w.take(6).map { it.occurrenceDay }.distinct())
+        assertEquals((today - 8L..today - 3L).map(start), w.take(6).map { it.at })
+        val missed = w[6]
+        assertEquals(JournalEvent.MISSED, missed.event)
+        assertEquals(today - 9, missed.day)
+        assertEquals(today - 9, missed.occurrenceDay)
+        assertEquals(6, missed.rollovers)
+        assertEquals(start(today - 2), missed.at)
+        assertEquals(listOf(1, 2), w.drop(7).map { it.rollovers })
+        assertEquals(listOf(today - 2L), w.drop(7).map { it.occurrenceDay }.distinct())
+        assertEquals(listOf(today - 2L, today - 1L), w.drop(7).map { it.day })
+        assertEquals(listOf(start(today - 1), start(today)), w.drop(7).map { it.at })
+
+        // Праздник — событие, а не задача: в журнал не попадает.
+        val holiday = RecordEdits.saveHoliday(null, "h", "День", 1, 1, listOf(1), today - 400, t0).entries.getValue("h")
+        assertTrue(holiday.rolloverEvents(Rollover.apply(holiday.toSnapshot()!!, today, holiday.schedule)!!, start).isEmpty())
     }
 }

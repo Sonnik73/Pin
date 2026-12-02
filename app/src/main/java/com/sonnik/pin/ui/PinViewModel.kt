@@ -243,8 +243,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
     /** Быстрое добавление: «@дом» кладёт в список (создаёт, если такого нет). */
     fun quickAdd(d: QuickDraft) {
         viewModelScope.launch {
-            val listId = d.list?.let { repo.listIdFor(it) }
-            repo.create(d.toTaskDraft().copy(listId = listId))
+            repo.quickAdd(d)
             repo.rollover()
         }
     }

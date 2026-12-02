@@ -8,6 +8,7 @@ import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Rollover
+import com.sonnik.pin.engine.RolloverResult
 import com.sonnik.pin.engine.Schedule
 import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
@@ -172,6 +173,49 @@ fun EntryEntity.revived(today: Long): EntryEntity {
     if (entryType != EntryType.RECURRING || entryStatus != TaskStatus.DONE) return this
     val first = schedule?.let { s -> s.rule.nextAfter(today - 1, s.anchor) }
     return copy(status = TaskStatus.OPEN.name, originalDay = first ?: originalDay, dueDay = first ?: dueDay, rollovers = 0)
+}
+
+/**
+ * События журнала за переносы одной записи — по расчёту [result] ([Rollover.apply] от сохранённого состояния записи):
+ * ROLLED на каждую ночь и MISSED на каждый повтор, закрытый следующим. Счётчик переносов идёт от сохранённого, обнуляясь
+ * на пропущенных повторах. Праздник — событие, а не задача: в журнал и статистику не попадает.
+ * Время события — момент границы логического дня ([startOf]), когда перенос «случился», а не момент досчёта.
+ */
+fun EntryEntity.rolloverEvents(result: RolloverResult, startOf: (day: Long) -> Long): List<JournalEntity> {
+    if (entryType == EntryType.HOLIDAY) return emptyList()
+    var counter = rollovers
+    var occurrence = originalDay ?: dueDay
+    val timeline = (result.events.map { it.toDay to null } + result.missed.map { it.closedOn to it }).sortedBy { it.first }
+    val events = ArrayList<JournalEntity>()
+    for ((toDay, missed) in timeline) {
+        if (missed != null) {
+            events += JournalEntity(
+                entryId = id,
+                event = JournalEvent.MISSED,
+                day = missed.occurrenceDay,
+                at = startOf(missed.closedOn),
+                kind = type,
+                priority = priority,
+                rollovers = missed.rollovers,
+                occurrenceDay = missed.occurrenceDay,
+            )
+            counter = 0
+            occurrence = missed.closedOn
+        } else {
+            counter++
+            events += JournalEntity(
+                entryId = id,
+                event = JournalEvent.ROLLED,
+                day = toDay - 1,
+                at = startOf(toDay),
+                kind = type,
+                priority = priority,
+                rollovers = counter,
+                occurrenceDay = occurrence,
+            )
+        }
+    }
+    return events
 }
 
 /** Карточка показывает повтор периодической задачи, закрытый отметкой в день [task.currentDay]. */

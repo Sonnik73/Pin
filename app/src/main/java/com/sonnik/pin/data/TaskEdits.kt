@@ -5,6 +5,7 @@ import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.engine.Priority
+import com.sonnik.pin.engine.QuickDraft
 import com.sonnik.pin.engine.Reminders
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Rollover
@@ -79,6 +80,16 @@ object TaskEdits {
                 listId = draft.listId,
             ),
         )
+    }
+
+    /** Быстрое добавление строкой; «@дом» — список, похожий существующий или новый ([RecordEdits.listIdFor]). Возвращает изменения и id задачи. */
+    fun quickAdd(lists: List<ListEntity>, d: QuickDraft, body: String, now: Long, newId: () -> String): Pair<Change, String> {
+        val (list, listId) = if (d.list == null) Change() to null else RecordEdits.listIdFor(lists, d.list, now, newId)
+        val draft = TaskDraft(
+            title = d.title, body = body, day = d.day, timeMinutes = d.timeMinutes, priority = d.priority, tags = d.tags, listId = listId,
+        )
+        val id = newId()
+        return list.absorb(create(draft, now, id)) to id
     }
 
     /**

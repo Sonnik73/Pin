@@ -1,11 +1,14 @@
 package com.sonnik.pin.data
 
+import com.sonnik.pin.engine.Attachment
+import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.GiftStatus
 import com.sonnik.pin.engine.Holidays
 import com.sonnik.pin.engine.ImportAction
 import com.sonnik.pin.engine.ListColor
 import com.sonnik.pin.engine.Lists
+import com.sonnik.pin.engine.Moments
 import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.PeopleImport
 import com.sonnik.pin.engine.PlanScope
@@ -18,9 +21,9 @@ import com.sonnik.pin.engine.Tags
 import com.sonnik.pin.engine.TaskListRef
 
 /**
- * Правила остальных записей — люди и дни рождения, праздники, подарки, планы, списки — «что есть → что записать»,
- * одна копия для телефона и Windows (как [TaskEdits] у задач). Чистые функции: на выходе [Change],
- * обстановка (транзакция, время изменения, уведомления) остаётся платформе.
+ * Правила остальных записей — люди и дни рождения, праздники, подарки, планы, важные даты, списки, привычки, фокус
+ * и вложения — «что есть → что записать», одна копия для телефона и Windows (как [TaskEdits] у задач). Чистые функции:
+ * на выходе [Change], обстановка (транзакция, время изменения, уведомления) остаётся платформе.
  */
 object RecordEdits {
     // ---------- Люди и дни рождения ----------
@@ -201,6 +204,12 @@ object RecordEdits {
             ),
         )
 
+    /** Важная дата или период ([end] — последний день; null — один день); [old] = null — новая с id [id]. Саму запись строит [momentEntry]. */
+    fun saveMoment(
+        old: EntryEntity?, id: String, title: String, body: String, day: Long, end: Long?, tags: List<String>, now: Long,
+        group: String? = null, ongoing: Boolean = false, remind: Moments.Remind? = null,
+    ): Change = Change().put(momentEntry(old, id, title, body, day, end, Tags.normalize(tags), now, group, ongoing, remind))
+
     // ---------- Праздники ----------
 
     /** Свой праздник (годовщина свадьбы и т. п.) — каждый год; [old] = null — новый с id [id]. */
@@ -278,5 +287,81 @@ object RecordEdits {
         val c = Change().put(old.copy(deleted = true, updatedAt = now))
         for (e in members) c.put(e.copy(listId = null, updatedAt = now))
         return c
+    }
+
+    // ---------- Привычки ----------
+
+    /** Создать или изменить привычку; [rule] = null — каждый день. Новая ведётся с [today]. */
+    fun saveHabit(old: EntryEntity?, id: String, title: String, rule: RepeatRule?, remindAt: Int?, today: Long, now: Long): Change = Change().put(
+        (old ?: EntryEntity(id = id, type = EntryType.HABIT.name, title = "", repeatAnchor = today, createdAt = now, updatedAt = now))
+            .copy(title = title.trim(), repeatRule = rule?.let { RepeatRule.format(it) }, timeMinutes = remindAt, updatedAt = now),
+    )
+
+    /**
+     * Отметить привычку за [day] или снять отметку ([existing] — отметка за этот день из журнала, null — её нет).
+     * Будущие дни не отмечаются: null — делать нечего.
+     */
+    fun toggleHabit(habit: EntryEntity, day: Long, today: Long, existing: JournalEntity?, now: Long): Change? {
+        if (day > today) return null
+        if (existing != null) return Change().removeEvent(existing)
+        return Change().add(
+            JournalEntity(
+                entryId = habit.id,
+                event = JournalEvent.DONE,
+                day = day,
+                at = now,
+                kind = EntryType.HABIT.name,
+                priority = habit.priority,
+                rollovers = 0,
+                onTime = day == today,
+                occurrenceDay = day,
+            ),
+        )
+    }
+
+    // ---------- Фокус ----------
+
+    /** Отрезок фокуса без задачи — entryId события журнала. */
+    const val FOCUS_NO_TASK = "focus"
+
+    /**
+     * Записать минуты фокус-таймера: событие журнала FOCUS, минуты — в поле rollovers. Без задачи — entryId [FOCUS_NO_TASK];
+     * [task] — запись задачи, если она есть. null — минут нет.
+     */
+    fun logFocus(task: EntryEntity?, taskId: String?, minutes: Int, startedAt: Long, day: Long): Change? {
+        if (minutes <= 0) return null
+        return Change().add(
+            JournalEntity(
+                entryId = taskId ?: FOCUS_NO_TASK,
+                event = JournalEvent.FOCUS,
+                day = day,
+                at = startedAt,
+                kind = task?.type ?: JournalEvent.FOCUS,
+                priority = task?.priority ?: Priority.NORMAL.level,
+                rollovers = minutes,
+            ),
+        )
+    }
+
+    // ---------- Вложения ----------
+
+    /**
+     * Приложить файл к записи. Больше [Attachments.MAX_BYTES] — ошибка; [used] — сколько уже занимают все вложения
+     * (всего в Pin.zip помещается [Attachments.MAX_TOTAL_BYTES]); [id] — id нового вложения. Возвращает изменения
+     * и вложение: его байты платформа сохраняет сама.
+     */
+    fun addAttachment(old: EntryEntity, name: String, bytes: Int, used: Long, id: String, now: Long): Pair<Change, Attachment> {
+        require(bytes <= Attachments.MAX_BYTES) { "файл больше 10 МБ" }
+        require(used + bytes <= Attachments.MAX_TOTAL_BYTES) {
+            "вложения уже занимают ${Attachments.megabytes(used)} МБ, а всего в Pin.zip помещается 50 МБ"
+        }
+        val a = Attachment(id, Attachments.safeName(name))
+        return Change().put(old.copy(attachments = Attachments.format(Attachments.parse(old.attachments) + a), updatedAt = now)) to a
+    }
+
+    /** Убрать вложение из записи. Возвращает изменения и убранное вложение (null — его в записи нет): файл удаляет платформа. */
+    fun removeAttachment(old: EntryEntity, attachmentId: String, now: Long): Pair<Change, Attachment?> {
+        val gone = Attachments.parse(old.attachments).firstOrNull { it.id == attachmentId } ?: return Change() to null
+        return Change().put(old.copy(attachments = Attachments.format(Attachments.parse(old.attachments) - gone), updatedAt = now)) to gone
     }
 }

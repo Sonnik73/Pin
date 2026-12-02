@@ -8,17 +8,13 @@ import com.sonnik.pin.data.JournalEvent
 import com.sonnik.pin.data.ListEntity
 import com.sonnik.pin.data.MdFiles
 import com.sonnik.pin.data.RecordEdits
-import com.sonnik.pin.data.RecordEdits.GiftDraft
 import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.data.TaskEdits
-import com.sonnik.pin.data.momentEntry
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.data.atOccurrence
 import com.sonnik.pin.data.revived
 import com.sonnik.pin.data.withoutLeftoverChecks
-import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Attachments
-import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.GiftStatus
 import com.sonnik.pin.engine.PeopleImport
 import com.sonnik.pin.engine.SharedPerson
@@ -28,7 +24,6 @@ import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.QuickDraft
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Rollover
-import com.sonnik.pin.engine.Tags
 import java.time.ZoneId
 import java.util.UUID
 
@@ -36,8 +31,8 @@ import java.util.UUID
 typealias Draft = TaskDraft
 
 /**
- * Правки на компьютере. Правила общие с телефоном ([TaskEdits], «что есть → что записать»); здесь остаётся
- * обстановка Windows: результат применяется к данным в памяти, а изменяемая запись прежде приводится
+ * Правки на компьютере. Правила общие с телефоном ([TaskEdits], [RecordEdits] — «что есть → что записать»); здесь
+ * остаётся обстановка Windows: результат применяется к данным в памяти, а изменяемая запись прежде приводится
  * к сегодняшнему дню ([rolled]), чтобы телефон получил её уже на сегодняшнем повторе.
  */
 object Edits {
@@ -48,9 +43,6 @@ object Edits {
         journal: List<JournalEntity> = this.journal,
         blobs: Map<String, ByteArray> = this.blobs,
     ) = PinData(entries, people, lists, journal, blobs)
-
-    private fun PinData.put(e: EntryEntity): PinData =
-        with(entries = if (byId.containsKey(e.id)) entries.map { if (it.id == e.id) e else it } else entries + e)
 
     /** Применить общее правило: записи, люди и списки, снятые события журнала с «надгробиями», новые события. */
     private fun PinData.withChange(c: Change): PinData {
@@ -89,9 +81,8 @@ object Edits {
 
     /** Быстрое добавление строкой; «@дом» — список (новый создаётся). */
     fun quickAdd(data: PinData, d: QuickDraft, now: Long): Pair<PinData, String> {
-        var current = data
-        val listId = d.list?.let { name -> listIdFor(current, name, now).also { current = it.first }.second }
-        return create(current, Draft(title = d.title, day = d.day, timeMinutes = d.timeMinutes, priority = d.priority, tags = d.tags, listId = listId), now)
+        val (c, id) = TaskEdits.quickAdd(data.lists, d, "", now) { UUID.randomUUID().toString() }
+        return data.withChange(c) to id
     }
 
     /** Правка — поверх записи на сегодня: смена даты или правила повтора — новый план (исходный день и счётчик переносов сбрасываются). */
@@ -146,44 +137,31 @@ object Edits {
 
     /** Записать минуты фокус-таймера в журнал (как на телефоне: событие FOCUS, минуты — в rollovers). */
     fun logFocus(data: PinData, taskId: String?, minutes: Int, startedAt: Long, day: Long): PinData {
-        if (minutes <= 0) return data
-        val task = taskId?.let(data.byId::get)
-        val event = JournalEntity(
-            entryId = taskId ?: FOCUS_NO_TASK, event = JournalEvent.FOCUS, day = day, at = startedAt,
-            kind = task?.type ?: JournalEvent.FOCUS, priority = task?.priority ?: Priority.NORMAL.level, rollovers = minutes,
-        )
-        return data.with(journal = data.journal + event)
+        val c = RecordEdits.logFocus(taskId?.let(data.byId::get), taskId, minutes, startedAt, day) ?: return data
+        return data.withChange(c)
     }
 
     /** Фокус без задачи — тот же id, что у телефона. */
-    const val FOCUS_NO_TASK = "focus"
+    const val FOCUS_NO_TASK = RecordEdits.FOCUS_NO_TASK
 
     private fun lastDone(data: PinData, id: String): JournalEntity? =
         data.journal.filter { it.entryId == id && it.event == JournalEvent.DONE }.maxByOrNull { it.at }
 
     fun addAttachment(data: PinData, id: String, name: String, bytes: ByteArray, now: Long): PinData {
-        require(bytes.size <= Attachments.MAX_BYTES) { "файл больше 10 МБ" }
-        val used = data.blobs.values.sumOf { it.size.toLong() }
-        require(used + bytes.size <= Attachments.MAX_TOTAL_BYTES) {
-            "вложения уже занимают ${Attachments.megabytes(used)} МБ, а всего в Pin.zip помещается 50 МБ"
-        }
         val old = data.byId[id] ?: return data
-        val a = Attachment(UUID.randomUUID().toString().take(8), Attachments.safeName(name))
-        val list = Attachments.parse(old.attachments) + a
-        return data.put(old.copy(attachments = Attachments.format(list), updatedAt = now)).let { it.with(blobs = it.blobs + (a.path to bytes)) }
+        val used = data.blobs.values.sumOf { it.size.toLong() }
+        val (c, a) = RecordEdits.addAttachment(old, name, bytes.size, used, UUID.randomUUID().toString().take(8), now)
+        return data.withChange(c).with(blobs = data.blobs + (a.path to bytes))
     }
 
     fun removeAttachment(data: PinData, id: String, attachmentId: String, now: Long): PinData {
         val old = data.byId[id] ?: return data
-        val list = Attachments.parse(old.attachments)
-        val gone = list.firstOrNull { it.id == attachmentId } ?: return data
-        return data.put(old.copy(attachments = Attachments.format(list - gone), updatedAt = now)).let { it.with(blobs = it.blobs - gone.path) }
+        val (c, gone) = RecordEdits.removeAttachment(old, attachmentId, now)
+        if (gone == null) return data
+        return data.withChange(c).with(blobs = data.blobs - gone.path)
     }
 
     // ---------- Люди и дни рождения ----------
-
-    /** День рождения: год может быть неизвестен. */
-
     /** День рождения человека из его записи BIRTHDAY. */
     fun birthdayOf(data: PinData, personId: String): RecordEdits.Birthday? = RecordEdits.birthdayOf(data.entries, personId)
 
@@ -283,7 +261,8 @@ object Edits {
         remind: com.sonnik.pin.engine.Moments.Remind? = null,
     ): Pair<PinData, String> {
         val momentId = id ?: UUID.randomUUID().toString()
-        return data.put(momentEntry(data.byId[momentId], momentId, title, body, day, end, Tags.normalize(tags), now, group, ongoing, remind)) to momentId
+        val c = RecordEdits.saveMoment(data.byId[momentId], momentId, title, body, day, end, tags, now, group, ongoing, remind)
+        return data.withChange(c) to momentId
     }
 
     /** План становится одноразовой задачей на [day] (запись та же — история и id сохраняются). */
@@ -297,10 +276,7 @@ object Edits {
     /** Создать или изменить привычку; [rule] = null — каждый день. Новая ведётся с сегодняшнего дня. */
     fun saveHabit(data: PinData, id: String?, title: String, rule: RepeatRule?, remindAt: Int?, today: Long, now: Long): Pair<PinData, String> {
         val habitId = id ?: UUID.randomUUID().toString()
-        val old = data.byId[habitId]
-        val habit = (old ?: EntryEntity(id = habitId, type = EntryType.HABIT.name, title = "", repeatAnchor = today, createdAt = now, updatedAt = now))
-            .copy(title = title.trim(), repeatRule = rule?.let { RepeatRule.format(it) }, timeMinutes = remindAt, updatedAt = now)
-        return data.put(habit) to habitId
+        return data.withChange(RecordEdits.saveHabit(data.byId[habitId], habitId, title, rule, remindAt, today, now)) to habitId
     }
 
     /** Отметить привычку за [day] или снять отметку. Будущие дни не отмечаются. */
@@ -308,22 +284,7 @@ object Edits {
         if (day > today) return data
         val habit = data.byId[id] ?: return data
         val existing = data.journal.firstOrNull { it.entryId == id && it.event == JournalEvent.DONE && it.day == day }
-        val journal = if (existing != null) {
-            data.journal.withRemoved(existing)
-        } else {
-            data.journal + JournalEntity(
-                entryId = id,
-                event = JournalEvent.DONE,
-                day = day,
-                at = now,
-                kind = EntryType.HABIT.name,
-                priority = habit.priority,
-                rollovers = 0,
-                onTime = day == today,
-                occurrenceDay = day,
-            )
-        }
-        return PinData(data.entries, data.people, data.lists, journal, data.blobs)
+        return data.withChange(RecordEdits.toggleHabit(habit, day, today, existing, now) ?: return data)
     }
 
     /**

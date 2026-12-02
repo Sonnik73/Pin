@@ -64,14 +64,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.sonnik.pin.PinApp
-import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.engine.QuickAdd
 import com.sonnik.pin.engine.QuickAdd.QuickMarkKind
 import com.sonnik.pin.engine.QuickDraft
 import com.sonnik.pin.engine.RuText
 import kotlinx.coroutines.launch
-
-fun QuickDraft.toTaskDraft() = TaskDraft(title = title, day = day, timeMinutes = timeMinutes, priority = priority, tags = tags)
 
 /** Подсветка распознанного в поле: дата/время/«!» — акцентом, теги и список — вторым акцентом. */
 private class QuickAddHighlight(marks: List<com.sonnik.pin.engine.QuickAdd.QuickMark>, accent: androidx.compose.ui.graphics.Color, second: androidx.compose.ui.graphics.Color) :
@@ -306,8 +303,7 @@ class QuickAddActivity : ComponentActivity() {
                                     initialText = shared?.line.orEmpty(),
                                     onAdd = { d ->
                                         lifecycleScope.launch {
-                                            val listId = d.list?.let { repo.listIdFor(it) }
-                                            repo.create(d.toTaskDraft().copy(body = shared?.body.orEmpty(), listId = listId))
+                                            repo.quickAdd(d, shared?.body.orEmpty())
                                             if (shared != null) {
                                                 android.widget.Toast.makeText(this@QuickAddActivity, "Добавлено в Pin", android.widget.Toast.LENGTH_SHORT).show()
                                             }

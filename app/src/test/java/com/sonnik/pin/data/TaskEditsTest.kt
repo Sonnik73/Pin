@@ -1,7 +1,9 @@
 package com.sonnik.pin.data
 
 import com.sonnik.pin.engine.EntryType
+import com.sonnik.pin.engine.ListColor
 import com.sonnik.pin.engine.Priority
+import com.sonnik.pin.engine.QuickDraft
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.TaskStatus
 import java.time.LocalDate
@@ -282,5 +284,39 @@ class TaskEditsTest {
         val draft = TaskDraft("Отчёт", "текст", today, 18 * 60, Priority.HIGH, listOf("дом"), RepeatRule.parse("weekly mon"), remindBefore = 120, listId = "l1", reminders = listOf(120))
         val saved = TaskEdits.create(draft, t0, "1").entries.getValue("1")
         assertEquals(draft, TaskDraft.of(saved))
+    }
+
+    @Test
+    fun `быстрое добавление — задача, а «@дом» кладёт в похожий список или в новый`() {
+        var n = 0
+        val newId = { "n${++n}" }
+        val home = ListEntity("l1", "Дом", ListColor.RED.name, 0, createdAt = t0, updatedAt = t0)
+
+        // Список находится по имени без регистра — новый не создаётся.
+        val (found, id) = TaskEdits.quickAdd(listOf(home), QuickDraft("Купить хлеб @дом", today + 1, 18 * 60, Priority.HIGH, listOf("продукты"), list = "дом", recognized = listOf("завтра")), "", t0, newId)
+        assertEquals("n1", id)
+        assertEquals("l1", found.entries.getValue(id).listId)
+        assertEquals("Купить хлеб @дом", found.entries.getValue(id).title)
+        assertEquals(today + 1, found.entries.getValue(id).dueDay)
+        assertEquals(18 * 60, found.entries.getValue(id).timeMinutes)
+        assertEquals(Priority.HIGH.level, found.entries.getValue(id).priority)
+        assertEquals("продукты", found.entries.getValue(id).tags)
+        assertTrue(found.lists.isEmpty())
+        assertEquals(1, n)
+
+        // Незнакомое имя — новый список в конце порядка.
+        val (created, second) = TaskEdits.quickAdd(listOf(home), QuickDraft("Позвонить", today, list = "работа"), "заметка", t0 + 1, newId)
+        assertEquals("n3", second)
+        assertEquals("n2", created.lists.getValue("n2").id)
+        assertEquals("Работа", created.lists.getValue("n2").name)
+        assertEquals(1, created.lists.getValue("n2").sortOrder)
+        assertEquals("n2", created.entries.getValue(second).listId)
+        assertEquals("заметка", created.entries.getValue(second).body)
+
+        // Без списка — только задача, без описания — пустое.
+        val (plain, third) = TaskEdits.quickAdd(listOf(home), QuickDraft("Просто", today), "", t0 + 2, newId)
+        assertEquals("n4", third)
+        assertTrue(plain.lists.isEmpty())
+        assertNull(plain.entries.getValue(third).listId)
     }
 }
