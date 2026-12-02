@@ -1,6 +1,7 @@
 package com.sonnik.pin.desktop
 
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.data.bodyFor
 import com.sonnik.pin.data.JournalEvent
 import com.sonnik.pin.engine.Attachments
@@ -254,10 +255,10 @@ class EditsTest {
 
     @Test
     fun `человек с днём рождения и удаление вместе с ним`() {
-        val (d, pid) = Edits.savePerson(data(), null, "Аня", "жена", "любит тюльпаны", Edits.Birthday(11, 29, 1975), listOf(7, 1), today, t0)
+        val (d, pid) = Edits.savePerson(data(), null, "Аня", "жена", "любит тюльпаны", RecordEdits.Birthday(11, 29, 1975), listOf(7, 1), today, t0)
         val read = roundTrip(d)
         assertEquals("WIFE", read.people.single().relation)
-        assertEquals(Edits.Birthday(11, 29, 1975), Edits.birthdayOf(read, pid))
+        assertEquals(RecordEdits.Birthday(11, 29, 1975), Edits.birthdayOf(read, pid))
         val bday = read.entries.single { it.entryType == EntryType.BIRTHDAY }
         assertEquals(LocalDate.of(2026, 11, 29).toEpochDay(), bday.dueDay)
         assertEquals("Аня", read.monthEvents(today, today + 30).single().name)
@@ -295,8 +296,8 @@ class EditsTest {
 
     @Test
     fun `день рождения из поля`() {
-        assertEquals(Edits.Birthday(11, 29, 1975), parseBirthday("29.11.1975"))
-        assertEquals(Edits.Birthday(2, 29, null), parseBirthday("29.02"))
+        assertEquals(RecordEdits.Birthday(11, 29, 1975), parseBirthday("29.11.1975"))
+        assertEquals(RecordEdits.Birthday(2, 29, null), parseBirthday("29.02"))
         assertNull(parseBirthday("31.02.2001"))
     }
 
@@ -353,7 +354,7 @@ class EditsTest {
     @Test
     fun `подарки, праздники и списки`() {
         val (d, pid) = Edits.savePerson(data(), null, "Аня", "жена", "", null, emptyList(), today, t0)
-        val (d2, gid) = Edits.saveGift(d, null, Edits.Gift("Шарф", pid, null, "1500", "", com.sonnik.pin.engine.GiftStatus.IDEA), t0 + 1)
+        val (d2, gid) = Edits.saveGift(d, null, RecordEdits.GiftDraft("Шарф", pid, null, "1500", "", com.sonnik.pin.engine.GiftStatus.IDEA), t0 + 1)
         val bought = roundTrip(Edits.setGiftStatus(d2, gid, com.sonnik.pin.engine.GiftStatus.BOUGHT, t0 + 2))
         assertEquals("BOUGHT", bought.byId.getValue(gid).giftStatus)
         assertEquals("1500", bought.byId.getValue(gid).price)
@@ -380,7 +381,7 @@ class EditsTest {
 
     @Test
     fun `напоминания о задаче, поводы и сводка`() {
-        val (d, pid) = Edits.savePerson(data(), null, "Аня", "жена", "", Edits.Birthday(11, 5, 1990), listOf(1), today, t0)
+        val (d, pid) = Edits.savePerson(data(), null, "Аня", "жена", "", RecordEdits.Birthday(11, 5, 1990), listOf(1), today, t0)
         val (d2, id) = Edits.create(d, Draft("Позвонить", day = today - 1, timeMinutes = 18 * 60), t0)
         val snaps = d2.openSnapshots(today)
         // Вчерашняя задача переехала на сегодня — и напоминание тоже на сегодня в 18:00.
@@ -408,7 +409,7 @@ class EditsTest {
         assertEquals(setOf("Аня", "Мама"), read.people.map { it.name }.toSet())
         val mom = read.people.single { it.name == "Мама" }
         assertEquals("своя заметка", mom.note)
-        assertEquals(Edits.Birthday(3, 4, null), Edits.birthdayOf(read, mom.id))
+        assertEquals(RecordEdits.Birthday(3, 4, null), Edits.birthdayOf(read, mom.id))
         // Повторный импорт ничего не задваивает.
         assertEquals(0, Edits.importPeople(read, parsed.people, today, t0 + 2).second)
         // И обратно в файл.

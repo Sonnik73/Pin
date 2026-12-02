@@ -54,6 +54,7 @@ import androidx.compose.ui.window.rememberDialogState
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.JournalEvent
 import com.sonnik.pin.data.PersonEntity
+import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.GiftStatus
@@ -78,7 +79,7 @@ import kotlinx.coroutines.launch
 // ---------- Люди ----------
 
 /** Человек для списка: ближайший день рождения и сколько до него. */
-internal data class PersonRow(val person: PersonEntity, val birthday: Edits.Birthday?, val nextDay: Long?)
+internal data class PersonRow(val person: PersonEntity, val birthday: RecordEdits.Birthday?, val nextDay: Long?)
 
 internal fun personRows(data: PinData, today: Long): List<PersonRow> =
     data.people.filter { !it.deleted }.map { p ->
@@ -208,14 +209,14 @@ internal fun PeoplePane(data: PinData, today: Long, store: PinStore?) {
 }
 
 /** «29.11.1975» или «29.11» → день рождения. */
-internal fun parseBirthday(text: String): Edits.Birthday? {
+internal fun parseBirthday(text: String): RecordEdits.Birthday? {
     val m = Regex("""^\s*(\d{1,2})[./-](\d{1,2})(?:[./-](\d{4}))?\s*$""").matchEntire(text) ?: return null
     val d = m.groupValues[1].toInt()
     val mo = m.groupValues[2].toInt()
     val y = m.groupValues[3].toIntOrNull()
     // 29 февраля проверяем на високосном годе.
     val ok = runCatching { LocalDate.of(y ?: 2024, mo, d) }.isSuccess
-    return if (ok) Edits.Birthday(mo, d, y) else null
+    return if (ok) RecordEdits.Birthday(mo, d, y) else null
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -224,10 +225,10 @@ internal fun PersonContent(
     data: PinData,
     id: String?,
     today: Long,
-    onSave: (String, String, String, Edits.Birthday?, List<Int>) -> Unit,
+    onSave: (String, String, String, RecordEdits.Birthday?, List<Int>) -> Unit,
     onDelete: (String) -> Unit,
     onClose: () -> Unit,
-    onSaveGift: (String?, Edits.Gift) -> Unit = { _, _ -> },
+    onSaveGift: (String?, RecordEdits.GiftDraft) -> Unit = { _, _ -> },
     onGiftStatus: (String, GiftStatus) -> Unit = { _, _ -> },
     onDeleteGift: (String) -> Unit = {},
 ) {
@@ -345,7 +346,7 @@ internal fun occasionTitle(data: PinData, occasionId: String?): String? {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun GiftContent(data: PinData, person: PersonEntity, id: String?, onSave: (Edits.Gift) -> Unit, onDelete: () -> Unit, onClose: () -> Unit) {
+internal fun GiftContent(data: PinData, person: PersonEntity, id: String?, onSave: (RecordEdits.GiftDraft) -> Unit, onDelete: () -> Unit, onClose: () -> Unit) {
     val gift = id?.let(data.byId::get)
     val birthday = data.entries.firstOrNull { !it.deleted && it.entryType == EntryType.BIRTHDAY && it.personId == person.id }
     var title by remember(id) { mutableStateOf(gift?.title ?: "") }
@@ -363,7 +364,7 @@ internal fun GiftContent(data: PinData, person: PersonEntity, id: String?, onSav
             OutlinedButton(onClick = onClose) { Text("Отмена") }
             Button(
                 enabled = title.isNotBlank(),
-                onClick = { onSave(Edits.Gift(title, person.id, occasion, price, link, GiftStatus.parse(gift?.giftStatus), gift?.body ?: "")) },
+                onClick = { onSave(RecordEdits.GiftDraft(title, person.id, occasion, price, link, GiftStatus.parse(gift?.giftStatus), gift?.body ?: "")) },
             ) { Text("Сохранить") }
         },
     ) {

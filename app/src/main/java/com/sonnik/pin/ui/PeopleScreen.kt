@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.data.PinRepository
+import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.GiftStatus
 import com.sonnik.pin.engine.Occasions
@@ -221,9 +222,9 @@ fun PeopleScreen(
 fun PersonScreen(
     ui: PinUi,
     personId: String?,
-    onSave: (name: String, relation: String, note: String, birthday: PinRepository.Birthday?, remindDays: List<Int>) -> Unit,
+    onSave: (name: String, relation: String, note: String, birthday: RecordEdits.Birthday?, remindDays: List<Int>) -> Unit,
     onDelete: () -> Unit,
-    onSaveGift: (String?, PinRepository.GiftDraft) -> Unit,
+    onSaveGift: (String?, RecordEdits.GiftDraft) -> Unit,
     onGiftStatus: (String, GiftStatus) -> Unit,
     onDeleteEntry: (String) -> Unit,
     onClose: () -> Unit,
@@ -253,7 +254,7 @@ fun PersonScreen(
             name,
             Relation.key(if (customRelation) customText else relation),
             note,
-            parsedDate?.let { PinRepository.Birthday(it.month, it.day, it.year) },
+            parsedDate?.let { RecordEdits.Birthday(it.month, it.day, it.year) },
             Occasions.parseRemindDays(remind),
         )
         onClose()
@@ -426,7 +427,7 @@ private fun GiftDialog(
     ui: PinUi,
     person: PersonEntity,
     gift: EntryEntity?,
-    onSave: (PinRepository.GiftDraft) -> Unit,
+    onSave: (RecordEdits.GiftDraft) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -473,7 +474,7 @@ private fun GiftDialog(
                 enabled = title.isNotBlank(),
                 onClick = {
                     onSave(
-                        PinRepository.GiftDraft(
+                        RecordEdits.GiftDraft(
                             title = title,
                             personId = person.id,
                             occasionId = occasion,

@@ -7,6 +7,8 @@ import com.sonnik.pin.data.JournalEntity
 import com.sonnik.pin.data.JournalEvent
 import com.sonnik.pin.data.ListEntity
 import com.sonnik.pin.data.MdFiles
+import com.sonnik.pin.data.RecordEdits
+import com.sonnik.pin.data.RecordEdits.GiftDraft
 import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.data.TaskEdits
 import com.sonnik.pin.data.momentEntry
@@ -18,21 +20,14 @@ import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.GiftStatus
-import com.sonnik.pin.engine.Holidays
-import com.sonnik.pin.engine.ImportAction
 import com.sonnik.pin.engine.PeopleImport
-import com.sonnik.pin.engine.Search
 import com.sonnik.pin.engine.SharedPerson
 import com.sonnik.pin.engine.ListColor
-import com.sonnik.pin.engine.Lists
-import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.QuickDraft
-import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Rollover
-import com.sonnik.pin.engine.TaskListRef
 import com.sonnik.pin.engine.Tags
 import java.time.ZoneId
 import java.util.UUID
@@ -48,6 +43,7 @@ typealias Draft = TaskDraft
 object Edits {
     private fun PinData.with(
         entries: List<EntryEntity> = this.entries,
+        people: List<PersonEntity> = this.people,
         lists: List<ListEntity> = this.lists,
         journal: List<JournalEntity> = this.journal,
         blobs: Map<String, ByteArray> = this.blobs,
@@ -56,11 +52,21 @@ object Edits {
     private fun PinData.put(e: EntryEntity): PinData =
         with(entries = if (byId.containsKey(e.id)) entries.map { if (it.id == e.id) e else it } else entries + e)
 
-    /** Применить общее правило: записи, снятые события журнала с «надгробиями», новые события. */
+    /** Применить общее правило: записи, люди и списки, снятые события журнала с «надгробиями», новые события. */
     private fun PinData.withChange(c: Change): PinData {
-        val fresh = c.entries.values
-        val entries = if (fresh.isEmpty()) this.entries else this.entries.map { e -> c.entries[e.id] ?: e } + fresh.filter { it.id !in byId }
-        return with(entries = entries, journal = c.removed.fold(journal) { acc, e -> acc.withRemoved(e) } + c.added)
+        // Новое встаёт на место прежнего с тем же id или в конец; нетронутое не копируется.
+        fun <T> List<T>.replaced(fresh: Map<String, T>, id: (T) -> String): List<T> {
+            if (fresh.isEmpty()) return this
+            val known = mapTo(HashSet(), id)
+            return map { fresh[id(it)] ?: it } + fresh.values.filter { id(it) !in known }
+        }
+        val journal = if (c.removed.isEmpty() && c.added.isEmpty()) this.journal else c.removed.fold(this.journal) { acc, e -> acc.withRemoved(e) } + c.added
+        return with(
+            entries = entries.replaced(c.entries) { it.id },
+            people = people.replaced(c.people) { it.id },
+            lists = lists.replaced(c.lists) { it.id },
+            journal = journal,
+        )
     }
 
     /**
@@ -86,21 +92,6 @@ object Edits {
         var current = data
         val listId = d.list?.let { name -> listIdFor(current, name, now).also { current = it.first }.second }
         return create(current, Draft(title = d.title, day = d.day, timeMinutes = d.timeMinutes, priority = d.priority, tags = d.tags, listId = listId), now)
-    }
-
-    fun listIdFor(data: PinData, name: String, now: Long): Pair<PinData, String> {
-        val live = data.lists.filter { !it.deleted }
-        Lists.match(live.map { TaskListRef(it.id, it.name) }, name)?.let { return data to it.id }
-        val id = UUID.randomUUID().toString()
-        val list = ListEntity(
-            id = id,
-            name = name.trim().replaceFirstChar { it.titlecase() },
-            color = ListColor.next(live.map { it.color }).name,
-            sortOrder = (live.maxOfOrNull { it.sortOrder } ?: -1) + 1,
-            createdAt = now,
-            updatedAt = now,
-        )
-        return data.with(lists = data.lists + list) to id
     }
 
     /** Правка — поверх записи на сегодня: смена даты или правила повтора — новый план (исходный день и счётчик переносов сбрасываются). */
@@ -192,217 +183,97 @@ object Edits {
     // ---------- Люди и дни рождения ----------
 
     /** День рождения: год может быть неизвестен. */
-    data class Birthday(val month: Int, val day: Int, val year: Int?)
 
     /** День рождения человека из его записи BIRTHDAY. */
-    fun birthdayOf(data: PinData, personId: String): Birthday? {
-        val e = data.entries.firstOrNull { !it.deleted && it.entryType == EntryType.BIRTHDAY && it.personId == personId } ?: return null
-        val rule = e.rule as? RepeatRule.Yearly ?: return null
-        return Birthday(rule.month, rule.day, e.birthYear)
-    }
+    fun birthdayOf(data: PinData, personId: String): RecordEdits.Birthday? = RecordEdits.birthdayOf(data.entries, personId)
 
-    /** Сохранить человека и его день рождения (null — без дня рождения), как savePerson на телефоне. */
+    /** Сохранить человека и его день рождения (null — без дня рождения). */
     fun savePerson(
-        data: PinData,
-        id: String?,
-        name: String,
-        relation: String,
-        note: String,
-        birthday: Birthday?,
-        remindDays: List<Int>,
-        today: Long,
-        now: Long,
+        data: PinData, id: String?, name: String, relation: String, note: String, birthday: RecordEdits.Birthday?, remindDays: List<Int>, today: Long, now: Long,
     ): Pair<PinData, String> {
-        val personId = id ?: UUID.randomUUID().toString()
-        val old = data.people.firstOrNull { it.id == personId }
-        val person = (old ?: PersonEntity(personId, name, Relation.key(relation), createdAt = now, updatedAt = now))
-            .copy(name = name.trim(), relation = Relation.key(relation), note = note, updatedAt = now, deleted = false)
-        var result = data.withPeople(if (old == null) data.people + person else data.people.map { if (it.id == personId) person else it })
-        val existing = result.entries.firstOrNull { it.entryType == EntryType.BIRTHDAY && it.personId == personId }
-        if (birthday == null) {
-            existing?.let { result = result.put(it.copy(deleted = true, updatedAt = now)) }
-        } else {
-            val rule = RepeatRule.Yearly(birthday.month, birthday.day)
-            val ruleText = RepeatRule.format(rule)
-            val sameDate = existing != null && !existing.deleted && existing.repeatRule == ruleText
-            val first = rule.nextAfter(today - 1, today)
-            val base = existing ?: EntryEntity(
-                id = UUID.randomUUID().toString(),
-                type = EntryType.BIRTHDAY.name,
-                title = "",
-                personId = personId,
-                createdAt = now,
-                updatedAt = now,
-            )
-            result = result.put(
-                base.copy(
-                    title = "Поздравить: ${name.trim()}",
-                    dueDay = if (sameDate) base.dueDay else first,
-                    originalDay = if (sameDate) base.originalDay else first,
-                    repeatRule = ruleText,
-                    repeatAnchor = if (sameDate) base.repeatAnchor else first,
-                    birthYear = birthday.year,
-                    remindDays = Occasions.formatRemindDays(remindDays),
-                    priority = Priority.HIGH.level,
-                    deleted = false,
-                    updatedAt = now,
-                ),
-            )
-        }
-        return result to personId
+        val (c, personId) =
+            RecordEdits.savePerson(peopleBook(data), id, name, relation, note, birthday, remindDays, today, now) { UUID.randomUUID().toString() }
+        return data.withChange(c) to personId
     }
 
     /** Удалить человека вместе с его днём рождения и подарками (пометкой). */
     fun deletePerson(data: PinData, id: String, now: Long): PinData {
         val person = data.people.firstOrNull { it.id == id } ?: return data
-        val people = data.people.map { if (it.id == id) person.copy(deleted = true, updatedAt = now) else it }
-        val entries = data.entries.map { if (it.personId == id && !it.deleted) it.copy(deleted = true, updatedAt = now) else it }
-        return PinData(entries, people, data.lists, data.journal, data.blobs)
+        return data.withChange(RecordEdits.deletePerson(person, data.entries.filter { it.personId == id }, now))
     }
 
-    private fun PinData.withPeople(people: List<PersonEntity>) = PinData(entries, people, lists, journal, blobs)
+    private fun peopleBook(data: PinData) = RecordEdits.PeopleBook(data.people, data.entries)
 
-    /** Имя → есть ли день рождения: для плана импорта (как на телефоне). */
-    fun peopleBirthdays(data: PinData): Map<String, Boolean> {
-        val withBirthday = data.entries.filter { it.entryType == EntryType.BIRTHDAY && !it.deleted }.mapNotNull { it.personId }.toSet()
-        return data.people.filter { !it.deleted }.associate { it.name to (it.id in withBirthday) }
-    }
+    /** Имя → есть ли день рождения: для плана импорта. */
+    fun peopleBirthdays(data: PinData): Map<String, Boolean> = RecordEdits.peopleBirthdays(peopleBook(data))
 
     /** Люди для «Поделиться»: имя, категория, заметка, день рождения и напоминания. */
-    fun sharedPeople(data: PinData, ids: Collection<String>): List<SharedPerson> =
-        data.people.filter { !it.deleted && it.id in ids }.sortedBy { it.name }.map { p ->
-            val b = data.entries.firstOrNull { it.entryType == EntryType.BIRTHDAY && !it.deleted && it.personId == p.id }
-            val rule = b?.rule as? RepeatRule.Yearly
-            SharedPerson(p.name, p.relation, p.note, rule?.month, rule?.day, b?.birthYear, b?.let { Occasions.parseRemindDays(it.remindDays) }.orEmpty())
-        }
+    fun sharedPeople(data: PinData, ids: Collection<String>): List<SharedPerson> = RecordEdits.sharedPeople(peopleBook(data), ids)
 
     /** Добавить выбранных людей из файла по плану [PeopleImport.plan]: новых — целиком, у своих — только день рождения. */
     fun importPeople(data: PinData, items: List<SharedPerson>, today: Long, now: Long): Pair<PinData, Int> {
-        var result = data
-        var done = 0
-        for ((p, action) in PeopleImport.plan(peopleBirthdays(data), items)) {
-            val birthday = if (p.hasBirthday) Birthday(p.month!!, p.day!!, p.year) else null
-            val remind = p.remindDays.ifEmpty { listOf(7, 1) }
-            when (action) {
-                ImportAction.ADD -> result = savePerson(result, null, p.name, p.relation, p.note, birthday, remind, today, now).first
-                ImportAction.ADD_BIRTHDAY -> {
-                    val own = result.people.firstOrNull { !it.deleted && Search.normalize(it.name) == Search.normalize(p.name) } ?: continue
-                    result = savePerson(result, own.id, own.name, own.relation, own.note, birthday, remind, today, now).first
-                }
-                ImportAction.SKIP -> continue
-            }
-            done++
-        }
-        return result to done
+        val (c, done) = RecordEdits.importPeople(peopleBook(data), items, today, now) { UUID.randomUUID().toString() }
+        return data.withChange(c) to done
     }
 
     // ---------- Подарки ----------
 
-    data class Gift(
-        val title: String,
-        val personId: String?,
-        val occasionId: String?,
-        val price: String,
-        val link: String,
-        val status: GiftStatus,
-        val body: String = "",
-    )
 
-    fun saveGift(data: PinData, id: String?, gift: Gift, now: Long): Pair<PinData, String> {
+    fun saveGift(data: PinData, id: String?, gift: RecordEdits.GiftDraft, now: Long): Pair<PinData, String> {
         val giftId = id ?: UUID.randomUUID().toString()
-        val old = data.byId[giftId]
-        val e = (old ?: EntryEntity(id = giftId, type = EntryType.GIFT.name, title = "", createdAt = now, updatedAt = now)).copy(
-            title = gift.title.trim(),
-            personId = gift.personId,
-            occasionId = gift.occasionId,
-            price = gift.price.trim().ifEmpty { null },
-            link = gift.link.trim().ifEmpty { null },
-            giftStatus = gift.status.name,
-            body = gift.body,
-            updatedAt = now,
-        )
-        return data.put(e) to giftId
+        return data.withChange(RecordEdits.saveGift(data.byId[giftId], giftId, gift, now)) to giftId
     }
 
     fun setGiftStatus(data: PinData, id: String, status: GiftStatus, now: Long): PinData {
         val old = data.byId[id] ?: return data
-        return data.put(old.copy(giftStatus = status.name, updatedAt = now))
+        return data.withChange(RecordEdits.setGiftStatus(old, status, now))
     }
 
     // ---------- Праздники ----------
 
     /** Свой праздник (или правка своего): дата каждый год. Дни напоминания — как на телефоне, по умолчанию за день. */
-    fun saveHoliday(data: PinData, id: String?, title: String, month: Int, day: Int, today: Long, now: Long, remindDays: List<Int> = listOf(1)): PinData {
-        val rule = RepeatRule.Yearly(month, day)
-        val first = rule.nextAfter(today - 1, today)
-        val old = id?.let(data.byId::get)
-        return data.put(
-            (old ?: EntryEntity(id = UUID.randomUUID().toString(), type = EntryType.HOLIDAY.name, title = "", createdAt = now, updatedAt = now))
-                .copy(
-                    title = title.trim(), dueDay = first, originalDay = first, repeatRule = RepeatRule.format(rule), repeatAnchor = first,
-                    remindDays = Occasions.formatRemindDays(remindDays), updatedAt = now,
-                ),
-        )
+    fun saveHoliday(
+        data: PinData, id: String?, title: String, month: Int, day: Int, today: Long, now: Long, remindDays: List<Int> = listOf(1),
+    ): PinData {
+        val holidayId = id ?: UUID.randomUUID().toString()
+        return data.withChange(RecordEdits.saveHoliday(id?.let(data.byId::get), holidayId, title, month, day, remindDays, today, now))
     }
 
     /** Включить или выключить запись (праздник): данные остаются. */
     fun setDisabled(data: PinData, id: String, disabled: Boolean, now: Long): PinData {
         val old = data.byId[id] ?: return data
-        return data.put(old.copy(disabled = disabled, updatedAt = now))
+        return data.withChange(RecordEdits.setDisabled(old, disabled, now))
     }
 
-    /**
-     * Встроенные праздники РФ, которых ещё нет в файле, — как на телефоне (те же id, поэтому телефон не задвоит).
-     * Выключенные не трогаются.
-     */
-    fun seedHolidays(data: PinData, today: Long, now: Long): PinData {
-        var result = data
-        for (h in Holidays.RU) {
-            if (result.byId.containsKey(h.entryId)) continue
-            val first = h.rule.nextAfter(today - 1, today)
-            result = result.put(
-                EntryEntity(
-                    // remindDays = «за день» — как seedHolidays на телефоне, чтобы напоминания не зависели от того, какое устройство засеяло первым.
-                    id = h.entryId, type = EntryType.HOLIDAY.name, title = h.title, dueDay = first, originalDay = first,
-                    repeatRule = RepeatRule.format(h.rule), repeatAnchor = first, remindDays = "1", createdAt = now, updatedAt = now,
-                ),
-            )
-        }
-        return result
-    }
+    /** Встроенные праздники РФ, которых ещё нет в файле (те же id, поэтому телефон не задвоит). Выключенные не трогаются. */
+    fun seedHolidays(data: PinData, today: Long, now: Long): PinData =
+        data.withChange(RecordEdits.seedHolidays(data.byId.keys, today, now))
 
     // ---------- Списки ----------
 
     fun saveList(data: PinData, id: String?, name: String, color: ListColor, now: Long): Pair<PinData, String> {
         val listId = id ?: UUID.randomUUID().toString()
-        val old = data.lists.firstOrNull { it.id == listId }
-        val order = old?.sortOrder ?: ((data.lists.maxOfOrNull { it.sortOrder } ?: -1) + 1)
-        val list = (old ?: ListEntity(listId, name, color.name, order, createdAt = now, updatedAt = now))
-            .copy(name = name.trim(), color = color.name, updatedAt = now, deleted = false)
-        return data.with(lists = if (old == null) data.lists + list else data.lists.map { if (it.id == listId) list else it }) to listId
+        val c = RecordEdits.saveList(data.lists.firstOrNull { it.id == listId }, listId, name, color, data.lists.maxOfOrNull { it.sortOrder } ?: -1, now)
+        return data.withChange(c) to listId
+    }
+
+    /** Список по имени из «@дом»: похожий существующий или новый. */
+    fun listIdFor(data: PinData, name: String, now: Long): Pair<PinData, String> {
+        val (c, id) = RecordEdits.listIdFor(data.lists, name, now) { UUID.randomUUID().toString() }
+        return data.withChange(c) to id
     }
 
     /** Удалить список: задачи остаются, только без списка. */
     fun deleteList(data: PinData, id: String, now: Long): PinData {
         val old = data.lists.firstOrNull { it.id == id } ?: return data
-        val lists = data.lists.map { if (it.id == id) old.copy(deleted = true, updatedAt = now) else it }
-        val entries = data.entries.map { if (it.listId == id) it.copy(listId = null, updatedAt = now) else it }
-        return data.with(entries = entries, lists = lists)
+        return data.withChange(RecordEdits.deleteList(old, data.entries.filter { it.listId == id }, now))
     }
 
     // ---------- Планы ----------
 
     fun savePlan(data: PinData, id: String?, title: String, body: String, scope: PlanScope, tags: List<String>, now: Long): Pair<PinData, String> {
         val planId = id ?: UUID.randomUUID().toString()
-        val old = data.byId[planId]
-        val plan = (old ?: EntryEntity(id = planId, type = EntryType.PLAN.name, title = "", createdAt = now, updatedAt = now)).copy(
-            title = title.trim(),
-            body = body,
-            planScope = PlanScope.format(scope),
-            tags = Tags.normalize(tags),
-            updatedAt = now,
-        )
-        return data.put(plan) to planId
+        return data.withChange(RecordEdits.savePlan(data.byId[planId], planId, title, body, scope, tags, now)) to planId
     }
 
     /** Важная дата или период ([end] — последний день; null — один день), как saveMoment на телефоне. */

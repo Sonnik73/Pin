@@ -27,9 +27,9 @@ interface EntryDao {
     @Query("SELECT * FROM entries")
     suspend fun allWithDeleted(): List<EntryEntity>
 
-    /** День рождения человека (включая удалённый — чтобы воскресить, а не задвоить). */
-    @Query("SELECT * FROM entries WHERE personId = :personId AND type = 'BIRTHDAY' LIMIT 1")
-    suspend fun birthdayOf(personId: String): EntryEntity?
+    /** Дни рождения всех людей, включая удалённые (чтобы воскресить, а не задвоить), — снимок справочника для общих правил (RecordEdits.PeopleBook). */
+    @Query("SELECT * FROM entries WHERE type = 'BIRTHDAY'")
+    suspend fun birthdays(): List<EntryEntity>
 
     /** Всё человека (день рождения, подарки) — включая помеченные удалёнными. */
     @Query("SELECT * FROM entries WHERE personId = :personId")

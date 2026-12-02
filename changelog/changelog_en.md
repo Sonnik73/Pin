@@ -1,5 +1,9 @@
 # Pin changelog
 
+## 1.00
+
+- The second stage of the rework begun in 0.99: the rules for people and birthdays, holidays, gifts, plans and lists (projects) are now written once and shared by the phone and Pin for Windows too — those duplicate copies are gone. On the phone such edits are applied in a single transaction, like tasks. Behavior is unchanged, and the data and sync files keep the same format. One stage remains: habits, focus, attachments and quick add.
+
 ## 0.99
 
 - Internal rework: the task rules — create, edit, delete, complete and undo, skip an occurrence, move to a day, send to plans and back, description, importance, list — are now written once and shared by the phone and Pin for Windows. Until now every edit lived in two copies, so each fix had to be made twice. Behavior is unchanged: the same actions give the same result, and the data and sync files keep the same format. This is the first of three stages: people and birthdays, gifts, lists, habits and focus are unified the same way next.

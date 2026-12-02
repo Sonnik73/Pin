@@ -1,0 +1,282 @@
+package com.sonnik.pin.data
+
+import com.sonnik.pin.engine.EntryType
+import com.sonnik.pin.engine.GiftStatus
+import com.sonnik.pin.engine.Holidays
+import com.sonnik.pin.engine.ImportAction
+import com.sonnik.pin.engine.ListColor
+import com.sonnik.pin.engine.Lists
+import com.sonnik.pin.engine.Occasions
+import com.sonnik.pin.engine.PeopleImport
+import com.sonnik.pin.engine.PlanScope
+import com.sonnik.pin.engine.Priority
+import com.sonnik.pin.engine.Relation
+import com.sonnik.pin.engine.RepeatRule
+import com.sonnik.pin.engine.Search
+import com.sonnik.pin.engine.SharedPerson
+import com.sonnik.pin.engine.Tags
+import com.sonnik.pin.engine.TaskListRef
+
+/**
+ * Правила остальных записей — люди и дни рождения, праздники, подарки, планы, списки — «что есть → что записать»,
+ * одна копия для телефона и Windows (как [TaskEdits] у задач). Чистые функции: на выходе [Change],
+ * обстановка (транзакция, время изменения, уведомления) остаётся платформе.
+ */
+object RecordEdits {
+    // ---------- Люди и дни рождения ----------
+
+    /** День рождения: месяц, число и (необязательно) год. */
+    data class Birthday(val month: Int, val day: Int, val year: Int?)
+
+    /**
+     * Справочник людей, как его видят правила: люди и их дни рождения, включая удалённые — удалённого человека
+     * или день рождения правило воскрешает, а не задаёт двойника. Вычитывается целиком: таблицы крошечные.
+     */
+    class PeopleBook(people: List<PersonEntity>, birthdays: List<EntryEntity>) {
+        val people: List<PersonEntity> = people
+        private val byId = HashMap<String, PersonEntity>().also { m -> people.forEach { m.putIfAbsent(it.id, it) } }
+
+        /** День рождения человека по id человека — запись BIRTHDAY, включая удалённую. */
+        private val birthday = HashMap<String, EntryEntity>().also { m ->
+            birthdays.filter { it.entryType == EntryType.BIRTHDAY }.forEach { e -> e.personId?.let { m.putIfAbsent(it, e) } }
+        }
+
+        /** Живые люди — в порядке справочника. */
+        val live: List<PersonEntity> get() = people.filter { !it.deleted }
+
+        fun person(id: String): PersonEntity? = byId[id]
+
+        fun birthdayOf(personId: String): EntryEntity? = birthday[personId]
+    }
+
+    /** Сохранить человека и его день рождения (null — без дня рождения). [relation] — имя встроенной категории ([Relation]) или своя текстом. */
+    fun savePerson(
+        book: PeopleBook, id: String?, name: String, relation: String, note: String, birthday: Birthday?, remindDays: List<Int>,
+        today: Long, now: Long, newId: () -> String,
+    ): Pair<Change, String> {
+        val c = Change()
+        return c to personInto(c, book, id, name, relation, note, birthday, remindDays, today, now, newId)
+    }
+
+    /** Пишет человека в [c] и возвращает id человека. */
+    private fun personInto(
+        c: Change, book: PeopleBook, id: String?, name: String, relation: String, note: String, birthday: Birthday?, remindDays: List<Int>,
+        today: Long, now: Long, newId: () -> String,
+    ): String {
+        val personId = id ?: newId()
+        c.put(
+            (book.person(personId) ?: PersonEntity(personId, name, Relation.key(relation), createdAt = now, updatedAt = now))
+                .copy(name = name.trim(), relation = Relation.key(relation), note = note, updatedAt = now, deleted = false),
+        )
+        val existing = book.birthdayOf(personId)
+        if (birthday == null) {
+            existing?.let { c.put(it.copy(deleted = true, updatedAt = now)) }
+        } else {
+            val rule = RepeatRule.Yearly(birthday.month, birthday.day)
+            val ruleText = RepeatRule.format(rule)
+            // Та же дата — запись остаётся на своём повторе; другая — встаёт на ближайший с сегодняшнего дня.
+            val sameDate = existing != null && !existing.deleted && existing.repeatRule == ruleText
+            val first = rule.nextAfter(today - 1, today)
+            val base = existing ?: EntryEntity(
+                id = newId(), type = EntryType.BIRTHDAY.name, title = "", personId = personId, createdAt = now, updatedAt = now,
+            )
+            c.put(
+                base.copy(
+                    title = "Поздравить: ${name.trim()}",
+                    dueDay = if (sameDate) base.dueDay else first,
+                    originalDay = if (sameDate) base.originalDay else first,
+                    repeatRule = ruleText,
+                    repeatAnchor = if (sameDate) base.repeatAnchor else first,
+                    birthYear = birthday.year,
+                    remindDays = Occasions.formatRemindDays(remindDays),
+                    priority = Priority.HIGH.level,
+                    deleted = false,
+                    updatedAt = now,
+                ),
+            )
+        }
+        return personId
+    }
+
+    /** Удалить человека вместе с его днём рождения и подарками (пометкой). [own] — всё человека, включая удалённое; уже удалённое не трогается. */
+    fun deletePerson(person: PersonEntity, own: List<EntryEntity>, now: Long): Change {
+        val c = Change().put(person.copy(deleted = true, updatedAt = now))
+        for (e in own) if (!e.deleted) c.put(e.copy(deleted = true, updatedAt = now))
+        return c
+    }
+
+    /** День рождения человека из его записи BIRTHDAY; null — дня рождения нет или запись не yearly-правило. */
+    fun birthdayOf(entries: List<EntryEntity>, personId: String): Birthday? {
+        val e = entries.firstOrNull { !it.deleted && it.entryType == EntryType.BIRTHDAY && it.personId == personId } ?: return null
+        val rule = e.rule as? RepeatRule.Yearly ?: return null
+        return Birthday(rule.month, rule.day, e.birthYear)
+    }
+
+    /** Имя → есть ли день рождения: для плана импорта. */
+    fun peopleBirthdays(book: PeopleBook): Map<String, Boolean> {
+        val withBirthday = book.people.mapNotNull { p -> p.id.takeIf { id -> book.birthdayOf(id)?.deleted == false } }.toSet()
+        return book.live.associate { it.name to (it.id in withBirthday) }
+    }
+
+    /** Люди для «Поделиться»: имя, кто это, заметка, день рождения и напоминания. Подарки не передаются. */
+    fun sharedPeople(book: PeopleBook, ids: Collection<String>): List<SharedPerson> =
+        book.live.filter { it.id in ids }.sortedBy { it.name }.map { p ->
+            val b = book.birthdayOf(p.id)?.takeIf { !it.deleted }
+            val rule = b?.rule as? RepeatRule.Yearly
+            SharedPerson(
+                name = p.name,
+                relation = p.relation,
+                note = p.note,
+                month = rule?.month,
+                day = rule?.day,
+                year = b?.birthYear,
+                remindDays = b?.let { Occasions.parseRemindDays(it.remindDays) }.orEmpty(),
+            )
+        }
+
+    /** Добавить людей из файла по плану [PeopleImport.plan]: новых — целиком, у своих — только день рождения. Возвращает изменения и сколько добавлено или дополнено. */
+    fun importPeople(book: PeopleBook, items: List<SharedPerson>, today: Long, now: Long, newId: () -> String): Pair<Change, Int> {
+        val plan = PeopleImport.plan(peopleBirthdays(book), items)
+        val people = book.live
+        val c = Change()
+        var done = 0
+        for ((p, action) in plan) {
+            val birthday = if (p.hasBirthday) Birthday(p.month!!, p.day!!, p.year) else null
+            val remind = p.remindDays.ifEmpty { listOf(7, 1) }
+            when (action) {
+                ImportAction.ADD -> personInto(c, book, null, p.name, p.relation, p.note, birthday, remind, today, now, newId)
+                ImportAction.ADD_BIRTHDAY -> {
+                    val own = people.firstOrNull { Search.normalize(it.name) == Search.normalize(p.name) } ?: continue
+                    personInto(c, book, own.id, own.name, own.relation, own.note, birthday, remind, today, now, newId)
+                }
+                ImportAction.SKIP -> continue
+            }
+            done++
+        }
+        return c to done
+    }
+
+    // ---------- Подарки ----------
+
+    /** Поля, которые пользователь задаёт в редакторе подарка. */
+    data class GiftDraft(
+        val title: String,
+        val personId: String?,
+        val occasionId: String?,
+        val price: String,
+        val link: String,
+        val status: GiftStatus,
+        val body: String = "",
+    )
+
+    /** Сохранить подарок; [old] = null — новый с id [id]. */
+    fun saveGift(old: EntryEntity?, id: String, gift: GiftDraft, now: Long): Change = Change().put(
+        (old ?: EntryEntity(id = id, type = EntryType.GIFT.name, title = "", createdAt = now, updatedAt = now)).copy(
+            title = gift.title.trim(),
+            personId = gift.personId,
+            occasionId = gift.occasionId,
+            price = gift.price.trim().ifEmpty { null },
+            link = gift.link.trim().ifEmpty { null },
+            giftStatus = gift.status.name,
+            body = gift.body,
+            updatedAt = now,
+        ),
+    )
+
+    /** Статус подарка (идея, куплен, подарен…). */
+    fun setGiftStatus(old: EntryEntity, status: GiftStatus, now: Long): Change =
+        Change().put(old.copy(giftStatus = status.name, updatedAt = now))
+
+    // ---------- Планы ----------
+
+    /** Сохранить план; [old] = null — новый с id [id]. */
+    fun savePlan(old: EntryEntity?, id: String, title: String, body: String, scope: PlanScope, tags: List<String>, now: Long): Change =
+        Change().put(
+            (old ?: EntryEntity(id = id, type = EntryType.PLAN.name, title = "", createdAt = now, updatedAt = now)).copy(
+                title = title.trim(),
+                body = body,
+                planScope = PlanScope.format(scope),
+                tags = Tags.normalize(tags),
+                updatedAt = now,
+            ),
+        )
+
+    // ---------- Праздники ----------
+
+    /** Свой праздник (годовщина свадьбы и т. п.) — каждый год; [old] = null — новый с id [id]. */
+    fun saveHoliday(
+        old: EntryEntity?, id: String, title: String, month: Int, day: Int, remindDays: List<Int>, today: Long, now: Long,
+    ): Change {
+        val rule = RepeatRule.Yearly(month, day)
+        val first = rule.nextAfter(today - 1, today)
+        return Change().put(
+            (old ?: EntryEntity(id = id, type = EntryType.HOLIDAY.name, title = "", createdAt = now, updatedAt = now)).copy(
+                title = title.trim(),
+                dueDay = first,
+                originalDay = first,
+                repeatRule = RepeatRule.format(rule),
+                repeatAnchor = first,
+                remindDays = Occasions.formatRemindDays(remindDays),
+                updatedAt = now,
+            ),
+        )
+    }
+
+    /** Включить или выключить запись (праздник): данные остаются. */
+    fun setDisabled(old: EntryEntity, disabled: Boolean, now: Long): Change = Change().put(old.copy(disabled = disabled, updatedAt = now))
+
+    /**
+     * Встроенные праздники РФ, которых ещё нет ([have] — id существующих записей, включая удалённые и выключенные).
+     * Напоминание — за день, чтобы оно не зависело от того, какое устройство добавило праздник первым.
+     */
+    fun seedHolidays(have: Set<String>, today: Long, now: Long): Change {
+        val c = Change()
+        for (h in Holidays.RU) {
+            if (h.entryId in have) continue
+            val first = h.rule.nextAfter(today - 1, today)
+            c.put(
+                EntryEntity(
+                    id = h.entryId,
+                    type = EntryType.HOLIDAY.name,
+                    title = h.title,
+                    dueDay = first,
+                    originalDay = first,
+                    repeatRule = RepeatRule.format(h.rule),
+                    repeatAnchor = first,
+                    remindDays = "1",
+                    createdAt = now,
+                    updatedAt = now,
+                ),
+            )
+        }
+        return c
+    }
+
+    // ---------- Списки (проекты) ----------
+
+    /** Сохранить список; [old] = null — новый с id [id], в конце порядка ([lastOrder] — порядок последнего списка, считая удалённые). */
+    fun saveList(old: ListEntity?, id: String, name: String, color: ListColor, lastOrder: Int, now: Long): Change {
+        val order = old?.sortOrder ?: lastOrder + 1
+        return Change().put(
+            (old ?: ListEntity(id, name, color.name, order, createdAt = now, updatedAt = now))
+                .copy(name = name.trim(), color = color.name, updatedAt = now, deleted = false),
+        )
+    }
+
+    /** Список по имени из «@дом» ([lists] — все, включая удалённые): похожий живой или новый. Возвращает изменения и id списка. */
+    fun listIdFor(lists: List<ListEntity>, name: String, now: Long, newId: () -> String): Pair<Change, String> {
+        val live = lists.filter { !it.deleted }
+        Lists.match(live.map { TaskListRef(it.id, it.name) }, name)?.let { return Change() to it.id }
+        val title = name.trim().replaceFirstChar { it.titlecase() }
+        val id = newId()
+        val c = saveList(null, id, title, ListColor.next(live.map { it.color }), lists.maxOfOrNull { it.sortOrder } ?: -1, now)
+        return c to id
+    }
+
+    /** Удалить список: записи остаются, просто без списка. [members] — записи списка, включая удалённые. */
+    fun deleteList(old: ListEntity, members: List<EntryEntity>, now: Long): Change {
+        val c = Change().put(old.copy(deleted = true, updatedAt = now))
+        for (e in members) c.put(e.copy(listId = null, updatedAt = now))
+        return c
+    }
+}

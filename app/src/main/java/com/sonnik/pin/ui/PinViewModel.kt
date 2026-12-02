@@ -23,6 +23,7 @@ import com.sonnik.pin.sync.SyncWorker
 import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.engine.Relation
+import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.TodayBoard
@@ -410,7 +411,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun savePerson(id: String?, name: String, relation: String, note: String, birthday: PinRepository.Birthday?, remindDays: List<Int>) {
+    fun savePerson(id: String?, name: String, relation: String, note: String, birthday: RecordEdits.Birthday?, remindDays: List<Int>) {
         viewModelScope.launch { repo.savePerson(id, name, relation, note, birthday, remindDays) }
     }
 
@@ -418,7 +419,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.deletePerson(id) }
     }
 
-    fun saveGift(id: String?, draft: PinRepository.GiftDraft) {
+    fun saveGift(id: String?, draft: RecordEdits.GiftDraft) {
         viewModelScope.launch { repo.saveGift(id, draft) }
     }
 

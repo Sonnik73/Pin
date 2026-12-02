@@ -2,8 +2,6 @@ package com.sonnik.pin.data
 
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
-import com.sonnik.pin.engine.Search
-import com.sonnik.pin.engine.ImportAction
 import com.sonnik.pin.engine.PeopleImport
 import com.sonnik.pin.engine.SharedPerson
 import androidx.room.withTransaction
@@ -20,8 +18,6 @@ import com.sonnik.pin.engine.HabitAlarm
 import com.sonnik.pin.engine.History
 import com.sonnik.pin.engine.Holidays
 import com.sonnik.pin.engine.ListColor
-import com.sonnik.pin.engine.Lists
-import com.sonnik.pin.engine.TaskListRef
 import com.sonnik.pin.engine.JournalTable
 import com.sonnik.pin.engine.MdDoc
 import com.sonnik.pin.engine.Occasion
@@ -197,9 +193,11 @@ class PinRepository(
     fun history(entryId: String): Flow<OccurrenceHistory> =
         journal.observeHistory(entryId).map { list -> History.build(list.map { it.toStatEvent() }) }
 
-    /** Применить общее правило в транзакции: записи, снятые события журнала, новые события. */
+    /** Применить общее правило в транзакции: записи, люди, списки, снятые события журнала, новые события. */
     private suspend fun apply(c: Change) {
         if (c.entries.isNotEmpty()) entries.upsertAll(c.entries.values.toList())
+        for (p in c.people.values) peopleDao.upsert(p)
+        for (l in c.lists.values) listDao.upsert(l)
         for (e in c.removed) journal.deleteById(e.id)
         if (c.added.isNotEmpty()) journal.insertAll(c.added)
     }
@@ -268,154 +266,74 @@ class PinRepository(
     suspend fun seedHolidays() {
         val today = logicalDay().today()
         val at = now()
-        var added = false
-        db.withTransaction {
-            for (h in Holidays.RU) {
-                if (entries.get(h.entryId) != null) continue
-                val first = h.rule.nextAfter(today - 1, today)
-                entries.upsert(
-                    EntryEntity(
-                        id = h.entryId,
-                        type = EntryType.HOLIDAY.name,
-                        title = h.title,
-                        dueDay = first,
-                        originalDay = first,
-                        repeatRule = RepeatRule.format(h.rule),
-                        repeatAnchor = first,
-                        remindDays = "1",
-                        createdAt = at,
-                        updatedAt = at,
-                    ),
-                )
-                added = true
-            }
+        val added = db.withTransaction {
+            // Существующие — включая удалённые и выключенные: id встроенного праздника уже занят.
+            val have = Holidays.RU.filter { entries.get(it.entryId) != null }.mapTo(HashSet()) { it.entryId }
+            val c = RecordEdits.seedHolidays(have, today, at)
+            apply(c)
+            !c.isEmpty
         }
         if (added) onChanged?.invoke()
     }
 
     /** Свой праздник (годовщина свадьбы и т. п.); [id] = null — новый. */
     suspend fun saveHoliday(id: String?, title: String, month: Int, day: Int, remindDays: List<Int>) {
-        val rule = RepeatRule.Yearly(month, day)
         val today = logicalDay().today()
-        val first = rule.nextAfter(today - 1, today)
         val at = now()
-        val old = id?.let { entries.get(it) }
-        entries.upsert(
-            (old ?: EntryEntity(id = UUID.randomUUID().toString(), type = EntryType.HOLIDAY.name, title = "", createdAt = at, updatedAt = at))
-                .copy(
-                    title = title.trim(),
-                    dueDay = first,
-                    originalDay = first,
-                    repeatRule = RepeatRule.format(rule),
-                    repeatAnchor = first,
-                    remindDays = Occasions.formatRemindDays(remindDays),
-                    updatedAt = at,
-                ),
-        )
-        touch(at)
+        db.withTransaction {
+            val old = id?.let { entries.get(it) }
+            apply(RecordEdits.saveHoliday(old, id ?: UUID.randomUUID().toString(), title, month, day, remindDays, today, at))
+            touch(at)
+        }
         onChanged?.invoke()
     }
 
     suspend fun setDisabled(id: String, disabled: Boolean) {
-        val old = entries.get(id) ?: return
-        val at = now()
-        entries.upsert(old.copy(disabled = disabled, updatedAt = at))
-        touch(at)
+        db.withTransaction {
+            val old = entries.get(id) ?: return@withTransaction
+            val at = now()
+            apply(RecordEdits.setDisabled(old, disabled, at))
+            touch(at)
+        }
         onChanged?.invoke()
     }
 
     /** День рождения: месяц, число и (необязательно) год. */
-    data class Birthday(val month: Int, val day: Int, val year: Int?)
+
+    /** Справочник для общих правил людей: люди и их дни рождения, включая удалённые. */
+    private suspend fun peopleBook() = RecordEdits.PeopleBook(peopleDao.allWithDeleted(), entries.birthdays())
 
     /** Люди для «Поделиться»: имя, кто это, заметка, день рождения и напоминания. Подарки не передаются. */
-    suspend fun sharedPeople(ids: Collection<String>): List<SharedPerson> {
-        val birthdays = entries.all().filter { it.entryType == EntryType.BIRTHDAY && !it.deleted }.associateBy { it.personId }
-        return peopleDao.allWithDeleted().filter { !it.deleted && it.id in ids }.sortedBy { it.name }.map { p ->
-            val b = birthdays[p.id]
-            val rule = b?.rule as? RepeatRule.Yearly
-            SharedPerson(
-                name = p.name,
-                relation = p.relation,
-                note = p.note,
-                month = rule?.month,
-                day = rule?.day,
-                year = b?.birthYear,
-                remindDays = b?.let { Occasions.parseRemindDays(it.remindDays) }.orEmpty(),
-            )
-        }
-    }
+    suspend fun sharedPeople(ids: Collection<String>): List<SharedPerson> = RecordEdits.sharedPeople(peopleBook(), ids)
 
     /** Имя → есть ли день рождения: для плана импорта. */
-    suspend fun peopleBirthdays(): Map<String, Boolean> {
-        val withBirthday = entries.all().filter { it.entryType == EntryType.BIRTHDAY && !it.deleted }.mapNotNull { it.personId }.toSet()
-        return peopleDao.allWithDeleted().filter { !it.deleted }.associate { it.name to (it.id in withBirthday) }
-    }
+    suspend fun peopleBirthdays(): Map<String, Boolean> = RecordEdits.peopleBirthdays(peopleBook())
 
     /** Добавить людей из файла по плану [PeopleImport.plan]; возвращает, сколько добавлено или дополнено. */
     suspend fun importPeople(items: List<SharedPerson>): Int {
-        val plan = PeopleImport.plan(peopleBirthdays(), items)
-        val people = peopleDao.allWithDeleted().filter { !it.deleted }
-        var done = 0
-        for ((p, action) in plan) {
-            val birthday = if (p.hasBirthday) Birthday(p.month!!, p.day!!, p.year) else null
-            val remind = p.remindDays.ifEmpty { listOf(7, 1) }
-            when (action) {
-                ImportAction.ADD -> savePerson(null, p.name, p.relation, p.note, birthday, remind)
-                ImportAction.ADD_BIRTHDAY -> {
-                    val own = people.firstOrNull { Search.normalize(it.name) == Search.normalize(p.name) } ?: continue
-                    savePerson(own.id, own.name, own.relation, own.note, birthday, remind)
-                }
-                ImportAction.SKIP -> continue
-            }
-            done++
+        val today = logicalDay().today()
+        val at = now()
+        val done = db.withTransaction {
+            val (c, n) = RecordEdits.importPeople(peopleBook(), items, today, at) { UUID.randomUUID().toString() }
+            apply(c)
+            if (n > 0) touch(at)
+            n
         }
+        if (done > 0) onChanged?.invoke()
         return done
     }
 
-    /** Сохранить человека и его день рождения (null — без дня рождения). Возвращает id человека. */
-    /** [relation] — имя встроенной категории ([Relation]) или своя категория текстом. */
-    suspend fun savePerson(id: String?, name: String, relation: String, note: String, birthday: Birthday?, remindDays: List<Int>): String {
+    /** Сохранить человека и его день рождения (null — без дня рождения). Возвращает id человека. [relation] — имя встроенной категории ([Relation]) или своя текстом. */
+    suspend fun savePerson(id: String?, name: String, relation: String, note: String, birthday: RecordEdits.Birthday?, remindDays: List<Int>): String {
         val at = now()
-        val personId = id ?: UUID.randomUUID().toString()
         val today = logicalDay().today()
-        db.withTransaction {
-            val old = peopleDao.get(personId)
-            peopleDao.upsert(
-                (old ?: PersonEntity(personId, name, Relation.key(relation), createdAt = at, updatedAt = at))
-                    .copy(name = name.trim(), relation = Relation.key(relation), note = note, updatedAt = at, deleted = false),
-            )
-            val existing = entries.birthdayOf(personId)
-            if (birthday == null) {
-                existing?.let { entries.upsert(it.copy(deleted = true, updatedAt = at)) }
-            } else {
-                val rule = RepeatRule.Yearly(birthday.month, birthday.day)
-                val ruleText = RepeatRule.format(rule)
-                val sameDate = existing != null && !existing.deleted && existing.repeatRule == ruleText
-                val first = rule.nextAfter(today - 1, today)
-                val base = existing ?: EntryEntity(
-                    id = UUID.randomUUID().toString(),
-                    type = EntryType.BIRTHDAY.name,
-                    title = "",
-                    personId = personId,
-                    createdAt = at,
-                    updatedAt = at,
-                )
-                entries.upsert(
-                    base.copy(
-                        title = "Поздравить: ${name.trim()}",
-                        dueDay = if (sameDate) base.dueDay else first,
-                        originalDay = if (sameDate) base.originalDay else first,
-                        repeatRule = ruleText,
-                        repeatAnchor = if (sameDate) base.repeatAnchor else first,
-                        birthYear = birthday.year,
-                        remindDays = Occasions.formatRemindDays(remindDays),
-                        priority = Priority.HIGH.level,
-                        deleted = false,
-                        updatedAt = at,
-                    ),
-                )
+        val personId = db.withTransaction {
+            val (c, personId) = RecordEdits.savePerson(peopleBook(), id, name, relation, note, birthday, remindDays, today, at) {
+                UUID.randomUUID().toString()
             }
+            apply(c)
             touch(at)
+            personId
         }
         onChanged?.invoke()
         return personId
@@ -426,66 +344,42 @@ class PinRepository(
         val at = now()
         db.withTransaction {
             val person = peopleDao.get(id) ?: return@withTransaction
-            peopleDao.upsert(person.copy(deleted = true, updatedAt = at))
-            entries.forPerson(id).forEach { entries.upsert(it.copy(deleted = true, updatedAt = at)) }
+            apply(RecordEdits.deletePerson(person, entries.forPerson(id), at))
             touch(at)
         }
         onChanged?.invoke()
     }
 
-    data class GiftDraft(
-        val title: String,
-        val personId: String?,
-        val occasionId: String?,
-        val price: String,
-        val link: String,
-        val status: GiftStatus,
-        val body: String = "",
-    )
+    /** Поля, которые пользователь задаёт в редакторе подарка. */
 
-    suspend fun saveGift(id: String?, draft: GiftDraft): String {
+    suspend fun saveGift(id: String?, draft: RecordEdits.GiftDraft): String {
         val at = now()
         val giftId = id ?: UUID.randomUUID().toString()
-        val old = entries.get(giftId)
-        entries.upsert(
-            (old ?: EntryEntity(id = giftId, type = EntryType.GIFT.name, title = "", createdAt = at, updatedAt = at)).copy(
-                title = draft.title.trim(),
-                personId = draft.personId,
-                occasionId = draft.occasionId,
-                price = draft.price.trim().ifEmpty { null },
-                link = draft.link.trim().ifEmpty { null },
-                giftStatus = draft.status.name,
-                body = draft.body,
-                updatedAt = at,
-            ),
-        )
-        touch(at)
+        db.withTransaction {
+            apply(RecordEdits.saveGift(entries.get(giftId), giftId, draft, at))
+            touch(at)
+        }
         onChanged?.invoke()
         return giftId
     }
 
     suspend fun setGiftStatus(id: String, status: GiftStatus) {
-        val old = entries.get(id) ?: return
-        val at = now()
-        entries.upsert(old.copy(giftStatus = status.name, updatedAt = at))
-        touch(at)
+        db.withTransaction {
+            val old = entries.get(id) ?: return@withTransaction
+            val at = now()
+            apply(RecordEdits.setGiftStatus(old, status, at))
+            touch(at)
+        }
         onChanged?.invoke()
     }
 
     suspend fun savePlan(id: String?, title: String, body: String, scope: PlanScope, tags: List<String>): String {
         val at = now()
         val planId = id ?: UUID.randomUUID().toString()
-        val old = entries.get(planId)
-        entries.upsert(
-            (old ?: EntryEntity(id = planId, type = EntryType.PLAN.name, title = "", createdAt = at, updatedAt = at)).copy(
-                title = title.trim(),
-                body = body,
-                planScope = PlanScope.format(scope),
-                tags = normalizeTags(tags),
-                updatedAt = at,
-            ),
-        )
-        touch(at)
+        db.withTransaction {
+            apply(RecordEdits.savePlan(entries.get(planId), planId, title, body, scope, tags, at))
+            touch(at)
+        }
         onChanged?.invoke()
         return planId
     }
@@ -527,23 +421,28 @@ class PinRepository(
     suspend fun saveList(id: String?, name: String, color: ListColor): String {
         val at = now()
         val listId = id ?: UUID.randomUUID().toString()
-        val old = listDao.get(listId)
-        val order = old?.sortOrder ?: (listDao.allWithDeleted().maxOfOrNull { it.sortOrder } ?: -1) + 1
-        listDao.upsert(
-            (old ?: ListEntity(listId, name, color.name, order, createdAt = at, updatedAt = at))
-                .copy(name = name.trim(), color = color.name, updatedAt = at, deleted = false),
-        )
-        touch(at)
+        db.withTransaction {
+            val all = listDao.allWithDeleted()
+            apply(RecordEdits.saveList(listDao.get(listId), listId, name, color, all.maxOfOrNull { it.sortOrder } ?: -1, at))
+            touch(at)
+        }
         onChanged?.invoke()
         return listId
     }
 
     /** Список по имени из «@дом»: похожий существующий или новый. */
     suspend fun listIdFor(name: String): String {
-        val all = listDao.allWithDeleted().filter { !it.deleted }
-        Lists.match(all.map { TaskListRef(it.id, it.name) }, name)?.let { return it.id }
-        val title = name.trim().replaceFirstChar { it.titlecase() }
-        return saveList(null, title, ListColor.next(all.map { it.color }))
+        val at = now()
+        var created = false
+        val listId = db.withTransaction {
+            val (c, id) = RecordEdits.listIdFor(listDao.allWithDeleted(), name, at) { UUID.randomUUID().toString() }
+            apply(c)
+            created = !c.isEmpty
+            if (created) touch(at)
+            id
+        }
+        if (created) onChanged?.invoke()
+        return listId
     }
 
     /** Удалить список: записи остаются, просто без списка. */
@@ -551,8 +450,7 @@ class PinRepository(
         val at = now()
         db.withTransaction {
             val old = listDao.get(id) ?: return@withTransaction
-            listDao.upsert(old.copy(deleted = true, updatedAt = at))
-            entries.forList(id).forEach { entries.upsert(it.copy(listId = null, updatedAt = at)) }
+            apply(RecordEdits.deleteList(old, entries.forList(id), at))
             touch(at)
         }
         onChanged?.invoke()

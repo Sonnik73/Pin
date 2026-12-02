@@ -47,42 +47,6 @@ data class TaskDraft(
 }
 
 /**
- * Что меняет одна операция. Правило ([TaskEdits]) только вычисляет это, а применяет платформа: телефон —
- * в транзакции Room, Windows — в памяти. Порядок применения: записи, затем снятые события журнала, затем новые.
- */
-class Change {
-    /** Вставить или заменить: id → запись. */
-    val entries = LinkedHashMap<String, EntryEntity>()
-
-    /** Снятые события журнала — уходят; их «надгробия» уже лежат в [added]. */
-    val removed = ArrayList<JournalEntity>()
-
-    /** Новые события журнала. */
-    val added = ArrayList<JournalEntity>()
-
-    val isEmpty: Boolean get() = entries.isEmpty() && removed.isEmpty() && added.isEmpty()
-}
-
-internal fun Change.put(e: EntryEntity): Change {
-    entries[e.id] = e
-    return this
-}
-
-internal fun Change.add(e: JournalEntity): Change {
-    added += e
-    return this
-}
-
-/**
- * Снять событие журнала так, чтобы снятие доехало до других устройств (см. [JournalEvent.removed]):
- * оно уходит, вместо него — «надгробие».
- */
-internal fun Change.removeEvent(e: JournalEntity): Change {
-    removed += e
-    return add(e.copy(id = 0, event = JournalEvent.removed(e.event), onTime = false))
-}
-
-/**
  * Правила работы с задачей — «что есть → что записать». Чистые функции: на входе запись (уже на сегодняшнем дне)
  * и момент времени, на выходе [Change]. Обстановка остаётся платформе: телефон досчитывает перенос после правки,
  * Windows приводит запись к сегодняшнему дню перед ней (Edits.rolled).

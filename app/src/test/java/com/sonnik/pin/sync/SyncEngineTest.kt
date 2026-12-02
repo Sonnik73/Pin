@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.sonnik.pin.data.PinDatabase
 import com.sonnik.pin.data.PinRepository
+import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.engine.Relation
 import java.time.Clock
@@ -66,7 +67,7 @@ class SyncEngineTest {
         val b = device()
         val today = a.logicalDay().today()
         val id = a.create(TaskDraft("Купить хлеб", day = today))
-        a.savePerson(null, "Аня", Relation.WIFE.name, "", PinRepository.Birthday(3, 8, null), listOf(7, 1))
+        a.savePerson(null, "Аня", Relation.WIFE.name, "", RecordEdits.Birthday(3, 8, null), listOf(7, 1))
         a.setDone(id, true)
 
         val first = SyncEngine(a, drive, zone).sync()

@@ -299,7 +299,7 @@ class RepositoryTest {
     @Test
     fun `человек с днём рождения — задача «Поздравить» и напоминание за неделю`() = runBlocking {
         val day0 = today() // 2 ноября 2026
-        val id = repo.savePerson(null, "Аня", Relation.WIFE.name, "", PinRepository.Birthday(11, 9, 1997), listOf(7, 1))
+        val id = repo.savePerson(null, "Аня", Relation.WIFE.name, "", RecordEdits.Birthday(11, 9, 1997), listOf(7, 1))
         val birthday = db.entries().all().single { it.entryType == EntryType.BIRTHDAY }
         assertEquals(id, birthday.personId)
         assertEquals(day0 + 7, birthday.dueDay)
@@ -309,7 +309,7 @@ class RepositoryTest {
         assertEquals("Через 7 дней — день рождения: Аня, 29 лет — купить подарок", Occasions.describe(notices.single()))
 
         // Купленный подарок снимает «купить подарок».
-        val gift = repo.saveGift(null, PinRepository.GiftDraft("Наушники", id, birthday.id, "", "", GiftStatus.IDEA))
+        val gift = repo.saveGift(null, RecordEdits.GiftDraft("Наушники", id, birthday.id, "", "", GiftStatus.IDEA))
         repo.setGiftStatus(gift, GiftStatus.BOUGHT)
         assertFalse(repo.occasionNotices(day0).second.single().needGift)
 
@@ -357,10 +357,10 @@ class RepositoryTest {
     @Test
     fun `экспорт и импорт в md без потерь`() = runBlocking {
         val day0 = today()
-        val pid = repo.savePerson(null, "Аня", Relation.WIFE.name, "любит кофе", PinRepository.Birthday(11, 9, 1997), listOf(7, 1))
+        val pid = repo.savePerson(null, "Аня", Relation.WIFE.name, "любит кофе", RecordEdits.Birthday(11, 9, 1997), listOf(7, 1))
         val task = repo.create(TaskDraft("Купить: хлеб", "- [ ] бородинский", day0, 18 * 60, Priority.HIGH, listOf("дом"), null))
         repo.create(TaskDraft("Зарядка", day = day0, repeat = RepeatRule.Weekly(setOf(java.time.DayOfWeek.MONDAY))))
-        repo.saveGift(null, PinRepository.GiftDraft("Наушники", pid, null, "12 000 ₽", "https://example.com", GiftStatus.IDEA))
+        repo.saveGift(null, RecordEdits.GiftDraft("Наушники", pid, null, "12 000 ₽", "https://example.com", GiftStatus.IDEA))
         repo.savePlan(null, "Казань", "", PlanScope.Year(2027), emptyList())
         repo.setDone(task, true)
         val files = repo.exportFiles()
@@ -692,8 +692,8 @@ class RepositoryTest {
 
     @Test
     fun `поделиться людьми и добавить их на другом телефоне`() = runBlocking {
-        val anya = repo.savePerson(null, "Аня", Relation.WIFE.name, "любит кофе", PinRepository.Birthday(11, 10, 1997), listOf(7, 1))
-        val mama = repo.savePerson(null, "Мама", Relation.FAMILY.name, "", PinRepository.Birthday(3, 4, null), listOf(3))
+        val anya = repo.savePerson(null, "Аня", Relation.WIFE.name, "любит кофе", RecordEdits.Birthday(11, 10, 1997), listOf(7, 1))
+        val mama = repo.savePerson(null, "Мама", Relation.FAMILY.name, "", RecordEdits.Birthday(3, 4, null), listOf(3))
         repo.savePerson(null, "Не делиться", Relation.FRIEND.name, "", null, emptyList())
         val vcf = com.sonnik.pin.engine.VCard.write(repo.sharedPeople(listOf(anya, mama)))
 
