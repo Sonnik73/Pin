@@ -1,0 +1,286 @@
+package com.sonnik.pin.data
+
+import com.sonnik.pin.engine.EntryType
+import com.sonnik.pin.engine.Priority
+import com.sonnik.pin.engine.RepeatRule
+import com.sonnik.pin.engine.TaskStatus
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+// Общие правила правок (TaskEdits) — один тест на телефон и Windows (desktop берёт этот файл как есть).
+
+class TaskEditsTest {
+    /** Среда, 4 ноября 2026. */
+    private val today = LocalDate.of(2026, 11, 4).toEpochDay()
+    private val t0 = 1_780_000_000_000L
+
+    /** Задача «Отчёт» с id «1» — как её создаёт редактор. */
+    private fun task(rule: RepeatRule? = null, body: String = "", day: Long = today): EntryEntity =
+        TaskEdits.create(TaskDraft("Отчёт", body, day, repeat = rule), t0, "1").entries.getValue("1")
+
+    /** Последнее выполнение из журнала — как оно хранится на телефоне (id из базы). */
+    private fun lastDone(day: Long, at: Long, rollovers: Int = 0, occurrenceDay: Long = day) = JournalEntity(
+        id = 42, entryId = "1", event = JournalEvent.DONE, day = day, at = at, kind = EntryType.ONE_TIME.name,
+        priority = Priority.NORMAL.level, rollovers = rollovers, occurrenceDay = occurrenceDay,
+    )
+
+    @Test
+    fun `создание — разовая на свой день, периодическая на первый повтор`() {
+        val one = TaskEdits.create(
+            TaskDraft(
+                "  Отчёт  ", "- [x] сводка\n- [ ] выводы", today + 2, 18 * 60, Priority.HIGH, listOf("#Дом"), null,
+                reminders = listOf(24 * 60, 120),
+            ),
+            t0, "a",
+        ).entries.getValue("a")
+        assertEquals(EntryType.ONE_TIME.name, one.type)
+        assertEquals("Отчёт", one.title)
+        assertEquals(today + 2, one.dueDay)
+        assertEquals(today + 2, one.originalDay)
+        assertEquals(Priority.HIGH.level, one.priority)
+        assertEquals("дом", one.tags)
+        // Напоминания — по возрастанию; первое — в поле для старых версий.
+        assertEquals("120,1440", one.reminders)
+        assertEquals(120, one.remindBefore)
+        assertEquals(t0, one.createdAt)
+        assertEquals(t0, one.updatedAt)
+        assertEquals(TaskStatus.OPEN.name, one.status)
+
+        // Среда → правило «по понедельникам»: первый повтор — в следующий понедельник, отсчёт — от дня создания.
+        val weekly = TaskEdits.create(TaskDraft("Отчёт", day = today, repeat = RepeatRule.parse("weekly mon")), t0, "b").entries.getValue("b")
+        assertEquals(EntryType.RECURRING.name, weekly.type)
+        assertEquals(today + 5, weekly.dueDay)
+        assertEquals(today + 5, weekly.originalDay)
+        assertEquals(today, weekly.repeatAnchor)
+        assertEquals("weekly mon", weekly.repeatRule)
+    }
+
+    @Test
+    fun `правка — смена дня или правила это новый план`() {
+        val old = task().copy(rollovers = 2)
+        val samePlan = TaskEdits.update(old, TaskDraft("Отчёт за неделю", day = today), t0 + 1).entries.getValue("1")
+        assertEquals("Отчёт за неделю", samePlan.title)
+        assertEquals(today, samePlan.originalDay)
+        assertEquals(2, samePlan.rollovers)
+        assertEquals(t0 + 1, samePlan.updatedAt)
+
+        val moved = TaskEdits.update(old, TaskDraft("Отчёт", day = today + 7), t0 + 1).entries.getValue("1")
+        assertEquals(today + 7, moved.dueDay)
+        assertEquals(today + 7, moved.originalDay)
+        assertEquals(0, moved.rollovers)
+
+        // Выполненной разовой задаче задали повтор — она открыта, иначе «выполнена» осталась бы навсегда.
+        val recurring = TaskEdits.update(old.copy(status = TaskStatus.DONE.name), TaskDraft("Отчёт", day = today, repeat = RepeatRule.Daily), t0 + 1)
+            .entries.getValue("1")
+        assertEquals(EntryType.RECURRING.name, recurring.type)
+        assertEquals(TaskStatus.OPEN.name, recurring.status)
+        assertEquals("daily", recurring.repeatRule)
+
+        // Периодическая стала разовой — «выполнено» остаётся выполненным.
+        val againOne = TaskEdits.update(recurring.copy(status = TaskStatus.DONE.name), TaskDraft("Отчёт", day = today), t0 + 2).entries.getValue("1")
+        assertEquals(EntryType.ONE_TIME.name, againOne.type)
+        assertNull(againOne.repeatRule)
+        assertNull(againOne.repeatAnchor)
+        assertEquals(TaskStatus.DONE.name, againOne.status)
+    }
+
+    @Test
+    fun `удаление — пометкой, запись и id остаются`() {
+        val gone = TaskEdits.delete(task(), t0 + 1).entries.getValue("1")
+        assertTrue(gone.deleted)
+        assertEquals("Отчёт", gone.title)
+        assertEquals(t0 + 1, gone.updatedAt)
+    }
+
+    @Test
+    fun `выполнение — событие журнала с днем повтора и пунктами списка`() {
+        val old = task(body = "- [x] сводка\n- [ ] выводы", day = today - 1).copy(dueDay = today, rollovers = 1)
+        val c = TaskEdits.setDone(old, true, today, t0 + 1, null)!!
+        val done = c.entries.getValue("1")
+        assertEquals(TaskStatus.DONE.name, done.status)
+        assertEquals(t0 + 1, done.completedAt)
+        assertEquals(today, done.completedDay)
+        assertTrue(c.removed.isEmpty())
+
+        val e = c.added.single()
+        assertEquals(JournalEvent.DONE, e.event)
+        assertEquals("1", e.entryId)
+        assertEquals(today, e.day)
+        assertEquals(t0 + 1, e.at)
+        assertEquals(EntryType.ONE_TIME.name, e.kind)
+        assertEquals(1, e.rollovers)
+        assertEquals(today - 1, e.occurrenceDay)
+        // Выполнена на день позже исходного — с опозданием.
+        assertFalse(e.onTime)
+        assertEquals(1, e.itemsDone)
+        assertEquals(2, e.itemsTotal)
+
+        val onTime = TaskEdits.setDone(task(), true, today, t0, null)!!.added.single()
+        assertTrue(onTime.onTime)
+        assertNull(onTime.itemsDone)
+        assertNull(onTime.itemsTotal)
+    }
+
+    @Test
+    fun `выполнение периодической закрывает повтор и ставит следующий с чистым списком`() {
+        val c = TaskEdits.setDone(task(RepeatRule.Daily, "- [x] сводка\n- [ ] выводы"), true, today, t0, null)!!
+        val next = c.entries.getValue("1")
+        assertEquals(TaskStatus.OPEN.name, next.status)
+        assertEquals(today + 1, next.originalDay)
+        assertEquals(today + 1, next.dueDay)
+        assertEquals(0, next.rollovers)
+        assertEquals("- [ ] сводка\n- [ ] выводы", next.body)
+        assertEquals("- [x] сводка\n- [ ] выводы", next.completedBody)
+        assertEquals(today, next.completedDay)
+        assertEquals(c.added.single().occurrenceDay, today)
+    }
+
+    @Test
+    fun `снятие отметки с периодической возвращает выполненный повтор и пишет надгробие`() {
+        val next = TaskEdits.setDone(task(RepeatRule.Daily, "- [x] сводка\n- [ ] выводы"), true, today, t0, null)!!.entries.getValue("1")
+        val last = lastDone(today, t0).copy(rollovers = 2, occurrenceDay = today - 1)
+        val c = TaskEdits.setDone(next, false, today, t0 + 10, last)!!
+        val back = c.entries.getValue("1")
+        assertEquals(TaskStatus.OPEN.name, back.status)
+        assertEquals(today - 1, back.originalDay)
+        assertEquals(today + 1, back.dueDay)
+        assertEquals(2, back.rollovers)
+        // С отметки запись не правили — возвращаются галочки выполненного повтора.
+        assertEquals("- [x] сводка\n- [ ] выводы", back.body)
+        assertNull(back.completedBody)
+        assertNull(back.completedAt)
+        assertNull(back.completedDay)
+        assertEquals(t0 + 10, back.updatedAt)
+        assertEquals(listOf(last), c.removed)
+        val tomb = c.added.single()
+        assertEquals(JournalEvent.removed(JournalEvent.DONE), tomb.event)
+        assertFalse(tomb.onTime)
+        assertEquals(0L, tomb.id)
+        assertEquals(today, tomb.day)
+        assertEquals(t0, tomb.at)
+
+        // А после правки описания — не затираем работу над следующим повтором.
+        val edited = next.copy(updatedAt = t0 + 5, body = "- [x] новое")
+        assertEquals("- [x] новое", TaskEdits.setDone(edited, false, today, t0 + 10, last)!!.entries.getValue("1").body)
+    }
+
+    @Test
+    fun `снятие отметки с разовой открывает её и снимает выполнение из журнала`() {
+        val done = TaskEdits.setDone(task(), true, today, t0, null)!!.entries.getValue("1")
+        val last = lastDone(today, t0)
+        val c = TaskEdits.setDone(done, false, today, t0 + 5, last)!!
+        val back = c.entries.getValue("1")
+        assertEquals(TaskStatus.OPEN.name, back.status)
+        assertNull(back.completedAt)
+        assertNull(back.completedDay)
+        assertEquals(t0 + 5, back.updatedAt)
+        assertEquals(listOf(last), c.removed)
+        assertEquals(JournalEvent.removed(JournalEvent.DONE), c.added.single().event)
+
+        // Выполнения в журнале нет — просто открыть.
+        val noLast = TaskEdits.setDone(done, false, today, t0 + 5, null)!!
+        assertEquals(TaskStatus.OPEN.name, noLast.entries.getValue("1").status)
+        assertTrue(noLast.removed.isEmpty())
+        assertTrue(noLast.added.isEmpty())
+    }
+
+    @Test
+    fun `отметить можно только открытое`() {
+        val done = TaskEdits.setDone(task(), true, today, t0, null)!!.entries.getValue("1")
+        assertNull(TaskEdits.setDone(task(), false, today, t0, null))
+        assertNull(TaskEdits.setDone(done, true, today, t0, null))
+        // Выполненный повтор периодической возвращается только по журналу.
+        val next = TaskEdits.setDone(task(RepeatRule.Daily), true, today, t0, null)!!.entries.getValue("1")
+        assertNull(TaskEdits.setDone(next, false, today, t0, null))
+    }
+
+    @Test
+    fun `снятая отметка периодической открывает её даже если она застряла выполненной`() {
+        // До 0.98 выполненной разовой задаче можно было задать повтор — «выполнена» оставалась у неё навсегда.
+        val stuck = task(RepeatRule.Daily).copy(status = TaskStatus.DONE.name, completedAt = t0, completedDay = today)
+        val back = TaskEdits.setDone(stuck, false, today, t0 + 1, lastDone(today, t0))!!.entries.getValue("1")
+        assertEquals(TaskStatus.OPEN.name, back.status)
+        assertNull(back.completedDay)
+        assertNull(back.completedAt)
+    }
+
+    @Test
+    fun `перенос на день — новый план у разовой, тот же повтор у периодической`() {
+        val one = TaskEdits.reschedule(task().copy(rollovers = 3), today + 2, t0 + 1).entries.getValue("1")
+        assertEquals(today + 2, one.dueDay)
+        assertEquals(today + 2, one.originalDay)
+        assertEquals(0, one.rollovers)
+        val recurring = TaskEdits.reschedule(task(RepeatRule.Daily), today + 2, t0 + 1).entries.getValue("1")
+        assertEquals(today + 2, recurring.dueDay)
+        assertEquals(today, recurring.originalDay)
+    }
+
+    @Test
+    fun `в планах — без даты времени и повтора`() {
+        val plan = TaskEdits.moveToPlans(task(RepeatRule.Daily).copy(rollovers = 2), t0 + 1).entries.getValue("1")
+        assertEquals(EntryType.PLAN.name, plan.type)
+        assertNull(plan.dueDay)
+        assertNull(plan.originalDay)
+        assertNull(plan.timeMinutes)
+        assertNull(plan.repeatRule)
+        assertNull(plan.repeatAnchor)
+        assertEquals(0, plan.rollovers)
+        assertEquals("someday", plan.planScope)
+        assertEquals("Отчёт", plan.title)
+    }
+
+    @Test
+    fun `пропуск повтора — событие пропуска и следующий повтор`() {
+        val late = task(RepeatRule.Daily, day = today - 3).copy(dueDay = today - 3, rollovers = 2)
+        val c = TaskEdits.skipOccurrence(late, today, t0)!!
+        val next = c.entries.getValue("1")
+        assertEquals(TaskStatus.OPEN.name, next.status)
+        assertEquals(today, next.originalDay)
+        assertEquals(today, next.dueDay)
+        assertEquals(0, next.rollovers)
+        assertEquals(t0, next.updatedAt)
+        val e = c.added.single()
+        assertEquals(JournalEvent.MISSED, e.event)
+        assertEquals(today - 3, e.day)
+        assertEquals(today - 3, e.occurrenceDay)
+        assertEquals(2, e.rollovers)
+        assertEquals(t0, e.at)
+        assertNull(TaskEdits.skipOccurrence(task(), today, t0))
+    }
+
+    @Test
+    fun `описание важность и список — поля записи и время изменения`() {
+        assertNull(TaskEdits.setBody(task(body = "старое"), "старое", t0 + 1))
+        val body = TaskEdits.setBody(task(body = "старое"), "новое", t0 + 1)!!.entries.getValue("1")
+        assertEquals("новое", body.body)
+        assertEquals(t0 + 1, body.updatedAt)
+
+        assertEquals(Priority.HIGH.level, TaskEdits.setPriority(task(), Priority.HIGH, t0 + 2).entries.getValue("1").priority)
+        assertEquals("l1", TaskEdits.setList(task(), "l1", t0 + 3).entries.getValue("1").listId)
+        assertNull(TaskEdits.setList(task().copy(listId = "l1"), null, t0 + 4).entries.getValue("1").listId)
+    }
+
+    @Test
+    fun `план становится задачей на день — запись та же`() {
+        val plan = TaskEdits.moveToPlans(task(), t0 + 1).entries.getValue("1")
+        val task = TaskEdits.planToTask(plan, today + 3, 9 * 60, t0 + 2).entries.getValue("1")
+        assertEquals(EntryType.ONE_TIME.name, task.type)
+        assertEquals(today + 3, task.dueDay)
+        assertEquals(today + 3, task.originalDay)
+        assertEquals(9 * 60, task.timeMinutes)
+        assertNull(task.planScope)
+        assertEquals(t0 + 2, task.updatedAt)
+        assertNull(TaskEdits.planToTask(plan, today, null, t0 + 2)!!.entries.getValue("1").timeMinutes)
+    }
+
+    @Test
+    fun `черновик открывается теми же полями что сохранили`() {
+        val draft = TaskDraft("Отчёт", "текст", today, 18 * 60, Priority.HIGH, listOf("дом"), RepeatRule.parse("weekly mon"), remindBefore = 120, listId = "l1", reminders = listOf(120))
+        val saved = TaskEdits.create(draft, t0, "1").entries.getValue("1")
+        assertEquals(draft, TaskDraft.of(saved))
+    }
+}

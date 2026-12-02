@@ -9,19 +9,21 @@ plugins {
 val appVersion = providers.gradleProperty("appVersion").get()
 val appVersionCode = providers.gradleProperty("appVersionCode").get().toInt()
 
-// Общий код с телефоном: ядро (engine), сущности, формат .md и архив Pin.zip — те же файлы, без копий в репозитории.
+// Общий код с телефоном: ядро (engine), сущности, правила правок (TaskEdits), формат .md и архив Pin.zip — те же файлы, без копий в репозитории.
 val sharedSources = tasks.register<Sync>("sharedSources") {
     from("$rootDir/app/src/main/java") {
         include("com/sonnik/pin/engine/**")
-        include("com/sonnik/pin/data/Entities.kt", "com/sonnik/pin/data/MdFiles.kt", "com/sonnik/pin/data/Archive.kt")
+        include("com/sonnik/pin/data/Entities.kt", "com/sonnik/pin/data/MdFiles.kt", "com/sonnik/pin/data/Archive.kt", "com/sonnik/pin/data/TaskEdits.kt")
         include("com/sonnik/pin/ui/Palettes.kt", "com/sonnik/pin/ui/Icons.kt", "com/sonnik/pin/ui/MomentCards.kt", "com/sonnik/pin/ui/HistoryBlock.kt")
     }
     into(layout.buildDirectory.dir("shared"))
 }
 
-// Данные и отчёт проверки нагрузкой — общие с тестами телефона.
+// Данные и отчёт проверки нагрузкой и тест общих правил правок — общие с тестами телефона.
 val sharedTestSources = tasks.register<Sync>("sharedTestSources") {
-    from("$rootDir/app/src/test/java") { include("com/sonnik/pin/data/LoadData.kt") }
+    from("$rootDir/app/src/test/java") {
+        include("com/sonnik/pin/data/LoadData.kt", "com/sonnik/pin/data/TaskEditsTest.kt")
+    }
     into(layout.buildDirectory.dir("sharedTest"))
 }
 

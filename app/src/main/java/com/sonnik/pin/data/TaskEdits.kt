@@ -1,0 +1,299 @@
+package com.sonnik.pin.data
+
+import com.sonnik.pin.engine.Completion
+import com.sonnik.pin.engine.EntryType
+import com.sonnik.pin.engine.Markdown
+import com.sonnik.pin.engine.PlanScope
+import com.sonnik.pin.engine.Priority
+import com.sonnik.pin.engine.Reminders
+import com.sonnik.pin.engine.RepeatRule
+import com.sonnik.pin.engine.Rollover
+import com.sonnik.pin.engine.Tags
+import com.sonnik.pin.engine.TaskStatus
+
+// Правки задач — одно правило для телефона и Windows: этот файл, как Entities.kt и MdFiles.kt, собирается в оба модуля.
+/** Поля, которые пользователь задаёт в редакторе. */
+data class TaskDraft(
+    val title: String,
+    val body: String = "",
+    /** Для одноразовой — её день; для периодической — с какого дня начинать повторы. */
+    val day: Long,
+    val timeMinutes: Int? = null,
+    val priority: Priority = Priority.NORMAL,
+    val tags: List<String> = emptyList(),
+    val repeat: RepeatRule? = null,
+    /** Напомнить заранее, минут (одно напоминание; для нескольких — [reminders]). */
+    val remindBefore: Int = 0,
+    /** Список (проект). */
+    val listId: String? = null,
+    /** Напоминания: за сколько минут до времени задачи, до пяти; пусто — не напоминать. */
+    val reminders: List<Int> = listOf(remindBefore),
+) {
+    companion object {
+        /** Редактор открывается на записи: те же поля, что в ней. */
+        fun of(e: EntryEntity): TaskDraft = TaskDraft(
+            title = e.title,
+            body = e.body,
+            day = if (e.repeatRule != null) e.repeatAnchor ?: e.dueDay ?: 0 else e.dueDay ?: 0,
+            timeMinutes = e.timeMinutes,
+            priority = e.entryPriority,
+            tags = e.tagList,
+            repeat = e.rule,
+            listId = e.listId,
+            remindBefore = e.remindBefore,
+            reminders = e.reminderList,
+        )
+    }
+}
+
+/**
+ * Что меняет одна операция. Правило ([TaskEdits]) только вычисляет это, а применяет платформа: телефон —
+ * в транзакции Room, Windows — в памяти. Порядок применения: записи, затем снятые события журнала, затем новые.
+ */
+class Change {
+    /** Вставить или заменить: id → запись. */
+    val entries = LinkedHashMap<String, EntryEntity>()
+
+    /** Снятые события журнала — уходят; их «надгробия» уже лежат в [added]. */
+    val removed = ArrayList<JournalEntity>()
+
+    /** Новые события журнала. */
+    val added = ArrayList<JournalEntity>()
+
+    val isEmpty: Boolean get() = entries.isEmpty() && removed.isEmpty() && added.isEmpty()
+}
+
+internal fun Change.put(e: EntryEntity): Change {
+    entries[e.id] = e
+    return this
+}
+
+internal fun Change.add(e: JournalEntity): Change {
+    added += e
+    return this
+}
+
+/**
+ * Снять событие журнала так, чтобы снятие доехало до других устройств (см. [JournalEvent.removed]):
+ * оно уходит, вместо него — «надгробие».
+ */
+internal fun Change.removeEvent(e: JournalEntity): Change {
+    removed += e
+    return add(e.copy(id = 0, event = JournalEvent.removed(e.event), onTime = false))
+}
+
+/**
+ * Правила работы с задачей — «что есть → что записать». Чистые функции: на входе запись (уже на сегодняшнем дне)
+ * и момент времени, на выходе [Change]. Обстановка остаётся платформе: телефон досчитывает перенос после правки,
+ * Windows приводит запись к сегодняшнему дню перед ней (Edits.rolled).
+ */
+object TaskEdits {
+    /** Первый повтор правила начиная с [day] включительно. */
+    private fun firstOccurrence(rule: RepeatRule, day: Long): Long = rule.nextAfter(day - 1, day)
+
+    /** Новая задача с id [id]. */
+    fun create(draft: TaskDraft, now: Long, id: String): Change {
+        val rule = draft.repeat
+        val first = rule?.let { firstOccurrence(it, draft.day) } ?: draft.day
+        return Change().put(
+            EntryEntity(
+                id = id,
+                type = (if (rule != null) EntryType.RECURRING else EntryType.ONE_TIME).name,
+                title = draft.title.trim(),
+                body = draft.body,
+                dueDay = first,
+                originalDay = first,
+                timeMinutes = draft.timeMinutes,
+                priority = draft.priority.level,
+                tags = Tags.normalize(draft.tags),
+                createdAt = now,
+                updatedAt = now,
+                repeatRule = rule?.let { RepeatRule.format(it) },
+                repeatAnchor = rule?.let { draft.day },
+                remindBefore = Reminders.normalize(draft.reminders).firstOrNull() ?: 0,
+                reminders = Reminders.format(draft.reminders),
+                listId = draft.listId,
+            ),
+        )
+    }
+
+    /**
+     * Правка. Если пользователь сам сменил дату или правило повтора — это новый план: исходный день
+     * и счётчик переносов сбрасываются. Разовая задача, став периодической, открывается:
+     * «выполнена» осталась бы у неё навсегда.
+     */
+    fun update(old: EntryEntity, draft: TaskDraft, now: Long): Change {
+        val rule = draft.repeat
+        val ruleText = rule?.let { RepeatRule.format(it) }
+        val oldStart = if (old.repeatRule != null) old.repeatAnchor ?: old.dueDay else old.dueDay
+        val replanned = oldStart != draft.day || ruleText != old.repeatRule
+        val becameRecurring = rule != null && old.entryType != EntryType.RECURRING
+        val first = rule?.let { firstOccurrence(it, draft.day) } ?: draft.day
+        return Change().put(
+            old.copy(
+                type = when {
+                    rule != null -> EntryType.RECURRING.name
+                    old.entryType == EntryType.RECURRING -> EntryType.ONE_TIME.name
+                    else -> old.type
+                },
+                status = if (becameRecurring) TaskStatus.OPEN.name else old.status,
+                title = draft.title.trim(),
+                body = draft.body,
+                dueDay = if (replanned) first else old.dueDay,
+                originalDay = if (replanned) first else old.originalDay,
+                rollovers = if (replanned) 0 else old.rollovers,
+                timeMinutes = draft.timeMinutes,
+                priority = draft.priority.level,
+                tags = Tags.normalize(draft.tags),
+                repeatRule = ruleText,
+                repeatAnchor = rule?.let { draft.day },
+                remindBefore = Reminders.normalize(draft.reminders).firstOrNull() ?: 0,
+                reminders = Reminders.format(draft.reminders),
+                snoozeUntil = null,
+                listId = draft.listId,
+                updatedAt = now,
+            ),
+        )
+    }
+
+    /** Удаление пометкой — нужно для синхронизации. */
+    fun delete(old: EntryEntity, now: Long): Change = Change().put(old.copy(deleted = true, updatedAt = now))
+
+    /**
+     * Отметить выполнение или снять отметку. У периодической задачи выполнение закрывает текущий повтор
+     * и ставит следующий; снятие отметки возвращает выполненный повтор. [lastDone] — последнее выполнение
+     * из журнала; нужно только для снятия отметки, поэтому при `done = true` передают null. null — делать нечего.
+     */
+    fun setDone(old: EntryEntity, done: Boolean, today: Long, now: Long, lastDone: JournalEntity?): Change? {
+        val schedule = old.schedule
+        return when {
+            done && old.entryStatus == TaskStatus.OPEN -> {
+                val snapshot = old.toSnapshot() ?: return null
+                // Пункты списка на момент выполнения — «История повторов» и «Подпункты» в «Итогах».
+                val (itemsDone, itemsTotal) = Markdown.checklist(old.body)
+                val event = JournalEntity(
+                    entryId = old.id,
+                    event = JournalEvent.DONE,
+                    day = today,
+                    at = now,
+                    kind = old.type,
+                    priority = old.priority,
+                    rollovers = old.rollovers,
+                    onTime = Completion.isOnTime(snapshot, today),
+                    occurrenceDay = snapshot.originalDay,
+                    itemsDone = itemsDone.takeIf { itemsTotal > 0 },
+                    itemsTotal = itemsTotal.takeIf { it > 0 },
+                )
+                val updated = if (schedule != null) {
+                    val next = Rollover.nextOccurrence(snapshot, today, schedule)
+                    // Следующий повтор — с чистым списком; описание выполненного хранится для «Выполнено» и снятия отметки.
+                    old.atOccurrence(next).copy(completedBody = old.body.ifBlank { null }, completedAt = now, completedDay = today, updatedAt = now)
+                } else {
+                    old.copy(status = TaskStatus.DONE.name, completedAt = now, completedDay = today, updatedAt = now)
+                }
+                Change().put(updated).add(event)
+            }
+            !done && schedule != null && old.completedDay != null -> {
+                val last = lastDone ?: return null
+                val occurrence = last.occurrenceDay ?: last.day
+                // Галочки выполненного повтора возвращаются, только если с отметки запись не правили:
+                // иначе в описании — уже работа над следующим повтором, её не затираем.
+                val restored = if (old.updatedAt == old.completedAt) old.completedBody ?: old.body else old.body
+                Change()
+                    .put(
+                        old.copy(
+                            // Периодическая всегда открыта: «выполнена» могла остаться от разовой задачи, которой задали повтор (до 0.98).
+                            status = TaskStatus.OPEN.name,
+                            originalDay = occurrence,
+                            dueDay = occurrence + last.rollovers,
+                            rollovers = last.rollovers,
+                            body = restored,
+                            completedBody = null,
+                            completedAt = null,
+                            completedDay = null,
+                            updatedAt = now,
+                        ),
+                    )
+                    .removeEvent(last)
+            }
+            !done && old.entryStatus == TaskStatus.DONE -> {
+                val last = lastDone
+                val change = Change().put(old.copy(status = TaskStatus.OPEN.name, completedAt = null, completedDay = null, updatedAt = now))
+                // Если день выполнения уже прошёл, задача вернётся на сегодня при следующем переносе.
+                if (last == null) change else change.removeEvent(last)
+            }
+            else -> null
+        }
+    }
+
+    /**
+     * Задача остаётся на [day] осознанно: новый план — исходный день = [day], счётчик переносов обнуляется
+     * (история переносов остаётся в журнале). У периодической день повтора не меняется.
+     */
+    fun reschedule(old: EntryEntity, day: Long, now: Long): Change {
+        val recurring = old.schedule != null
+        return Change().put(
+            old.copy(
+                dueDay = day,
+                originalDay = if (recurring) old.originalDay else day,
+                rollovers = 0,
+                updatedAt = now,
+            ),
+        )
+    }
+
+    /** Задача уходит в планы «когда-нибудь». */
+    fun moveToPlans(old: EntryEntity, now: Long): Change = Change().put(
+        old.copy(
+            type = EntryType.PLAN.name,
+            dueDay = null,
+            originalDay = null,
+            timeMinutes = null,
+            rollovers = 0,
+            repeatRule = null,
+            repeatAnchor = null,
+            planScope = PlanScope.format(PlanScope.Someday),
+            updatedAt = now,
+        ),
+    )
+
+    /** Пропустить текущий повтор периодической задачи: в журнал — пропуск, задача — на следующий повтор. null — она не повторяется. */
+    fun skipOccurrence(old: EntryEntity, today: Long, now: Long): Change? {
+        val schedule = old.schedule ?: return null
+        val snapshot = old.toSnapshot() ?: return null
+        val (next, missed) = Rollover.skipOccurrence(snapshot, today, schedule)
+        val event = JournalEntity(
+            entryId = old.id,
+            event = JournalEvent.MISSED,
+            day = missed.occurrenceDay,
+            at = now,
+            kind = old.type,
+            priority = old.priority,
+            rollovers = missed.rollovers,
+            occurrenceDay = missed.occurrenceDay,
+        )
+        // Пропущенный повтор закрыт: следующий начинается с чистого списка.
+        return Change().put(old.atOccurrence(next).copy(updatedAt = now)).add(event)
+    }
+
+    /** Новое описание (пункты списка отмечаются прямо в строке задачи). null — описание то же. */
+    fun setBody(old: EntryEntity, body: String, now: Long): Change? {
+        if (old.body == body) return null
+        return Change().put(old.copy(body = body, updatedAt = now))
+    }
+
+    /** Сменить важность (матрица Эйзенхауэра). Переносы по приоритету при этом не меняются. */
+    fun setPriority(old: EntryEntity, priority: Priority, now: Long): Change =
+        Change().put(old.copy(priority = priority.level, updatedAt = now))
+
+    /** Перенести запись в список (или убрать из списка). */
+    fun setList(old: EntryEntity, listId: String?, now: Long): Change = Change().put(old.copy(listId = listId, updatedAt = now))
+
+    /** План становится одноразовой задачей на [day] (запись та же — история и id сохраняются). */
+    fun planToTask(old: EntryEntity, day: Long, timeMinutes: Int?, now: Long): Change = Change().put(
+        old.copy(
+            type = EntryType.ONE_TIME.name, dueDay = day, originalDay = day, planScope = null, rollovers = 0,
+            timeMinutes = timeMinutes, updatedAt = now,
+        ),
+    )
+}
