@@ -155,7 +155,8 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
             if (results.isEmpty()) item { Box(Modifier.height(160.dp)) { Centered("Ничего не найдено") } }
             items(results, key = { it.id }) { item ->
                 val e = data.byId[item.id] ?: return@items
-                ResultRow(e, data, today) { actions.open(e) }
+                // Закрытой как «не получилось» — путь назад: снова в работе на сегодня.
+                ResultRow(e, data, today, onReopen = if (e.entryStatus == TaskStatus.FAILED) ({ actions.toggle(e, false) }) else null) { actions.open(e) }
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
@@ -163,31 +164,41 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
 }
 
 @Composable
-private fun ResultRow(e: EntryEntity, data: PinData, today: Long, onClick: () -> Unit) {
+private fun ResultRow(e: EntryEntity, data: PinData, today: Long, onReopen: (() -> Unit)? = null, onClick: () -> Unit) {
+    // Закрытая — выполнена или «Не получилось»: зачёркнута, в списках задач не появляется.
+    val failed = e.entryStatus == TaskStatus.FAILED
     val done = e.entryStatus == TaskStatus.DONE
+    val closed = done || failed
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-            Text(
-                data.titleOf(e),
-                style = MaterialTheme.typography.bodyLarge,
-                textDecoration = if (done) TextDecoration.LineThrough else null,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val meta = buildList {
-                add(typeLabel(e))
-                if (done) e.completedDay?.let { add("выполнено " + RuText.relativeDayWithDate(it, today)) }
-                else e.dueDay?.let { add(RuText.relativeDayWithDate(it, today)) }
-                if (e.entryPriority == Priority.HIGH) add("важно")
-                e.rule?.takeIf { e.entryType == EntryType.RECURRING }?.let { add("↻ " + RepeatRule.describe(it)) }
-                e.listId?.let(data.listsById::get)?.let { add("● " + it.name) }
-                e.tagList.forEach { add("#$it") }
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    data.titleOf(e),
+                    style = MaterialTheme.typography.bodyLarge,
+                    textDecoration = if (closed) TextDecoration.LineThrough else null,
+                    color = if (closed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val meta = buildList {
+                    add(typeLabel(e))
+                    if (done) e.completedDay?.let { add("выполнено " + RuText.relativeDayWithDate(it, today)) }
+                    else e.dueDay?.let { add(RuText.relativeDayWithDate(it, today)) }
+                    if (failed) add("не выполнено")
+                    if (e.entryPriority == Priority.HIGH) add("важно")
+                    e.rule?.takeIf { e.entryType == EntryType.RECURRING }?.let { add("↻ " + RepeatRule.describe(it)) }
+                    e.listId?.let(data.listsById::get)?.let { add("● " + it.name) }
+                    e.tagList.forEach { add("#$it") }
+                }
+                Text(meta.joinToString(" · "), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(meta.joinToString(" · "), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (onReopen != null) {
+                TextButton(onClick = onReopen) { Text("↺ Вернуть в работу") }
+            }
         }
     }
 }

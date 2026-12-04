@@ -133,8 +133,11 @@ interface JournalDao {
     @Query("SELECT * FROM journal WHERE entryId = :entryId AND event = 'DONE' ORDER BY at DESC LIMIT 1")
     suspend fun lastDone(entryId: String): JournalEntity?
 
-    /** Выполнения и пропуски одной записи — «История повторов», новые сверху. */
-    @Query("SELECT * FROM journal WHERE entryId = :entryId AND event IN ('DONE', 'MISSED') ORDER BY day DESC, at DESC")
+    @Query("SELECT * FROM journal WHERE entryId = :entryId AND event = 'FAILED' ORDER BY day DESC, at DESC LIMIT 1")
+    suspend fun lastFailed(entryId: String): JournalEntity?
+
+    /** Выполнения, пропуски и «не получилось» одной записи — «История повторов», новые сверху. */
+    @Query("SELECT * FROM journal WHERE entryId = :entryId AND event IN ('DONE', 'MISSED', 'FAILED') ORDER BY day DESC, at DESC")
     fun observeHistory(entryId: String): Flow<List<JournalEntity>>
 
     @Upsert

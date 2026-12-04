@@ -2,6 +2,7 @@ package com.sonnik.pin.ui
 
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -20,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,11 +35,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Checkbox
@@ -92,11 +96,35 @@ fun TodayScreen(
     onMatrix: () -> Unit = {},
     onArchive: () -> Unit = {},
     onTomorrow: (String) -> Unit = {},
+    /** «Не получилось выполнить»: разовая закрывается (её можно вернуть), у повторяющейся закрывается только сегодняшний повтор. */
+    onFail: (String) -> Unit = {},
     onBodyChange: (String, String) -> Unit = { _, _ -> },
     /** Какие задачи раскрыты сразу (для скриншотов). */
     expandedIds: Set<String> = emptySet(),
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    // «Не получилось» закрывает повтор, и отмеченные пункты списка начнутся заново — у такой задачи спрашиваем.
+    var confirmFail by remember { mutableStateOf<(() -> Unit)?>(null) }
+    confirmFail?.let { yes ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmFail = null },
+            title = { Text("Не получилось выполнить?") },
+            text = { Text("Повтор закроется, а отмеченные пункты списка начнутся заново — со следующим повтором.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmFail = null; yes() }) { Text("Не получилось") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmFail = null }) { Text("Отмена") }
+            },
+        )
+    }
+    val fail: (TaskSnapshot, EntryEntity) -> Unit = { task, entry ->
+        if (task.type == EntryType.RECURRING && com.sonnik.pin.engine.Markdown.checklist(entry.bodyFor(task)).first > 0) {
+            confirmFail = { onFail(task.id) }
+        } else {
+            onFail(task.id)
+        }
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -241,8 +269,8 @@ fun TodayScreen(
                     HabitRow(ui.entries[h.id]?.title ?: "", h, ui.today, onToggle = { onHabitToggle(h.id) }, onOpen = { onHabitOpen(h.id) })
                 }
             }
-            section("Перенесённые", inList(board.rolledOver), ui, onOpen, onToggle, onBodyChange, expandedIds, accent = true, onTomorrow = onTomorrow)
-            section("На сегодня", inList(board.today), ui, onOpen, onToggle, onBodyChange, expandedIds, onTomorrow = onTomorrow)
+            section("Перенесённые", inList(board.rolledOver), ui, onOpen, onToggle, onBodyChange, expandedIds, accent = true, onTomorrow = onTomorrow, onFail = fail)
+            section("На сегодня", inList(board.today), ui, onOpen, onToggle, onBodyChange, expandedIds, onTomorrow = onTomorrow, onFail = fail)
             section("Выполнено", inList(board.done), ui, onOpen, onToggle, onBodyChange, expandedIds, collapsible = true, collapsed = "Выполнено" in collapsed, onCollapse = toggleSection)
             // Выполненное видно здесь до конца дня; с завтрашнего — в архиве.
             item(key = "archive") {
@@ -272,6 +300,8 @@ private fun LazyListScope.section(
     collapsed: Boolean = false,
     onCollapse: (String) -> Unit = {},
     onTomorrow: (String) -> Unit = {},
+    /** Кнопка «Не получилось выполнить» — только у открытых задач на сегодня и раньше. */
+    onFail: (TaskSnapshot, EntryEntity) -> Unit = { _, _ -> },
 ) {
     if (tasks.isEmpty()) return
     // Заголовок прилипает к верху, пока листаешь его раздел.
@@ -291,8 +321,24 @@ private fun LazyListScope.section(
                 onDone = if (com.sonnik.pin.engine.Feature.SWIPE_DONE.on()) ({ onToggle(task.id, it) }) else null,
                 onTomorrow = if (done || task.currentDay > ui.today || !com.sonnik.pin.engine.Feature.SWIPE_TOMORROW.on()) null else ({ onTomorrow(task.id) }),
             ) {
-                TaskRow(task, entry, ui.today, showDay, entry.listId?.takeIf { com.sonnik.pin.engine.Feature.LISTS !in LocalDisabledFeatures.current }?.let { ui.listsById[it] }, onOpen = { onOpen(task.id) }, onToggle = { onToggle(task.id, it) }, onBody = { onBodyChange(task.id, it) }, startExpanded = task.id in expandedIds)
+                TaskRow(task, entry, ui.today, showDay, entry.listId?.takeIf { com.sonnik.pin.engine.Feature.LISTS !in LocalDisabledFeatures.current }?.let { ui.listsById[it] }, onOpen = { onOpen(task.id) }, onToggle = { onToggle(task.id, it) }, onBody = { onBodyChange(task.id, it) }, startExpanded = task.id in expandedIds, onFail = if (done || task.currentDay > ui.today) null else ({ onFail(task, entry) }))
             }
+        }
+    }
+}
+
+/** Кнопка «Не получилось выполнить» в строке задачи: кружок с крестиком, тише галочки. Зона нажатия — 48. */
+@Composable
+private fun FailButton(onFail: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Не получилось выполнить", onClick = onFail),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(26.dp).clip(CircleShape).border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
         }
     }
 }
@@ -309,6 +355,7 @@ private fun TaskRow(
     onToggle: (Boolean) -> Unit,
     onBody: (String) -> Unit,
     startExpanded: Boolean = false,
+    onFail: (() -> Unit)? = null,
 ) {
     val realDone = task.status == TaskStatus.DONE
     // Отметка: галочка и зачёркивание сразу, а в «Выполнено» задача уезжает через мгновение.
@@ -341,7 +388,7 @@ private fun TaskRow(
     ) {
     Column {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 4.dp, end = if (onFail != null) 4.dp else 14.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RoundCheck(done, { checked -> if (checked && !realDone) completing = true else onToggle(checked) }, ring)
@@ -379,6 +426,8 @@ private fun TaskRow(
                 }
             }
         }
+        // «Не получилось выполнить»: вторая круглая кнопка, зеркально галочке слева.
+        if (onFail != null) FailButton(onFail)
     }
     if (expanded && body.isNotBlank()) {
         val modifier = Modifier.fillMaxWidth().padding(start = 52.dp, end = 14.dp, bottom = 10.dp)

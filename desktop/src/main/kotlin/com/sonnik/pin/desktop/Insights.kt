@@ -134,6 +134,10 @@ internal fun StatsPane(data: PinData, today: Long, onFocus: () -> Unit = {}) {
             if (summary.itemsDone > 0) {
                 Tile("Подпункты", "${summary.itemsDone}", "пунктов списков в выполненных задачах", Modifier.fillMaxWidth())
             }
+            // «Не получилось выполнить» — только если нажимали.
+            if (summary.failed > 0) {
+                Tile("Не получилось", "${summary.failed}", "раз нажали «Не получилось выполнить»", Modifier.fillMaxWidth())
+            }
             if (Feature.MOMENTS.on()) {
                 val moments = remember(data) { data.entries.mapNotNull { it.toMoment() } }
                 if (moments.isNotEmpty()) StatCard("Важные даты") { MomentStatsBlock(moments, today) { id -> data.byId[id]?.let(actions.open) } }

@@ -176,6 +176,8 @@ internal fun taskMenu(entry: EntryEntity, done: Boolean, today: Long, actions: A
             add("На сегодня" to { actions.reschedule(entry, today) })
             add("На завтра" to { actions.reschedule(entry, today + 1) })
             add("Через неделю" to { actions.reschedule(entry, today + 7) })
+            // «Не получилось» — только у задачи на сегодня или раньше: у будущей ещё не было попытки.
+            if ((entry.dueDay ?: Long.MAX_VALUE) <= today) add("Не получилось выполнить" to { actions.fail(entry) })
             if (Feature.FOCUS.on()) add("⏱ Фокус по задаче" to { actions.focus(entry) })
             if (entry.schedule != null) add("Пропустить этот повтор" to { actions.skip(entry) })
             else add("В планы «когда-нибудь»" to { actions.toPlans(entry) })

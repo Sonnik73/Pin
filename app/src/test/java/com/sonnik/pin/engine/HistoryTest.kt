@@ -62,6 +62,26 @@ class HistoryTest {
     }
 
     @Test
+    fun `не получилось — третий исход повтора, не пропуск`() {
+        val h = History.build(
+            listOf(
+                ev("DONE", 1006, 1006),
+                // Повтор 1005 висел две ночи, потом закрыт кнопкой «Не получилось».
+                ev("FAILED", 1005, 1005, rollovers = 2),
+                ev("MISSED", 1004),
+            ),
+        )
+        assertEquals(listOf(1006L, 1005L, 1004L), h.occurrences.map { it.day })
+        assertEquals(listOf(false, true, false), h.occurrences.map { it.failed })
+        assertEquals(1, h.done)
+        assertEquals(1, h.failed)
+        assertEquals(1, h.missed)
+        assertEquals("выполнено 1 раз · пропущено 1 · не получилось 1", History.summary(h))
+        val d = LocalDate.of(2026, 11, 29).toEpochDay()
+        assertEquals("29 ноября · не получилось", History.describe(History.build(listOf(ev("FAILED", d))).occurrences.single(), today))
+    }
+
+    @Test
     fun `пустая история`() {
         val h = History.build(listOf(ev("ROLLED", 1000, 1000, rollovers = 1)))
         assertEquals(0, h.occurrences.size)

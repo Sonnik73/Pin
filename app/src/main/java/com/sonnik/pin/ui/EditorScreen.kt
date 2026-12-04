@@ -206,6 +206,7 @@ fun EditorScreen(
                     if (originalDay != null && originalDay != entry.dueDay) add("изначально на ${RuText.relativeDay(originalDay, today)}")
                     if (entry.rollovers > 0) add(RuText.rollovers(entry.rollovers))
                     entry.completedDay?.let { add("выполнено ${RuText.relativeDay(it, today)}") }
+                    if (entry.entryStatus == TaskStatus.FAILED) add("не выполнено: закрыта, в списках задач не показывается")
                 }
                 if (info.isNotEmpty()) {
                     Text(

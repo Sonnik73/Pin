@@ -127,6 +127,10 @@ fun StatsScreen(
             if (summary.itemsDone > 0) {
                 Tile("Подпункты", "${summary.itemsDone}", "пунктов списков в выполненных задачах", Modifier.fillMaxWidth())
             }
+            // «Не получилось выполнить» — только если нажимали.
+            if (summary.failed > 0) {
+                Tile("Не получилось", "${summary.failed}", "раз нажали «Не получилось выполнить»", Modifier.fillMaxWidth())
+            }
 
             if (com.sonnik.pin.engine.Feature.FOCUS.on()) Card("Фокус") {
                 val week = (today - 6..today).sumOf { focusMinutes(events, it) }

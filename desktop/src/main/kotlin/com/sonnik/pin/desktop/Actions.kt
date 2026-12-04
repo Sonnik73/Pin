@@ -18,6 +18,8 @@ class Actions(
     val reschedule: (EntryEntity, Long) -> Unit = { _, _ -> },
     val toPlans: (EntryEntity) -> Unit = {},
     val skip: (EntryEntity) -> Unit = {},
+    /** «Не получилось выполнить»: разовая закрывается «Не выполнено», у периодической закрывается только сегодняшний повтор. */
+    val fail: (EntryEntity) -> Unit = {},
     val delete: (EntryEntity) -> Unit = {},
     /** Отметить пункт «- [ ]» в описании прямо в строке задачи. */
     val setBody: (EntryEntity, String) -> Unit = { _, _ -> },

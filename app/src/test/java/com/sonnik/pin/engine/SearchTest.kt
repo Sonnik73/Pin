@@ -62,6 +62,23 @@ class SearchTest {
     }
 
     @Test
+    fun `фильтр «Не выполнено» — закрытые кнопкой «Не получилось»`() {
+        val list = listOf(
+            SearchItem("1", EntryType.ONE_TIME, "Закрытая", status = TaskStatus.FAILED, dueDay = 98),
+            SearchItem("2", EntryType.ONE_TIME, "Открытая", dueDay = 99),
+            SearchItem("3", EntryType.ONE_TIME, "Выполненная", status = TaskStatus.DONE, dueDay = 98),
+        )
+        fun ids(state: SearchState) = Search.filter(list, SearchFilter(state = state), today).map { it.id }
+        // Закрытая не числится ни открытой, ни просроченной, ни выполненной.
+        assertEquals(listOf("1"), ids(SearchState.FAILED))
+        assertEquals(listOf("2"), ids(SearchState.OPEN))
+        assertEquals(listOf("2"), ids(SearchState.OVERDUE))
+        assertEquals(listOf("3"), ids(SearchState.DONE))
+        // А в «Все» она есть — иначе к ней не подобраться, чтобы вернуть в работу.
+        assertEquals(listOf("1", "2", "3"), ids(SearchState.ALL).sorted())
+    }
+
+    @Test
     fun `архив — сверху выполненное последним`() {
         val done = { id: String, day: Long?, at: Long ->
             SearchItem(id, EntryType.ONE_TIME, "Дело $id", status = TaskStatus.DONE, dueDay = 100, doneDay = day, updatedAt = at)

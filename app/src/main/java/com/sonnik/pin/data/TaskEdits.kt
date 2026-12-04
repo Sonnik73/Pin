@@ -95,7 +95,7 @@ object TaskEdits {
     /**
      * Правка. Если пользователь сам сменил дату или правило повтора — это новый план: исходный день
      * и счётчик переносов сбрасываются. Разовая задача, став периодической, открывается:
-     * «выполнена» осталась бы у неё навсегда.
+     * «выполнена» осталась бы у неё навсегда. Закрытая как «не получилось» открывается, если у неё сменили день.
      */
     fun update(old: EntryEntity, draft: TaskDraft, now: Long): Change {
         val rule = draft.repeat
@@ -111,7 +111,7 @@ object TaskEdits {
                     old.entryType == EntryType.RECURRING -> EntryType.ONE_TIME.name
                     else -> old.type
                 },
-                status = if (becameRecurring) TaskStatus.OPEN.name else old.status,
+                status = if (becameRecurring || (old.entryStatus == TaskStatus.FAILED && replanned)) TaskStatus.OPEN.name else old.status,
                 title = draft.title.trim(),
                 body = draft.body,
                 dueDay = if (replanned) first else old.dueDay,
@@ -138,11 +138,13 @@ object TaskEdits {
      * Отметить выполнение или снять отметку. У периодической задачи выполнение закрывает текущий повтор
      * и ставит следующий; снятие отметки возвращает выполненный повтор. [lastDone] — последнее выполнение
      * из журнала; нужно только для снятия отметки, поэтому при `done = true` передают null. null — делать нечего.
+     * Задача, закрытая как «Не выполнено», отмечается выполненной как есть, а снятие отметки возвращает её в работу
+     * ([reopen]).
      */
     fun setDone(old: EntryEntity, done: Boolean, today: Long, now: Long, lastDone: JournalEntity?): Change? {
         val schedule = old.schedule
         return when {
-            done && old.entryStatus == TaskStatus.OPEN -> {
+            done && (old.entryStatus == TaskStatus.OPEN || old.entryStatus == TaskStatus.FAILED) -> {
                 val snapshot = old.toSnapshot() ?: return null
                 // Пункты списка на момент выполнения — «История повторов» и «Подпункты» в «Итогах».
                 val (itemsDone, itemsTotal) = Markdown.checklist(old.body)
@@ -191,6 +193,7 @@ object TaskEdits {
                     )
                     .removeEvent(last)
             }
+            !done && old.entryStatus == TaskStatus.FAILED -> reopen(old, today, now)
             !done && old.entryStatus == TaskStatus.DONE -> {
                 val last = lastDone
                 val change = Change().put(old.copy(status = TaskStatus.OPEN.name, completedAt = null, completedDay = null, updatedAt = now))
@@ -249,6 +252,79 @@ object TaskEdits {
         )
         // Пропущенный повтор закрыт: следующий начинается с чистого списка.
         return Change().put(old.atOccurrence(next).copy(updatedAt = now)).add(event)
+    }
+
+    /**
+     * «Не получилось выполнить»: попытка была, сделать не вышло. Разовая задача закрывается со статусом «Не выполнено» —
+     * остаётся на своём дне с описанием и списком, но в списке задач больше не появляется (её можно вернуть — [reopen]);
+     * у периодической закрывается только сегодняшний повтор — как при пропуске, только словом «не получилось» —
+     * а следующий встаёт по правилу, с чистым списком. В журнал — событие FAILED. null — делать нечего: задача
+     * уже закрыта или стоит на будущем дне.
+     */
+    fun fail(old: EntryEntity, today: Long, now: Long): Change? {
+        if (old.entryStatus != TaskStatus.OPEN || old.dueDay == null || old.dueDay > today) return null
+        val snapshot = old.toSnapshot() ?: return null
+        val schedule = old.schedule
+        return if (schedule != null) {
+            val (next, closed) = Rollover.skipOccurrence(snapshot, today, schedule)
+            // Следующий повтор — с чистым списком, как после пропуска.
+            Change().put(old.atOccurrence(next).copy(updatedAt = now)).add(
+                JournalEntity(
+                    entryId = old.id,
+                    event = JournalEvent.FAILED,
+                    day = closed.occurrenceDay,
+                    at = now,
+                    kind = old.type,
+                    priority = old.priority,
+                    rollovers = closed.rollovers,
+                    occurrenceDay = closed.occurrenceDay,
+                ),
+            )
+        } else {
+            Change().put(old.copy(status = TaskStatus.FAILED.name, updatedAt = now)).add(
+                JournalEntity(
+                    entryId = old.id,
+                    event = JournalEvent.FAILED,
+                    day = today,
+                    at = now,
+                    kind = old.type,
+                    priority = old.priority,
+                    rollovers = old.rollovers,
+                    occurrenceDay = snapshot.originalDay,
+                ),
+            )
+        }
+    }
+
+    /**
+     * Снятие «Не получилось» — сразу после нажатия: разовая задача снова открытая на своём дне (день, переносы
+     * и описание не менялись), запись FAILED ([last]) удаляется из журнала — день остаётся без «не получилось».
+     * null — задача не была закрыта.
+     */
+    fun unfail(old: EntryEntity, last: JournalEntity?, now: Long): Change? {
+        if (old.entryStatus != TaskStatus.FAILED) return null
+        val change = Change().put(old.copy(status = TaskStatus.OPEN.name, updatedAt = now))
+        return if (last == null) change else change.removeEvent(last)
+    }
+
+    /**
+     * Вернуть в работу задачу, закрытую как «Не выполнено»: новый план на сегодня — прошедшие дни не достаются
+     * переносами задним числом. Запись «не получилось» остаётся в журнале: в тот день задача и правда сделана не была.
+     * День на сегодня или позже — задача возвращается на него. null — задача не была закрыта.
+     */
+    fun reopen(old: EntryEntity, today: Long, now: Long): Change? {
+        if (old.entryStatus != TaskStatus.FAILED) return null
+        val day = old.dueDay ?: today
+        val fresh = day < today
+        return Change().put(
+            old.copy(
+                status = TaskStatus.OPEN.name,
+                dueDay = if (fresh) today else day,
+                originalDay = if (fresh) today else old.originalDay ?: day,
+                rollovers = if (fresh) 0 else old.rollovers,
+                updatedAt = now,
+            ),
+        )
     }
 
     /** Новое описание (пункты списка отмечаются прямо в строке задачи). null — описание то же. */

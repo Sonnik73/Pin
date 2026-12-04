@@ -71,6 +71,29 @@ class StatsTest {
     }
 
     @Test
+    fun `не получилось — считается пропуском, у закрытой разовой и у закрытого повтора`() {
+        val withFailed = listOf(
+            // День 998: разовая закрыта «не получилось» в свой день — пропуск и долг.
+            ev("x", "FAILED", 998),
+            // День 999: разовая висела две ночи (они уже посчитаны переносами) и закрыта — пропуск, но не долг этого дня.
+            ev("y", "FAILED", 999, rollovers = 2),
+            // День 1000: повтор периодической не получился в свой день — пропуск и долг.
+            ev("e", "FAILED", 1000, kind = EntryType.RECURRING),
+        )
+        val days = Stats.days(withFailed, 998, 1000)
+        assertEquals(listOf(0, 0, 0), days.map { it.done })
+        assertEquals(listOf(0, 0, 0), days.map { it.rolledOver })
+        assertEquals(listOf(1, 1, 1), days.map { it.missed })
+        assertEquals(listOf(1, 0, 1), days.map { it.missedSameDay })
+        assertEquals(listOf(1, 0, 1), days.map { it.debts })
+        assertEquals(listOf(1, 0, 1), days.map { it.planned })
+        assertEquals(3, Stats.summary(withFailed, 998, 1000, today, { emptyList() }).failed)
+        assertEquals(0, Stats.summary(events, 995, 999, today, { emptyList() }).failed)
+        // Дни 998 и 1000 — с долгом: серия между ними всего один день.
+        assertEquals(0 to 1, Stats.streaks(withFailed, today + 1))
+    }
+
+    @Test
     fun `группы для графика`() {
         val jan31 = java.time.LocalDate.of(2026, 1, 31).toEpochDay()
         val days = Stats.days(listOf(ev("x", "DONE", jan31), ev("y", "ROLLED", jan31 + 1)), jan31, jan31 + 1)

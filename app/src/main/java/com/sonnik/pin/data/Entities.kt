@@ -299,6 +299,9 @@ object JournalEvent {
     const val DONE = "DONE"
     const val ROLLED = "ROLLED"
     const val MISSED = "MISSED"
+
+    /** «Не получилось выполнить» (1.02): попытка была, сделать не вышло. День — как у DONE и MISSED. */
+    const val FAILED = "FAILED"
     /** Отрезок фокус-таймера; минуты — в поле rollovers. */
     const val FOCUS = "FOCUS"
 

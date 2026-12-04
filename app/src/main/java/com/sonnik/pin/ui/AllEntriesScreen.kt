@@ -72,7 +72,13 @@ fun PinUi.searchItems(): List<SearchItem> {
 /** Поиск и «Все записи» с фильтрами по типу, тегу, важности и состоянию. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AllEntriesScreen(ui: PinUi, onOpen: (String) -> Unit, onClose: () -> Unit, initialState: SearchState = SearchState.ALL) {
+fun AllEntriesScreen(
+    ui: PinUi,
+    onOpen: (String) -> Unit,
+    onClose: () -> Unit,
+    initialState: SearchState = SearchState.ALL,
+    onReopen: (String) -> Unit = {},
+) {
     var query by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf<EntryType?>(null) }
     var tag by rememberSaveable { mutableStateOf<String?>(null) }
@@ -175,7 +181,13 @@ fun AllEntriesScreen(ui: PinUi, onOpen: (String) -> Unit, onClose: () -> Unit, i
             }
             items(results, key = { it.id }) { item ->
                 val entry = ui.entries[item.id] ?: return@items
-                EntryResultRow(entry, ui, onClick = { onOpen(item.id) })
+                // Закрытой как «не получилось» — путь назад: снова в работе на сегодня.
+                EntryResultRow(
+                    entry,
+                    ui,
+                    onClick = { onOpen(item.id) },
+                    onReopen = if (entry.entryStatus == TaskStatus.FAILED) ({ onReopen(entry.id) }) else null,
+                )
             }
         }
     }
@@ -199,24 +211,27 @@ private fun typeLabel(e: EntryEntity): String = when (e.entryType) {
 }
 
 @Composable
-private fun EntryResultRow(e: EntryEntity, ui: PinUi, onClick: () -> Unit) {
-    val done = e.entryStatus == TaskStatus.DONE
+private fun EntryResultRow(e: EntryEntity, ui: PinUi, onClick: () -> Unit, onReopen: (() -> Unit)? = null) {
+    // Закрытая — выполнена или «Не получилось»: зачёркнута, в списках задач не появляется.
+    val failed = e.entryStatus == TaskStatus.FAILED
+    val closed = e.entryStatus == TaskStatus.DONE || failed
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp)) {
         Text(
-            (if (e.entryPriority == Priority.HIGH && !done) "❗ " else "") + e.title,
+            (if (e.entryPriority == Priority.HIGH && !closed) "❗ " else "") + e.title,
             style = MaterialTheme.typography.bodyLarge,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            textDecoration = if (done) TextDecoration.LineThrough else null,
-            color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            textDecoration = if (closed) TextDecoration.LineThrough else null,
+            color = if (closed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         )
         val meta = buildList {
             add(typeLabel(e))
             e.listId?.let { ui.listsById[it] }?.let { add("● " + it.name) }
             e.dueDay?.let { add(RuText.relativeDayWithDate(it, ui.today)) }
             e.timeMinutes?.let { add(RuText.time(it)) }
-            if (e.rollovers > 0 && !done) add(RuText.rollovers(e.rollovers))
-            if (done) e.completedDay?.let { add("выполнено ${RuText.relativeDay(it, ui.today)}") }
+            if (e.rollovers > 0 && !closed) add(RuText.rollovers(e.rollovers))
+            if (e.entryStatus == TaskStatus.DONE) e.completedDay?.let { add("выполнено ${RuText.relativeDay(it, ui.today)}") }
+            if (failed) add("не выполнено")
             e.tagList.forEach { add("#$it") }
         }
         Text(
@@ -226,5 +241,8 @@ private fun EntryResultRow(e: EntryEntity, ui: PinUi, onClick: () -> Unit) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (onReopen != null) {
+            TextButton(onClick = onReopen, contentPadding = PaddingValues(0.dp)) { Text("↺ Вернуть в работу") }
+        }
     }
 }

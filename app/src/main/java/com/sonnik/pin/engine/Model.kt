@@ -51,7 +51,9 @@ enum class TaskStatus {
     /** Выполнена. */
     DONE,
     /** Пропущена: повтор периодической задачи закрылся, когда наступил следующий. */
-    MISSED;
+    MISSED,
+    /** Не выполнено: разовая задача закрыта кнопкой «Не получилось выполнить»; в списках задач больше не появляется. */
+    FAILED;
 
     companion object {
         fun parse(value: String?): TaskStatus = entries.firstOrNull { it.name.equals(value?.trim(), ignoreCase = true) } ?: OPEN

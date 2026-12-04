@@ -319,4 +319,103 @@ class TaskEditsTest {
         assertTrue(plain.lists.isEmpty())
         assertNull(plain.entries.getValue(third).listId)
     }
+
+    @Test
+    fun `не получилось — разовая закрывается на своём дне, периодическая закрывает только повтор`() {
+        // Разовая висела со вчера: закрывается «Не выполнено» — остаётся на своём дне, с описанием и списком.
+        val one = task(body = "- [x] начато", day = today - 1).copy(dueDay = today, rollovers = 1)
+        val c = TaskEdits.fail(one, today, t0 + 1)!!
+        val closedTask = c.entries.getValue("1")
+        assertEquals(TaskStatus.FAILED.name, closedTask.status)
+        assertEquals(today, closedTask.dueDay)
+        assertEquals(today - 1, closedTask.originalDay)
+        assertEquals(1, closedTask.rollovers)
+        assertEquals("- [x] начато", closedTask.body)
+        assertEquals(t0 + 1, closedTask.updatedAt)
+        val e = c.added.single()
+        assertEquals(JournalEvent.FAILED, e.event)
+        assertEquals(today, e.day)
+        assertEquals(today - 1, e.occurrenceDay)
+        assertEquals(1, e.rollovers)
+        assertEquals(EntryType.ONE_TIME.name, e.kind)
+        assertTrue(c.removed.isEmpty())
+
+        // Периодическая: вчерашний повтор закрыт словом «не получилось», следующий — по правилу, с чистым списком.
+        val late = task(RepeatRule.Daily, "- [x] начато\n- [ ] остальное", day = today - 1).copy(dueDay = today - 1)
+        val r = TaskEdits.fail(late, today, t0 + 2)!!
+        val next = r.entries.getValue("1")
+        assertEquals(TaskStatus.OPEN.name, next.status)
+        assertEquals(today, next.originalDay)
+        assertEquals(today, next.dueDay)
+        assertEquals("- [ ] начато\n- [ ] остальное", next.body)
+        val closed = r.added.single()
+        assertEquals(JournalEvent.FAILED, closed.event)
+        assertEquals(today - 1, closed.day)
+        assertEquals(today - 1, closed.occurrenceDay)
+        assertEquals(EntryType.RECURRING.name, closed.kind)
+
+        // Еженедельная (по средам): не получилось в пятницу — следующий в следующую среду, как было запланировано.
+        val weekly = TaskEdits.fail(task(RepeatRule.parse("weekly wed"), day = today).copy(dueDay = today), today + 2, t0 + 2)!!
+        assertEquals(today + 7, weekly.entries.getValue("1").dueDay)
+        assertEquals(today, weekly.added.single().occurrenceDay)
+
+        // Нечего закрывать: будущая, выполненная, уже закрытая, без даты.
+        assertNull(TaskEdits.fail(task(day = today + 3), today, t0))
+        assertNull(TaskEdits.fail(TaskEdits.setDone(task(), true, today, t0, null)!!.entries.getValue("1"), today, t0))
+        assertNull(TaskEdits.fail(closedTask, today, t0))
+        assertNull(TaskEdits.fail(task().copy(dueDay = null), today, t0))
+    }
+
+    @Test
+    fun `закрытую как «не получилось» можно вернуть — сразу без следа, позже новым планом`() {
+        val one = task(body = "- [x] начато", day = today - 1).copy(dueDay = today, rollovers = 1)
+        val closed = TaskEdits.fail(one, today, t0 + 1)!!.entries.getValue("1")
+        val failed = cFailed(today, t0 + 1, rollovers = 1, occurrenceDay = today - 1)
+
+        // Сразу после нажатия: задача как была — открытая на своём дне, запись «не получилось» снята.
+        val undone = TaskEdits.unfail(closed, failed, t0 + 2)!!
+        assertEquals(one.copy(updatedAt = t0 + 2), undone.entries.getValue("1"))
+        assertEquals(listOf(failed), undone.removed)
+        assertEquals(JournalEvent.removed(JournalEvent.FAILED), undone.added.single().event)
+        // Не была закрыта — нечего снимать.
+        assertNull(TaskEdits.unfail(one, failed, t0 + 2))
+        // Записи в журнале нет — просто открыть.
+        assertTrue(TaskEdits.unfail(closed, null, t0 + 2)!!.added.isEmpty())
+
+        // В тот же день из «Все записи»: возвращается на свой день, запись остаётся.
+        val sameDay = TaskEdits.setDone(closed, false, today, t0 + 3, null)!!
+        assertEquals(closed.copy(status = TaskStatus.OPEN.name, updatedAt = t0 + 3), sameDay.entries.getValue("1"))
+        assertTrue(sameDay.added.isEmpty())
+        assertTrue(sameDay.removed.isEmpty())
+
+        // Позже: новый план на сегодня — прошедшие ночи не становятся переносами, запись «не получилось» остаётся.
+        val later = TaskEdits.setDone(closed, false, today + 3, t0 + 4, null)!!
+        val back = later.entries.getValue("1")
+        assertEquals(TaskStatus.OPEN.name, back.status)
+        assertEquals(today + 3, back.dueDay)
+        assertEquals(today + 3, back.originalDay)
+        assertEquals(0, back.rollovers)
+        assertEquals("- [x] начато", back.body)
+        assertTrue(later.added.isEmpty())
+        assertTrue(later.removed.isEmpty())
+
+        // А можно отметить выполненной: с опозданием, запись «не получилось» остаётся.
+        val done = TaskEdits.setDone(closed, true, today + 3, t0 + 5, null)!!
+        assertEquals(TaskStatus.DONE.name, done.entries.getValue("1").status)
+        assertFalse(done.added.single().onTime)
+
+        // Смена дня в редакторе открывает; правка названия — нет.
+        val draft = TaskDraft.of(closed)
+        assertEquals(TaskStatus.OPEN.name, TaskEdits.update(closed, draft.copy(day = today + 5), t0 + 6).entries.getValue("1").status)
+        assertEquals(today + 5, TaskEdits.update(closed, draft.copy(day = today + 5), t0 + 6).entries.getValue("1").dueDay)
+        val edited = TaskEdits.update(closed, draft.copy(title = "Отчёт за квартал"), t0 + 6).entries.getValue("1")
+        assertEquals(TaskStatus.FAILED.name, edited.status)
+        assertEquals("Отчёт за квартал", edited.title)
+    }
+
+    /** Запись «не получилось» в журнале — как она хранится на телефоне (id из базы). */
+    private fun cFailed(day: Long, at: Long, rollovers: Int = 0, occurrenceDay: Long = day) = JournalEntity(
+        id = 43, entryId = "1", event = JournalEvent.FAILED, day = day, at = at, kind = EntryType.ONE_TIME.name,
+        priority = Priority.NORMAL.level, rollovers = rollovers, occurrenceDay = occurrenceDay,
+    )
 }

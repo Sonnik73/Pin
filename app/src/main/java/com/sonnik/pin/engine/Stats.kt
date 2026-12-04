@@ -5,7 +5,7 @@ import java.time.LocalDate
 /** Событие журнала для статистики (без Android и Room). */
 data class StatEvent(
     val entryId: String,
-    /** DONE, ROLLED, MISSED. */
+    /** DONE, ROLLED, MISSED, FAILED. */
     val event: String,
     val day: Long,
     val kind: EntryType,
@@ -53,6 +53,9 @@ data class StatsSummary(
     val byTag: List<Pair<String, Int>>,
     /** Сколько пунктов списка (подпунктов «- [ ]») отмечено в выполненных задачах. */
     val itemsDone: Int = 0,
+
+    /** Сколько раз нажали «Не получилось выполнить». */
+    val failed: Int = 0,
 ) {
     val onTimeShare: Double? get() = if (done == 0) null else onTime.toDouble() / done
     val doneShare: Double? get() = if (planned == 0) null else done.toDouble() / planned
@@ -74,8 +77,9 @@ object Stats {
         return (from..to).map { d ->
             val list = byDay[d].orEmpty()
             val done = list.filter { it.event == "DONE" }
+            // «Не получилось» — закрытая невыполненной задача: считается пропуском и у разовой, и у повтора.
+            val missed = list.filter { it.event == "MISSED" || it.event == "FAILED" }
             val rolled = list.count { it.event == "ROLLED" }
-            val missed = list.filter { it.event == "MISSED" }
             val missedSameDay = missed.count { it.rollovers == 0 }
             DayStat(
                 day = d,
@@ -97,7 +101,7 @@ object Stats {
     fun streaks(events: List<StatEvent>, today: Long): Pair<Int, Int> {
         val relevant = events.filter { it.kind !in NOT_TASKS }
         val first = relevant.minOfOrNull { it.day } ?: return 0 to 0
-        val debtDays = relevant.filter { it.event == "ROLLED" || (it.event == "MISSED" && it.rollovers == 0) }.mapTo(HashSet()) { it.day }
+        val debtDays = relevant.filter(::isDebt).mapTo(HashSet()) { it.day }
         var best = 0
         var run = 0
         for (d in first until today) {
@@ -139,7 +143,15 @@ object Stats {
                 .groupingBy { it }.eachCount().toList()
                 .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first }),
             itemsDone = done.sumOf { it.itemsDone ?: 0 },
+            failed = inRange.count { it.event == "FAILED" },
         )
+    }
+
+    /** Событие, делающее день днём с долгом: перенос; пропуск или «не получилось» в свой день. */
+    private fun isDebt(e: StatEvent): Boolean = when (e.event) {
+        "ROLLED" -> true
+        "MISSED", "FAILED" -> e.rollovers == 0
+        else -> false
     }
 
     /** Неделя по дням, месяц по дням, год по месяцам. */

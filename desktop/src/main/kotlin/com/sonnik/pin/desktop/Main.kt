@@ -319,6 +319,7 @@ private fun App(window: ComposeWindow) {
             reschedule = { e, day -> store.commit { Edits.reschedule(it, e.id, day, System.currentTimeMillis()) } },
             toPlans = { e -> store.commit { Edits.moveToPlans(it, e.id, System.currentTimeMillis()) } },
             skip = { e -> store.commit { Edits.skipOccurrence(it, e.id, currentDay(), System.currentTimeMillis()) } },
+            fail = { e -> store.commit { Edits.fail(it, e.id, currentDay(), System.currentTimeMillis()) } },
             delete = { e -> store.commit { Edits.delete(it, e.id, System.currentTimeMillis()) } },
             setBody = { e, body -> store.commit { Edits.setBody(it, e.id, body, currentDay(), System.currentTimeMillis()) } },
             toggleHabit = { id, day -> store.commit { Edits.toggleHabit(it, id, day, currentDay(), System.currentTimeMillis()) } },

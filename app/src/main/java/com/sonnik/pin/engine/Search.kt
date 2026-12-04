@@ -31,6 +31,8 @@ enum class SearchState(val title: String) {
     OVERDUE("Просрочено"),
     NO_DATE("Без даты"),
     DONE("Выполнено"),
+    /** Закрытые кнопкой «Не получилось выполнить» — только здесь и в «Все». */
+    FAILED("Не выполнено"),
 }
 
 data class SearchFilter(
@@ -87,6 +89,7 @@ object Search {
                     SearchState.ALL -> true
                     SearchState.OPEN -> item.status == TaskStatus.OPEN && item.type != EntryType.MOMENT
                     SearchState.DONE -> item.status == TaskStatus.DONE && item.type != EntryType.MOMENT
+                    SearchState.FAILED -> item.status == TaskStatus.FAILED
                     SearchState.NO_DATE -> item.dueDay == null
                     SearchState.OVERDUE -> item.status == TaskStatus.OPEN && item.dueDay != null &&
                         item.type != EntryType.HOLIDAY && item.type != EntryType.MOMENT && (item.dueDay < today || rolloversOf(item.id) > 0)

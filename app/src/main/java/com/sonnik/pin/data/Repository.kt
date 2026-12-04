@@ -734,6 +734,34 @@ class PinRepository(
         onChanged?.invoke()
     }
 
+    /** «Не получилось выполнить» ([TaskEdits.fail]). true — закрыта разовая задача, её можно вернуть ([unfail]). */
+    suspend fun fail(id: String): Boolean {
+        val oneTime = db.withTransaction {
+            val old = entries.get(id) ?: return@withTransaction false
+            val day = logicalDay()
+            val at = now()
+            val c = TaskEdits.fail(old, day.today(), at) ?: return@withTransaction false
+            apply(c)
+            touch(at)
+            old.schedule == null
+        }
+        onChanged?.invoke()
+        return oneTime
+    }
+
+    /** Снятие «Не получилось» сразу после нажатия ([TaskEdits.unfail]). */
+    suspend fun unfail(id: String) {
+        val changed = db.withTransaction {
+            val old = entries.get(id) ?: return@withTransaction false
+            val at = now()
+            val c = TaskEdits.unfail(old, journal.lastFailed(id), at) ?: return@withTransaction false
+            apply(c)
+            touch(at)
+            true
+        }
+        if (changed) onChanged?.invoke()
+    }
+
     /** Важные даты, о которых напомнить сегодня («каждый год», «каждый месяц», «каждую неделю»). */
     suspend fun momentNotices(today: Long): List<com.sonnik.pin.engine.Moments.Notice> =
         momentNotices(entries.all(), today)

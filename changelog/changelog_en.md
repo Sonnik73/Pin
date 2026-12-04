@@ -1,5 +1,11 @@
 # Pin changelog
 
+## 1.02
+
+- New "Couldn't get it done" button for when you tried and it didn't work out: on the phone it is the second round ✕ button on the right of the task row, on Windows an item in the task menu. A one-time task is closed as "Not done" and no longer appears in the list of tasks for today; for a recurring task only today's occurrence closes and the next one comes as scheduled, with a clean checklist — so on the phone a recurring task with checked items asks for confirmation. The button only appears on an open task due today or earlier.
+- A closed task can be brought back. On the phone a "Not done · Restore" bar appears right after the tap, and the task returns as if nothing had happened. Later on, "All entries" ("Search" on Windows) has a new "Not done" filter: the tasks closed this way are listed there with a "Return to work" button — the task is open again, as a new plan for today.
+- Journal: "couldn't get it done" is written as its own event. "Stats" gets a "Couldn't get it done" tile, and such a day counts as a day with debts, like a missed occurrence. In the occurrence history it is a third outcome next to "done" and "missed".
+
 ## 1.01
 
 - The third and last stage of the rework: the rules for habits and their marks, the focus timer, attachments, key dates and quick add are now written once and shared by the phone and Pin for Windows too, as is the calculation of rollover events in the journal. Every edit of a record is now written once; only the sync merge and "snooze" in notifications remain platform-specific (the latter has no counterpart on Windows). Behavior is unchanged, and the data and sync files keep the same format.

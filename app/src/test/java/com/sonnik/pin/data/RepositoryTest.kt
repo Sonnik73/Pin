@@ -880,4 +880,79 @@ class RepositoryTest {
         repo.setDayBoundary(0)
         assertEquals(withDefault + 1, today())
     }
+
+    @Test
+    fun `«не получилось» закрывает разовую — из списков задач она исчезает, вернуть можно сразу или позже`() = runBlocking {
+        val day0 = today()
+        val a = repo.create(TaskDraft("Позвонить", "- [x] начал", day = day0 - 1))
+        val b = repo.create(TaskDraft("Оплатить счёт", day = day0 - 1))
+        // К day1 обе висят уже две ночи.
+        val day1 = day0 + 1
+        now = now.plusDays(1)
+        assertEquals(2, repo.rollover())
+        assertTrue(repo.fail(a))
+        assertTrue(repo.fail(b))
+        val closed = repo.get(a)!!
+        assertEquals(TaskStatus.FAILED, closed.entryStatus)
+        assertEquals(day0 - 1, closed.originalDay)
+        assertEquals(2, closed.rollovers)
+        assertEquals("- [x] начал", closed.body)
+        assertEquals(2, db.journal().between(day1, day1).single { it.entryId == a && it.event == JournalEvent.FAILED }.rollovers)
+        // Ни в открытых с датой (виджет, напоминания, утренняя сводка), ни среди переносимых.
+        assertTrue(repo.openDated().none { it.id == a || it.id == b })
+
+        // В файле — status: failed; на другом устройстве читается закрытой.
+        val files = repo.exportFiles()
+        assertTrue(files.any { it.path.startsWith("tasks/") && it.text.contains("status: failed") })
+        val other = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), PinDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try {
+            PinRepository(other) { Clock.fixed(now.atZone(zone).toInstant(), zone) }.importFiles(files.map { it.path to it.text })
+            assertEquals(TaskStatus.FAILED, other.entries().get(a)!!.entryStatus)
+            assertTrue(other.entries().openDated().none { it.id == a || it.id == b })
+        } finally {
+            other.close()
+        }
+
+        // Сразу после нажатия: как было — открытая с переносами, запись «не получилось» снята.
+        repo.unfail(a)
+        val back = repo.get(a)!!
+        assertEquals(TaskStatus.OPEN, back.entryStatus)
+        assertEquals(day1, back.dueDay)
+        assertEquals(day0 - 1, back.originalDay)
+        assertEquals(2, back.rollovers)
+        assertTrue(db.journal().between(day1, day1).none { it.entryId == a && it.event == JournalEvent.FAILED })
+        assertEquals(1, db.journal().between(day1, day1).count { it.event == JournalEvent.removed(JournalEvent.FAILED) })
+        // Снимать второй раз нечего — второго надгробия не будет.
+        repo.unfail(a)
+        assertEquals(1, db.journal().between(day1, day1).count { it.event == JournalEvent.removed(JournalEvent.FAILED) })
+
+        // На следующий день возвращённая переносится, закрытая — нет: в «Сегодня» её не будет.
+        val day2 = day1 + 1
+        now = now.plusDays(1)
+        assertEquals(1, repo.rollover())
+        assertEquals(day2, repo.get(a)!!.dueDay)
+        assertEquals(TaskStatus.FAILED, repo.get(b)!!.entryStatus)
+        assertEquals(day1, repo.get(b)!!.dueDay)
+
+        // Из «Все записи» — новым планом на сегодня; запись «не получилось» за тот день остаётся.
+        repo.setDone(b, false)
+        val reopened = repo.get(b)!!
+        assertEquals(TaskStatus.OPEN, reopened.entryStatus)
+        assertEquals(day2, reopened.dueDay)
+        assertEquals(day2, reopened.originalDay)
+        assertEquals(0, reopened.rollovers)
+        assertEquals(day1, db.journal().between(day1, day2).single { it.entryId == b && it.event == JournalEvent.FAILED }.day)
+
+        // Периодическая: закрывается только сегодняшний повтор — следующий по правилу, с чистым списком.
+        val daily = repo.create(TaskDraft("Зарядка", "- [x] первый\n- [ ] второй", day = day2, repeat = RepeatRule.Daily))
+        assertFalse(repo.fail(daily))
+        val next = repo.get(daily)!!
+        assertEquals(TaskStatus.OPEN, next.entryStatus)
+        assertEquals(day2 + 1, next.dueDay)
+        assertEquals("- [ ] первый\n- [ ] второй", next.body)
+        assertEquals(day2, db.journal().between(day2, day2).single { it.entryId == daily && it.event == JournalEvent.FAILED }.occurrenceDay)
+        repo.setDone(daily, false)
+        assertEquals(day2 + 1, repo.get(daily)!!.dueDay)
+    }
 }

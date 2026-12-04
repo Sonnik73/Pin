@@ -123,6 +123,15 @@ object Edits {
         return data.withChange(TaskEdits.skipOccurrence(old, today, now) ?: return data)
     }
 
+    /**
+     * «Не получилось выполнить»: разовая закрывается со статусом «Не выполнено», у периодической закрывается только
+     * сегодняшний повтор; в журнале — событие «не получилось». Вернуть закрытую в работу — [setDone] с `done = false`.
+     */
+    fun fail(data: PinData, id: String, today: Long, now: Long): PinData {
+        val old = rolled(data.byId[id] ?: return data, today)
+        return data.withChange(TaskEdits.fail(old, today, now) ?: return data)
+    }
+
     /** Новое описание (пункты списка отмечаются прямо в строке задачи) — как всякая правка, поверх записи на сегодня. */
     fun setBody(data: PinData, id: String, body: String, today: Long, now: Long): PinData {
         val old = rolled(data.byId[id] ?: return data, today)

@@ -144,6 +144,15 @@ fun AppRoot(viewModel: PinViewModel) {
                 if (result == SnackbarResult.ActionPerformed) viewModel.setDone(id, false)
                 viewModel.undoDone.value = null
             }
+            // «Не выполнено · Вернуть»: закрытая случайным нажатием разовая задача возвращается, как ничего и не было.
+            val undoFail by viewModel.undoFail.collectAsStateWithLifecycle()
+            LaunchedEffect(undoFail) {
+                val (id, title) = undoFail ?: return@LaunchedEffect
+                snackbar.currentSnackbarData?.dismiss()
+                val result = snackbar.showSnackbar("Не выполнено: $title", actionLabel = "Вернуть", withDismissAction = true, duration = SnackbarDuration.Short)
+                if (result == SnackbarResult.ActionPerformed) viewModel.unfail(id)
+                viewModel.undoFail.value = null
+            }
             val focusState by viewModel.focus.collectAsStateWithLifecycle()
             message?.let { text ->
                 AlertDialog(
@@ -307,8 +316,14 @@ fun AppRoot(viewModel: PinViewModel) {
                     onImportant = viewModel::setImportant,
                     onClose = { screen = null },
                 )
-                current == SCREEN_ARCHIVE -> AllEntriesScreen(state, onOpen = ::open, onClose = { screen = null }, initialState = com.sonnik.pin.engine.SearchState.DONE)
-                current == SCREEN_SEARCH -> AllEntriesScreen(state, onOpen = ::open, onClose = { screen = null })
+                current == SCREEN_ARCHIVE -> AllEntriesScreen(
+                    state,
+                    onOpen = ::open,
+                    onClose = { screen = null },
+                    initialState = com.sonnik.pin.engine.SearchState.DONE,
+                    onReopen = { viewModel.setDone(it, false) },
+                )
+                current == SCREEN_SEARCH -> AllEntriesScreen(state, onOpen = ::open, onClose = { screen = null }, onReopen = { viewModel.setDone(it, false) })
                 current == SCREEN_CHANGELOG -> ChangelogScreen(onClose = { screen = SCREEN_SETTINGS })
                 current == SCREEN_HOLIDAYS -> HolidaysScreen(
                     ui = state,
@@ -361,6 +376,7 @@ fun AppRoot(viewModel: PinViewModel) {
                                 onMatrix = { screen = SCREEN_MATRIX },
                                 onArchive = { screen = SCREEN_ARCHIVE },
                                 onTomorrow = { viewModel.review(it, ReviewAction.Keep(state.today + 1)) },
+                                onFail = viewModel::fail,
                                 onBodyChange = viewModel::setBody,
                             )
                             Tab.CALENDAR -> CalendarScreen(

@@ -322,6 +322,7 @@ internal fun EditorContent(
                     buildList {
                         e.originalDay?.let { add("Изначально на " + RuText.relativeDay(it, today)) }
                         if (e.rollovers > 0) add(RuText.rollovers(e.rollovers))
+                        if (e.entryStatus == TaskStatus.FAILED) add("Не выполнено: закрыта, в списках задач не показывается")
                     }.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

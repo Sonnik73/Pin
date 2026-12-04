@@ -12,6 +12,7 @@ import com.sonnik.pin.engine.QuickAdd
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Stats
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.TodayBoard
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
@@ -456,5 +457,43 @@ class EditsTest {
         assertNull(first.showRequestedAfter(seen))
         first.release()
         assertTrue(SingleInstance(dir).acquire())
+    }
+
+    @Test
+    fun `«не получилось» закрывает разовую — её нет на «Сегодня» и в календаре, вернуть можно из «Поиска»`() {
+        fun shown(b: TodayBoard) = b.rolledOver.map { it.id } + b.today.map { it.id } + b.done.map { it.id } + b.upcoming.map { it.id }
+        val (withRecurring, daily) = Edits.create(data(entry("1", "Позвонить", today - 1)), Draft("Зарядка", "- [x] первый\n- [ ] второй", day = today, repeat = RepeatRule.Daily), t0)
+
+        val closed = roundTrip(Edits.fail(withRecurring, "1", today, t0 + 1000))
+        assertEquals(TaskStatus.FAILED, closed.byId.getValue("1").entryStatus)
+        assertEquals(today, closed.byId.getValue("1").dueDay)
+        assertEquals(JournalEvent.FAILED, closed.journal.single { it.entryId == "1" }.event)
+        // На «Сегодня» её нет ни сегодня, ни в другие дни: не переносится и не возвращается. В календаре — тоже.
+        assertFalse("1" in shown(closed.board(today)))
+        assertFalse("1" in shown(closed.board(today + 3)))
+        assertTrue(closed.dayItemsBetween(today - 10, today + 10, today + 3).none { it.entry.id == "1" })
+
+        // Периодическая: закрыт только сегодняшний повтор — завтра по правилу, с чистым списком.
+        val rec = Edits.fail(closed, daily, today, t0 + 2000)
+        assertEquals(TaskStatus.OPEN, rec.byId.getValue(daily).entryStatus)
+        assertEquals(today + 1, rec.byId.getValue(daily).dueDay)
+        assertEquals("- [ ] первый\n- [ ] второй", rec.byId.getValue(daily).body)
+        assertEquals(today, rec.journal.single { it.entryId == daily }.occurrenceDay)
+        // Сегодня она уже не в деле — только в «Скоро», а завтра — на своём месте.
+        val boardToday = rec.board(today)
+        assertTrue(daily !in boardToday.rolledOver.map { it.id } + boardToday.today.map { it.id })
+        assertTrue(daily in boardToday.upcoming.map { it.id })
+        assertTrue(daily in shown(rec.board(today + 1)))
+        // Нечего закрывать второй раз.
+        assertEquals(rec.byId, Edits.fail(rec, "1", today, t0 + 3000).byId)
+
+        // «Вернуть в работу» из «Поиска»: новый план на сегодня, запись «не получилось» остаётся.
+        val back = Edits.setDone(closed, "1", false, today + 2, t0 + 4000)
+        val reopened = roundTrip(back).byId.getValue("1")
+        assertEquals(TaskStatus.OPEN, reopened.entryStatus)
+        assertEquals(today + 2, reopened.dueDay)
+        assertEquals(today + 2, reopened.originalDay)
+        assertEquals(JournalEvent.FAILED, back.journal.single { it.event == JournalEvent.FAILED }.event)
+        assertTrue("1" in shown(back.board(today + 2)))
     }
 }

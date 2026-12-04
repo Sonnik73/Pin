@@ -389,6 +389,21 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.deleteList(id) }
     }
 
+    /** «Не получилось выполнить»: разовая закрывается, у повторяющейся закрывается только сегодняшний повтор. */
+    fun fail(id: String) {
+        viewModelScope.launch {
+            val oneTime = repo.fail(id)
+            undoDone.value = null
+            // Вернуть можно только разовую: у периодической закрытый повтор уже сменился следующим.
+            undoFail.value = if (oneTime) ui.value?.entries?.get(id)?.let { id to it.title } else null
+        }
+    }
+
+    /** «Вернуть» на плашке после «Не получилось». */
+    fun unfail(id: String) {
+        viewModelScope.launch { repo.unfail(id) }
+    }
+
     fun delete(id: String) {
         viewModelScope.launch { repo.delete(id) }
     }
@@ -397,11 +412,15 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repo.setDone(id, done)
             undoDone.value = if (done) ui.value?.entries?.get(id)?.let { id to it.title } else null
+            undoFail.value = null
         }
     }
 
     /** Только что отмеченная задача — для «Отменить» внизу экрана. */
     val undoDone = MutableStateFlow<Pair<String, String>?>(null)
+
+    /** Только что закрытая как «Не получилось» разовая задача — для «Вернуть» внизу экрана. */
+    val undoFail = MutableStateFlow<Pair<String, String>?>(null)
 
     fun setDayBoundary(minutes: Int) {
         viewModelScope.launch {
