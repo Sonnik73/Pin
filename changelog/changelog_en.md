@@ -1,5 +1,9 @@
 # Pin changelog
 
+## 1.03
+
+- Pin for Windows: text in input fields no longer "swims" while typing. On every keystroke the letters right of the caret shifted by a fraction of a pixel and were anti-aliased anew — that is how Compose Desktop draws text (letters on fractional coordinates, plus the letter spacing of the text styles). Letters now stand on whole pixels and the letter spacing of the styles is zero, so the text is slightly tighter. The sharpness of static text is unchanged.
+
 ## 1.02
 
 - New "Couldn't get it done" button for when you tried and it didn't work out: on the phone it is the second round ✕ button on the right of the task row, on Windows an item in the task menu. A one-time task is closed as "Not done" and no longer appears in the list of tasks for today; for a recurring task only today's occurrence closes and the next one comes as scheduled, with a clean checklist — so on the phone a recurring task with checked items asks for confirmation. The button only appears on an open task due today or earlier.

@@ -153,7 +153,7 @@ internal fun isDark(): Boolean = when (Appearance.mode) {
 
 @Composable
 internal fun PinTheme(dark: Boolean = isDark(), palette: ThemePalette = Appearance.palette, content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = staticColorScheme(palette, dark, Appearance.pureBlack)) {
+    MaterialTheme(colorScheme = staticColorScheme(palette, dark, Appearance.pureBlack), typography = desktopTypography) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = content)
     }
 }
