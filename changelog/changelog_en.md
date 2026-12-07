@@ -2,7 +2,7 @@
 
 ## 1.05
 
-- Pin for Windows: a task can be printed — the "Print…" item in the task menu (right-click a card or "⋯") and the "Print…" button in the task window; from the window it prints what is currently in it, even unsaved. The page has the title, the date with the weekday and the year (for a recurring task, the repeat rule), the time, "important", the list and tags, the description with boxes at the "- [ ]" items, and the names of the attachments; at the bottom of every page are the task name and the page number. The page is handy to take along to a site: tick the items with a pen, then transfer the ticks into the app. The print dialog is the standard Java one (it is in English): the printer and the number of copies are chosen there.
+- Pin for Windows: a task can be printed — the "Print…" item in the task menu (right-click a card or "⋯") and the "Print…" button in the task window; from the window it prints what is currently in it, even unsaved. The page has the title, the date with the weekday and the year (for a recurring task, the repeat rule), the time, "important", the list and tags, the description with boxes at the "- [ ]" items, and the names of the attachments; at the bottom of every page are the task name and the page number. The page is handy to take along to a site: tick the items with a pen, then transfer the ticks into the app. The page is printed black on white, as suits a black-and-white printer. The print dialog is the standard Java one (it is in English): the printer and the number of copies are chosen there.
 
 ## 1.04
 

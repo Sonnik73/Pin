@@ -4,12 +4,17 @@ import com.sonnik.pin.data.Printout
 import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Priority
+import java.awt.Color
+import java.awt.Dimension
+import java.awt.image.BufferedImage
 import java.io.File
 import java.time.LocalDate
 import javax.print.PrintServiceLookup
 import javax.print.attribute.HashPrintRequestAttributeSet
 import javax.print.attribute.standard.Destination
+import javax.swing.SwingUtilities
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -42,7 +47,7 @@ class TaskPrinterTest {
         assertTrue(html, html.contains("<b><font size=+2>Собрать &lt;щиток&gt; &amp; &quot;проводку&quot;</font></b>"))
         assertTrue(html, html.contains("Пятница, 11 декабря 2026 · в 09:00 · важно · Дом · #ремонт"))
         // У ссылки с текстом адрес дописан — на бумаге её не нажать; голая ссылка печатается один раз.
-        assertTrue(html, html.contains("инструкция <font size=-1 color=\"#555555\">https://example.com/220</font> и https://example.com/scheme"))
+        assertTrue(html, html.contains("инструкция <font size=-1>https://example.com/220</font> и https://example.com/scheme"))
         // Пункты «- [ ]» — квадратами чуть крупнее текста; вложенный пункт сдвинут, отмеченный зачёркнут.
         assertTrue(html, html.contains(para(0, 5) + "<font size=+1>☐</font> Выключить <b>автомат</b></p>"))
         assertTrue(html, html.contains(para(0, 5) + "<font size=+1>☑</font> <strike>Купить розетку</strike></p>"))
@@ -54,7 +59,7 @@ class TaskPrinterTest {
         assertTrue(html, html.contains(para(0, 14) + "<b><font size=+1>Материалы</font></b></p>"))
         assertTrue(html, html.contains("Вложения: Щиток &amp; схема.jpg"))
         // Дата печати — последней строкой листа: в нижнем колонтитуле место занято названием задачи.
-        assertTrue(html, html.contains(para(0, 16) + "<font size=-1 color=\"#666666\">Распечатано 7 декабря 2026</font></p></body>"))
+        assertTrue(html, html.contains(para(0, 16) + "<font size=-1>Распечатано 7 декабря 2026</font></p></body>"))
         // Блоки идут в порядке описания.
         val order = listOf("Выключить <b>автомат", "<strike>Купить розетку", "Проверить <code>", "• Подложка", "<i>Осторожно", "<pre>L1", "Материалы", "Вложения", "Распечатано")
             .map { html.indexOf(it).also { i -> assertTrue("нет «$it»", i >= 0) } }
@@ -65,6 +70,46 @@ class TaskPrinterTest {
     fun `нижний колонтитул печатает текст задачи буквально и номер страницы`() {
         val tricky = Printout.of(TaskDraft(title = "Сделать {2} шт. 'тест' {0}", day = today), null, emptyList(), today)
         assertEquals("Pin · Сделать {2} шт. 'тест' {0} · стр. 7", TaskPrinter.footerFormat(tricky).format(arrayOf<Any>(7)))
+    }
+
+    @Test
+    fun `лист — чёрным по белому`() {
+        // Принтер бывает чёрно-белый, серый на нём выходит бледным: в HTML нет ни одного цвета, линейки — сплошные.
+        val html = TaskPrinter.html(sheet)
+        assertFalse(html, html.contains("color"))
+        assertTrue(html, html.contains("<hr noshade size=1>"))
+        // Цвета панели заданы явно, а не взяты из оформления Windows.
+        val pane = TaskPrinter.document(sheet).first
+        assertEquals(Color.WHITE, pane.background)
+        assertEquals(Color.BLACK, pane.foreground)
+        // И нарисованный лист чёрный по белому: фон белый по всему листу, линейка — сплошная чёрная, полос другого цвета
+        // нет (линейку без noshade Swing рисует серым «в три линии»). Цвет самих букв проверяет HTML: сглаживание
+        // Windows подкрашивает каёмки букв, по пикселям его не проверить.
+        val image = BufferedImage(500, 900, BufferedImage.TYPE_INT_RGB)
+        SwingUtilities.invokeAndWait {
+            pane.size = Dimension(image.width, image.height)
+            pane.printAll(image.createGraphics())
+        }
+        val white = Color.WHITE.rgb and 0xFFFFFF
+        val black = Color.BLACK.rgb and 0xFFFFFF
+        var whites = 0L
+        var longestBlack = 0
+        var longestOther = 0
+        for (y in 0 until image.height) {
+            var runValue = -1
+            var run = 0
+            for (x in 0 until image.width) {
+                val p = image.getRGB(x, y) and 0xFFFFFF
+                run = if (p == runValue) run + 1 else 1
+                runValue = p
+                if (p == white) whites++ else if (p == black) longestBlack = maxOf(longestBlack, run) else longestOther = maxOf(longestOther, run)
+            }
+        }
+        assertTrue("белого меньше половины листа: $whites", whites > image.width.toLong() * image.height / 2)
+        assertEquals(Color.WHITE, Color(image.getRGB(0, 0) and 0xFFFFFF))
+        assertEquals(Color.WHITE, Color(image.getRGB(image.width - 1, image.height - 1) and 0xFFFFFF))
+        assertTrue("самая длинная чёрная полоса $longestBlack", longestBlack >= 300)
+        assertTrue("есть полоса другого цвета длиной $longestOther", longestOther < 100)
     }
 
     @Test

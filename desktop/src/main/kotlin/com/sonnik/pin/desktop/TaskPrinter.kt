@@ -2,6 +2,7 @@ package com.sonnik.pin.desktop
 
 import com.sonnik.pin.data.Printout
 import com.sonnik.pin.engine.Markdown
+import java.awt.Color
 import java.awt.Font
 import java.text.MessageFormat
 import javax.print.PrintService
@@ -15,25 +16,31 @@ import kotlin.concurrent.thread
  * Печать задачи на принтере. Лист из [Printout] собирается в HTML и уходит через штатную печать Java: текстовая панель Swing
  * сама переносит строки и разбивает лист по страницам, окно печати — стандартное, в нём выбирают принтер и число копий.
  * Пункты «- [ ]» печатаются квадратами — их отмечают ручкой на объекте и переносят в программу.
+ *
+ * Лист — только чёрным по белому: печатают на чёрно-белом принтере, серый на нём выходит бледным. Поэтому в HTML нет
+ * ни одного цвета, а цвета панели заданы явно в [document].
  */
 internal object TaskPrinter {
     /** Квадрат для отметки ручкой и квадрат с галочкой — как в описании на экране. */
     private const val BOX = "☐"
     private const val TICKED = "☑"
 
+    /** Линейка — сплошная чёрная: без `noshade` Swing рисует её серым в три линии. */
+    private const val RULE = "<hr noshade size=1>"
+
     fun html(sheet: Printout.Sheet): String = buildString {
         // Поля страницы задаёт печать Java (по дюйму с каждой стороны), поэтому отступы текста маленькие.
         append("<html><body style=\"font-family:'Segoe UI'; margin-left:10; margin-right:10; margin-top:0; margin-bottom:16\">")
         append("<p style=\"margin-top:0; margin-bottom:2\"><b><font size=+2>${escape(sheet.title)}</font></b></p>")
         if (sheet.details.isNotEmpty()) {
-            append("<p style=\"margin-top:0; margin-bottom:10\"><font size=-1 color=\"#666666\">${escape(sheet.details.joinToString(" · "))}</font></p>")
+            append("<p style=\"margin-top:0; margin-bottom:10\"><font size=-1>${escape(sheet.details.joinToString(" · "))}</font></p>")
         }
-        append("<hr size=1>")
+        append(RULE)
         for (block in sheet.blocks) append(render(block))
         if (sheet.attachments.isNotEmpty()) {
-            append(paragraph(0, 16, "<font size=-1 color=\"#666666\">Вложения: ${escape(sheet.attachments.joinToString(", "))}</font>"))
+            append(paragraph(0, 16, "<font size=-1>Вложения: ${escape(sheet.attachments.joinToString(", "))}</font>"))
         }
-        append(paragraph(0, 16, "<font size=-1 color=\"#666666\">" + escape(sheet.printed.replaceFirstChar { it.uppercaseChar() }) + "</font>"))
+        append(paragraph(0, 16, "<font size=-1>" + escape(sheet.printed.replaceFirstChar { it.uppercaseChar() }) + "</font>"))
         append("</body></html>")
     }
 
@@ -52,7 +59,7 @@ internal object TaskPrinter {
         }
         is Markdown.Block.Quote -> paragraph(24, 8, "<i>" + spans(b.inlines) + "</i>")
         is Markdown.Block.Code -> "<pre>" + escape(b.text) + "</pre>"
-        Markdown.Block.Rule -> "<hr size=1>"
+        Markdown.Block.Rule -> RULE
     }
 
     /** Абзац с отступом слева и просветом сверху; снизу просвета нет — его задаёт следующий абзац. */
@@ -69,7 +76,7 @@ internal object TaskPrinter {
                     is Markdown.Inline.BoldItalic -> "<b><i>" + escape(i.text) + "</i></b>"
                     is Markdown.Inline.Strike -> "<strike>" + escape(i.text) + "</strike>"
                     is Markdown.Inline.Code -> "<code>" + escape(i.text) + "</code>"
-                    is Markdown.Inline.Link -> escape(i.text) + if (i.url == i.text) "" else " <font size=-1 color=\"#555555\">" + escape(i.url) + "</font>"
+                    is Markdown.Inline.Link -> escape(i.text) + if (i.url == i.text) "" else " <font size=-1>" + escape(i.url) + "</font>"
                 },
             )
         }
@@ -86,8 +93,13 @@ internal object TaskPrinter {
      */
     internal fun footerFormat(sheet: Printout.Sheet) = MessageFormat(literal("Pin · " + sheet.title.take(80)) + " · стр. {0}")
 
-    private fun document(sheet: Printout.Sheet): Pair<JTextPane, MessageFormat> {
+    internal fun document(sheet: Printout.Sheet): Pair<JTextPane, MessageFormat> {
         val pane = JTextPane()
+        // Чёрным по белому независимо от оформления Windows: без этого Java взяла бы цвета панели из него, и при тёмной
+        // схеме или схеме с высокой контрастностью лист вышел бы тёмным. Цвет текста панели идёт и в нижний колонтитул.
+        pane.isOpaque = true
+        pane.background = Color.WHITE
+        pane.foreground = Color.BLACK
         pane.font = Font("Segoe UI", Font.PLAIN, 12)
         pane.contentType = "text/html"
         pane.text = html(sheet)
