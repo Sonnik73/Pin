@@ -116,7 +116,7 @@ internal fun PeoplePane(data: PinData, today: Long, store: PinStore?) {
                 if (rows.isNotEmpty()) OutlinedButton(onClick = { sharing = true }) { Text("Поделиться…") }
             }
             notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(bottom = 8.dp)) }
-            OutlinedTextField(query, { query = it }, placeholder = { Text("Поиск по имени") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(query, { query = it }, placeholder = { Text("Поиск по имени") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(12.dp))
         }
         LazyColumn(Modifier.widthIn(max = 820.dp).fillMaxWidth().weight(1f).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -261,7 +261,7 @@ internal fun PersonContent(
             }) { Text("Сохранить") }
         },
     ) {
-        OutlinedTextField(name, { name = it; error = null }, label = { Text("Имя") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(name, { name = it; error = null }, label = { Text("Имя") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         FieldLabel("Кто это")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             (Relation.entries.map { it.name to it.title } + Relation.customOf(data.people.map { it.relation }).map { it to it }).forEach { (key, title) ->
@@ -272,12 +272,14 @@ internal fun PersonContent(
             if (Relation.known(relation) == null) relation else "",
             { relation = it },
             label = { Text("Или своя категория") },
+            textStyle = fieldTextStyle,
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
             date, { date = it; error = null },
             label = { Text("День рождения") },
+            textStyle = fieldTextStyle,
             singleLine = true,
             isError = date.isNotBlank() && parsed == null,
             supportingText = {
@@ -288,6 +290,7 @@ internal fun PersonContent(
         OutlinedTextField(
             remind, { remind = it },
             label = { Text("Напомнить за, дней") },
+            textStyle = fieldTextStyle,
             singleLine = true,
             supportingText = { Text("через запятую, например 7, 1") },
             modifier = Modifier.fillMaxWidth(),
@@ -369,9 +372,9 @@ internal fun GiftContent(data: PinData, person: PersonEntity, id: String?, onSav
         },
     ) {
         Hint("Для: ${person.name}")
-        OutlinedTextField(title, { title = it }, label = { Text("Что подарить") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(price, { price = it }, label = { Text("Цена") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(link, { link = it }, label = { Text("Ссылка") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(title, { title = it }, label = { Text("Что подарить") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(price, { price = it }, label = { Text("Цена") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(link, { link = it }, label = { Text("Ссылка") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         FieldLabel("Повод")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FilterChip(selected = occasion == null, onClick = { occasion = null }, label = { Text("Без повода") })

@@ -359,6 +359,7 @@ internal fun QuickAddField(today: Long) {
             value = text,
             onValueChange = { text = it.replace("\n", "") },
             placeholder = { Text("Быстро: «завтра в 18 позвонить» — Enter добавит") },
+            textStyle = fieldTextStyle,
             singleLine = true,
             visualTransformation = highlight,
             modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { e ->

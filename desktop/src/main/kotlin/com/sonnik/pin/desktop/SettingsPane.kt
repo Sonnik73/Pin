@@ -213,6 +213,7 @@ internal fun SettingsPane(
                         OutlinedTextField(
                             morning,
                             { v -> morning = v; DateText.parseTime(v)?.let(DesktopReminders::setMorning) },
+                            textStyle = fieldTextStyle,
                             singleLine = true,
                             isError = DateText.parseTime(morning) == null,
                             modifier = Modifier.width(110.dp),
@@ -317,7 +318,7 @@ internal fun ListContent(data: PinData, id: String?, onSave: (String, ListColor)
             Button(enabled = name.isNotBlank(), onClick = { onSave(name, color) }) { Text("Сохранить") }
         },
     ) {
-        OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(name, { name = it }, label = { Text("Название") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         FieldLabel("Цвет")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ListColor.entries.forEach { c ->
@@ -349,8 +350,8 @@ internal fun HolidaysContent(data: PinData, today: Long, store: PinStore?) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(title, { title = it }, label = { Text("Свой праздник") }, singleLine = true, modifier = Modifier.weight(1f))
-            OutlinedTextField(date, { date = it }, label = { Text("Дата") }, placeholder = { Text("14.06") }, singleLine = true, isError = date.isNotBlank() && parsed == null, modifier = Modifier.width(140.dp))
+            OutlinedTextField(title, { title = it }, label = { Text("Свой праздник") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.weight(1f))
+            OutlinedTextField(date, { date = it }, label = { Text("Дата") }, placeholder = { Text("14.06") }, textStyle = fieldTextStyle, singleLine = true, isError = date.isNotBlank() && parsed == null, modifier = Modifier.width(140.dp))
             Button(
                 enabled = title.isNotBlank() && parsed != null,
                 onClick = {

@@ -185,7 +185,7 @@ internal fun PlanContent(
             }) { Text("Сохранить") }
         },
     ) {
-        OutlinedTextField(title, { title = it; error = null }, label = { Text("Что запланировано") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(title, { title = it; error = null }, label = { Text("Что запланировано") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         FieldLabel("Когда")
         val next = d.plusMonths(1)
         val options = listOf(
@@ -198,7 +198,7 @@ internal fun PlanContent(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             options.forEach { s -> FilterChip(selected = scope == s, onClick = { scope = s }, label = { Text(PlanScope.describe(s)) }) }
         }
-        OutlinedTextField(tags, { tags = it }, label = { Text("Теги через запятую") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(tags, { tags = it }, label = { Text("Теги через запятую") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(
             value = body,
             onValueChange = { new ->
@@ -215,8 +215,8 @@ internal fun PlanContent(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                 val day = DateText.parse(taskDate, today)
                 val time = if (taskTime.isBlank()) null else DateText.parseTime(taskTime)
-                OutlinedTextField(taskDate, { taskDate = it }, label = { Text("Дата") }, singleLine = true, isError = day == null, modifier = Modifier.width(160.dp))
-                OutlinedTextField(taskTime, { taskTime = it }, label = { Text("Время") }, singleLine = true, isError = taskTime.isNotBlank() && time == null, modifier = Modifier.width(120.dp))
+                OutlinedTextField(taskDate, { taskDate = it }, label = { Text("Дата") }, textStyle = fieldTextStyle, singleLine = true, isError = day == null, modifier = Modifier.width(160.dp))
+                OutlinedTextField(taskTime, { taskTime = it }, label = { Text("Время") }, textStyle = fieldTextStyle, singleLine = true, isError = taskTime.isNotBlank() && time == null, modifier = Modifier.width(120.dp))
                 OutlinedButton(
                     onClick = { if (day != null && (taskTime.isBlank() || time != null)) onToTask(plan.id, day, time) else error = "Проверьте дату и время" },
                     modifier = Modifier.padding(top = 8.dp),

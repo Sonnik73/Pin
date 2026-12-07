@@ -116,6 +116,7 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
             OutlinedTextField(
                 query, { query = it },
                 placeholder = { Text("Название, описание, тег, человек") },
+                textStyle = fieldTextStyle,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -268,7 +269,7 @@ internal fun ReviewContent(data: PinData, today: Long, actions: Actions, onClose
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val day = DateText.parse(dateText, today)
-            OutlinedTextField(dateText, { dateText = it }, label = { Text("На дату") }, singleLine = true, isError = day == null, modifier = Modifier.width(170.dp))
+            OutlinedTextField(dateText, { dateText = it }, label = { Text("На дату") }, textStyle = fieldTextStyle, singleLine = true, isError = day == null, modifier = Modifier.width(170.dp))
             OutlinedButton(onClick = { if (day != null) { actions.reschedule(entry, day); next() } }, enabled = day != null) { Text("Перенести") }
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { next() }) { Text("Пропустить →") }

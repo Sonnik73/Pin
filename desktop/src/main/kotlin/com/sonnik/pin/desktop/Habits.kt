@@ -197,7 +197,7 @@ internal fun HabitContent(
             }) { Text("Сохранить") }
         },
     ) {
-        OutlinedTextField(title, { title = it; error = null }, label = { Text("Привычка") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(title, { title = it; error = null }, label = { Text("Привычка") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         FieldLabel("По каким дням")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DayOfWeek.entries.forEach { dow ->
@@ -211,6 +211,7 @@ internal fun HabitContent(
         OutlinedTextField(
             remind, { remind = it; error = null },
             label = { Text("Напомнить в") },
+            textStyle = fieldTextStyle,
             singleLine = true,
             supportingText = { Text("напоминает телефон; пусто — без напоминания") },
             modifier = Modifier.width(260.dp),

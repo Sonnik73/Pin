@@ -55,6 +55,7 @@ internal fun MomentsPane(data: PinData, today: Long, store: PinStore?, initialGr
                 OutlinedTextField(
                     query, { query = it },
                     placeholder = { Text("Найти: отпуск, награда…") },
+                    textStyle = fieldTextStyle,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 )
@@ -185,7 +186,7 @@ internal fun MomentContent(
             }) { Text("Сохранить") }
         },
     ) {
-        OutlinedTextField(title, { title = it; error = null }, label = { Text("Что произошло") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(title, { title = it; error = null }, label = { Text("Что произошло") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 dateText,
@@ -198,6 +199,7 @@ internal fun MomentContent(
                     if (s != null && n != null) endText = DateText.format(Moments.endOf(s, n))
                 },
                 label = { Text(if (isPeriod) "С какого дня" else "Дата") },
+                textStyle = fieldTextStyle,
                 singleLine = true, isError = day == null,
                 modifier = Modifier.width(180.dp),
             )
@@ -227,7 +229,7 @@ internal fun MomentContent(
                         val n = daysText.toIntOrNull()?.takeIf { it in 1..Moments.MAX_PERIOD_DAYS }
                         if (day != null && n != null) endText = DateText.format(Moments.endOf(day, n))
                     },
-                    label = { Text("Дней") }, singleLine = true, isError = daysText.isNotEmpty() && days == null,
+                    label = { Text("Дней") }, textStyle = fieldTextStyle, singleLine = true, isError = daysText.isNotEmpty() && days == null,
                     modifier = Modifier.width(90.dp),
                 )
                 OutlinedTextField(
@@ -238,7 +240,7 @@ internal fun MomentContent(
                         val e = DateText.parse(t, today)
                         if (day != null && e != null && e >= day) daysText = Moments.length(day, Moments.range(day, e).second).toString()
                     },
-                    label = { Text("По") }, singleLine = true,
+                    label = { Text("По") }, textStyle = fieldTextStyle, singleLine = true,
                     isError = endText.isNotBlank() && DateText.parse(endText, today).let { it == null || (day != null && it < day) },
                     modifier = Modifier.width(150.dp),
                 )
@@ -282,14 +284,14 @@ internal fun MomentContent(
                 )
             }
         }
-        OutlinedTextField(group, { group = it }, label = { Text("Группа — например, «Отпуска»") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(group, { group = it }, label = { Text("Группа — например, «Отпуска»") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         val others = groups.filterNot { Moments.sameGroup(it, group) }
         if (others.isNotEmpty()) {
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 others.forEach { g -> androidx.compose.material3.AssistChip(onClick = { group = g }, label = { Text(g) }) }
             }
         }
-        OutlinedTextField(tags, { tags = it }, label = { Text("Теги через запятую") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(tags, { tags = it }, label = { Text("Теги через запятую") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(body, { body = it }, label = { Text("Заметка (markdown)") }, minLines = 4, modifier = Modifier.fillMaxWidth())
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }

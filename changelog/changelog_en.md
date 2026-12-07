@@ -1,5 +1,9 @@
 # Pin changelog
 
+## 1.04
+
+- Pin for Windows: the form in the task window (and in the other windows) no longer shifts while typing. An empty single-line field was one pixel taller than a filled one (two at 150 % scaling or more), so the first character typed or the last one deleted moved everything below the field. Filled fields look as before, only the text caret in them is slightly shorter.
+
 ## 1.03
 
 - Pin for Windows: text in input fields no longer "swims" while typing. On every keystroke the letters right of the caret shifted by a fraction of a pixel and were anti-aliased anew — that is how Compose Desktop draws text (letters on fractional coordinates, plus the letter spacing of the text styles). Letters now stand on whole pixels and the letter spacing of the styles is zero, so the text is slightly tighter. The sharpness of static text is unchanged.

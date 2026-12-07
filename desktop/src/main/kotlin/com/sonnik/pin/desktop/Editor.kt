@@ -188,13 +188,14 @@ internal fun EditorContent(
                     color = MaterialTheme.colorScheme.tertiary,
                 )
             }
-            OutlinedTextField(title, { title = it; error = null }, label = { Text("Что сделать") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(title, { title = it; error = null }, label = { Text("Что сделать") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
 
             Label("Когда")
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                 OutlinedTextField(
                     dateText, { dateText = it; error = null },
                     label = { Text("Дата") },
+                    textStyle = fieldTextStyle,
                     singleLine = true,
                     isError = day == null,
                     supportingText = { Text(day?.let { RuText.relativeDayWithDate(it, today) } ?: "например, 4.11.2026") },
@@ -203,6 +204,7 @@ internal fun EditorContent(
                 OutlinedTextField(
                     timeText, { timeText = it; error = null },
                     label = { Text("Время") },
+                    textStyle = fieldTextStyle,
                     singleLine = true,
                     isError = timeText.isNotBlank() && time == null,
                     supportingText = { Text("можно пусто") },
@@ -258,7 +260,7 @@ internal fun EditorContent(
                     current = lists.firstOrNull { it.id == listId }?.name ?: "Без списка",
                     options = listOf("Без списка" to { listId = null }) + lists.map { l -> l.name to { listId = l.id } },
                 )
-                OutlinedTextField(newList, { newList = it }, placeholder = { Text("Новый список") }, singleLine = true, modifier = Modifier.width(180.dp))
+                OutlinedTextField(newList, { newList = it }, placeholder = { Text("Новый список") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.width(180.dp))
                 TextButton(onClick = {
                     val name = newList.trim()
                     if (name.isNotEmpty()) {
@@ -269,7 +271,7 @@ internal fun EditorContent(
                 }) { Text("Создать") }
             }
 
-            OutlinedTextField(tags, { tags = it }, label = { Text("Теги через запятую") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(tags, { tags = it }, label = { Text("Теги через запятую") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
 
             Label("Описание (markdown: «- [ ] пункт», **жирный**, ссылки)")
             OutlinedTextField(

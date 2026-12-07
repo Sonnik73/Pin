@@ -160,7 +160,7 @@ internal fun SharePeopleContent(data: PinData, onSave: (Set<String>) -> Unit, on
         },
     ) {
         Hint("Уйдут имя, категория, заметка и день рождения. Задачи и подарки не передаются.")
-        OutlinedTextField(query, { query = it }, placeholder = { Text("Поиск по имени") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(query, { query = it }, placeholder = { Text("Поиск по имени") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         people.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }.forEach { p ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.Checkbox(checked = p.id in chosen, onCheckedChange = { on -> chosen = if (on) chosen + p.id else chosen - p.id })
