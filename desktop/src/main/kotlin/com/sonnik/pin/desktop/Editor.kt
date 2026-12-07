@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.History
@@ -105,6 +106,7 @@ internal fun EditorWindow(
     onAttach: (String, String, ByteArray) -> Unit,
     onRemoveAttachment: (String, String) -> Unit,
     onCreateList: (String) -> Unit,
+    onPrint: (Draft, String?, List<Attachment>) -> Unit,
 ) {
     DialogWindow(
         onCloseRequest = onClose,
@@ -113,7 +115,7 @@ internal fun EditorWindow(
     ) {
         PinTheme {
             EditorContent(
-                data, target, today, onClose, onSave, onDelete, onToggle, onAttach, onRemoveAttachment, onCreateList,
+                data, target, today, onClose, onSave, onDelete, onToggle, onAttach, onRemoveAttachment, onCreateList, onPrint,
                 pickFile = {
                     val dialog = FileDialog(window, "Приложить файл", FileDialog.LOAD).apply { isVisible = true }
                     dialog.file?.let { File(dialog.directory, it) }
@@ -137,6 +139,8 @@ internal fun EditorContent(
     onAttach: (String, String, ByteArray) -> Unit,
     onRemoveAttachment: (String, String) -> Unit,
     onCreateList: (String) -> Unit,
+    /** Напечатать лист задачи: черновик — что сейчас в окне, — список и вложения записи. */
+    onPrint: (Draft, String?, List<Attachment>) -> Unit,
     pickFile: () -> File?,
 ) {
     // Правка начинается с записи на сегодня: отставшая от переноса задача не утащит галочки пропущенного повтора в новый.
@@ -158,24 +162,25 @@ internal fun EditorContent(
     val time = if (timeText.isBlank()) null else DateText.parseTime(timeText)
     val editable = entry == null || entry.entryType == EntryType.ONE_TIME || entry.entryType == EntryType.RECURRING
 
+    /** Всё, что сейчас в окне, одним черновиком — его сохраняют и печатают. */
+    fun draft() = initial.copy(
+        title = title,
+        body = body.text,
+        day = day ?: initial.day,
+        timeMinutes = time,
+        priority = priority,
+        tags = tags.split(',', ' ', ';').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() },
+        repeat = repeat,
+        listId = listId,
+        reminders = reminders,
+    )
+
     fun save() {
         when {
             title.isBlank() -> error = "Напишите, что сделать"
             day == null -> error = "Дата — в виде 4.11.2026"
             timeText.isNotBlank() && time == null -> error = "Время — в виде 18:30"
-            else -> onSave(
-                initial.copy(
-                    title = title,
-                    body = body.text,
-                    day = day,
-                    timeMinutes = time,
-                    priority = priority,
-                    tags = tags.split(',', ' ', ';').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() },
-                    repeat = repeat,
-                    listId = listId,
-                    reminders = reminders,
-                ),
-            )
+            else -> onSave(draft())
         }
     }
 
@@ -339,6 +344,7 @@ internal fun EditorContent(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { onPrint(draft(), data.listsById[listId]?.name, entry?.let { Attachments.parse(it.attachments) } ?: emptyList()) }) { Text("Печать…") }
             if (entry != null) {
                 TextButton(onClick = { onDelete(entry.id) }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
                 val done = entry.entryStatus == TaskStatus.DONE || (entry.schedule != null && entry.completedDay == today)

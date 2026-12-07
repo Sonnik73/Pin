@@ -33,6 +33,8 @@ class RuTextTest {
     @Test
     fun `заголовок и время`() {
         assertEquals("Воскресенье, 1 ноября", RuText.headline(today))
+        assertEquals("Воскресенье, 1 ноября 2026", RuText.headline(today, year = true))
+        assertEquals("1 ноября 2026", RuText.dateWithYear(today))
         assertEquals("09:05", RuText.time(9 * 60 + 5))
     }
 

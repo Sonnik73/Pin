@@ -62,6 +62,9 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.sonnik.pin.data.Printout
+import com.sonnik.pin.engine.Attachment
+import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.SearchState
@@ -300,6 +303,9 @@ private fun App(window: ComposeWindow) {
         store.create(File(dialog.directory, name).path)
     }
 
+    /** Лист задачи — на принтер. */
+    fun printSheet(draft: Draft, listName: String?, attachments: List<Attachment>) = TaskPrinter.print(Printout.of(draft, listName, attachments, today))
+
     val actions = remember(store) {
         Actions(
             toggle = { e, done -> store.commit { Edits.setDone(it, e.id, done, currentDay(), System.currentTimeMillis()) } },
@@ -326,6 +332,9 @@ private fun App(window: ComposeWindow) {
             review = { reviewing = true },
             search = { state -> searchState = state; searchKey++; tab = Tab.SEARCH },
             focus = { e -> focusTimer.start(e.id); tab = Tab.FOCUS },
+            print = { e ->
+                store.loaded?.data?.let { d -> printSheet(Draft.of(e), d.listsById[e.listId]?.name, Attachments.parse(e.attachments)) }
+            },
         )
     }
 
@@ -427,6 +436,7 @@ private fun App(window: ComposeWindow) {
             onAttach = { id, name, bytes -> store.commit { Edits.addAttachment(it, id, name, bytes, System.currentTimeMillis()) } },
             onRemoveAttachment = { id, aid -> store.commit { Edits.removeAttachment(it, id, aid, System.currentTimeMillis()) } },
             onCreateList = { name -> store.commit { Edits.listIdFor(it, name, System.currentTimeMillis()).first } },
+            onPrint = { draft, list, attachments -> printSheet(draft, list, attachments) },
         )
     }
 }

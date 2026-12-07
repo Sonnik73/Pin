@@ -1,0 +1,117 @@
+package com.sonnik.pin.desktop
+
+import com.sonnik.pin.data.Printout
+import com.sonnik.pin.engine.Markdown
+import java.awt.Font
+import java.text.MessageFormat
+import javax.print.PrintService
+import javax.print.attribute.PrintRequestAttributeSet
+import javax.swing.JOptionPane
+import javax.swing.JTextPane
+import javax.swing.SwingUtilities
+import kotlin.concurrent.thread
+
+/**
+ * Печать задачи на принтере. Лист из [Printout] собирается в HTML и уходит через штатную печать Java: текстовая панель Swing
+ * сама переносит строки и разбивает лист по страницам, окно печати — стандартное, в нём выбирают принтер и число копий.
+ * Пункты «- [ ]» печатаются квадратами — их отмечают ручкой на объекте и переносят в программу.
+ */
+internal object TaskPrinter {
+    /** Квадрат для отметки ручкой и квадрат с галочкой — как в описании на экране. */
+    private const val BOX = "☐"
+    private const val TICKED = "☑"
+
+    fun html(sheet: Printout.Sheet): String = buildString {
+        // Поля страницы задаёт печать Java (по дюйму с каждой стороны), поэтому отступы текста маленькие.
+        append("<html><body style=\"font-family:'Segoe UI'; margin-left:10; margin-right:10; margin-top:0; margin-bottom:16\">")
+        append("<p style=\"margin-top:0; margin-bottom:2\"><b><font size=+2>${escape(sheet.title)}</font></b></p>")
+        if (sheet.details.isNotEmpty()) {
+            append("<p style=\"margin-top:0; margin-bottom:10\"><font size=-1 color=\"#666666\">${escape(sheet.details.joinToString(" · "))}</font></p>")
+        }
+        append("<hr size=1>")
+        for (block in sheet.blocks) append(render(block))
+        if (sheet.attachments.isNotEmpty()) {
+            append(paragraph(0, 16, "<font size=-1 color=\"#666666\">Вложения: ${escape(sheet.attachments.joinToString(", "))}</font>"))
+        }
+        append(paragraph(0, 16, "<font size=-1 color=\"#666666\">" + escape(sheet.printed.replaceFirstChar { it.uppercaseChar() }) + "</font>"))
+        append("</body></html>")
+    }
+
+    private fun render(b: Markdown.Block): String = when (b) {
+        // Заголовки первых двух уровней — крупнее; остальные просто жирные.
+        is Markdown.Block.Heading -> {
+            val big = b.level <= 2
+            paragraph(0, 14, "<b>" + (if (big) "<font size=+1>" else "") + spans(b.inlines) + (if (big) "</font>" else "") + "</b>")
+        }
+        is Markdown.Block.Paragraph -> paragraph(0, 8, spans(b.inlines))
+        is Markdown.Block.Item -> paragraph(b.indent * 20 + 12, 3, escape(b.marker) + " " + spans(b.inlines))
+        is Markdown.Block.Task -> {
+            // Квадрат чуть крупнее текста — по нему попадают ручкой.
+            val text = spans(b.inlines)
+            paragraph(b.indent * 20, 5, "<font size=+1>" + (if (b.checked) TICKED else BOX) + "</font> " + (if (b.checked) "<strike>$text</strike>" else text))
+        }
+        is Markdown.Block.Quote -> paragraph(24, 8, "<i>" + spans(b.inlines) + "</i>")
+        is Markdown.Block.Code -> "<pre>" + escape(b.text) + "</pre>"
+        Markdown.Block.Rule -> "<hr size=1>"
+    }
+
+    /** Абзац с отступом слева и просветом сверху; снизу просвета нет — его задаёт следующий абзац. */
+    private fun paragraph(left: Int, top: Int, body: String) = "<p style=\"margin-left:$left; margin-top:$top; margin-bottom:0\">$body</p>"
+
+    /** Текст абзаца с разметкой; у ссылки, чей адрес не совпадает с текстом, адрес дописан — на бумаге её не нажать. */
+    private fun spans(list: List<Markdown.Inline>): String = buildString {
+        for (i in list) {
+            append(
+                when (i) {
+                    is Markdown.Inline.Plain -> escape(i.text)
+                    is Markdown.Inline.Bold -> "<b>" + escape(i.text) + "</b>"
+                    is Markdown.Inline.Italic -> "<i>" + escape(i.text) + "</i>"
+                    is Markdown.Inline.BoldItalic -> "<b><i>" + escape(i.text) + "</i></b>"
+                    is Markdown.Inline.Strike -> "<strike>" + escape(i.text) + "</strike>"
+                    is Markdown.Inline.Code -> "<code>" + escape(i.text) + "</code>"
+                    is Markdown.Inline.Link -> escape(i.text) + if (i.url == i.text) "" else " <font size=-1 color=\"#555555\">" + escape(i.url) + "</font>"
+                },
+            )
+        }
+    }
+
+    private fun escape(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
+    /** MessageFormat считает фигурные скобки полями, а апостроф — экранирующим символом: текст задачи берём буквально. */
+    private fun literal(text: String) = text.replace("'", "''").replace("{", "'{'").replace("}", "'}'")
+
+    /**
+     * Нижний колонтитул — название задачи и номер страницы, на каждой странице. Верхнего нет: печать Java набирает его
+     * крупным жирным шрифтом, и он спорил бы с заголовком листа.
+     */
+    internal fun footerFormat(sheet: Printout.Sheet) = MessageFormat(literal("Pin · " + sheet.title.take(80)) + " · стр. {0}")
+
+    private fun document(sheet: Printout.Sheet): Pair<JTextPane, MessageFormat> {
+        val pane = JTextPane()
+        pane.font = Font("Segoe UI", Font.PLAIN, 12)
+        pane.contentType = "text/html"
+        pane.text = html(sheet)
+        pane.name = sheet.title.take(60)
+        return Pair(pane, footerFormat(sheet))
+    }
+
+    /** Окно печати; печать идёт на фоне, окно задачи не ждёт. */
+    fun print(sheet: Printout.Sheet) {
+        val (pane, footer) = document(sheet)
+        thread(isDaemon = true, name = "pin-print") {
+            try {
+                pane.print(null, footer, true, null, null, true)
+            } catch (e: Exception) {
+                SwingUtilities.invokeLater {
+                    JOptionPane.showMessageDialog(null, "Не удалось напечатать задачу.\n${e.message.orEmpty()}", "Pin", JOptionPane.ERROR_MESSAGE)
+                }
+            }
+        }
+    }
+
+    /** Печать без окна на [service] с [attributes] — так тест печатает лист в PDF-файл и лист можно посмотреть. */
+    internal fun printSilently(sheet: Printout.Sheet, service: PrintService, attributes: PrintRequestAttributeSet): Boolean {
+        val (pane, footer) = document(sheet)
+        return pane.print(null, footer, false, service, attributes, false)
+    }
+}

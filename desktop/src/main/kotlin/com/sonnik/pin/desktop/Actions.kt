@@ -30,6 +30,8 @@ class Actions(
     val search: (SearchState) -> Unit = {},
     /** Запустить фокус-таймер по задаче. */
     val focus: (EntryEntity) -> Unit = {},
+    /** Распечатать задачу на принтере. */
+    val print: (EntryEntity) -> Unit = {},
 )
 
 val LocalActions = staticCompositionLocalOf { Actions() }

@@ -182,6 +182,7 @@ internal fun taskMenu(entry: EntryEntity, done: Boolean, today: Long, actions: A
             if (entry.schedule != null) add("Пропустить этот повтор" to { actions.skip(entry) })
             else add("В планы «когда-нибудь»" to { actions.toPlans(entry) })
         }
+        add("Печать…" to { actions.print(entry) })
         add("Удалить" to { actions.delete(entry) })
     }
 }

@@ -36,8 +36,13 @@ object RuText {
     /** «7 ноября», с годом, если он не совпадает с годом [today]. */
     fun date(day: Long, today: Long): String {
         val d = LocalDate.ofEpochDay(day)
-        val base = "${d.dayOfMonth} ${MONTHS_GENITIVE[d.monthValue - 1]}"
-        return if (d.year == LocalDate.ofEpochDay(today).year) base else "$base ${d.year}"
+        return dayMonth(d.dayOfMonth, d.monthValue) + if (d.year == LocalDate.ofEpochDay(today).year) "" else " ${d.year}"
+    }
+
+    /** «7 ноября 2026» — с годом всегда: для листа бумаги, который живёт дольше экрана. */
+    fun dateWithYear(day: Long): String {
+        val d = LocalDate.ofEpochDay(day)
+        return "${dayMonth(d.dayOfMonth, d.monthValue)} ${d.year}"
     }
 
     /** «сегодня», «завтра», «вчера», «пт, 7 ноября». */
@@ -89,8 +94,8 @@ object RuText {
     /** «5 марта». */
     fun dayMonth(day: Int, month: Int): String = "$day ${MONTHS_GENITIVE[month - 1]}"
 
-    /** «Воскресенье, 1 ноября» — заголовок экрана «Сегодня». */
-    fun headline(day: Long): String {
+    /** «Воскресенье, 1 ноября» — заголовок экрана «Сегодня»; с [year] — ещё и год, для печати. */
+    fun headline(day: Long, year: Boolean = false): String {
         val d = LocalDate.ofEpochDay(day)
         val weekday = when (d.dayOfWeek) {
             DayOfWeek.MONDAY -> "Понедельник"
@@ -101,6 +106,6 @@ object RuText {
             DayOfWeek.SATURDAY -> "Суббота"
             else -> "Воскресенье"
         }
-        return "$weekday, ${d.dayOfMonth} ${MONTHS_GENITIVE[d.monthValue - 1]}"
+        return "$weekday, ${dayMonth(d.dayOfMonth, d.monthValue)}" + if (year) " ${d.year}" else ""
     }
 }
