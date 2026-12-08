@@ -8,9 +8,9 @@ import com.sonnik.pin.engine.TaskStatus
 
 /**
  * Задачи человека — общая часть для телефона и Windows (этот файл, как Printout.kt, собирается в оба модуля): какие задачи
- * его и какие пункты чужих задач он выполняет. Ответственный за задачу — поле «человек» записи ([EntryEntity.personId]);
- * пункт «- [ ] … [[Аня]]» поручен упоминанием имени в строке. Здесь записи только читают — правило одно, а как их
- * показать и распечатать, решает платформа.
+ * его и какие пункты чужих задач он выполняет. Ответственные за задачу — поля «человек» записи ([EntryEntity.personIdList],
+ * с 1.08 их может быть несколько); пункт «- [ ] … [[Аня]]» поручен упоминанием имени в строке. Здесь записи только читают —
+ * правило одно, а как их показать и распечатать, решает платформа.
  */
 object Assignments {
     /**
@@ -28,6 +28,10 @@ object Assignments {
 
     /** Людей больше — выбирать приходится поиском: телефон открывает выбор с клавиатурой, Windows даёт «Поручить…» в правом щелчке. */
     const val MANY_PEOPLE = 8
+
+    /** Имена ответственных в порядке выбора — только живых: удалённого в метках нет. */
+    fun namesOf(ids: List<String>, people: List<PersonEntity>): List<String> =
+        ids.mapNotNull { id -> people.firstOrNull { it.id == id && !it.deleted }?.name }
 
     /**
      * Кто подходит под запрос в выборе человека: по имени, по «кто это» и по заметке — без регистра, «ё» = «е», несколько слов
@@ -56,7 +60,7 @@ object Assignments {
         val items = ArrayList<Item>()
         for (e in entries) {
             if (!isOpenTask(e)) continue
-            val owner = e.personId == person.id
+            val owner = person.id in e.personIdList
             val mine = itemOwners(e, people).filter { it.second == person.id }.map { it.first }
             if (owner || mine.isNotEmpty()) items += Item(e, owner, if (owner) emptyList() else mine)
         }
@@ -65,13 +69,13 @@ object Assignments {
         )
     }
 
-    /** Сколько открытых задач у каждого человека (id → число) — для строки списка «Люди»; записи читаются один раз. */
+    /** Сколько открытых задач у каждого человека (id → число) — для строки списка «Люди»; запись читается один раз, задача с несколькими ответственными считается каждому. */
     fun counts(people: List<PersonEntity>, entries: Iterable<EntryEntity>): Map<String, Int> {
         val counts = HashMap<String, Int>()
         for (e in entries) {
             if (!isOpenTask(e)) continue
             val whose = itemOwners(e, people).map { it.second }.toMutableSet()
-            e.personId?.let(whose::add)
+            whose += e.personIdList
             for (id in whose) counts[id] = (counts[id] ?: 0) + 1
         }
         return counts

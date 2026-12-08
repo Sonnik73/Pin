@@ -388,7 +388,7 @@ fun PersonScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Удалить «${person?.name}»?") },
-            text = { Text("Вместе с днём рождения и подарками. Задачи останутся — только без ответственного.") },
+            text = { Text("Вместе с днём рождения и подарками. Задачи останутся — только без этого человека.") },
             confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete(); onClose() }) { Text("Удалить") } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
         )

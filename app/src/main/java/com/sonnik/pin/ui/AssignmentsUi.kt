@@ -8,19 +8,24 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,6 +34,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,10 +117,9 @@ internal fun AssignmentsBlock(ui: PinUi, personId: String, onOpen: (String) -> U
 }
 
 /**
- * Выбор человека: кто выполняет строку описания или кто ответственный за задачу. Сверху строка поиска — по имени, «кто это» и
- * заметке; «без человека» стоит первым при любом запросе.
+ * Выбор человека: кто выполняет строку описания. Сверху строка поиска — по имени, «кто это» и заметке; «без человека»
+ * стоит первым при любом запросе.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PersonPickerDialog(
     people: List<PersonEntity>,
@@ -125,44 +130,160 @@ fun PersonPickerDialog(
     /** Название варианта «без человека»; null — обязательно выбрать кого-то. */
     none: String? = "Никто",
 ) {
-    val listed = people.mentionable()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        // Окно, получив фокус, отдаёт его первому доступному элементу из левого верхнего угла. Пусть это будет заголовок,
-        // а не строка поиска: при малом числе людей клавиатура не открывается сама.
-        title = { Text(title, Modifier.focusable()) },
-        text = {
-            // Живёт, пока окно открыто: каждый раз начинают с пустого запроса.
-            var query by remember { mutableStateOf("") }
-            val found = Assignments.find(listed, query)
-            // Людей много — клавиатура открывается сама: листать такое число дольше, чем набрать две буквы.
-            val focus = remember { FocusRequester() }
-            if (listed.size > Assignments.MANY_PEOPLE) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Имя, кто это, заметка", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingIcon = { Icon(Icons.Filled.Search, null) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, "Очистить") }
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                )
-                // Людей может быть много — список прокручивается.
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        none?.let { label -> FilterChip(selected = selected == null, onClick = { onPick(null) }, label = { Text(label) }) }
-                        found.forEach { p -> FilterChip(selected = selected == p.id, onClick = { onPick(p.id) }, label = { Text(p.name) }) }
-                    }
-                    if (found.isEmpty()) {
-                        Text("Никого не нашлось", modifier = Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = KeyboardAwareDialog) {
+        PersonPickerCard(people, title, selected, onPick, onDismiss, none)
+    }
+}
+
+/** Содержимое [PersonPickerDialog] — карточка; отдельно от окна, чтобы проверять её без окна. */
+@Composable
+internal fun PersonPickerCard(
+    people: List<PersonEntity>,
+    title: String,
+    selected: String?,
+    onPick: (String?) -> Unit,
+    onDismiss: () -> Unit,
+    none: String? = "Никто",
+    modifier: Modifier = Modifier,
+) {
+    PickerCard(
+        title,
+        modifier,
+        buttons = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    ) {
+        PersonPickerBody(people.mentionable(), none, { it == selected }, selected == null, onPick)
+    }
+}
+
+/**
+ * Карточка окна выбора людей — как у окна с вопросом: заголовок, содержимое, кнопки внизу справа. Содержимое занимает
+ * только свободную высоту: когда месту тесно (открыта клавиатура, людей много), список меток прокручивается, а кнопки
+ * остаются под ним. В готовом окне со списком метки заходили под кнопки, и те переставали нажиматься.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PickerCard(
+    title: String,
+    modifier: Modifier,
+    buttons: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        // Как у остальных окон с полями ввода (KeyboardAwareDialog): отступает от клавиатуры и системных панелей,
+        // поэтому кнопки не уходят под клавиатуру.
+        modifier = modifier.safeDrawingPadding().padding(horizontal = 24.dp, vertical = 8.dp).widthIn(min = 280.dp, max = 560.dp).fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 6.dp,
+    ) {
+        Column(Modifier.padding(24.dp)) {
+            // Окно, получив фокус, отдаёт его первому доступному элементу из левого верхнего угла. Пусть это будет
+            // заголовок, а не строка поиска: при малом числе людей клавиатура не открывается сама.
+            Text(title, Modifier.focusable().padding(bottom = 16.dp), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+            Column(Modifier.weight(1f, fill = false)) { content() }
+            FlowRow(Modifier.align(Alignment.End).padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
+        }
+    }
+}
+
+/**
+ * Ответственные за задачу — их можно назначить несколько: отмечают сколько нужно, «Готово» применяет, шаг в сторону
+ * или «Отмена» — нет. «Без ответственных» снимает все отметки. Порядок отметок — порядок имён на карточке задачи.
+ */
+@Composable
+fun PeoplePickerDialog(
+    people: List<PersonEntity>,
+    title: String,
+    selected: Set<String>,
+    onChange: (Set<String>) -> Unit,
+    none: String,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = KeyboardAwareDialog) {
+        PeoplePickerCard(people, title, selected, onChange, none, onDismiss)
+    }
+}
+
+/** Содержимое [PeoplePickerDialog] — карточка; отдельно от окна, чтобы проверять её без окна. */
+@Composable
+internal fun PeoplePickerCard(
+    people: List<PersonEntity>,
+    title: String,
+    selected: Set<String>,
+    onChange: (Set<String>) -> Unit,
+    none: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Черновик отметок: применяются кнопкой «Готово»; переживает поворот экрана вместе с открытым окном.
+    var chosen by rememberSaveable { mutableStateOf(selected) }
+    PickerCard(
+        title,
+        modifier,
+        buttons = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+            TextButton(onClick = { onChange(chosen); onDismiss() }) { Text("Готово") }
+        },
+    ) {
+        PersonPickerBody(
+            people.mentionable(), none,
+            isChosen = { it in chosen },
+            noneChosen = chosen.isEmpty(),
+            onToggle = { id -> chosen = if (id == null) emptySet() else if (id in chosen) chosen - id else chosen + id },
+        )
+    }
+}
+
+/**
+ * Список людей со строкой поиска. Нажатие на человека — [onToggle] с его id, на «без человека» — с null.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PersonPickerBody(
+    listed: List<PersonEntity>,
+    none: String?,
+    isChosen: (String) -> Boolean,
+    noneChosen: Boolean,
+    onToggle: (String?) -> Unit,
+) {
+    // Живёт, пока окно открыто: каждый раз начинают с пустого запроса.
+    var query by remember { mutableStateOf("") }
+    val found = Assignments.find(listed, query)
+    // Людей много — клавиатура открывается сама: листать такое число дольше, чем набрать две буквы.
+    val focus = remember { FocusRequester() }
+    if (listed.size > Assignments.MANY_PEOPLE) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Имя, кто это, заметка", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, "Очистить") }
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        )
+        // Людей может быть много — список прокручивается; высоту берёт не больше свободной до кнопок окна.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                none?.let { label -> FilterChip(selected = noneChosen, onClick = { onToggle(null) }, label = { Text(label) }) }
+                found.forEach { p ->
+                    val chosen = isChosen(p.id)
+                    FilterChip(
+                        selected = chosen,
+                        onClick = { onToggle(p.id) },
+                        label = { Text(p.name) },
+                        leadingIcon = if (chosen) {
+                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                        } else null,
+                    )
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
-    )
+            if (found.isEmpty()) {
+                Text("Никого не нашлось", modifier = Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }

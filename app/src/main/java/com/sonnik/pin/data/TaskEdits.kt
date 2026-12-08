@@ -27,8 +27,8 @@ data class TaskDraft(
     val remindBefore: Int = 0,
     /** Список (проект). */
     val listId: String? = null,
-    /** Ответственный за задачу — человек из «Людей»; null — ответственного нет. */
-    val personId: String? = null,
+    /** Ответственные за задачу — люди из «Людей», в порядке выбора; пусто — ответственных нет. */
+    val personIds: List<String> = emptyList(),
     /** Напоминания: за сколько минут до времени задачи, до пяти; пусто — не напоминать. */
     val reminders: List<Int> = listOf(remindBefore),
 ) {
@@ -43,7 +43,7 @@ data class TaskDraft(
             tags = e.tagList,
             repeat = e.rule,
             listId = e.listId,
-            personId = e.personId,
+            personIds = e.personIdList,
             remindBefore = e.remindBefore,
             reminders = e.reminderList,
         )
@@ -63,6 +63,7 @@ object TaskEdits {
     fun create(draft: TaskDraft, now: Long, id: String): Change {
         val rule = draft.repeat
         val first = rule?.let { firstOccurrence(it, draft.day) } ?: draft.day
+        val (person, people) = responsibleFields(draft.personIds)
         return Change().put(
             EntryEntity(
                 id = id,
@@ -81,7 +82,8 @@ object TaskEdits {
                 remindBefore = Reminders.normalize(draft.reminders).firstOrNull() ?: 0,
                 reminders = Reminders.format(draft.reminders),
                 listId = draft.listId,
-                personId = draft.personId,
+                personId = person,
+                personIds = people,
             ),
         )
     }
@@ -108,6 +110,7 @@ object TaskEdits {
         val replanned = oldStart != draft.day || ruleText != old.repeatRule
         val becameRecurring = rule != null && old.entryType != EntryType.RECURRING
         val first = rule?.let { firstOccurrence(it, draft.day) } ?: draft.day
+        val (person, people) = responsibleFields(draft.personIds)
         return Change().put(
             old.copy(
                 type = when {
@@ -130,7 +133,8 @@ object TaskEdits {
                 reminders = Reminders.format(draft.reminders),
                 snoozeUntil = null,
                 listId = draft.listId,
-                personId = draft.personId,
+                personId = person,
+                personIds = people,
                 updatedAt = now,
             ),
         )

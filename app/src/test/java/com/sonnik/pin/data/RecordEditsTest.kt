@@ -118,7 +118,7 @@ class RecordEditsTest {
             .birthday("a")
         val gift = RecordEdits.saveGift(null, "c", RecordEdits.GiftDraft("Шарф", "a", null, "1500", "", GiftStatus.IDEA), t0).entries.getValue("c")
         val oldGift = gift.copy(id = "d", deleted = true, updatedAt = t0 - 100)
-        val task = TaskEdits.create(TaskDraft("Отчёт", "- [ ] сводка [[Аня]]", today, personId = "a"), t0, "t").entries.getValue("t")
+        val task = TaskEdits.create(TaskDraft("Отчёт", "- [ ] сводка [[Аня]]", today, personIds = listOf("a")), t0, "t").entries.getValue("t")
         val done = task.copy(id = "t2", status = TaskStatus.DONE.name)
         val c = RecordEdits.deletePerson(anya, listOf(birthday, gift, oldGift, task, done), t0 + 1)
         assertTrue(c.people.getValue("a").deleted)
@@ -141,9 +141,53 @@ class RecordEditsTest {
     }
 
     @Test
+    fun `удаление одного из нескольких ответственных — остальные остаются`() {
+        val anya = person("a", "Аня")
+        val two = TaskEdits.create(TaskDraft("Отчёт", day = today, personIds = listOf("a", "b")), t0, "t").entries.getValue("t")
+        val left = RecordEdits.deletePerson(anya, listOf(two), t0 + 1).entries.getValue("t")
+        // Остался один — снова в прежнем поле.
+        assertEquals("b", left.personId)
+        assertNull(left.personIds)
+        assertEquals(t0 + 1, left.updatedAt)
+
+        val three = two.withResponsible(listOf("a", "b", "c"))
+        val rest = RecordEdits.deletePerson(anya, listOf(three), t0 + 1).entries.getValue("t")
+        assertNull(rest.personId)
+        assertEquals("b,c", rest.personIds)
+    }
+
+    @Test
+    fun `ответственные из чужих полей записи — в свои, чужие поля уходят, остальных полей запись не касается`() {
+        val anya = person("a", "Аня")
+        val boris = person("b", "Борис")
+        val people = listOf(anya, boris)
+        // Версия до 1.08 держала поля файла как чужие: списки — строкой через запятую.
+        val task = TaskEdits.create(TaskDraft("Ремонт", day = today), t0, "t").entries.getValue("t")
+            .copy(extra = MdFiles.encodeExtra(mapOf("people_id" to "b, a", "people" to "[[Борис]], [[Аня]]", "custom" to "keep me")))
+        val adopted = RecordEdits.adoptResponsibles(task, people)!!
+        assertNull(adopted.personId)
+        assertEquals("b,a", adopted.personIds)
+        assertEquals(mapOf("custom" to "keep me"), MdFiles.decodeExtra(adopted.extra))
+        // Время записи не тронуто: файл не менялся.
+        assertEquals(task.updatedAt, adopted.updatedAt)
+        // Переносить больше нечего.
+        assertNull(RecordEdits.adoptResponsibles(adopted, people))
+        assertNull(RecordEdits.adoptResponsibles(task.copy(extra = null), people))
+
+        // Только имена — по точному совпадению, незнакомое пропущено; одно имя — в прежнем поле.
+        val byNames = RecordEdits.adoptResponsibles(task.copy(extra = MdFiles.encodeExtra(mapOf("people" to "[[Борис]], [[Нет такого]]"))), people)!!
+        assertEquals("b", byNames.personId)
+        assertNull(byNames.personIds)
+        // Ответственный, назначенный на старой версии, и пришедшие списком — вместе; id важнее имён.
+        val both = RecordEdits.adoptResponsibles(task.copy(personId = "c"), people)!!
+        assertNull(both.personId)
+        assertEquals("b,a,c", both.personIds)
+    }
+
+    @Test
     fun `переименование человека переписывает его имя в описаниях`() {
         val anya = person("a", "Аня")
-        fun task(id: String, body: String) = TaskEdits.create(TaskDraft("Дело", body, today, personId = "a"), t0, id).entries.getValue(id)
+        fun task(id: String, body: String) = TaskEdits.create(TaskDraft("Дело", body, today, personIds = listOf("a")), t0, id).entries.getValue(id)
         val mine = task("t1", "- [ ] Выключить автомат [[Аня]]\n- [ ] Позвонить [[Борис]]")
         val other = task("t2", "- [ ] Пункт [[Аня Петрова]]")
         val gone = task("t3", "- [x] Было [[Аня]]").copy(deleted = true)

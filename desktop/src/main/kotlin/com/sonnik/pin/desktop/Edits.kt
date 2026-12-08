@@ -184,10 +184,10 @@ object Edits {
         return data.withChange(c) to personId
     }
 
-    /** Удалить человека: день рождения и подарки удаляются (пометкой), задачи остаются без ответственного. */
+    /** Удалить человека: день рождения и подарки удаляются (пометкой), задачи остаются — он снимается с ответственных, другие остаются. */
     fun deletePerson(data: PinData, id: String, now: Long): PinData {
         val person = data.people.firstOrNull { it.id == id } ?: return data
-        return data.withChange(RecordEdits.deletePerson(person, data.entries.filter { it.personId == id }, now))
+        return data.withChange(RecordEdits.deletePerson(person, data.entries.filter { id in it.personIdList }, now))
     }
 
     private fun peopleBook(data: PinData) = RecordEdits.PeopleBook(data.people, data.entries)

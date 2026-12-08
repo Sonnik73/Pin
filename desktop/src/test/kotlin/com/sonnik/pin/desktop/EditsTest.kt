@@ -272,7 +272,7 @@ class EditsTest {
     @Test
     fun `ответственный доезжает через файл, переименование переписывает поручения, удаление человека оставляет задачи`() {
         val (d, pid) = Edits.savePerson(data(), null, "Аня", "жена", "", null, emptyList(), today, t0)
-        val (withTask, id) = Edits.create(d, Draft("Ремонт", "- [ ] Выключить автомат [[Аня]]", day = today, personId = pid), t0)
+        val (withTask, id) = Edits.create(d, Draft("Ремонт", "- [ ] Выключить автомат [[Аня]]", day = today, personIds = listOf(pid)), t0)
         val read = roundTrip(withTask)
         assertEquals(pid, read.byId.getValue(id).personId)
         assertEquals(listOf("Ремонт"), Assignments.of(read.people.single(), read.people, read.entries).map { it.entry.title })
@@ -288,6 +288,22 @@ class EditsTest {
         assertFalse(task.deleted)
         assertNull(task.personId)
         assertEquals("- [ ] Выключить автомат [[Мама]]", task.body)
+    }
+
+    @Test
+    fun `несколько ответственных доезжают через файл, задача лежит на каждом, удаление одного оставляет другого`() {
+        val (withA, a) = Edits.savePerson(data(), null, "Аня", "жена", "", null, emptyList(), today, t0)
+        val (withB, b) = Edits.savePerson(withA, null, "Борис", "друг", "", null, emptyList(), today, t0 + 1)
+        val (d, id) = Edits.create(withB, Draft("Ремонт", day = today, personIds = listOf(b, a)), t0 + 2)
+        val read = roundTrip(d)
+        assertEquals(listOf(b, a), read.byId.getValue(id).personIdList)
+        assertEquals(listOf(b, a), Draft.of(read.byId.getValue(id)).personIds)
+        for (p in read.people) assertEquals("Ремонт", Assignments.of(p, read.people, read.entries).single().entry.title)
+
+        // Одного удалили — второй остался, уже в прежнем поле.
+        val left = roundTrip(Edits.deletePerson(read, a, t0 + 3000)).byId.getValue(id)
+        assertEquals(b, left.personId)
+        assertNull(left.personIds)
     }
 
     @Test

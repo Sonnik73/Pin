@@ -121,6 +121,8 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
+            // До первой правки записей: задачи с несколькими ответственными, пришедшие на версию до 1.08, должны увидеть их.
+            repo.adoptResponsibles()
             repo.seedHolidays()
             repo.dedupeJournal()
         }

@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.PinRepository
 import com.sonnik.pin.data.TaskDraft
@@ -93,7 +94,11 @@ fun EditorScreen(
     var priority by rememberSaveable { mutableStateOf(entry?.entryPriority ?: Priority.NORMAL) }
     var tags by rememberSaveable { mutableStateOf(entry?.tagList?.joinToString(", ") ?: "") }
     var listId by rememberSaveable { mutableStateOf(entry?.listId?.takeIf { id -> lists.any { it.id == id } }) }
-    var personId by rememberSaveable { mutableStateOf(entry?.personId?.takeIf { id -> people.any { it.id == id } }) }
+    // Ответственные — id через запятую строкой, как теги: их может быть несколько.
+    var responsible by rememberSaveable {
+        mutableStateOf(entry?.personIdList?.filter { id -> people.any { it.id == id } }?.joinToString(",") ?: "")
+    }
+    val responsibleIds = responsible.split(',').filter(String::isNotBlank)
     var pickPerson by rememberSaveable { mutableStateOf(false) }
     var pickDate by rememberSaveable { mutableStateOf(false) }
     var pickTime by rememberSaveable { mutableStateOf(false) }
@@ -107,7 +112,7 @@ fun EditorScreen(
     fun save() {
         if (!canSave) return
         onSave(
-            TaskDraft(title, body, day, time, priority, PinRepository.parseTags(tags), RepeatRule.parse(repeat), listId = listId, personId = personId, reminders = reminders),
+            TaskDraft(title, body, day, time, priority, PinRepository.parseTags(tags), RepeatRule.parse(repeat), listId = listId, personIds = responsibleIds, reminders = reminders),
         )
         onClose()
     }
@@ -198,10 +203,11 @@ fun EditorScreen(
 
             if (who.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Label("Ответственный")
+                    Label(if (responsibleIds.size > 1) "Ответственные" else "Ответственный")
+                    val names = Assignments.namesOf(responsibleIds, who)
                     AssistChip(
                         onClick = { pickPerson = true },
-                        label = { Text(who.firstOrNull { it.id == personId }?.let { "👤 ${it.name}" } ?: "Не задан") },
+                        label = { Text(if (names.isEmpty()) "Не задан" else "👤 ${names.joinToString(", ")}") },
                     )
                 }
             }
@@ -301,12 +307,12 @@ fun EditorScreen(
     }
 
     if (pickPerson) {
-        PersonPickerDialog(
+        PeoplePickerDialog(
             people = who,
-            title = "Кто ответственный",
-            selected = personId,
-            none = "Без ответственного",
-            onPick = { personId = it; pickPerson = false },
+            title = "Ответственные",
+            selected = responsibleIds.toSet(),
+            onChange = { responsible = it.joinToString(",") },
+            none = "Без ответственных",
             onDismiss = { pickPerson = false },
         )
     }

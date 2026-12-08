@@ -330,7 +330,7 @@ class RepositoryTest {
     fun `ответственный хранится, переименование переписывает поручения, удаление человека оставляет задачи`() = runBlocking {
         val day0 = today()
         val pid = repo.savePerson(null, "Аня", Relation.WIFE.name, "", null, emptyList())
-        val id = repo.create(TaskDraft("Ремонт", "- [ ] Выключить автомат [[Аня]]", day0, personId = pid))
+        val id = repo.create(TaskDraft("Ремонт", "- [ ] Выключить автомат [[Аня]]", day0, personIds = listOf(pid)))
         assertEquals(pid, repo.get(id)!!.personId)
 
         // Имя сменилось — порученный пункт назван по-новому, ответственный тот же.
@@ -344,6 +344,56 @@ class RepositoryTest {
         assertFalse(task.deleted)
         assertNull(task.personId)
         assertEquals("Ремонт", task.title)
+    }
+
+    @Test
+    fun `несколько ответственных хранятся, доезжают через файл, удаление одного оставляет другого`() = runBlocking {
+        val day0 = today()
+        val a = repo.savePerson(null, "Аня", Relation.WIFE.name, "", null, emptyList())
+        val b = repo.savePerson(null, "Борис", Relation.FRIEND.name, "", null, emptyList())
+        val id = repo.create(TaskDraft("Ремонт", day = day0, personIds = listOf(b, a)))
+        assertEquals(listOf(b, a), repo.get(id)!!.personIdList)
+
+        val files = repo.exportFiles()
+        assertTrue(files.single { it.text.contains("title: Ремонт") }.text.contains("people_id: [$b, $a]"))
+        val other = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), PinDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try {
+            val repo2 = PinRepository(other) { Clock.fixed(now.atZone(zone).toInstant(), zone) }
+            repo2.importFiles(files.map { it.path to it.text })
+            assertEquals(listOf(b, a), repo2.get(id)!!.personIdList)
+        } finally {
+            other.close()
+        }
+
+        // Одного удалили — второй остался, уже в прежнем поле.
+        repo.deletePerson(a)
+        assertEquals(b, repo.get(id)!!.personId)
+        assertNull(repo.get(id)!!.personIds)
+
+        // Id, написанные руками, бывают частью другого id: задача, где id удаляемого — лишь кусок чужого, не тронута.
+        val c = repo.savePerson(null, "Вика", Relation.OTHER.name, "", null, emptyList())
+        val stranger = repo.get(repo.create(TaskDraft("Чужая", day = day0)))!!.copy(personId = null, personIds = "zz$c-yy,ww", updatedAt = 123L)
+        db.entries().upsert(stranger)
+        repo.deletePerson(c)
+        assertEquals(stranger, repo.get(stranger.id))
+    }
+
+    @Test
+    fun `ответственные, оставшиеся в чужих полях старой версии, при старте переносятся в свои — один раз`() = runBlocking {
+        val a = repo.savePerson(null, "Аня", Relation.WIFE.name, "", null, emptyList())
+        val b = repo.savePerson(null, "Борис", Relation.FRIEND.name, "", null, emptyList())
+        val id = repo.create(TaskDraft("Ремонт", day = today()))
+        // Такую запись оставляла версия до 1.08, прочитав файл с несколькими ответственными.
+        val before = repo.get(id)!!.copy(extra = MdFiles.encodeExtra(mapOf("people_id" to "$b, $a")))
+        db.entries().upsert(before)
+        assertEquals(emptyList<String>(), repo.get(id)!!.personIdList)
+
+        assertEquals(1, repo.adoptResponsibles())
+        assertEquals(listOf(b, a), repo.get(id)!!.personIdList)
+        assertNull(repo.get(id)!!.extra)
+        assertEquals(before.updatedAt, repo.get(id)!!.updatedAt)
+        assertEquals(0, repo.adoptResponsibles())
     }
 
     @Test

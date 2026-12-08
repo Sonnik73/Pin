@@ -38,7 +38,7 @@ class MigrationTest {
     )
 
     @Test
-    fun `миграция 1 → 17`() = runBlocking {
+    fun `миграция 1 → 18`() = runBlocking {
         val name = "migration-test.db"
         context.deleteDatabase(name)
         SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name).apply { parentFile?.mkdirs() }, null).use { db ->
@@ -81,6 +81,10 @@ class MigrationTest {
             assertNull(settings.fileSyncHash)
             assertTrue(room.lists().allWithDeleted().isEmpty())
             assertNull(entry.completedBody)
+            // 1.08: несколько ответственных — новая колонка пуста, записей она не меняет.
+            assertNull(entry.personIds)
+            assertNull(entry.personId)
+            assertEquals(emptyList<String>(), entry.personIdList)
         } finally {
             room.close()
             context.deleteDatabase(name)

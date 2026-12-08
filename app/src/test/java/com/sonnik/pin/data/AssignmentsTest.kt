@@ -2,6 +2,7 @@ package com.sonnik.pin.data
 
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Markdown
+import com.sonnik.pin.engine.MdDoc
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Relation
@@ -25,7 +26,7 @@ class AssignmentsTest {
     private fun task(
         id: String, title: String, body: String = "", day: Long = today, personId: String? = null, time: Int? = null,
         rule: RepeatRule? = null, priority: Priority = Priority.NORMAL,
-    ): EntryEntity = TaskEdits.create(TaskDraft(title, body, day, time, priority, repeat = rule, personId = personId), t0, id).entries.getValue(id)
+    ): EntryEntity = TaskEdits.create(TaskDraft(title, body, day, time, priority, repeat = rule, personIds = listOfNotNull(personId)), t0, id).entries.getValue(id)
 
     private val anya = person("a", "Аня")
     private val boris = person("b", "Борис")
@@ -66,6 +67,24 @@ class AssignmentsTest {
         val shared = task("1", "Дело", "- [ ] пункт [[Аня]]")
         assertTrue(Assignments.of(anya, listOf(anya, twin), listOf(shared)).isEmpty())
         assertTrue(Assignments.of(twin, listOf(anya, twin), listOf(shared)).isEmpty())
+    }
+
+    @Test
+    fun `несколько ответственных — задача лежит на каждом и считается каждому`() {
+        val shared = task("1", "Ремонт", "- [ ] Выключить автомат [[Аня]]", today).withResponsible(listOf("b", "a"))
+        val his = task("2", "Звонок", day = today - 1).withResponsible(listOf("b"))
+        val mine = task("3", "Моя", personId = "a")
+        val entries = listOf(shared, his, mine)
+
+        // Порядок — по датам, как и с одним ответственным; свои пункты в общей задаче не дублируют её в списке.
+        assertEquals(listOf("2", "1"), Assignments.of(boris, people, entries).map { it.entry.id })
+        assertTrue(Assignments.of(boris, people, entries).all { it.owner && it.items.isEmpty() })
+        assertEquals(listOf("1", "3"), Assignments.of(anya, people, entries).map { it.entry.id })
+        assertEquals(mapOf("a" to 2, "b" to 2), Assignments.counts(people, entries))
+
+        // Имена — в порядке выбора и только живых: удалённого в метках нет.
+        assertEquals(listOf("Борис", "Аня"), Assignments.namesOf(shared.personIdList, people))
+        assertEquals(listOf("Борис"), Assignments.namesOf(shared.personIdList, listOf(boris, anya.copy(deleted = true))))
     }
 
     @Test
@@ -163,6 +182,36 @@ class AssignmentsTest {
         assertEquals(line(Markdown.Inline.Bold("Зарядка"), Markdown.Inline.Plain(" · каждый день")), b[9])
         assertEquals(listOf("Пресс", "Спина"), b.drop(10).map { (it as Markdown.Block.Task).inlines.single().text })
         assertEquals(12, b.size)
+    }
+
+    @Test
+    fun `несколько ответственных — в файле списком, один — прежними полями, читаются оба вида`() {
+        val zone = java.time.ZoneId.of("Europe/Moscow")
+        val byId = people.associateBy { it.id }
+        fun text(e: EntryEntity) = MdFiles.entryToDoc(e, byId, zone).render()
+        fun lines(text: String) = text.lines().filter { it.startsWith("person") || it.startsWith("people") }
+        fun read(text: String, old: EntryEntity? = null) = MdFiles.docToEntry(MdDoc.parse(text), old, people, zone, t0)!!
+
+        // Один — как в версиях до 1.08: файл не меняется.
+        val one = task("1", "Звонок", personId = "a")
+        assertEquals(listOf("person: \"[[Аня]]\"", "person_id: a"), lines(text(one)))
+
+        // Двое — списком в своих полях, старых полей нет; после чтения файл тот же.
+        val two = one.withResponsible(listOf("b", "a"))
+        assertEquals(listOf("people: [\"[[Борис]]\", \"[[Аня]]\"]", "people_id: [b, a]"), lines(text(two)))
+        val back = read(text(two))
+        assertNull(back.personId)
+        assertEquals(listOf("b", "a"), back.personIdList)
+        assertNull(back.extra)
+        assertEquals(text(two), text(back))
+
+        // Старая версия, записав такой файл, оставит чужие поля как были — id могли стать строкой через запятую.
+        assertEquals(listOf("a", "b"), read("---\ntitle: Звонок\npeople_id: a, b\n---\n").personIdList)
+        // Руками назвали только имена — взяты они; кого нет, пропущен. Порядок списка — порядок ответственных.
+        assertEquals(listOf("b", "a"), read("---\ntitle: Звонок\npeople:\n  - \"[[Борис]]\"\n  - Аня\n  - Нет такого\n---\n").personIdList)
+        // В полном файле полей нет — ответственных нет, что бы ни было раньше.
+        val cleared = text(two).lines().filterNot { it.startsWith("people") }.joinToString("\n")
+        assertEquals(listOf<String>(), read(cleared, two).personIdList)
     }
 
     @Test

@@ -411,10 +411,10 @@ private fun TaskRow(
                 if (entry.entryType == EntryType.RECURRING) entry.rule?.let { add("↻ " + RepeatRule.describe(it) to Color.Unspecified) }
                 entry.tagList.forEach { add("#$it" to Color.Unspecified) }
             }
-            // Ответственный — меткой; нажатие открывает человека. Людей выключили или человек удалён — метки нет.
+            // Ответственные — по метке на каждого; нажатие открывает человека. «Люди» выключили или человек удалён — метки нет.
             val people = LocalPeople.current
-            val responsible = entry.personId?.takeIf { com.sonnik.pin.engine.Feature.PEOPLE.on() }?.let(people::nameOf)
-            if (meta.isNotEmpty() || body.isNotBlank() || entry.attachments != null || responsible != null) {
+            val responsible = if (com.sonnik.pin.engine.Feature.PEOPLE.on()) entry.personIdList.mapNotNull { id -> people.nameOf(id)?.let { id to it } } else emptyList()
+            if (meta.isNotEmpty() || body.isNotBlank() || entry.attachments != null || responsible.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     meta.forEach { (text, color) ->
                         Text(
@@ -424,13 +424,13 @@ private fun TaskRow(
                             maxLines = 1,
                         )
                     }
-                    responsible?.let { name ->
+                    responsible.forEach { (id, name) ->
                         Text(
                             "👤 $name",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            modifier = Modifier.clickable { people.open(entry.personId!!) },
+                            modifier = Modifier.clickable { people.open(id) },
                         )
                     }
                     BodyToggle(body, expanded, { expanded = it }, Modifier)

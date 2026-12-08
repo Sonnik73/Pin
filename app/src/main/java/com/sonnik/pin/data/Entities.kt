@@ -52,8 +52,10 @@ data class EntryEntity(
     val repeatRule: String? = null,
     /** День, от которого отсчитываются повторы. */
     val repeatAnchor: Long? = null,
-    /** Человек: у дня рождения и подарка — чей он, у задачи — ответственный ([com.sonnik.pin.data.Assignments]). */
+    /** Человек: у дня рождения и подарка — чей он; у задачи — ответственный, когда он один ([com.sonnik.pin.data.Assignments]). */
     val personId: String? = null,
+    /** Ответственные задачи, когда их двое и больше (1.08): id через запятую. Один ответственный лежит в [personId], как раньше. */
+    val personIds: String? = null,
     /** Год рождения — для возраста. */
     val birthYear: Int? = null,
     /** За сколько дней напоминать о поводе: «7,1». */
@@ -116,6 +118,10 @@ data class EntryEntity(
     val entryPriority: Priority get() = Priority.ofLevel(priority)
     val tagList: List<String> get() = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
+    /** Ответственные задачи: несколько из [personIds], иначе один из [personId] — как [tagList] для тегов. */
+    val personIdList: List<String>
+        get() = personIds?.split(',')?.map(String::trim)?.filter(String::isNotEmpty) ?: listOfNotNull(personId)
+
     fun toSnapshot(): TaskSnapshot? {
         val day = dueDay ?: return null
         return TaskSnapshot(
@@ -133,6 +139,22 @@ data class EntryEntity(
             snoozeUntil = snoozeUntil,
         )
     }
+}
+
+/**
+ * Поля ответственных задачи. Один ответственный лежит в [EntryEntity.personId] — как в версиях до 1.08, чтобы
+ * старые файлы и записи не менялись; двое и больше — списком в [EntryEntity.personIds]. Первое — [EntryEntity.personId],
+ * второе — [EntryEntity.personIds].
+ */
+fun responsibleFields(ids: List<String>): Pair<String?, String?> {
+    val unique = ids.map(String::trim).filter(String::isNotEmpty).distinct()
+    return unique.singleOrNull() to unique.takeIf { it.size > 1 }?.joinToString(",")
+}
+
+/** Назначить задачу людям [ids] — в том порядке, как их выбрали. */
+fun EntryEntity.withResponsible(ids: List<String>): EntryEntity {
+    val (one, many) = responsibleFields(ids)
+    return copy(personId = one, personIds = many)
 }
 
 /**

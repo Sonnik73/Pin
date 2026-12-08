@@ -315,7 +315,7 @@ class PinRepository(
         return personId
     }
 
-    /** Удалить человека: день рождения и подарки удаляются (пометкой), задачи остаются без ответственного. */
+    /** Удалить человека: день рождения и подарки удаляются (пометкой), задачи остаются — он снимается с ответственных, другие остаются. */
     suspend fun deletePerson(id: String) {
         val at = now()
         db.withTransaction {
@@ -324,6 +324,16 @@ class PinRepository(
             touch(at)
         }
         onChanged?.invoke()
+    }
+
+    /**
+     * Ответственные, оставшиеся в «чужих» полях записи версией до 1.08 ([RecordEdits.adoptResponsibles]), — в свои поля.
+     * Вызывается при старте: исправляет только те записи, где ещё есть что переносить. Файл и [EntryEntity.updatedAt]
+     * не меняются — в файле эти поля уже есть. Возвращает число исправленных записей.
+     */
+    suspend fun adoptResponsibles(): Int = db.withTransaction {
+        val people = peopleDao.allWithDeleted()
+        entries.withStrayResponsibles().mapNotNull { RecordEdits.adoptResponsibles(it, people) }.onEach { entries.upsert(it) }.size
     }
 
     /** Поля, которые пользователь задаёт в редакторе подарка. */

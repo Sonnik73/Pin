@@ -85,9 +85,9 @@ class TaskPrinterTest {
     fun `лист человека — даты заголовками, задачи с неотмеченными пунктами, человек в скобках`() {
         val anya = PersonEntity("a", "Аня", Relation.WIFE.name, createdAt = 0, updatedAt = 0)
         val wash = TaskEdits.create(
-            TaskDraft("Помыть машину", "- [ ] Кузов\n- [x] Коврики куплены\n- [ ] Салон [[Борис]]", today, 9 * 60, Priority.HIGH, personId = "a"), 0, "1",
+            TaskDraft("Помыть машину", "- [ ] Кузов\n- [x] Коврики куплены\n- [ ] Салон [[Борис]]", today, 9 * 60, Priority.HIGH, personIds = listOf("a")), 0, "1",
         ).entries.getValue("1")
-        val call = TaskEdits.create(TaskDraft("Звонок", day = today + 1, personId = "a"), 0, "2").entries.getValue("2")
+        val call = TaskEdits.create(TaskDraft("Звонок", day = today + 1, personIds = listOf("a")), 0, "2").entries.getValue("2")
         val sheet = Printout.forPerson(anya, Assignments.of(anya, listOf(anya), listOf(wash, call)), today)
         val html = TaskPrinter.html(sheet)
         assertTrue(html, html.contains("<b><font size=+2>Задачи: Аня</font></b>"))

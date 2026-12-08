@@ -31,9 +31,14 @@ interface EntryDao {
     @Query("SELECT * FROM entries WHERE type = 'BIRTHDAY'")
     suspend fun birthdays(): List<EntryEntity>
 
-    /** Всё человека (день рождения, подарки, задачи, где он ответственный) — включая помеченные удалёнными. */
-    @Query("SELECT * FROM entries WHERE personId = :personId")
+    /** Всё человека (день рождения, подарки, задачи, где он ответственный — один или один из нескольких) — включая помеченные удалёнными. */
+    // Из нескольких — точное совпадение целого id между запятыми: id, написанные руками, бывают частью другого id.
+    @Query("SELECT * FROM entries WHERE personId = :personId OR instr(',' || personIds || ',', ',' || :personId || ',') > 0")
     suspend fun forPerson(personId: String): List<EntryEntity>
+
+    /** Записи, в «чужих» полях которых остались поля ответственных (см. [com.sonnik.pin.data.PinRepository.adoptResponsibles]). */
+    @Query("SELECT * FROM entries WHERE extra LIKE '%people%'")
+    suspend fun withStrayResponsibles(): List<EntryEntity>
 
     /** Записи списка (проекта) — включая помеченные удалёнными. */
     @Query("SELECT * FROM entries WHERE listId = :listId")
@@ -167,7 +172,7 @@ interface SettingsDao {
 
 @Database(
     entities = [EntryEntity::class, JournalEntity::class, SettingsEntity::class, PersonEntity::class, ListEntity::class],
-    version = 17,
+    version = 18,
     exportSchema = true,
 )
 abstract class PinDatabase : RoomDatabase() {
@@ -318,10 +323,17 @@ abstract class PinDatabase : RoomDatabase() {
             }
         }
 
+        /** 1.08: несколько ответственных за задачу — id через запятую. Существующие записи не переписываются: один ответственный лежит в прежнем поле. */
+        val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE entries ADD COLUMN personIds TEXT")
+            }
+        }
+
         val MIGRATIONS = arrayOf<Migration>(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
             MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
-            MIGRATION_16_17,
+            MIGRATION_16_17, MIGRATION_17_18,
         )
 
         fun create(context: Context): PinDatabase =

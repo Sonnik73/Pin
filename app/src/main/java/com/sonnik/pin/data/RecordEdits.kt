@@ -121,17 +121,36 @@ object RecordEdits {
     }
 
     /**
-     * Удалить человека. Его день рождения и подарки удаляются (пометкой). Задачи остаются — ответственный с них снимается:
-     * дело никуда не делось, пусть и без имени. [own] — всё человека, включая удалённое; уже удалённое не трогается.
+     * Удалить человека. Его день рождения и подарки удаляются (пометкой). Задачи остаются — он снимается
+     * с ответственных, другие ответственные остаются: дело никуда не делось, пусть и без его имени.
+     * [own] — всё человека, включая удалённое; уже удалённое не трогается.
      */
     fun deletePerson(person: PersonEntity, own: List<EntryEntity>, now: Long): Change {
         val c = Change().put(person.copy(deleted = true, updatedAt = now))
         for (e in own) {
             if (e.deleted) continue
             val ownRecord = e.entryType == EntryType.BIRTHDAY || e.entryType == EntryType.GIFT
-            c.put(if (ownRecord) e.copy(deleted = true, updatedAt = now) else e.copy(personId = null, updatedAt = now))
+            c.put(if (ownRecord) e.copy(deleted = true, updatedAt = now) else e.withResponsible(e.personIdList - person.id).copy(updatedAt = now))
         }
         return c
+    }
+
+    /**
+     * Ответственные из «чужих» полей записи ([EntryEntity.extra]) — в свои. Версии до 1.08, прочитав файл с несколькими
+     * ответственными, держали их поля «people»/«people_id» как чужие и не видели ответственных. null — переносить нечего.
+     * Имена из «people» берутся, только когда id нет, — как при чтении файла.
+     */
+    fun adoptResponsibles(e: EntryEntity, people: List<PersonEntity>): EntryEntity? {
+        val stray = MdFiles.decodeExtra(e.extra)
+        val idsText = stray["people_id"]
+        val namesText = stray["people"]
+        if (idsText == null && namesText == null) return null
+        val byIds = (idsText.orEmpty().split(',') + e.personIdList).map(String::trim).filter(String::isNotEmpty).distinct()
+        val named = namesText.orEmpty().let { text ->
+            Regex("""\[\[(.+?)\]\]""").findAll(text).map { it.groupValues[1] }.toList().ifEmpty { text.split(',') }
+        }.map(String::trim).mapNotNull { name -> people.firstOrNull { it.name == name }?.id }
+        val (one, many) = responsibleFields(byIds.ifEmpty { named })
+        return e.copy(personId = one, personIds = many, extra = MdFiles.encodeExtra(stray - setOf("people_id", "people")))
     }
 
     /** День рождения человека из его записи BIRTHDAY; null — дня рождения нет или запись не yearly-правило. */

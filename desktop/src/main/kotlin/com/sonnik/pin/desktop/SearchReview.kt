@@ -63,7 +63,7 @@ internal fun PinData.searchItems(): List<SearchItem> {
     val names = people.associate { it.id to it.name }
     return entries.filter { !it.deleted && !it.disabled }.map { e ->
         val extra = listOfNotNull(
-            e.personId?.let(names::get),
+            e.personIdList.mapNotNull(names::get).joinToString(" ").takeIf { it.isNotEmpty() },
             e.occasionId?.let { byId[it]?.title },
             e.price,
             e.listId?.let { listsById[it]?.name },

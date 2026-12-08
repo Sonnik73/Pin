@@ -33,7 +33,7 @@ object MdFiles {
     /** Поля, которые Pin понимает; остальные хранятся в [EntryEntity.extra] и записываются обратно. */
     private val ENTRY_KEYS = setOf(
         "id", "type", "title", "due", "original", "time", "priority", "tags", "rollovers", "status", "completed",
-        "completed_day", "repeat", "repeat_from", "person", "person_id", "birth_year", "remind", "gift_status", "price",
+        "completed_day", "repeat", "repeat_from", "person", "person_id", "people", "people_id", "birth_year", "remind", "gift_status", "price",
         "link", "occasion", "plan", "disabled", "deleted", "created", "updated", "remind_before", "list", "list_id", "attachments",
         "reminders", "date", "end", "group", "ongoing", "remind_every", "completed_body",
     )
@@ -87,9 +87,17 @@ object MdFiles {
         e.completedBody?.let { f["completed_body"] = it }
         e.repeatRule?.let { f["repeat"] = it }
         e.repeatAnchor?.let { f["repeat_from"] = MdDoc.formatDay(it) }
-        e.personId?.let { id ->
-            people[id]?.let { f["person"] = "[[${it.name}]]" }
-            f["person_id"] = id
+        val responsible = e.personIdList
+        // Один ответственный — как раньше, в «person»/«person_id»; двое и больше (1.08) — списком в своих полях.
+        if (responsible.size > 1) {
+            val names = responsible.mapNotNull { id -> people[id]?.let { "[[${it.name}]]" } }
+            if (names.isNotEmpty()) f["people"] = names
+            f["people_id"] = responsible
+        } else {
+            responsible.firstOrNull()?.let { id ->
+                people[id]?.let { f["person"] = "[[${it.name}]]" }
+                f["person_id"] = id
+            }
         }
         e.birthYear?.let { f["birth_year"] = it }
         e.remindDays?.let { f["remind"] = it.split(',').filter(String::isNotBlank) }
@@ -146,8 +154,12 @@ object MdFiles {
             full -> empty
             else -> old
         }
-        val personId = doc.string("person_id")
-            ?: doc.string("person")?.removePrefix("[[")?.removeSuffix("]]")?.let { name -> people.firstOrNull { it.name == name }?.id }
+        // Ответственные задачи: несколько (1.08) — списком «people_id» (или «person_id» списком); id нет — имена «[[Имя]]»
+        // из «people»/«person». Первый по имени — как раньше: точное совпадение.
+        val personIds = (doc.list("people_id") + doc.list("person_id")).map(String::trim).filter(String::isNotEmpty).distinct()
+        val named = (doc.list("people") + listOfNotNull(doc.string("person"))).map { it.removePrefix("[[").removeSuffix("]]").trim() }
+            .mapNotNull { name -> people.firstOrNull { it.name == name }?.id }
+        val (onePerson, manyPeople) = responsibleFields(personIds.ifEmpty { named })
         val due = field("due", { doc.day("due") }, null, base.dueDay)
         return base.copy(
             type = type.name,
@@ -199,7 +211,8 @@ object MdFiles {
             completedBody = field("completed_body", { doc.string("completed_body") }, null, base.completedBody),
             repeatRule = field("repeat", { doc.string("repeat") }, null, base.repeatRule),
             repeatAnchor = field("repeat_from", { doc.day("repeat_from") }, null, base.repeatAnchor),
-            personId = if (has("person_id") || has("person")) personId else if (full) null else base.personId,
+            personId = if (has("person_id") || has("person") || has("people_id") || has("people")) onePerson else if (full) null else base.personId,
+            personIds = if (has("person_id") || has("person") || has("people_id") || has("people")) manyPeople else if (full) null else base.personIds,
             birthYear = field("birth_year", { doc.int("birth_year") }, null, base.birthYear),
             remindDays = field("remind", { doc.list("remind").joinToString(",") }, null, base.remindDays),
             giftStatus = field("gift_status", { doc.string("gift_status")?.uppercase() }, null, base.giftStatus),
@@ -358,8 +371,8 @@ object MdFiles {
                 e.entryType == EntryType.MOMENT && e.momentDay != null -> "${MdDoc.formatDay(e.momentDay)} ${e.title}"
                 else -> e.title
             }
-            // Текст файла зависит только от записи, имён человека и списка и часового пояса — неизменные не пересчитываем.
-            val key = EntryTextKey(e, e.personId?.let { byId[it]?.name }, e.listId?.let { listsById[it]?.name }, zone)
+            // Текст файла зависит только от записи, имён людей и списка и часового пояса — неизменные не пересчитываем.
+            val key = EntryTextKey(e, e.personIdList.mapNotNull { byId[it]?.name }.takeIf { it.isNotEmpty() }, e.listId?.let { listsById[it]?.name }, zone)
             val text = entryTexts.get(key) { entryToDoc(e, byId, zone, listsById).render() }
             files += File(unique(folderOf(e.entryType), name, e.id), text, entryKey(e.id))
         }
@@ -370,7 +383,7 @@ object MdFiles {
         return files
     }
 
-    private data class EntryTextKey(val entry: EntryEntity, val person: String?, val list: String?, val zone: ZoneId)
+    private data class EntryTextKey(val entry: EntryEntity, val people: List<String>?, val list: String?, val zone: ZoneId)
 
     /** Готовые тексты файлов: синхронизация и сохранение на Windows выгружают всё заново при каждой правке. */
     private class TextCache(private val max: Int) {

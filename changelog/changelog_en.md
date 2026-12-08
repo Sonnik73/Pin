@@ -1,5 +1,9 @@
 # Pin changelog
 
+## 1.08
+
+- Several people responsible for one task. A job can be shared: "Repairs" lies on both Ann and Boris. In the task window any number of people can now be ticked — on the phone in the picker with check marks and a "Done" button, on Windows in the "Responsible" list with "✓" and "Done". The task card has a "👤" label for each of them; a click opens the person. The task lies on each of them: it is in the card and in the "People" counter of everyone it belongs to, and it is printed on each one's sheet. To drop one of several — pick them once more; deleting a person removes only that person, the others stay. When space is tight in the people picker (keyboard open, many people), its list no longer runs under the buttons: the list scrolls and "Cancel" and "Done" stay in place — in 1.07, with too little room, the list ran under the buttons. One responsible person is stored as before, such files do not change; a task with several has the `people` and `people_id` fields in its file. Versions before 1.08 open such a file but see the task as having no responsible person. A phone updated from a version before 1.08 finds the responsible people in the tasks that had already reached it at its first start and shows them.
+
 ## 1.07
 
 - Choosing a person comes with a search. With many people, scrolling the list takes long. The picker on the phone has a search line: it looks through the name, who the person is and the note, and a name that starts with the query comes first; with more than eight people the keyboard opens by itself. On Windows the search line with the cursor in it stands in the "Responsible" and "👤 who" lists, Enter picks the first match; when there are many people, a right-click on a description line opens "Give to…" — a window with the same search line. Letter case does not matter.

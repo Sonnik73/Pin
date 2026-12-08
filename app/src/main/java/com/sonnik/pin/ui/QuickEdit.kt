@@ -68,7 +68,7 @@ fun QuickEditContent(entry: EntryEntity, today: Long, onSave: (TaskDraft) -> Uni
                 priority = if (important) Priority.HIGH else entry.entryPriority.takeIf { it != Priority.HIGH } ?: Priority.NORMAL,
                 tags = entry.tagList,
                 listId = entry.listId,
-                personId = entry.personId,
+                personIds = entry.personIdList,
                 reminders = entry.reminderList,
             ),
         )

@@ -172,7 +172,7 @@ internal fun EditorContent(
     var priority by remember(target) { mutableStateOf(initial.priority) }
     var repeat by remember(target) { mutableStateOf(initial.repeat) }
     var listId by remember(target) { mutableStateOf(initial.listId) }
-    var personId by remember(target) { mutableStateOf(initial.personId) }
+    var personIds by remember(target) { mutableStateOf(initial.personIds) }
     var tags by remember(target) { mutableStateOf(initial.tags.joinToString(", ")) }
     // Новая задача — одно напоминание «в срок», как на телефоне.
     var reminders by remember(target) { mutableStateOf(if (entry == null) listOf(0) else initial.reminders) }
@@ -209,7 +209,7 @@ internal fun EditorContent(
         tags = tags.split(',', ' ', ';').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() },
         repeat = repeat,
         listId = listId,
-        personId = personId,
+        personIds = personIds,
         reminders = reminders,
     )
 
@@ -317,12 +317,11 @@ internal fun EditorContent(
             }
 
             if (who.isNotEmpty()) {
-                Label("Ответственный")
-                PeopleChoice(
-                    current = who.firstOrNull { it.id == personId }?.let { "👤 ${it.name}" } ?: "Не задан",
+                Label(if (personIds.size > 1) "Ответственные" else "Ответственный")
+                PeopleChoiceMulti(
+                    current = personIds.mapNotNull { id -> who.firstOrNull { it.id == id } },
                     people = who,
-                    none = "Не задан" to { personId = null },
-                    onPick = { personId = it.id },
+                    onChange = { personIds = it },
                 )
             }
 
@@ -481,6 +480,52 @@ private fun PeopleChoice(
                 }
             }
             found.forEach { p -> DropdownMenuItem(text = { Text(p.name) }, onClick = { onPick(p); open = false }) }
+        }
+    }
+}
+
+/**
+ * Кнопка «Ответственные»: их можно назначить несколько. У отмеченных в меню — галочка, и меню не закрывается, пока
+ * отмечают; «Не задано» снимает все отметки, «Готово» применяет и закрывает (шаг в сторону или Esc — не применяет).
+ */
+@Composable
+private fun PeopleChoiceMulti(current: List<PersonEntity>, people: List<PersonEntity>, onChange: (List<String>) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    // Отметки — черновик: применяются кнопкой «Готово», при новом открытии начинаются с текущих.
+    var chosen by remember { mutableStateOf(current.map { it.id }) }
+    Box {
+        OutlinedButton(onClick = { chosen = current.map { it.id }; open = true }) {
+            Text((if (current.isEmpty()) "Не задано" else "👤 " + current.joinToString(", ") { it.name }) + "  ▾")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            // Живёт, пока список открыт: каждый раз начинают с пустого запроса.
+            var query by remember { mutableStateOf("") }
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+            val found = Assignments.find(people, query)
+            // Отметить или снять — и вернуть курсор в строку поиска: пункт меню забирает фокус себе.
+            fun toggle(id: String) {
+                chosen = if (id in chosen) chosen - id else chosen + id
+                focus.requestFocus()
+            }
+            PersonSearchLine(
+                query, { query = it }, focus,
+                onEnter = { found.firstOrNull()?.let { toggle(it.id) } },
+                modifier = Modifier.width(280.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+            DropdownMenuItem(text = { Text("Не задано") }, onClick = { chosen = emptyList(); focus.requestFocus() })
+            if (found.isEmpty()) {
+                Box(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp)) {
+                    Text("Никого не нашлось", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            // Отмеченные — с галочкой в отдельном столбце: имена стоят в одну линию.
+            found.forEach { p ->
+                val checked = p.id in chosen
+                DropdownMenuItem(text = { Text(p.name) }, onClick = { toggle(p.id) }, leadingIcon = { if (checked) Text("✓") })
+            }
+            HorizontalDivider()
+            DropdownMenuItem(text = { Text("Готово") }, onClick = { onChange(chosen); open = false })
         }
     }
 }

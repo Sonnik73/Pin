@@ -63,17 +63,38 @@ class TaskEditsTest {
 
     @Test
     fun `ответственный — в создании, правке и черновике записи`() {
-        val made = TaskEdits.create(TaskDraft("Отчёт", day = today, listId = "l1", personId = "a"), t0, "1").entries.getValue("1")
-        assertEquals("a", made.personId)
-        assertEquals("a", TaskDraft.of(made).personId)
+        val made = TaskEdits.create(TaskDraft("Отчёт", day = today, listId = "l1", personIds = listOf("a")), t0, "1").entries.getValue("1")
+        assertEquals(listOf("a"), made.personIdList)
+        assertEquals(listOf("a"), TaskDraft.of(made).personIds)
         assertEquals("l1", TaskDraft.of(made).listId)
 
         // Ответственного сняли — в записи его нет, список на месте; потом назначили другого.
-        val cleared = TaskEdits.update(made, TaskDraft.of(made).copy(personId = null), t0 + 1).entries.getValue("1")
+        val cleared = TaskEdits.update(made, TaskDraft.of(made).copy(personIds = emptyList()), t0 + 1).entries.getValue("1")
         assertNull(cleared.personId)
+        assertNull(cleared.personIds)
         assertEquals("l1", cleared.listId)
         assertEquals(t0 + 1, cleared.updatedAt)
-        assertEquals("b", TaskEdits.update(cleared, TaskDraft.of(cleared).copy(personId = "b"), t0 + 2).entries.getValue("1").personId)
+        assertEquals("b", TaskEdits.update(cleared, TaskDraft.of(cleared).copy(personIds = listOf("b")), t0 + 2).entries.getValue("1").personId)
+    }
+
+    @Test
+    fun `несколько ответственных — один лежит в прежнем поле, двое и больше списком`() {
+        // Один — как в версиях до 1.08: файл и запись не меняются.
+        val one = TaskEdits.create(TaskDraft("Отчёт", day = today, personIds = listOf("a")), t0, "1").entries.getValue("1")
+        assertEquals("a", one.personId)
+        assertNull(one.personIds)
+
+        // Двое — в том порядке, как выбрали; повторы и пробелы не считаются.
+        val two = TaskEdits.update(one, TaskDraft.of(one).copy(personIds = listOf(" b ", "a", "b")), t0 + 1).entries.getValue("1")
+        assertNull(two.personId)
+        assertEquals("b,a", two.personIds)
+        assertEquals(listOf("b", "a"), two.personIdList)
+        assertEquals(listOf("b", "a"), TaskDraft.of(two).personIds)
+
+        // Остался один — снова в прежнем поле, списка нет.
+        val again = TaskEdits.update(two, TaskDraft.of(two).copy(personIds = listOf("a")), t0 + 2).entries.getValue("1")
+        assertEquals("a", again.personId)
+        assertNull(again.personIds)
     }
 
     @Test
