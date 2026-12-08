@@ -1,5 +1,9 @@
 # Pin changelog
 
+## 1.07
+
+- Choosing a person comes with a search. With many people, scrolling the list takes long. The picker on the phone has a search line: it looks through the name, who the person is and the note, and a name that starts with the query comes first; with more than eight people the keyboard opens by itself. On Windows the search line with the cursor in it stands in the "Responsible" and "👤 who" lists, Enter picks the first match; when there are many people, a right-click on a description line opens "Give to…" — a window with the same search line. Letter case does not matter.
+
 ## 1.06
 
 - A task's people. A task now has a person responsible for it: chosen in the task window ("Responsible"), shown in the task card as a "👤 Ann" label that opens the person when clicked. A checklist item is given to a person by naming them in its line: "- [ ] Turn off the alarm [[Ann]]" — an Obsidian-style link, so the file stays readable outside the app. In the description it is the same "👤 Ann" label; it can be placed with the "👤 who" button or by choosing a person on a description line. The person's card has a "Tasks" section: what they are responsible for and their items in other people's tasks, open ones only, by date; a click opens the task. The "People" list shows how many tasks each person has. Rollover, reminders and statistics do not depend on the responsible person — it is a label for people. A line with several names belongs to each of them. Because of this two old rules changed: deleting a person no longer touches their tasks — the responsible person is simply removed from them, and only the birthday and the gifts go away; renaming a person rewrites their name in the items given to them. A mention does not tell apart people with the same name: if there are two, the name in a line stands for nobody.

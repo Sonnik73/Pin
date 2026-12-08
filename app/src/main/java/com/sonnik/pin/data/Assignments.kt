@@ -2,6 +2,8 @@ package com.sonnik.pin.data
 
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Markdown
+import com.sonnik.pin.engine.Relation
+import com.sonnik.pin.engine.Search
 import com.sonnik.pin.engine.TaskStatus
 
 /**
@@ -23,6 +25,31 @@ object Assignments {
      */
     fun personIdFor(name: String, people: List<PersonEntity>): String? =
         people.filter { !it.deleted && Markdown.sameName(it.name, name) }.singleOrNull()?.id
+
+    /** Людей больше — выбирать приходится поиском: телефон открывает выбор с клавиатурой, Windows даёт «Поручить…» в правом щелчке. */
+    const val MANY_PEOPLE = 8
+
+    /**
+     * Кто подходит под запрос в выборе человека: по имени, по «кто это» и по заметке — без регистра, «ё» = «е», несколько слов
+     * должны найтись все. Первые — те, чьё имя начинается с запроса, за ними те, у кого запрос внутри имени, затем остальные;
+     * внутри группы порядок прежний. Пустой запрос — все [people] как есть.
+     */
+    fun find(people: List<PersonEntity>, query: String): List<PersonEntity> {
+        val q = Search.normalize(query)
+        if (q.isEmpty()) return people
+        return people
+            .map { p ->
+                val name = Search.normalize(p.name)
+                p to when {
+                    name.startsWith(q) -> 0
+                    q in name -> 1
+                    else -> 2
+                }
+            }
+            .filter { (p, _) -> Search.matchesAll(q, listOf(p.name, Relation.title(p.relation), p.note)) }
+            .sortedBy { it.second }
+            .map { it.first }
+    }
 
     /** Открытые задачи [person] по датам — просроченные вверху; в один день раньше идёт задача с более ранним временем. */
     fun of(person: PersonEntity, people: List<PersonEntity>, entries: Iterable<EntryEntity>): List<Item> {

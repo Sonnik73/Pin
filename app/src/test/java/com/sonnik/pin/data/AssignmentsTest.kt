@@ -69,6 +69,51 @@ class AssignmentsTest {
     }
 
     @Test
+    fun `поиск в выборе — по имени, кто это и заметке, без регистра и ё`() {
+        val wife = person("w", "Аня").copy(relation = Relation.WIFE.name)
+        val long = person("l", "Аня Петрова")
+        val friend = person("f", "Пётр").copy(relation = Relation.FRIEND.name)
+        val custom = person("c", "Сергей").copy(relation = "тренер")
+        val noted = person("n", "Мама").copy(note = "любит пионы и Пётра")
+        val all = listOf(wife, long, friend, custom, noted)
+
+        // Пустой запрос — все в прежнем порядке.
+        assertEquals(all, Assignments.find(all, "  "))
+        assertEquals(listOf(wife), Assignments.find(all, "жена"))
+        assertEquals(listOf(custom), Assignments.find(all, "тренер"))
+        assertEquals(listOf(noted), Assignments.find(all, "пионы"))
+        assertEquals(emptyList<PersonEntity>(), Assignments.find(all, "нет такого"))
+    }
+
+    @Test
+    fun `поиск в выборе — имя с запроса первым, запрос внутри имени следом, потом остальные`() {
+        val wife = person("w", "Аня").copy(relation = Relation.WIFE.name)
+        val long = person("l", "Аня Петрова")
+        val friend = person("f", "Пётр")
+        val noted = person("n", "Мама").copy(note = "любит Пётра")
+        val all = listOf(wife, long, friend, noted)
+
+        // «Пётр» без «ё» и в любом регистре: Пётр — имя с запроса, Аня Петрова — запрос внутри имени, Мама — в заметке.
+        assertEquals(listOf(friend, long, noted), Assignments.find(all, "  ПЕТР "))
+        // Внутри группы порядок прежний: обе Ани начинаются с «ан», и Аня была в списке первой.
+        assertEquals(listOf(wife, long), Assignments.find(all, "ан"))
+        assertEquals(listOf(long), Assignments.find(all, "петрова"))
+    }
+
+    @Test
+    fun `поиск в выборе — несколько слов должны найтись все, хоть в разных полях`() {
+        val wife = person("w", "Аня").copy(relation = Relation.WIFE.name, note = "день рождения в декабре")
+        val friend = person("f", "Аня Петрова").copy(relation = Relation.FRIEND.name)
+        val all = listOf(wife, friend)
+
+        assertEquals(listOf(wife), Assignments.find(all, "аня жена"))
+        assertEquals(listOf(wife), Assignments.find(all, "аня декабре"))
+        assertEquals(emptyList<PersonEntity>(), Assignments.find(all, "аня жена декабрь"))
+        // Слово из середины чужого поля не спасает: «мамы» нет ни в имени, ни в «кто это», ни в заметке.
+        assertEquals(emptyList<PersonEntity>(), Assignments.find(all, "аня мама"))
+    }
+
+    @Test
     fun `сколько задач у каждого — для строки в списке людей`() {
         val entries = listOf(
             task("1", "Моя", personId = "a"),

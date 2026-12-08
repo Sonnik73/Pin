@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,12 +13,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -25,18 +28,29 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
+import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.engine.Attachment
@@ -166,6 +180,8 @@ internal fun EditorContent(
     var error by remember(target) { mutableStateOf<String?>(null) }
     // Кому можно поручить — пока включены «Люди».
     val who: List<PersonEntity> = if (Feature.PEOPLE.on()) data.people.filter { !it.deleted } else emptyList()
+    // «Поручить…» из правого щелчка по строке описания (людей много): строка, которой поручают.
+    var pickLine by remember(target) { mutableStateOf<Int?>(null) }
 
     /** Поручить строку под курсором: она станет пунктом «- [ ]», в конец встанет «[[Имя]]»; курсор — сразу после имени. */
     fun assignAtCursor(name: String) {
@@ -205,6 +221,8 @@ internal fun EditorContent(
             else -> onSave(draft())
         }
     }
+
+    pickLine?.let { line -> PersonPickerDialog(who, onClose = { pickLine = null }) { name -> assignLine(line, name) } }
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -300,9 +318,11 @@ internal fun EditorContent(
 
             if (who.isNotEmpty()) {
                 Label("Ответственный")
-                Choice(
+                PeopleChoice(
                     current = who.firstOrNull { it.id == personId }?.let { "👤 ${it.name}" } ?: "Не задан",
-                    options = listOf("Не задан" to { personId = null }) + who.map { p -> p.name to { personId = p.id } },
+                    people = who,
+                    none = "Не задан" to { personId = null },
+                    onPick = { personId = it.id },
                 )
             }
 
@@ -313,7 +333,7 @@ internal fun EditorContent(
                 Spacer(Modifier.weight(1f))
                 if (who.isNotEmpty()) {
                     // Строка под курсором: не чекбокс — станет им; в текст пишется «[[Имя]]».
-                    Choice("👤 кому", who.map { p -> p.name to { assignAtCursor(p.name) } })
+                    PeopleChoice("👤 кому", who, onPick = { assignAtCursor(it.name) })
                 }
             }
             OutlinedTextField(
@@ -329,8 +349,15 @@ internal fun EditorContent(
                 Box(Modifier.padding(start = 4.dp)) {
                     MarkdownText(
                         body.text,
-                        // Правый щелчок по строке чекбокса — кому она поручена.
-                        assignMenu = if (who.isEmpty()) null else ({ line -> listOf("Снять" to { assignLine(line, null) }) + who.map { p -> p.name to { assignLine(line, p.name) } } }),
+                        // Правый щелчок по строке чекбокса — кому она поручена. Людей много — меню было бы длинным: «Поручить…»
+                        // открывает выбор с поиском.
+                        assignMenu = if (who.isEmpty()) null else ({ line ->
+                            if (who.size > Assignments.MANY_PEOPLE) {
+                                listOf("Снять" to { assignLine(line, null) }, "Поручить…" to { pickLine = line })
+                            } else {
+                                listOf("Снять" to { assignLine(line, null) }) + who.map { p -> p.name to { assignLine(line, p.name) } }
+                            }
+                        }),
                         people = who,
                         onOpenPerson = onOpenPerson,
                     )
@@ -418,5 +445,103 @@ private fun Choice(current: String, options: List<Pair<String, () -> Unit>>) {
                 DropdownMenuItem(text = { Text(label) }, onClick = { pick(); open = false })
             }
         }
+    }
+}
+
+/**
+ * Кнопка с выбором человека. Над списком — строка поиска (по имени, «кто это», заметке): курсор в ней с открытия, Enter —
+ * первый найденный. [none] — вариант «без человека» (название и действие), стоит первым при любом запросе.
+ */
+@Composable
+private fun PeopleChoice(
+    current: String,
+    people: List<PersonEntity>,
+    none: Pair<String, () -> Unit>? = null,
+    onPick: (PersonEntity) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }) { Text("$current  ▾") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            // Живёт, пока список открыт: каждый раз начинают с пустого запроса.
+            var query by remember { mutableStateOf("") }
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+            val found = Assignments.find(people, query)
+            // Ширина строки — как у самого широкого пункта меню: список не меняет ширину, пока печатают.
+            PersonSearchLine(
+                query, { query = it }, focus,
+                onEnter = { found.firstOrNull()?.let { onPick(it); open = false } },
+                modifier = Modifier.width(280.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+            none?.let { (label, pick) -> DropdownMenuItem(text = { Text(label) }, onClick = { pick(); open = false }) }
+            if (found.isEmpty()) {
+                Box(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp)) {
+                    Text("Никого не нашлось", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            found.forEach { p -> DropdownMenuItem(text = { Text(p.name) }, onClick = { onPick(p); open = false }) }
+        }
+    }
+}
+
+/**
+ * Строка поиска человека. Enter с непустым запросом — [onEnter] (первый найденный), с пустым — ничего; стрелки не уводят
+ * курсор из строки: остальное под ней выбирают мышью.
+ */
+@Composable
+private fun PersonSearchLine(query: String, onQuery: (String) -> Unit, focus: FocusRequester, onEnter: () -> Unit, modifier: Modifier = Modifier) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQuery,
+        placeholder = { Text("Имя, кто это, заметка", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        // Очистил — и дальше пиши: у кнопки ✕ фокус забирает себе, возвращаем его строке.
+        trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { onQuery(""); focus.requestFocus() }) { Text("✕") } },
+        singleLine = true,
+        textStyle = fieldTextStyle,
+        modifier = modifier.focusRequester(focus).onPreviewKeyEvent { e ->
+            when {
+                e.type != KeyEventType.KeyDown -> false
+                e.key == Key.Enter || e.key == Key.NumPadEnter -> {
+                    if (query.isNotEmpty()) onEnter()
+                    true
+                }
+                e.key == Key.DirectionUp || e.key == Key.DirectionDown -> true
+                else -> false
+            }
+        },
+    )
+}
+
+/** Окно «Поручить…»: выбор человека с поиском для строки описания, когда людей много и меню правого щелчка было бы длинным. */
+@Composable
+private fun PersonPickerDialog(people: List<PersonEntity>, onClose: () -> Unit, onPick: (String) -> Unit) {
+    EditDialog("Кому поручить строку", 560, onClose = onClose) {
+        // Живёт, пока окно открыто: каждый раз начинают с пустого запроса.
+        var query by remember { mutableStateOf("") }
+        val focus = remember { FocusRequester() }
+        // Курсор — в строке поиска с открытия: можно сразу набирать.
+        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+        val found = Assignments.find(people, query)
+        DialogBody(
+            buttons = {
+                Spacer(Modifier.weight(1f))
+                OutlinedButton(onClick = onClose) { Text("Отмена") }
+            },
+        ) {
+            PersonSearchLine(query, { query = it }, focus, onEnter = { found.firstOrNull()?.let { onPick(it.name); onClose() } }, Modifier.fillMaxWidth())
+            if (found.isEmpty()) Hint("Никого не нашлось")
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                found.forEach { p -> PickRow("👤 ${p.name}") { onPick(p.name); onClose() } }
+            }
+        }
+    }
+}
+
+/** Строка выбора в окне «Поручить…»: нажатие — поручить этому. */
+@Composable
+private fun PickRow(label: String, onPick: () -> Unit) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onPick).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
     }
 }

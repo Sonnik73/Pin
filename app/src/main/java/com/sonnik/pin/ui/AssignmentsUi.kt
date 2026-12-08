@@ -1,6 +1,7 @@
 package com.sonnik.pin.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -9,18 +10,33 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
@@ -94,7 +110,10 @@ internal fun AssignmentsBlock(ui: PinUi, personId: String, onOpen: (String) -> U
     }
 }
 
-/** Выбор человека: кто выполняет строку описания или кто ответственный за задачу. */
+/**
+ * Выбор человека: кто выполняет строку описания или кто ответственный за задачу. Сверху строка поиска — по имени, «кто это» и
+ * заметке; «без человека» стоит первым при любом запросе.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PersonPickerDialog(
@@ -106,15 +125,41 @@ fun PersonPickerDialog(
     /** Название варианта «без человека»; null — обязательно выбрать кого-то. */
     none: String? = "Никто",
 ) {
+    val listed = people.mentionable()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        // Окно, получив фокус, отдаёт его первому доступному элементу из левого верхнего угла. Пусть это будет заголовок,
+        // а не строка поиска: при малом числе людей клавиатура не открывается сама.
+        title = { Text(title, Modifier.focusable()) },
         text = {
-            // Людей может быть много — список прокручивается.
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    none?.let { label -> FilterChip(selected = selected == null, onClick = { onPick(null) }, label = { Text(label) }) }
-                    people.mentionable().forEach { p -> FilterChip(selected = selected == p.id, onClick = { onPick(p.id) }, label = { Text(p.name) }) }
+            // Живёт, пока окно открыто: каждый раз начинают с пустого запроса.
+            var query by remember { mutableStateOf("") }
+            val found = Assignments.find(listed, query)
+            // Людей много — клавиатура открывается сама: листать такое число дольше, чем набрать две буквы.
+            val focus = remember { FocusRequester() }
+            if (listed.size > Assignments.MANY_PEOPLE) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Имя, кто это, заметка", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, "Очистить") }
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                )
+                // Людей может быть много — список прокручивается.
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        none?.let { label -> FilterChip(selected = selected == null, onClick = { onPick(null) }, label = { Text(label) }) }
+                        found.forEach { p -> FilterChip(selected = selected == p.id, onClick = { onPick(p.id) }, label = { Text(p.name) }) }
+                    }
+                    if (found.isEmpty()) {
+                        Text("Никого не нашлось", modifier = Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         },
