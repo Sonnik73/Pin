@@ -209,12 +209,23 @@ object UpdatePrefs {
     /** [choice] — путь, «off» или null (тогда папка Pin.zip, если она в сети; путь к ней — [dataPath]). */
     internal fun resolveFolder(choice: String?, dataPath: String?): File? {
         choice?.let { return if (it == OFF) null else File(it) }
-        val parent = dataPath?.let(::File)?.parentFile ?: return null
-        return parent.takeIf { isNetwork(it.path) }
+        return parentFolder(dataPath)?.takeIf(::isNetwork)?.let(::File)
+    }
+
+    /** Папка файла — из самой строки пути: File.parentFile отвечает по разделителю текущей системы, а путь всегда записан как в Windows. */
+    internal fun parentFolder(path: String?): String? {
+        val trimmed = path?.trimEnd('\\', '/') ?: return null
+        val cut = trimmed.lastIndexOfAny(SEPARATORS)
+        if (cut <= 0) return null
+        val parent = trimmed.substring(0, cut)
+        // «C:\Pin.zip» — файл в корне диска: «C:» — не папка.
+        return parent.takeUnless { it.length == 2 && it[1] == ':' }
     }
 
     /** Папка в сети — путь UNC («\\server\share\…»); сетевой диск с буквой по виду не отличить, его выбирают руками. */
     internal fun isNetwork(path: String): Boolean = path.startsWith("\\\\") || path.startsWith("//")
+
+    private val SEPARATORS = charArrayOf('\\', '/')
 
     /** Выбрать общую папку; null — выключить (и папку Pin.zip больше не подставлять). */
     fun setFolder(path: String?) {

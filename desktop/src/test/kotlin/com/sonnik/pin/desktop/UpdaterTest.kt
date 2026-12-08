@@ -278,6 +278,15 @@ class UpdaterTest {
         assertNull("файл ещё не выбран", UpdatePrefs.resolveFolder(null, null))
         assertNull("выключили", UpdatePrefs.resolveFolder("off", "$nas\\Pin.zip"))
         assertEquals("выбранная папка важнее папки Pin.zip", File("Z:\\Pin"), UpdatePrefs.resolveFolder("Z:\\Pin", "$nas\\Pin.zip"))
+
+        // Папка файла считается из самой строки, каким бы ни был разделитель в системе, где работает тест: CI идёт на Linux.
+        assertEquals(nas, UpdatePrefs.parentFolder("$nas\\Pin.zip"))
+        assertEquals("косая черта на конце не мешает", nas, UpdatePrefs.parentFolder("$nas\\Pin.zip\\"))
+        assertEquals("//nas/family/Pin", UpdatePrefs.parentFolder("//nas/family/Pin/Pin.zip"))
+        assertEquals("\\\\nas\\share", UpdatePrefs.parentFolder("\\\\nas\\share\\Pin.zip"))
+        assertNull("файл в корне диска — папки нет", UpdatePrefs.parentFolder("C:\\Pin.zip"))
+        assertNull("голое имя файла", UpdatePrefs.parentFolder("Pin.zip"))
+        assertNull(UpdatePrefs.parentFolder(null))
     }
 
     @Test
