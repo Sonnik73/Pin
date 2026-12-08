@@ -16,6 +16,7 @@ import com.sonnik.pin.engine.Reminders
 import com.sonnik.pin.engine.Rollover
 import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.Updates
+import java.io.File
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -192,8 +193,10 @@ object TrayMode {
 object Autostart {
     private const val KEY = """HKCU\Software\Microsoft\Windows\CurrentVersion\Run"""
 
-    /** Путь к Pin.exe — есть только у установленной программы. */
-    val exe: String? = System.getProperty("jpackage.app-path")?.takeIf { it.isNotBlank() }
+    /** Путь к Pin.exe — есть только у установленной программы (его передаёт jpackage свойством). */
+    val exe: String? = appPath()
+
+    fun appPath(): String? = System.getProperty("jpackage.app-path")?.takeIf { it.isNotBlank() }
 
     /** Включено ли — по самому реестру (его могли поменять руками или в «Автозагрузке» Windows). */
     var enabled by mutableStateOf(exe != null && registered())
@@ -227,6 +230,12 @@ object UpdateCheck {
     /** Ссылка на установщик .msi из выпуска. */
     var msiUrl by mutableStateOf<String?>(null)
         private set
+    /** Сумма установщика (sha256) из выпуска — по ней сверяем файл, даже взятый из общей папки в сети. */
+    var msiDigest by mutableStateOf<String?>(null)
+        private set
+
+    /** Не получилось связаться с GitHub — следующая попытка не раньше чем через это время. */
+    private const val FAILED_RETRY_MS = 5 * 60 * 1000L
 
     fun switch(on: Boolean) {
         enabled = on
@@ -241,12 +250,25 @@ object UpdateCheck {
         available = null
     }
 
-    /** Проверить, если пора (или [force]); вызывать не на главном потоке. Возвращает новую версию, если она появилась. */
-    fun check(force: Boolean = false): ReleaseInfo? {
+    /**
+     * Проверить, если пора (или [force]); вызывать не на главном потоке. Возвращает новую версию, если она появилась.
+     * В [lanFolder] — общая папка обновлений: если соседний компьютер уже положил туда установщик новее нашей версии,
+     * спрашиваем GitHub сразу, не дожидаясь своих 6 часов.
+     */
+    fun check(force: Boolean = false, lanFolder: File? = null): ReleaseInfo? {
         if (!enabled && !force) return null
         val now = System.currentTimeMillis()
-        if (!force && !Updates.isDue(prefs.getLong("updates_last", 0L), now)) return null
-        val release = runCatching { fetch() }.getOrNull() ?: return null
+        // GitHub молчит — не спрашивать его каждую минуту, пока он не очнётся.
+        if (!force && now - prefs.getLong("updates_failed", 0L) < FAILED_RETRY_MS) return null
+        val due = force || Updates.isDue(prefs.getLong("updates_last", 0L), now)
+        val byLan = !force && !due && lanFolder != null && UpdateFiles(Updater.dir(), lanFolder).sharedHasNewer(APP_VERSION)
+        if (!due && !byLan) return null
+        val release = runCatching { fetch() }.getOrNull()
+        if (release == null) {
+            if (!force) prefs.putLong("updates_failed", now)
+            flush()
+            return null
+        }
         prefs.putLong("updates_last", now)
         flush()
         val skipped = if (force) null else prefs.get("updates_skipped", null)
@@ -265,6 +287,7 @@ object UpdateCheck {
         val assets = o["assets"]?.jsonArray.orEmpty().map { it.jsonObject }
         val msi = assets.firstOrNull { it["name"]?.jsonPrimitive?.content.orEmpty().endsWith(".msi", ignoreCase = true) }
         msiUrl = msi?.get("browser_download_url")?.jsonPrimitive?.content
+        msiDigest = msi?.get("digest")?.jsonPrimitive?.content
         val published = o["published_at"]?.jsonPrimitive?.content?.let {
             runCatching { Instant.parse(it).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay() }.getOrNull()
         }

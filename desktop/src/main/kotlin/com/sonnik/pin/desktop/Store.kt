@@ -373,11 +373,14 @@ object PinFileIo {
 }
 
 /**
- * Копия на этом компьютере (%LOCALAPPDATA%\Pin) — отдельно для каждого общего файла: последнее, что было
+ * Копия на этом компьютере (%LOCALAPPDATA%\Pin-data) — отдельно для каждого общего файла: последнее, что было
  * на экране, и ждут ли правки записи. Нужна, чтобы при выключенном компьютере с общей папкой (или без сети)
  * задачи оставались под рукой и правились, а при закрытии программы или смене файла несохранённые правки
  * не терялись. Вложения лежат рядом отдельными файлами и пишутся только новые — копия не переписывает
  * их при каждой правке.
+ *
+ * Лежит вне папки самой программы: установщик обновления при переходе на новую версию вычищает папку программы
+ * дочиста, и копия с несохранёнными правками пропадала бы.
  */
 class LocalCopy(private val dir: File = defaultDir()) {
     data class Copy(val data: PinData, val unsaved: Boolean)
@@ -442,14 +445,47 @@ class LocalCopy(private val dir: File = defaultDir()) {
 
     companion object {
         fun defaultDir(): File =
-            System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let { File(it, "Pin") }
-                ?: File(System.getProperty("user.home"), ".pin")
+            System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let { File(it, "Pin-data") }
+                ?: File(System.getProperty("user.home"), ".pin-data")
 
         /** При старте убрать временные файлы, оставшиеся от прерванной записи (save() подменяет их атомарно). */
         fun cleanOrphanedTemp() {
             runCatching {
                 defaultDir().listFiles()?.filter { it.isFile && it.name.endsWith(".tmp") }?.forEach { it.delete() }
             }
+        }
+
+        /** Папка самой программы — в ней копия лежала до 1.06. */
+        private fun programDir(): File =
+            System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let { File(it, "Pin") }
+                ?: File(System.getProperty("user.home"), ".pin")
+
+        /** При старте: копии из папки программы — в свою папку. */
+        fun leaveProgramFolder() {
+            runCatching { moveCopies(programDir(), defaultDir()) }
+        }
+
+        /**
+         * Перенести копии из [from] в [to]: каждую отдельно и только ту, какой в [to] ещё нет. До 1.06 копия лежала в папке
+         * программы, а установщик обновления при переходе на новую версию вычищает эту папку дочиста.
+         */
+        internal fun moveCopies(from: File, to: File) {
+            if (from == to) return
+            val files = from.listFiles() ?: return
+            val have = to.listFiles()?.mapNotNull { copyKey(it.name) }?.toSet().orEmpty()
+            files.forEach { f ->
+                val key = copyKey(f.name) ?: return@forEach
+                if (key in have) return@forEach
+                to.mkdirs()
+                f.renameTo(File(to, f.name))
+            }
+        }
+
+        /** Ключ копии в имени её файла («copy-abc123.zip», «…-attachments», «… .zip.tmp»; «local.*» — копия из 0.67); null — не копия. */
+        internal fun copyKey(name: String): String? {
+            if (name == "local.zip" || name == "local.properties") return "local"
+            if (!name.startsWith("copy-")) return null
+            return name.removePrefix("copy-").takeWhile { it.isDigit() || it in 'a'..'f' }.takeIf { it.isNotEmpty() }
         }
     }
 }

@@ -76,6 +76,8 @@ server, stores everything as Markdown, and runs on the phone and on the computer
 
 **Android and Windows**
 - Pin for Windows has the same sections as the phone app, lives in the tray and reminds with Windows notifications.
+- It updates itself: downloads the installer, checks it against the release and restarts when nobody is working in Pin.
+  Computers in one local network share the installer through a shared folder — only one of them needs the Internet.
 - A task — or all of a person's open tasks — can be printed: black on white, with boxes to tick by hand and carry to a site.
 - Light, dark and AMOLED themes; the optional parts can be switched off.
 
@@ -93,7 +95,9 @@ Every release is signed with the same key, so an update installs over the previo
 
 **Windows.** Download `Pin-X.Y.msi` from the [latest release](../../releases/latest). The installer is per-user (no
 administrator rights) and brings its own Java runtime. It is not signed with an Authenticode certificate, so
-SmartScreen asks for confirmation the first time: *More info* → *Run anyway*.
+SmartScreen asks for confirmation the first time: *More info* → *Run anyway*. After that Pin updates itself — it installs
+a new version at a moment when you are not working in it. If `Pin.zip` lives in a shared folder of a local network, the
+installer is put there too, and the other computers take it from the network.
 
 ### Keeping phone and PC in sync
 

@@ -74,6 +74,19 @@ object Alerts {
 
     /** Ближайшее время отложенной карточки (не забирая её) — чтобы цикл напоминаний проснулся вовремя. */
     fun nextSnoozeAt(now: Long): Long? = synchronized(snoozed) { snoozed.minOfOrNull { it.second } }?.takeIf { it > now }
+
+    /** Напоминание, которое переживает перезапуск программы при обновлении: на экране ([dueAt] = 0) или отложенное до [dueAt]. */
+    data class Pending(val alert: Alert, val dueAt: Long)
+
+    /** Что сейчас на экране и что отложено: программа закрывается для обновления — карточки вернутся после перезапуска. */
+    fun pending(): List<Pending> = items.map { Pending(it, 0L) } + synchronized(snoozed) { snoozed.map { Pending(it.first, it.second) } }
+
+    /** Вернуть карточки после перезапуска: бывшие на экране — снова на экран, отложенные — снова в очередь. */
+    fun putBack(list: List<Pending>) {
+        val shown = list.filter { it.dueAt == 0L }.map { it.alert }
+        if (shown.isNotEmpty()) items.addAll(shown)
+        synchronized(snoozed) { snoozed.addAll(list.filter { it.dueAt != 0L }.map { it.alert to it.dueAt }) }
+    }
 }
 
 /** Окно напоминаний в правом нижнем углу (над панелью задач). Пустое — не показывается. */

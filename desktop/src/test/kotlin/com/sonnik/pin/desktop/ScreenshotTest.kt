@@ -1,7 +1,12 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.JournalEntity
 import com.sonnik.pin.data.JournalEvent
@@ -126,5 +131,45 @@ class ScreenshotTest {
         shot("editor_new", width = 620, height = 780) {
             EditorContent(data, EditTarget(null, today), today, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, { _, _, _ -> }, pickFile = { null })
         }
+    }
+
+    /** Плашка обновления во всех состояниях — одна под другой. */
+    @Test
+    fun update_banner() {
+        assumeTrue(System.getenv("SCREENSHOTS") == "1")
+        val base = UpdateBannerState(version = "1.06", bytes = 61_906_669, folder = "C:\\Users\\Аня\\AppData\\Local\\Pin-updates")
+        val states = listOf(
+            base.copy(ready = UpdateSource.INTERNET),
+            base.copy(ready = UpdateSource.SHARED_FOLDER, auto = false),
+            base.copy(ready = UpdateSource.INTERNET, failedBefore = true),
+            base.copy(received = 28_311_552),
+            base.copy(failure = "Не удалось скачать установщик Pin 1.06"),
+            base.copy(installFailed = true),
+            base.copy(installing = true),
+            base.copy(installed = false),
+        )
+        shot("update_banner", height = 60 + states.size * 92) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                states.forEach { state -> UpdateBanner(state, "https://example.com", {}, {}, {}, {}, {}) }
+            }
+        }
+    }
+
+    /** Настройки обновления — так, как их видит установленная программа, и окно общей папки. */
+    @Test
+    fun update_settings() {
+        assumeTrue(System.getenv("SCREENSHOTS") == "1")
+        // Установленная программа: путь к ней jpackage передаёт свойством — иначе настроек самостоятельной установки нет.
+        System.setProperty("jpackage.app-path", "C:\\Users\\Аня\\AppData\\Local\\Pin\\Pin.exe")
+        // Файл с задачами — в сети: общая папка обновлений берётся оттуда же. Хранилище — без записи в настройки и в настоящую копию.
+        val store = PinStore(
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default),
+            java.time.ZoneId.systemDefault(),
+            LocalCopy(File("../build/screenshots-local")),
+            "\\\\nas\\family\\Pin\\Pin.zip",
+        ) {}
+        shot("update_settings", height = 2350) { SettingsPane(store.path, onChoose = {}, data = data, store = store, today = today) }
+        shot("update_folder", width = 560, height = 330) { SharedFolderContent(null, File("\\\\nas\\family\\Pin"), onClose = {}, onSave = {}) }
+        shot("update_folder_error", width = 560, height = 330) { SharedFolderContent(null, null, onClose = {}, onSave = {}) }
     }
 }

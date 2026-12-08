@@ -71,6 +71,8 @@ import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.SearchState
 import com.sonnik.pin.engine.LogicalDay
 import com.sonnik.pin.engine.Priority
+import com.sonnik.pin.engine.ReleaseInfo
+import com.sonnik.pin.engine.Updates
 import com.sonnik.pin.ui.PinIcons
 import com.sonnik.pin.ui.ThemeMode
 import com.sonnik.pin.ui.ThemePalette
@@ -84,6 +86,7 @@ import java.time.format.DateTimeFormatter
 import java.util.prefs.Preferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class Tab(val title: String, val feature: Feature? = null) {
@@ -108,6 +111,8 @@ fun main(args: Array<String>) {
         return
     }
     // Временные файлы локальной копии от прерванной записи больше не нужны — новая запись их не переиспользает.
+    // Копия задач переехала из папки программы в свою: установщик обновления папку программы вычищает дочиста.
+    LocalCopy.leaveProgramFolder()
     LocalCopy.cleanOrphanedTemp()
     runApp(args, instance)
 }
@@ -175,7 +180,7 @@ private fun runApp(args: Array<String>, instance: SingleInstance) = application 
                 window.requestFocus()
             }
         }
-        PinTheme { App(window) }
+        PinTheme { App(window, visible = { visible }, onQuit = { instance.release(); exitApplication() }) }
     }
     AlertsWindow(icon)
 }
@@ -190,8 +195,9 @@ object Notifier {
     }
 }
 
+/** [visible] — открыто ли окно (false — Pin в трее); [onQuit] — выйти совсем, как через «Выход» в меню значка. */
 @Composable
-private fun App(window: ComposeWindow) {
+private fun App(window: ComposeWindow, visible: () -> Boolean, onQuit: () -> Unit) {
     val scope = rememberCoroutineScope()
     val store = remember { PinStore(scope) }
     var tab by remember { mutableStateOf(Tab.TODAY) }
@@ -244,11 +250,27 @@ private fun App(window: ComposeWindow) {
             delay((wake - System.currentTimeMillis()).coerceIn(1_000, 5 * 60_000))
         }
     }
-    // Новая версия на GitHub — проверка сама не чаще раза в 6 часов, и спим столько же.
+    // Обновление, запущенное в прошлый раз: чем кончилось — уведомлением, напоминания — обратно на экран; после неудачи
+    // версия снова предлагается кнопкой.
+    LaunchedEffect(Unit) {
+        val (report, alerts) = withContext(Dispatchers.IO) { Updater.takeReport() to Updater.takeAlerts() }
+        Alerts.putBack(alerts)
+        if (report != null) {
+            Notifier.show(report.title, report.text)
+            if (!report.ok && UpdateCheck.enabled) withContext(Dispatchers.IO) { UpdateCheck.check(force = true) }
+        }
+    }
+    // Новая версия на GitHub: сама спрашивает не чаще раза в 6 часов; в остальное время раз в минуту смотрит,
+    // не принёс ли соседний компьютер установщик в общую папку.
     LaunchedEffect(Unit) {
         while (true) {
-            withContext(Dispatchers.IO) { UpdateCheck.check() }?.let { Notifier.show("Вышла Pin ${it.version}", "Скачать можно в программе: плашка вверху окна.") }
-            delay(6 * 60 * 60_000L)
+            withContext(Dispatchers.IO) { UpdateCheck.check(lanFolder = UpdatePrefs.folder(store.path)) }?.let {
+                Notifier.show(
+                    "Вышла Pin ${it.version.removePrefix("v")}",
+                    if (Updater.canInstall) "Обновление приготовится само — кнопка вверху окна." else "Скачать можно в программе: плашка вверху окна.",
+                )
+            }
+            delay(60_000)
         }
     }
     // Конец фазы фокуса — уведомление Windows, даже если окно свёрнуто.
@@ -280,6 +302,45 @@ private fun App(window: ComposeWindow) {
     }
     // Файл на Google Диске меняется, когда телефон синхронизируется: перечитываем при каждом изменении.
     LaunchedEffect(Unit) { store.watch() }
+
+    /** Поставить готовое обновление: напоминания — с собой, программа закроется и откроется уже новой. */
+    fun installUpdate(ready: UpdateFiles.Installer, inTray: Boolean) {
+        scope.launch {
+            Notifier.show("Обновляю Pin", "Ставлю версию ${ready.version.removePrefix("v")} — программа на полминуты закроется и откроется снова.")
+            if (Updater.install(ready, inTray)) onQuit()
+        }
+    }
+
+    // Новая версия найдена — установщик достаём сразу и в фоне (свой, из общей папки, из интернета); установщик готов —
+    // в спокойный момент (окно в трее, ничего не правится, все правки записаны) обновляемся сами. Всё одним циклом по таймеру,
+    // а не реакцией на состояние: окно в трее не перерисовывается, и реакция ждала бы, пока его откроют.
+    LaunchedEffect(Unit) {
+        /** Спокойный момент — [canAutoUpdate]. */
+        fun quiet() = canAutoUpdate(visible(), store.unsaved, editing != null, reviewing, focusTimer.state != null)
+
+        /** «Ставить самому» включено, и эту версию ещё не пробовали поставить безуспешно. */
+        fun wanted(installer: UpdateFiles.Installer) = UpdatePrefs.auto && !UpdatePrefs.failedFor(installer.version)
+        var quietSince = 0L
+        while (true) {
+            // Уже достан той же версии или уже качаем — внутри ничего не делает.
+            val release = UpdateCheck.available
+            if (release != null) Updater.fetch(store.path)
+            // Ставим только ту версию, что GitHub ещё предлагает: выключили проверку или пропустили версию — установщик ждёт своего часа или убран.
+            val ready = release?.let { rel -> Updater.installer?.takeIf { it.version == rel.version } }
+            if (ready != null && quiet() && wanted(ready)) {
+                val now = System.currentTimeMillis()
+                if (quietSince == 0L) quietSince = now
+                // Спокойно непрерывно пять секунд: вдруг только что открыли окно.
+                if (now - quietSince >= 5_000) {
+                    installUpdate(ready, inTray = true)
+                    break
+                }
+            } else {
+                quietSince = 0L
+            }
+            delay(1_000)
+        }
+    }
 
     fun choose() {
         val dialog = FileDialog(window, "Выберите Pin.zip", FileDialog.LOAD).apply {
@@ -397,7 +458,21 @@ private fun App(window: ComposeWindow) {
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
             store.problem?.let { ProblemBanner(it, onRetry = store::reload, onDismiss = store::dismissProblem) }
-            UpdateCheck.available?.let { UpdateBanner(it.version, it.apkBytes) }
+            UpdateCheck.available?.let { release ->
+                UpdateBanner(
+                    state = updateBannerState(release),
+                    pageUrl = release.pageUrl,
+                    // Кликнули в открытом окне — программа вернётся с окном; само ставит только из трея и туда же возвращает.
+                    onInstall = { Updater.installer?.let { installUpdate(it, inTray = !visible()) } },
+                    onRetry = { Updater.retry(store.path) },
+                    onStop = { Updater.stop("Загрузку остановили.") },
+                    onDownload = { openUrl(UpdateCheck.msiUrl ?: release.pageUrl) },
+                    onSkip = {
+                        UpdateCheck.skip()
+                        Updater.forget(release.version)
+                    },
+                )
+            }
             val data = store.loaded?.data
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 CompositionLocalProvider(LocalActions provides actions) {
@@ -458,9 +533,81 @@ private fun App(window: ComposeWindow) {
     }
 }
 
-/** Плашка «Вышла новая версия»: скачать установщик .msi или пропустить версию. */
+/** Что показать в плашке «Вышла новая версия» и какие кнопки дать — снимок состояния обновления на этот момент. */
+internal data class UpdateBannerState(
+    val version: String,
+    /** Размер установщика в байтах, если GitHub его назвал. */
+    val bytes: Long? = null,
+    /** Программа установлена и умеет ставить обновление сама; иначе — только ссылка на установщик. */
+    val installed: Boolean = true,
+    val installing: Boolean = false,
+    /** Установщик скачан и сверен; откуда он — в значении. */
+    val ready: UpdateSource? = null,
+    /** Не удалось достать установщик — чем именно. */
+    val failure: String? = null,
+    /** Установщик на месте, но установка сама не пошла. */
+    val installFailed: Boolean = false,
+    /** Скачано байт на этот момент; null — сейчас не качаем. */
+    val received: Long? = null,
+    /** Эту версию уже пробовали поставить самой — и не вышло. */
+    val failedBefore: Boolean = false,
+    /** Ставить самому в спокойный момент. */
+    val auto: Boolean = true,
+    /** Папка, где лежит установщик, — для случая, когда ставить приходится руками. */
+    val folder: String = "",
+) {
+    val downloading: Boolean get() = received != null
+}
+
+internal fun updateBannerState(release: ReleaseInfo): UpdateBannerState = UpdateBannerState(
+    version = release.version.removePrefix("v"),
+    bytes = release.apkBytes,
+    installed = Updater.canInstall,
+    installing = Updater.installing,
+    ready = Updater.installer?.takeIf { it.version == release.version }?.source,
+    failure = Updater.failure,
+    installFailed = Updater.installFailed,
+    received = Updater.received,
+    failedBefore = UpdatePrefs.failedFor(release.version),
+    auto = UpdatePrefs.auto,
+    folder = Updater.dir().path,
+)
+
+/** Текст плашки: что происходит с обновлением и что от человека нужно. */
+internal fun updateBannerText(s: UpdateBannerState): String {
+    val version = s.version
+    val size = s.bytes?.let(Updates::size)
+    return when {
+        !s.installed -> "Вышла Pin $version" + (size?.let { " · $it" } ?: "") + ". Скачайте установщик и запустите — он заменит эту версию, задачи останутся."
+        s.installing -> "Ставлю Pin $version: программа сейчас закроется и откроется уже новой."
+        s.installFailed -> "Не удалось запустить установку — Windows не дал выполнить сценарий. Закройте Pin и запустите установщик из папки ${s.folder}."
+        s.ready != null ->
+            "Обновление до Pin $version готово" + (if (s.ready == UpdateSource.SHARED_FOLDER) " — установщик взял из общей папки" else "") + "." + when {
+                s.failedBefore -> " Само не поставилось — обновите кнопкой «Обновить»."
+                s.auto -> " Поставлю само, как только вы отойдёте: окно в трее и все правки записаны."
+                else -> " «Обновить» закроет программу и откроет её уже новой."
+            }
+        s.failure != null -> "${s.failure}. " + (size?.let { "Проверьте интернет (нужно $it)" } ?: "Попробуйте ещё раз") + " или скачайте вручную."
+        s.received != null ->
+            "Скачиваю Pin $version — " + (s.bytes?.let { total -> "${Updates.size(s.received)} из ${Updates.size(total)}" } ?: Updates.size(s.received)) + "…"
+        else -> "Готовлю обновление до Pin $version…"
+    }
+}
+
+/**
+ * Плашка «Вышла новая версия». У установленной программы установщик достаётся сам (свой → общая папка → интернет) и «Обновить»
+ * закрывает Pin и откроет её уже новой; у запуска из сборки — ссылка на установщик. Версию можно пропустить.
+ */
 @Composable
-private fun UpdateBanner(version: String, bytes: Long?) {
+internal fun UpdateBanner(
+    state: UpdateBannerState,
+    pageUrl: String,
+    onInstall: () -> Unit,
+    onRetry: () -> Unit,
+    onStop: () -> Unit,
+    onDownload: () -> Unit,
+    onSkip: () -> Unit,
+) {
     Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
@@ -468,15 +615,21 @@ private fun UpdateBanner(version: String, bytes: Long?) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "Вышла Pin ${version.removePrefix("v")}" + (bytes?.let { " · " + com.sonnik.pin.engine.Updates.size(it) } ?: "") +
-                    ". Скачайте установщик и запустите — он заменит эту версию, задачи останутся.",
+                updateBannerText(state),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.weight(1f),
             )
-            Button(onClick = { openUrl(UpdateCheck.msiUrl ?: UpdateCheck.available?.pageUrl) }) { Text("Скачать") }
-            TextButton(onClick = { openUrl(UpdateCheck.available?.pageUrl) }) { Text("Что нового") }
-            TextButton(onClick = { UpdateCheck.skip() }) { Text("Пропустить") }
+            when {
+                !state.installed -> Button(onClick = onDownload) { Text("Скачать") }
+                state.installing -> {}
+                state.installFailed -> Button(onClick = { Updater.openFolder() }) { Text("Папка с установщиком") }
+                state.ready != null -> Button(onClick = onInstall) { Text("Обновить") }
+                state.failure != null -> Button(onClick = onRetry) { Text("Ещё раз") }
+                state.downloading -> TextButton(onClick = onStop) { Text("Остановить") }
+            }
+            TextButton(onClick = { openUrl(pageUrl) }) { Text("Что нового") }
+            TextButton(onClick = onSkip) { Text("Пропустить") }
         }
     }
 }

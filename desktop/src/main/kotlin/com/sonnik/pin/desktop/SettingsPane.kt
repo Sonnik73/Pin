@@ -69,10 +69,12 @@ import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.ui.ThemeMode
 import com.sonnik.pin.ui.ThemePalette
 import com.sonnik.pin.ui.staticColorScheme
+import java.io.File
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
+import javax.swing.JFileChooser
 import kotlinx.coroutines.launch
 
 private val RU = Locale.forLanguageTag("ru")
@@ -246,6 +248,48 @@ internal fun SettingsPane(
                         }) { Text("Проверить сейчас") }
                         checking?.let { Hint(it) }
                     }
+                    if (Updater.canInstall) {
+                        SwitchLine(
+                            "Ставить обновление самому",
+                            "Скачает установщик и перезапустит программу, когда никто не работает в Pin: окно в трее и все правки записаны",
+                            UpdatePrefs.auto,
+                        ) { UpdatePrefs.switchAuto(it) }
+                        val folder = UpdatePrefs.folder(store?.path)
+                        var folderEditing by remember { mutableStateOf(false) }
+                        SwitchLine(
+                            "Обновляться по локальной сети",
+                            if (folder != null) "Кто скачает обновление первым, положит установщик в общую папку — остальные возьмут его из сети"
+                            else "Компьютеры в одной сети скачают обновление один раз: включите и укажите папку, которую видят все",
+                            folder != null,
+                        ) {
+                            if (it) folderEditing = true else UpdatePrefs.setFolder(null)
+                        }
+                        folder?.let {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "Папка: ${it.path}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { folderEditing = true }) { Text("Сменить…") }
+                            }
+                        }
+                        if (folderEditing) {
+                            EditDialog("Общая папка обновлений", 320, onClose = { folderEditing = false }) {
+                                SharedFolderContent(
+                                    current = folder,
+                                    suggested = store?.path?.let { File(it).parentFile },
+                                    onClose = { folderEditing = false },
+                                    onSave = {
+                                        UpdatePrefs.setFolder(it)
+                                        Updater.share(store?.path)
+                                        folderEditing = false
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -296,6 +340,54 @@ internal fun SwitchLine(title: String, subtitle: String, checked: Boolean, enabl
         }
         Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
+}
+
+/** Общая папка обновлений: путь вписывают (сетевой — как «\\Компьютер\Папка») или выбирают папку на диске. */
+@Composable
+internal fun SharedFolderContent(current: File?, suggested: File?, onClose: () -> Unit, onSave: (String) -> Unit) {
+    // Сетевую папку Pin.zip подставляем: чаще всего общая папка для обновлений — та же. Локальную не подставляем.
+    var path by remember { mutableStateOf(current?.path ?: suggested?.takeIf { UpdatePrefs.isNetwork(it.path) }?.path ?: "") }
+    val error = when {
+        path.isBlank() -> "Укажите папку"
+        !File(path).isDirectory -> "Такой папки нет — проверьте путь, имя компьютера и доступ к папке"
+        else -> null
+    }
+    DialogBody(
+        buttons = {
+            Spacer(Modifier.weight(1f))
+            OutlinedButton(onClick = onClose) { Text("Отмена") }
+            Button(enabled = error == null, onClick = { onSave(File(path).path) }) { Text("Готово") }
+        },
+    ) {
+        Hint(
+            "Папка, которую видят все компьютеры с Pin. Кто скачает обновление первым, положит туда установщик, " +
+                "остальные возьмут его из сети, а не из интернета. Сетевую папку проще вписать руками: «\\\\Компьютер\\Папка».",
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                path,
+                { path = it },
+                label = { Text("Путь к папке") },
+                textStyle = fieldTextStyle,
+                singleLine = true,
+                isError = error != null,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(onClick = { chooseFolder(path)?.let { path = it.path } }) { Text("Выбрать…") }
+        }
+        error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+/** Выбрать папку — окно Swing: AWT-овский FileDialog, которым выбирают Pin.zip, умеет выбирать только файлы. */
+private fun chooseFolder(current: String): File? {
+    val chooser = JFileChooser(current.takeIf { it.isNotBlank() }?.let(::File)).apply {
+        dialogTitle = "Общая папка обновлений"
+        fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
+        isAcceptAllFileFilterUsed = false
+    }
+    // Владелец — окно нашего диалога настроек: тогда окно выбора не спрячется за ним.
+    return if (chooser.showOpenDialog(java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow) == JFileChooser.APPROVE_OPTION) chooser.selectedFile else null
 }
 
 /** Функции, которые есть в программе для Windows (свайпы, голос и сетевой Диск — только на телефоне). */
