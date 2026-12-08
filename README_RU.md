@@ -8,6 +8,7 @@
 <p>
   <a href="../../actions/workflows/build.yml"><img alt="Сборка" src="https://github.com/Sonnik73/Pin/actions/workflows/build.yml/badge.svg?branch=dev"></a>
   <a href="../../releases/latest"><img alt="Релиз" src="https://img.shields.io/github/v/release/Sonnik73/Pin?label=релиз"></a>
+  <a href="../../releases"><img alt="Скачивания" src="https://img.shields.io/github/downloads/Sonnik73/Pin/total?label=скачиваний"></a>
   <a href="LICENSE"><img alt="Лицензия: GPL-3.0" src="https://img.shields.io/badge/лицензия-GPL--3.0-blue"></a>
 </p>
 
