@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -127,16 +128,25 @@ private fun runApp(args: Array<String>, instance: SingleInstance) = application 
     // «--tray» — запуск вместе с Windows: сразу в трей, без окна.
     var visible by remember { mutableStateOf("--tray" !in args) }
     val windowState = rememberWindowState(width = 1180.dp, height = 860.dp)
+    // Главное окно: разворачивают прямо из трея — свёрнутое окно не перерисовывается и на состояние само не отзовётся.
+    var mainWindow by remember { mutableStateOf<ComposeWindow?>(null) }
     // Просьба показать окно: от второй копии Pin или из окна напоминаний.
     var showTick by remember { mutableIntStateOf(0) }
-    Alerts.onOpen = { visible = true; showTick++ }
+
+    /** Открыть главное окно: было в трее — показать, свёрнуто — развернуть, заслонено другими — поднять наверх. */
+    fun openWindow() {
+        visible = true
+        showTick++
+        mainWindow?.let(::bringToFront)
+    }
+
+    Alerts.onOpen = { openWindow() }
     LaunchedEffect(Unit) {
         var since = System.currentTimeMillis()
         while (true) {
             instance.showRequestedAfter(since)?.let {
                 since = it
-                visible = true
-                showTick++
+                openWindow()
             }
             delay(700)
         }
@@ -147,12 +157,21 @@ private fun runApp(args: Array<String>, instance: SingleInstance) = application 
             icon = icon,
             state = trayState,
             tooltip = "Pin",
-            onAction = { visible = true },
+            onAction = { openWindow() },
             menu = {
-                Item("Открыть Pin", onClick = { visible = true })
+                Item("Открыть Pin", onClick = { openWindow() })
                 Item("Выход", onClick = { instance.release(); exitApplication() })
             },
         )
+        // Java в Windows сообщает о «действии» значка только по двойному щелчку; одиночный щелчок виден лишь слушателю мыши,
+        // которого Compose не открывает — слушаем сам значок Java.
+        // Значок здесь один, только что добавленный; его подсказка ставится позже, поэтому не ищем его по имени.
+        DisposableEffect(Unit) {
+            val listener = trayClickListener { openWindow() }
+            val icons = if (java.awt.SystemTray.isSupported()) java.awt.SystemTray.getSystemTray().trayIcons.toList() else emptyList()
+            icons.forEach { it.addMouseListener(listener) }
+            onDispose { icons.forEach { it.removeMouseListener(listener) } }
+        }
     }
     Window(
         onCloseRequest = {
@@ -173,16 +192,35 @@ private fun runApp(args: Array<String>, instance: SingleInstance) = application 
         visible = visible,
         state = windowState,
     ) {
+        SideEffect { mainWindow = window }
+        // Окно только что показали из трея — поднять наверх и дать фокус, когда оно готово.
         LaunchedEffect(showTick) {
-            if (showTick > 0) {
-                windowState.isMinimized = false
-                window.toFront()
-                window.requestFocus()
-            }
+            if (showTick > 0) bringToFront(window)
         }
         PinTheme { App(window, visible = { visible }, onQuit = { instance.release(); exitApplication() }) }
     }
     AlertsWindow(icon)
+}
+
+/** Состояние окна после разворачивания: снять «свёрнуто», остальное — например, «на весь экран» — оставить. */
+internal fun restoredState(extendedState: Int): Int = extendedState and java.awt.Frame.ICONIFIED.inv()
+
+/** Щелчок левой кнопкой по значку в трее — открыть окно. Правая кнопка не тронута: она показывает меню значка. */
+internal fun trayClickListener(open: () -> Unit): java.awt.event.MouseListener =
+    object : java.awt.event.MouseAdapter() {
+        override fun mouseClicked(e: java.awt.event.MouseEvent) {
+            if (e.button == java.awt.event.MouseEvent.BUTTON1) open()
+        }
+    }
+
+/**
+ * Показать окно на первый план: развернуть свёрнутое, поднять наверх и дать фокус. Прямо через AWT, мимо состояния Compose:
+ * свёрнутое окно не перерисовывается и на смену состояния может не отозваться.
+ */
+internal fun bringToFront(window: java.awt.Window) {
+    if (window is java.awt.Frame) window.extendedState = restoredState(window.extendedState)
+    window.toFront()
+    window.requestFocus()
 }
 
 /** Уведомления Windows — через значок Pin в области уведомлений. */

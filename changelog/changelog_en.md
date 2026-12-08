@@ -3,6 +3,7 @@
 ## 1.07
 
 - Choosing a person comes with a search. With many people, scrolling the list takes long. The picker on the phone has a search line: it looks through the name, who the person is and the note, and a name that starts with the query comes first; with more than eight people the keyboard opens by itself. On Windows the search line with the cursor in it stands in the "Responsible" and "👤 who" lists, Enter picks the first match; when there are many people, a right-click on a description line opens "Give to…" — a window with the same search line. Letter case does not matter.
+- Pin for Windows: the tray icon opens the window. When the window is minimized or closed to the tray, a click on the icon — single or double, in the notification area or in the menu of hidden icons behind "^" — restores it, brings it in front of the other windows and gives it the keyboard; a window minimized while maximized comes back maximized. When the window is covered by other windows, a click brings it to the front. The same is done by "Open Pin" in the icon's menu, a second launch of Pin and the "Open Pin" button in the reminders window. Before, a single click never reached the app, and a minimized window stayed minimized.
 
 ## 1.06
 
