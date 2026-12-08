@@ -13,9 +13,9 @@ import javax.swing.SwingUtilities
 import kotlin.concurrent.thread
 
 /**
- * Печать задачи на принтере. Лист из [Printout] собирается в HTML и уходит через штатную печать Java: текстовая панель Swing
- * сама переносит строки и разбивает лист по страницам, окно печати — стандартное, в нём выбирают принтер и число копий.
- * Пункты «- [ ]» печатаются квадратами — их отмечают ручкой на объекте и переносят в программу.
+ * Печать листа на принтере: задачи или все открытые задачи человека. Лист из [Printout] собирается в HTML и уходит через штатную
+ * печать Java: текстовая панель Swing сама переносит строки и разбивает лист по страницам, окно печати — стандартное, в нём
+ * выбирают принтер и число копий. Пункты «- [ ]» печатаются квадратами — их отмечают ручкой на объекте и переносят в программу.
  *
  * Лист — только чёрным по белому: печатают на чёрно-белом принтере, серый на нём выходит бледным. Поэтому в HTML нет
  * ни одного цвета, а цвета панели заданы явно в [document].
@@ -77,6 +77,8 @@ internal object TaskPrinter {
                     is Markdown.Inline.Strike -> "<strike>" + escape(i.text) + "</strike>"
                     is Markdown.Inline.Code -> "<code>" + escape(i.text) + "</code>"
                     is Markdown.Inline.Link -> escape(i.text) + if (i.url == i.text) "" else " <font size=-1>" + escape(i.url) + "</font>"
+                    // Кто выполняет пункт — в скобках: на бумаге не нажать, но видно, чьё это дело.
+                    is Markdown.Inline.Mention -> "(" + escape(i.text) + ")"
                 },
             )
         }
@@ -115,7 +117,7 @@ internal object TaskPrinter {
                 pane.print(null, footer, true, null, null, true)
             } catch (e: Exception) {
                 SwingUtilities.invokeLater {
-                    JOptionPane.showMessageDialog(null, "Не удалось напечатать задачу.\n${e.message.orEmpty()}", "Pin", JOptionPane.ERROR_MESSAGE)
+                    JOptionPane.showMessageDialog(null, "Не удалось напечатать лист.\n${e.message.orEmpty()}", "Pin", JOptionPane.ERROR_MESSAGE)
                 }
             }
         }

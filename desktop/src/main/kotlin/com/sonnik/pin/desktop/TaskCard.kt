@@ -137,7 +137,9 @@ internal fun TaskCard(task: TaskSnapshot, entry: EntryEntity, data: PinData, tod
                     entry.tagList.forEach { add("#$it" to null) }
                 }
                 val attachments = Attachments.parse(entry.attachments)
-                if (meta.isNotEmpty() || body.isNotBlank() || attachments.isNotEmpty()) {
+                // Ответственный — меткой; щелчок открывает его карточку. «Люди» выключены или человек удалён — метки нет.
+                val responsible = if (Feature.PEOPLE.on()) entry.personId?.let { id -> data.people.firstOrNull { it.id == id && !it.deleted } } else null
+                if (meta.isNotEmpty() || body.isNotBlank() || attachments.isNotEmpty() || responsible != null) {
                     Spacer(Modifier.height(4.dp))
                     FlowRow(
                         Modifier.padding(start = 34.dp),
@@ -147,6 +149,7 @@ internal fun TaskCard(task: TaskSnapshot, entry: EntryEntity, data: PinData, tod
                         meta.forEach { (text, color) ->
                             Text(text, style = MaterialTheme.typography.labelLarge, color = color ?: MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
+                        responsible?.let { p -> Chip("👤 " + p.name) { actions.openPerson(p.id) } }
                         if (body.isNotBlank()) {
                             val (checked, total) = Markdown.checklist(body)
                             Chip((if (expanded) "▾ " else "▸ ") + if (total > 0) "пункты $checked/$total" else "описание") { expanded = !expanded }

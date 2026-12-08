@@ -45,4 +45,66 @@ object Printout {
             printed = "распечатано " + RuText.dateWithYear(today),
         )
     }
+
+    /**
+     * Лист с открытыми задачами человека ([Assignments.of]) — по датам, просроченные вверху. Задачу, за которую он отвечает,
+     * печатают с её неотмеченными пунктами, а без списка — одним квадратом; чужую задачу — только с его пунктами.
+     * Отмеченное не печатается: ручкой на бумаге отмечают то, что ещё не сделано.
+     */
+    fun forPerson(person: PersonEntity, items: List<Assignments.Item>, today: Long): Sheet {
+        val blocks = ArrayList<Markdown.Block>()
+        var lines = 0
+        var day: Long? = null
+        for (item in items) {
+            val e = item.entry
+            val due = e.dueDay ?: continue
+            if (due != day) {
+                blocks += Markdown.Block.Heading(2, listOf(Markdown.Inline.Plain(RuText.headline(due, year = true))))
+                day = due
+            }
+            val title = e.title.trim().ifEmpty { "Задача без названия" }
+            val checklist = Markdown.parse(e.body).filterIsInstance<Markdown.Block.Task>()
+            val details = buildList {
+                e.rule?.let { add(RepeatRule.describe(it)) }
+                e.timeMinutes?.let { add("в " + RuText.time(it)) }
+                if (e.entryPriority == Priority.HIGH) add("важно")
+                if (e.rollovers > 0) add(RuText.rollovers(e.rollovers))
+                if (!item.owner) add("часть пунктов")
+            }
+            /** Строка листа о задаче: название и сведения к нему. */
+            fun line(inline: Markdown.Inline): List<Markdown.Inline> =
+                listOf(inline) + (if (details.isEmpty()) emptyList() else listOf(Markdown.Inline.Plain(" · " + details.joinToString(" · "))))
+            val mine = (if (item.owner) checklist else item.items).filterNot { it.checked }.map { it.copy(inlines = withoutSelf(it.inlines, person)) }
+            when {
+                // Задача без списка — сама квадратом под ручку.
+                item.owner && checklist.isEmpty() -> {
+                    blocks += Markdown.Block.Task(0, false, line(Markdown.Inline.Plain(title)), -1)
+                    lines++
+                }
+                mine.isEmpty() -> blocks += Markdown.Block.Paragraph(line(Markdown.Inline.Bold(title)))
+                else -> {
+                    blocks += Markdown.Block.Paragraph(line(Markdown.Inline.Bold(title)))
+                    blocks += mine
+                    lines += mine.size
+                }
+            }
+        }
+        return Sheet(
+            title = "Задачи: ${person.name.trim()}",
+            details = if (items.isEmpty()) listOf("открытых задач нет") else listOf(
+                "${items.size} ${RuText.plural(items.size, "задача", "задачи", "задач")}, $lines ${RuText.plural(lines, "пункт", "пункта", "пунктов")}",
+            ),
+            blocks = blocks,
+            attachments = emptyList(),
+            printed = "распечатано " + RuText.dateWithYear(today),
+        )
+    }
+
+    /** Пункты без имени самого человека: в его листе оно лишнее. */
+    private fun withoutSelf(inlines: List<Markdown.Inline>, person: PersonEntity): List<Markdown.Inline> {
+        val out = inlines.filterNot { it is Markdown.Inline.Mention && Markdown.sameName(it.text, person.name) }.toMutableList()
+        val last = out.lastOrNull()
+        if (last is Markdown.Inline.Plain) out[out.lastIndex] = last.copy(text = last.text.trimEnd())
+        return out
+    }
 }

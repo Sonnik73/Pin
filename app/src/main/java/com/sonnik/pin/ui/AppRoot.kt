@@ -225,234 +225,241 @@ fun AppRoot(viewModel: PinViewModel) {
                     )
                 }
             }
-            when {
-                id != null -> {
-                    val entry = if (id == NEW) null else state.entries[id]
-                    // История повторов нужна только периодической задаче.
-                    val history = remember(entry?.id, entry?.rule) { entry?.takeIf { it.rule != null }?.let { e -> viewModel.history(e.id) } }
-                    key(id) {
-                        EditorScreen(
-                            entry = entry,
-                            history = history?.collectAsStateWithLifecycle()?.value,
-                            today = state.today,
-                            newDay = if (newDay == Long.MIN_VALUE) state.today else newDay,
-                            allTags = state.allTags,
-                            lists = state.lists,
-                            onSave = { viewModel.save(entry?.id, it) },
-                            onAttach = entry?.let { e -> { uri -> viewModel.addAttachment(e.id, uri) } },
-                            onRemoveAttachment = { aid -> entry?.let { viewModel.removeAttachment(it.id, aid) } },
-                            onDelete = { entry?.let { viewModel.delete(it.id) } },
-                            onToggleDone = { done -> entry?.let { viewModel.setDone(it.id, done) } },
-                            onClose = { editorId = null },
-                            onFocus = entry?.let { e -> { viewModel.focusTask.value = e.id; editorId = null; screen = SCREEN_FOCUS } },
-                        )
+            // Люди — разметке описания («[[Имя]]») и карточке задачи: метка человека открывает его карточку.
+            val openPerson by androidx.compose.runtime.rememberUpdatedState { id: String -> screen = SCREEN_PERSON + id }
+            val lookup = remember(state.people, openPerson) { PeopleLookup(state.people, openPerson) }
+            androidx.compose.runtime.CompositionLocalProvider(LocalPeople provides lookup) {
+                when {
+                    id != null -> {
+                        val entry = if (id == NEW) null else state.entries[id]
+                        // История повторов нужна только периодической задаче.
+                        val history = remember(entry?.id, entry?.rule) { entry?.takeIf { it.rule != null }?.let { e -> viewModel.history(e.id) } }
+                        key(id) {
+                            EditorScreen(
+                                entry = entry,
+                                history = history?.collectAsStateWithLifecycle()?.value,
+                                today = state.today,
+                                newDay = if (newDay == Long.MIN_VALUE) state.today else newDay,
+                                allTags = state.allTags,
+                                lists = state.lists,
+                                people = state.people,
+                                onSave = { viewModel.save(entry?.id, it) },
+                                onAttach = entry?.let { e -> { uri -> viewModel.addAttachment(e.id, uri) } },
+                                onRemoveAttachment = { aid -> entry?.let { viewModel.removeAttachment(it.id, aid) } },
+                                onDelete = { entry?.let { viewModel.delete(it.id) } },
+                                onToggleDone = { done -> entry?.let { viewModel.setDone(it.id, done) } },
+                                onClose = { editorId = null },
+                                onFocus = entry?.let { e -> { viewModel.focusTask.value = e.id; editorId = null; screen = SCREEN_FOCUS } },
+                            )
+                        }
                     }
-                }
-                current == SCREEN_SETTINGS -> SettingsScreen(
-                    settings = state.settings,
-                    onDayBoundary = viewModel::setDayBoundary,
-                    onChange = viewModel::updateSettings,
-                    onHolidays = { screen = SCREEN_HOLIDAYS },
-                    onExport = viewModel::exportTo,
-                    onImport = viewModel::importFrom,
-                    onDriveConnected = viewModel::driveConnected,
-                    onDriveDisconnect = viewModel::driveDisconnect,
-                    onSyncNow = viewModel::syncNow,
-                    onMessage = { viewModel.message.value = it },
-                    onChangelog = { screen = SCREEN_CHANGELOG },
-                    onClose = { screen = null },
-                    onLists = { screen = SCREEN_LISTS },
-                    onFeatures = { screen = SCREEN_FEATURES },
-                    onCheckUpdates = viewModel::checkUpdatesNow,
-                    onWidgetsChanged = viewModel::refreshWidgets,
-                    listsCount = state.lists.size,
-                )
-                current == SCREEN_FEATURES -> FeaturesScreen(
-                    disabled,
-                    onSet = { f, on ->
-                        features.set(f, on)
-                        if (f == com.sonnik.pin.engine.Feature.HABITS) viewModel.rescheduleNotifications()
-                    },
-                    onClose = { screen = SCREEN_SETTINGS },
-                )
-                current == SCREEN_LISTS -> ListsScreen(
-                    lists = state.lists,
-                    counts = state.entries.values.filter { it.listId != null && it.completedDay == null }.groupingBy { it.listId!! }.eachCount(),
-                    onSave = viewModel::saveList,
-                    onDelete = viewModel::deleteList,
-                    onClose = { screen = SCREEN_SETTINGS },
-                )
-                current != null && current.startsWith(SCREEN_HABIT) -> {
-                    val habitId = current.removePrefix(SCREEN_HABIT).ifEmpty { null }
-                    key(current) {
-                        HabitScreen(
-                            ui = state,
-                            habitId = habitId,
-                            onSave = { title, rule, remindAt -> viewModel.saveHabit(habitId, title, rule, remindAt) },
-                            onToggle = { day -> habitId?.let { viewModel.toggleHabit(it, day) } },
-                            onDelete = { habitId?.let(viewModel::delete) },
+                    current == SCREEN_SETTINGS -> SettingsScreen(
+                        settings = state.settings,
+                        onDayBoundary = viewModel::setDayBoundary,
+                        onChange = viewModel::updateSettings,
+                        onHolidays = { screen = SCREEN_HOLIDAYS },
+                        onExport = viewModel::exportTo,
+                        onImport = viewModel::importFrom,
+                        onDriveConnected = viewModel::driveConnected,
+                        onDriveDisconnect = viewModel::driveDisconnect,
+                        onSyncNow = viewModel::syncNow,
+                        onMessage = { viewModel.message.value = it },
+                        onChangelog = { screen = SCREEN_CHANGELOG },
+                        onClose = { screen = null },
+                        onLists = { screen = SCREEN_LISTS },
+                        onFeatures = { screen = SCREEN_FEATURES },
+                        onCheckUpdates = viewModel::checkUpdatesNow,
+                        onWidgetsChanged = viewModel::refreshWidgets,
+                        listsCount = state.lists.size,
+                    )
+                    current == SCREEN_FEATURES -> FeaturesScreen(
+                        disabled,
+                        onSet = { f, on ->
+                            features.set(f, on)
+                            if (f == com.sonnik.pin.engine.Feature.HABITS) viewModel.rescheduleNotifications()
+                        },
+                        onClose = { screen = SCREEN_SETTINGS },
+                    )
+                    current == SCREEN_LISTS -> ListsScreen(
+                        lists = state.lists,
+                        counts = state.entries.values.filter { it.listId != null && it.completedDay == null }.groupingBy { it.listId!! }.eachCount(),
+                        onSave = viewModel::saveList,
+                        onDelete = viewModel::deleteList,
+                        onClose = { screen = SCREEN_SETTINGS },
+                    )
+                    current != null && current.startsWith(SCREEN_HABIT) -> {
+                        val habitId = current.removePrefix(SCREEN_HABIT).ifEmpty { null }
+                        key(current) {
+                            HabitScreen(
+                                ui = state,
+                                habitId = habitId,
+                                onSave = { title, rule, remindAt -> viewModel.saveHabit(habitId, title, rule, remindAt) },
+                                onToggle = { day -> habitId?.let { viewModel.toggleHabit(it, day) } },
+                                onDelete = { habitId?.let(viewModel::delete) },
+                                onClose = { screen = null },
+                            )
+                        }
+                    }
+                    current == SCREEN_FOCUS -> {
+                        val events by viewModel.statEvents.collectAsStateWithLifecycle()
+                        val chosen by viewModel.focusTask.collectAsStateWithLifecycle()
+                        val taskId = focusState?.taskId ?: chosen
+                        FocusScreen(
+                            state = focusState,
+                            taskTitle = taskId?.let { state.entries[it]?.title },
+                            todayMinutes = focusMinutes(events, state.today),
+                            onStart = { viewModel.startFocus(taskId) },
+                            onStop = viewModel::stopFocus,
                             onClose = { screen = null },
                         )
                     }
-                }
-                current == SCREEN_FOCUS -> {
-                    val events by viewModel.statEvents.collectAsStateWithLifecycle()
-                    val chosen by viewModel.focusTask.collectAsStateWithLifecycle()
-                    val taskId = focusState?.taskId ?: chosen
-                    FocusScreen(
-                        state = focusState,
-                        taskTitle = taskId?.let { state.entries[it]?.title },
-                        todayMinutes = focusMinutes(events, state.today),
-                        onStart = { viewModel.startFocus(taskId) },
-                        onStop = viewModel::stopFocus,
+                    current == SCREEN_REVIEW -> ReviewScreen(state, onAction = viewModel::review, onClose = { screen = null })
+                    current == SCREEN_MATRIX -> MatrixScreen(
+                        state,
+                        onOpen = ::open,
+                        onToggle = viewModel::setDone,
+                        onImportant = viewModel::setImportant,
                         onClose = { screen = null },
                     )
-                }
-                current == SCREEN_REVIEW -> ReviewScreen(state, onAction = viewModel::review, onClose = { screen = null })
-                current == SCREEN_MATRIX -> MatrixScreen(
-                    state,
-                    onOpen = ::open,
-                    onToggle = viewModel::setDone,
-                    onImportant = viewModel::setImportant,
-                    onClose = { screen = null },
-                )
-                current == SCREEN_ARCHIVE -> AllEntriesScreen(
-                    state,
-                    onOpen = ::open,
-                    onClose = { screen = null },
-                    initialState = com.sonnik.pin.engine.SearchState.DONE,
-                    onReopen = { viewModel.setDone(it, false) },
-                )
-                current == SCREEN_SEARCH -> AllEntriesScreen(state, onOpen = ::open, onClose = { screen = null }, onReopen = { viewModel.setDone(it, false) })
-                current == SCREEN_CHANGELOG -> ChangelogScreen(onClose = { screen = SCREEN_SETTINGS })
-                current == SCREEN_HOLIDAYS -> HolidaysScreen(
-                    ui = state,
-                    onSave = viewModel::saveHoliday,
-                    onEnabled = { hid, on -> viewModel.setDisabled(hid, !on) },
-                    onDelete = viewModel::delete,
-                    onClose = { screen = null },
-                )
-                current != null && current.startsWith(SCREEN_PERSON) -> {
-                    val personId = current.removePrefix(SCREEN_PERSON).ifEmpty { null }
-                    key(current) {
-                        PersonScreen(
-                            ui = state,
-                            personId = personId,
-                            onSave = { name, relation, note, birthday, remind ->
-                                viewModel.savePerson(personId, name, relation, note, birthday, remind)
-                            },
-                            onDelete = { personId?.let(viewModel::deletePerson) },
-                            onSaveGift = viewModel::saveGift,
-                            onGiftStatus = viewModel::setGiftStatus,
-                            onDeleteEntry = viewModel::delete,
-                            onClose = { screen = null },
-                        )
+                    current == SCREEN_ARCHIVE -> AllEntriesScreen(
+                        state,
+                        onOpen = ::open,
+                        onClose = { screen = null },
+                        initialState = com.sonnik.pin.engine.SearchState.DONE,
+                        onReopen = { viewModel.setDone(it, false) },
+                    )
+                    current == SCREEN_SEARCH -> AllEntriesScreen(state, onOpen = ::open, onClose = { screen = null }, onReopen = { viewModel.setDone(it, false) })
+                    current == SCREEN_CHANGELOG -> ChangelogScreen(onClose = { screen = SCREEN_SETTINGS })
+                    current == SCREEN_HOLIDAYS -> HolidaysScreen(
+                        ui = state,
+                        onSave = viewModel::saveHoliday,
+                        onEnabled = { hid, on -> viewModel.setDisabled(hid, !on) },
+                        onDelete = viewModel::delete,
+                        onClose = { screen = null },
+                    )
+                    current != null && current.startsWith(SCREEN_PERSON) -> {
+                        val personId = current.removePrefix(SCREEN_PERSON).ifEmpty { null }
+                        key(current) {
+                            PersonScreen(
+                                ui = state,
+                                personId = personId,
+                                onSave = { name, relation, note, birthday, remind ->
+                                    viewModel.savePerson(personId, name, relation, note, birthday, remind)
+                                },
+                                onDelete = { personId?.let(viewModel::deletePerson) },
+                                onSaveGift = viewModel::saveGift,
+                                onGiftStatus = viewModel::setGiftStatus,
+                                onDeleteEntry = viewModel::delete,
+                                onClose = { screen = null },
+                                onOpenTask = ::open,
+                            )
+                        }
                     }
-                }
-                else -> Column(Modifier.fillMaxSize()) {
-                    // Вкладку выключили в «Функциях» — показываем «Сегодня».
-                    val activeTab = when {
-                        tab.visible(disabled) -> tab
-                        // «Итоги» выключили — на их место встают «Привычки», и наоборот.
-                        tab == Tab.STATS && Tab.HABITS.visible(disabled) -> Tab.HABITS
-                        tab == Tab.HABITS && Tab.STATS.visible(disabled) -> Tab.STATS
-                        else -> Tab.TODAY
-                    }
-                    Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
-                        when (activeTab) {
-                            Tab.TODAY -> TodayScreen(
-                                ui = state,
-                                onOpen = ::open,
-                                onAdd = { newDay = state.today; editorId = NEW },
-                                onToggle = viewModel::setDone,
-                                onSettings = { screen = SCREEN_SETTINGS },
-                                onQuickAdd = viewModel::quickAdd,
-                                onSearch = { screen = SCREEN_SEARCH },
-                                onReview = { screen = SCREEN_REVIEW },
-                                onHabitToggle = { viewModel.toggleHabit(it, state.today) },
-                                onHabitOpen = { screen = SCREEN_HABIT + it },
-                                focus = focusState,
-                                onFocus = { screen = SCREEN_FOCUS },
-                                onMatrix = { screen = SCREEN_MATRIX },
-                                onArchive = { screen = SCREEN_ARCHIVE },
-                                onTomorrow = { viewModel.review(it, ReviewAction.Keep(state.today + 1)) },
-                                onFail = viewModel::fail,
-                                onBodyChange = viewModel::setBody,
-                            )
-                            Tab.CALENDAR -> CalendarScreen(
-                                ui = state,
-                                doneBetween = viewModel::doneBetween,
-                                onOpen = ::open,
-                                onAdd = { newDay = it; editorId = NEW },
-                                onToggle = viewModel::setDone,
-                                onSettings = { screen = SCREEN_SETTINGS },
-                                phoneEvents = { from, to -> com.sonnik.pin.data.PhoneCalendar.between(appContext, from, to) },
-                                onPhoneEvent = { com.sonnik.pin.data.PhoneCalendar.open(appContext, it) },
-                                onBodyChange = viewModel::setBody,
-                                jumpTo = viewModel.calendarJump.collectAsStateWithLifecycle().value,
-                                onJumped = { viewModel.calendarJump.value = null },
-                            )
-                            Tab.PEOPLE -> PeopleScreen(
-                                ui = state,
-                                onOpen = { screen = SCREEN_PERSON + it },
-                                onAdd = { screen = SCREEN_PERSON },
-                                onSettings = { screen = SCREEN_SETTINGS },
-                                onShare = viewModel::sharePeople,
-                                onImportFile = viewModel::loadPeopleFile,
-                            )
-                            Tab.STATS -> {
-                                val events by viewModel.statEvents.collectAsStateWithLifecycle()
-                                StatsScreen(
-                                    state,
-                                    events,
+                    else -> Column(Modifier.fillMaxSize()) {
+                        // Вкладку выключили в «Функциях» — показываем «Сегодня».
+                        val activeTab = when {
+                            tab.visible(disabled) -> tab
+                            // «Итоги» выключили — на их место встают «Привычки», и наоборот.
+                            tab == Tab.STATS && Tab.HABITS.visible(disabled) -> Tab.HABITS
+                            tab == Tab.HABITS && Tab.STATS.visible(disabled) -> Tab.STATS
+                            else -> Tab.TODAY
+                        }
+                        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
+                            when (activeTab) {
+                                Tab.TODAY -> TodayScreen(
+                                    ui = state,
                                     onOpen = ::open,
+                                    onAdd = { newDay = state.today; editorId = NEW },
+                                    onToggle = viewModel::setDone,
                                     onSettings = { screen = SCREEN_SETTINGS },
+                                    onQuickAdd = viewModel::quickAdd,
+                                    onSearch = { screen = SCREEN_SEARCH },
+                                    onReview = { screen = SCREEN_REVIEW },
+                                    onHabitToggle = { viewModel.toggleHabit(it, state.today) },
+                                    onHabitOpen = { screen = SCREEN_HABIT + it },
+                                    focus = focusState,
+                                    onFocus = { screen = SCREEN_FOCUS },
+                                    onMatrix = { screen = SCREEN_MATRIX },
+                                    onArchive = { screen = SCREEN_ARCHIVE },
+                                    onTomorrow = { viewModel.review(it, ReviewAction.Keep(state.today + 1)) },
+                                    onFail = viewModel::fail,
+                                    onBodyChange = viewModel::setBody,
+                                )
+                                Tab.CALENDAR -> CalendarScreen(
+                                    ui = state,
+                                    doneBetween = viewModel::doneBetween,
+                                    onOpen = ::open,
+                                    onAdd = { newDay = it; editorId = NEW },
+                                    onToggle = viewModel::setDone,
+                                    onSettings = { screen = SCREEN_SETTINGS },
+                                    phoneEvents = { from, to -> com.sonnik.pin.data.PhoneCalendar.between(appContext, from, to) },
+                                    onPhoneEvent = { com.sonnik.pin.data.PhoneCalendar.open(appContext, it) },
+                                    onBodyChange = viewModel::setBody,
+                                    jumpTo = viewModel.calendarJump.collectAsStateWithLifecycle().value,
+                                    onJumped = { viewModel.calendarJump.value = null },
+                                )
+                                Tab.PEOPLE -> PeopleScreen(
+                                    ui = state,
+                                    onOpen = { screen = SCREEN_PERSON + it },
+                                    onAdd = { screen = SCREEN_PERSON },
+                                    onSettings = { screen = SCREEN_SETTINGS },
+                                    onShare = viewModel::sharePeople,
+                                    onImportFile = viewModel::loadPeopleFile,
+                                )
+                                Tab.STATS -> {
+                                    val events by viewModel.statEvents.collectAsStateWithLifecycle()
+                                    StatsScreen(
+                                        state,
+                                        events,
+                                        onOpen = ::open,
+                                        onSettings = { screen = SCREEN_SETTINGS },
+                                        onHabitOpen = { screen = SCREEN_HABIT + (it ?: "") },
+                                        onHabitToggle = { viewModel.toggleHabit(it, state.today) },
+                                        onFocus = { viewModel.focusTask.value = null; screen = SCREEN_FOCUS },
+                                    )
+                                }
+                                Tab.HABITS -> HabitsTabScreen(
+                                    state,
                                     onHabitOpen = { screen = SCREEN_HABIT + (it ?: "") },
                                     onHabitToggle = { viewModel.toggleHabit(it, state.today) },
                                     onFocus = { viewModel.focusTask.value = null; screen = SCREEN_FOCUS },
+                                    onSettings = { screen = SCREEN_SETTINGS },
                                 )
-                            }
-                            Tab.HABITS -> HabitsTabScreen(
-                                state,
-                                onHabitOpen = { screen = SCREEN_HABIT + (it ?: "") },
-                                onHabitToggle = { viewModel.toggleHabit(it, state.today) },
-                                onFocus = { viewModel.focusTask.value = null; screen = SCREEN_FOCUS },
-                                onSettings = { screen = SCREEN_SETTINGS },
-                            )
-                            Tab.PLANS -> {
-                                val plansOn = com.sonnik.pin.engine.Feature.PLANS !in disabled
-                                val momentsOn = com.sonnik.pin.engine.Feature.MOMENTS !in disabled
-                                val section = when {
-                                    !momentsOn -> PlansSection.PLANS
-                                    !plansOn -> PlansSection.MOMENTS
-                                    else -> plansSection
-                                }
-                                val switcher: (@Composable () -> Unit)? =
-                                    if (plansOn && momentsOn) ({ PlansSwitcher(section) { plansSection = it } }) else null
-                                if (section == PlansSection.MOMENTS) {
-                                    MomentsScreen(
-                                        ui = state,
-                                        onSave = viewModel::saveMoment,
-                                        onDelete = viewModel::delete,
-                                        onSettings = { screen = SCREEN_SETTINGS },
-                                        switcher = switcher,
-                                    )
-                                } else {
-                                    PlansScreen(
-                                        ui = state,
-                                        onSave = viewModel::savePlan,
-                                        onToTask = viewModel::planToTask,
-                                        onBodyChange = viewModel::setBody,
-                                        onDelete = viewModel::delete,
-                                        onSettings = { screen = SCREEN_SETTINGS },
-                                        switcher = switcher,
-                                    )
+                                Tab.PLANS -> {
+                                    val plansOn = com.sonnik.pin.engine.Feature.PLANS !in disabled
+                                    val momentsOn = com.sonnik.pin.engine.Feature.MOMENTS !in disabled
+                                    val section = when {
+                                        !momentsOn -> PlansSection.PLANS
+                                        !plansOn -> PlansSection.MOMENTS
+                                        else -> plansSection
+                                    }
+                                    val switcher: (@Composable () -> Unit)? =
+                                        if (plansOn && momentsOn) ({ PlansSwitcher(section) { plansSection = it } }) else null
+                                    if (section == PlansSection.MOMENTS) {
+                                        MomentsScreen(
+                                            ui = state,
+                                            onSave = viewModel::saveMoment,
+                                            onDelete = viewModel::delete,
+                                            onSettings = { screen = SCREEN_SETTINGS },
+                                            switcher = switcher,
+                                        )
+                                    } else {
+                                        PlansScreen(
+                                            ui = state,
+                                            onSave = viewModel::savePlan,
+                                            onToTask = viewModel::planToTask,
+                                            onBodyChange = viewModel::setBody,
+                                            onDelete = viewModel::delete,
+                                            onSettings = { screen = SCREEN_SETTINGS },
+                                            switcher = switcher,
+                                        )
+                                    }
                                 }
                             }
                         }
+                        SnackbarHost(snackbar, Modifier.fillMaxWidth())
+                        PinNavigationBar(activeTab) { tab = it }
                     }
-                    SnackbarHost(snackbar, Modifier.fillMaxWidth())
-                    PinNavigationBar(activeTab) { tab = it }
                 }
             }
         }

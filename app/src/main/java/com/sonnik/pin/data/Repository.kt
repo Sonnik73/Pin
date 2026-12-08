@@ -303,9 +303,10 @@ class PinRepository(
         val at = now()
         val today = logicalDay().today()
         val personId = db.withTransaction {
-            val (c, personId) = RecordEdits.savePerson(peopleBook(), id, name, relation, note, birthday, remindDays, today, at) {
-                UUID.randomUUID().toString()
-            }
+            // Записи — чтобы при смене имени переписать «[[Имя]]» в порученных пунктах.
+            val (c, personId) = RecordEdits.savePerson(
+                peopleBook(), id, name, relation, note, birthday, remindDays, today, at, { UUID.randomUUID().toString() }, entries = entries.all(),
+            )
             apply(c)
             touch(at)
             personId
@@ -314,7 +315,7 @@ class PinRepository(
         return personId
     }
 
-    /** Удалить человека вместе с его днём рождения и подарками (пометкой). */
+    /** Удалить человека: день рождения и подарки удаляются (пометкой), задачи остаются без ответственного. */
     suspend fun deletePerson(id: String) {
         val at = now()
         db.withTransaction {

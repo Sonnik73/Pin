@@ -62,6 +62,21 @@ class TaskEditsTest {
     }
 
     @Test
+    fun `ответственный — в создании, правке и черновике записи`() {
+        val made = TaskEdits.create(TaskDraft("Отчёт", day = today, listId = "l1", personId = "a"), t0, "1").entries.getValue("1")
+        assertEquals("a", made.personId)
+        assertEquals("a", TaskDraft.of(made).personId)
+        assertEquals("l1", TaskDraft.of(made).listId)
+
+        // Ответственного сняли — в записи его нет, список на месте; потом назначили другого.
+        val cleared = TaskEdits.update(made, TaskDraft.of(made).copy(personId = null), t0 + 1).entries.getValue("1")
+        assertNull(cleared.personId)
+        assertEquals("l1", cleared.listId)
+        assertEquals(t0 + 1, cleared.updatedAt)
+        assertEquals("b", TaskEdits.update(cleared, TaskDraft.of(cleared).copy(personId = "b"), t0 + 2).entries.getValue("1").personId)
+    }
+
+    @Test
     fun `правка — смена дня или правила это новый план`() {
         val old = task().copy(rollovers = 2)
         val samePlan = TaskEdits.update(old, TaskDraft("Отчёт за неделю", day = today), t0 + 1).entries.getValue("1")

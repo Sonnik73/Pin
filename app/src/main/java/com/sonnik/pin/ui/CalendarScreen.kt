@@ -564,11 +564,14 @@ private fun DayItemRow(item: DayItem, today: Long, day: Long, onOpen: () -> Unit
                 textDecoration = if (item is DayItem.Done && !habit) TextDecoration.LineThrough else null,
                 color = if (item is DayItem.Open) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // Ответственный — меткой в строке, как на «Сегодня». «Люди» выключены или человек удалён — метки нет.
+            val responsible = entry.personId?.takeIf { com.sonnik.pin.engine.Feature.PEOPLE.on() }?.let(LocalPeople.current::nameOf)
             val meta = buildList {
                 if (habit) add("привычка выполнена")
                 if (item !is DayItem.Done && entry.entryPriority == Priority.HIGH && entry.entryType != EntryType.BIRTHDAY) add("важно")
                 // У привычки время — это напоминание, а не срок.
                 if (!habit) entry.timeMinutes?.let { add(RuText.time(it)) }
+                responsible?.let { add("👤 $it") }
                 if (entry.entryType == EntryType.RECURRING) entry.rule?.let { add("↻ " + RepeatRule.describe(it)) }
                 if (entry.entryType == EntryType.HOLIDAY) {
                     add(com.sonnik.pin.engine.Holidays.byEntryId(entry.id)?.kind?.title ?: "праздник")

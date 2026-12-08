@@ -1,9 +1,13 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.data.Assignments
+import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.data.Printout
 import com.sonnik.pin.data.TaskDraft
+import com.sonnik.pin.data.TaskEdits
 import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Priority
+import com.sonnik.pin.engine.Relation
 import java.awt.Color
 import java.awt.Dimension
 import java.awt.image.BufferedImage
@@ -74,17 +78,47 @@ class TaskPrinterTest {
 
     @Test
     fun `лист — чёрным по белому`() {
-        // Принтер бывает чёрно-белый, серый на нём выходит бледным: в HTML нет ни одного цвета, линейки — сплошные.
+        assertBlackAndWhite(sheet)
+    }
+
+    @Test
+    fun `лист человека — даты заголовками, задачи с неотмеченными пунктами, человек в скобках`() {
+        val anya = PersonEntity("a", "Аня", Relation.WIFE.name, createdAt = 0, updatedAt = 0)
+        val wash = TaskEdits.create(
+            TaskDraft("Помыть машину", "- [ ] Кузов\n- [x] Коврики куплены\n- [ ] Салон [[Борис]]", today, 9 * 60, Priority.HIGH, personId = "a"), 0, "1",
+        ).entries.getValue("1")
+        val call = TaskEdits.create(TaskDraft("Звонок", day = today + 1, personId = "a"), 0, "2").entries.getValue("2")
+        val sheet = Printout.forPerson(anya, Assignments.of(anya, listOf(anya), listOf(wash, call)), today)
+        val html = TaskPrinter.html(sheet)
+        assertTrue(html, html.contains("<b><font size=+2>Задачи: Аня</font></b>"))
+        assertTrue(html, html.contains("2 задачи, 3 пункта"))
+        // Дата — заголовком; под ней задача с её неотмеченными пунктами, отмеченный пункт не печатается.
+        assertTrue(html, html.contains(para(0, 14) + "<b><font size=+1>Понедельник, 7 декабря 2026</font></b></p>"))
+        assertTrue(html, html.contains(para(0, 8) + "<b>Помыть машину</b> · в 09:00 · важно</p>"))
+        assertTrue(html, html.contains(para(0, 5) + "<font size=+1>☐</font> Кузов</p>"))
+        assertTrue(html, html.contains(para(0, 5) + "<font size=+1>☐</font> Салон (Борис)</p>"))
+        assertFalse(html, html.contains("Коврики"))
+        // Задача без списка — сама квадратом; дата печати — последней строкой.
+        assertTrue(html, html.contains(para(0, 14) + "<b><font size=+1>Вторник, 8 декабря 2026</font></b></p>"))
+        assertTrue(html, html.contains(para(0, 5) + "<font size=+1>☐</font> Звонок</p>"))
+        assertTrue(html, html.contains(para(0, 16) + "<font size=-1>Распечатано 7 декабря 2026</font></p></body>"))
+        assertEquals("Pin · Задачи: Аня · стр. 1", TaskPrinter.footerFormat(sheet).format(arrayOf<Any>(1)))
+        assertBlackAndWhite(sheet)
+    }
+
+    /**
+     * Лист — чёрным по белым: принтер бывает чёрно-белый, серый на нём выходит бледным. В HTML нет ни одного цвета, линейки —
+     * сплошные; цвета панели заданы явно, а не взяты из оформления Windows; и нарисованный лист без полос другого цвета
+     * (линейку без noshade Swing рисует серым «в три линии»). Цвет самих букв проверяет HTML: сглаживание Windows подкрашивает
+     * каёмки букв, по пикселям его не проверить.
+     */
+    private fun assertBlackAndWhite(sheet: Printout.Sheet) {
         val html = TaskPrinter.html(sheet)
         assertFalse(html, html.contains("color"))
         assertTrue(html, html.contains("<hr noshade size=1>"))
-        // Цвета панели заданы явно, а не взяты из оформления Windows.
         val pane = TaskPrinter.document(sheet).first
         assertEquals(Color.WHITE, pane.background)
         assertEquals(Color.BLACK, pane.foreground)
-        // И нарисованный лист чёрный по белому: фон белый по всему листу, линейка — сплошная чёрная, полос другого цвета
-        // нет (линейку без noshade Swing рисует серым «в три линии»). Цвет самих букв проверяет HTML: сглаживание
-        // Windows подкрашивает каёмки букв, по пикселям его не проверить.
         val image = BufferedImage(500, 900, BufferedImage.TYPE_INT_RGB)
         SwingUtilities.invokeAndWait {
             pane.size = Dimension(image.width, image.height)

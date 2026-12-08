@@ -65,7 +65,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.CalendarEvent
@@ -89,10 +91,28 @@ import java.util.Locale
 
 // ---------- Описание в markdown ----------
 
+/**
+ * Описание в markdown. [onToggleTask] — отметить пункт «- [ ]» нажатием (номер строки). Человек «[[Имя]]» — меткой «👤 Аня»,
+ * щелчок открывает его карточку; такого человека нет — текст как набран. [assignMenu] (редактор) — правый щелчок по строке
+ * чекбокса спрашивает, кому она поручена: номер строки → пункты меню.
+ */
 @Composable
-internal fun MarkdownText(text: String, onToggleTask: ((Int) -> Unit)? = null) {
+internal fun MarkdownText(
+    text: String,
+    onToggleTask: ((Int) -> Unit)? = null,
+    assignMenu: ((Int) -> List<Pair<String, () -> Unit>>)? = null,
+    people: List<PersonEntity> = LocalActions.current.people(),
+    /** Щелчок по метке человека; null — метка без действия. */
+    onOpenPerson: ((String) -> Unit)? = LocalActions.current.openPerson,
+) {
     val blocks = remember(text) { Markdown.parse(text) }
     val link = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline))
+    val personStyle = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold))
+    /** Метка человека в строке чекбокса [line]; null — показать текст как набран. */
+    fun personLink(line: Int?): (String) -> LinkAnnotation? = { name ->
+        val id = Assignments.personIdFor(name, people)
+        if (id == null || line == null || onOpenPerson == null) null else LinkAnnotation.Clickable("person:$id", personStyle) { onOpenPerson(id) }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (b in blocks) {
             when (b) {
@@ -102,18 +122,27 @@ internal fun MarkdownText(text: String, onToggleTask: ((Int) -> Unit)? = null) {
                     Text(b.marker + " ", style = MaterialTheme.typography.bodyMedium)
                     Text(inlines(b.inlines, link), style = MaterialTheme.typography.bodyMedium)
                 }
-                is Markdown.Block.Task -> Row(
-                    Modifier.padding(start = (b.indent * 16).dp)
-                        .then(if (onToggleTask != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { onToggleTask(b.line) } else Modifier),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(if (b.checked) "☑ " else "☐ ", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                    Text(
-                        inlines(b.inlines, link),
-                        style = MaterialTheme.typography.bodyMedium,
-                        textDecoration = if (b.checked) TextDecoration.LineThrough else null,
-                        color = if (b.checked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    )
+                is Markdown.Block.Task -> {
+                    val line = inlines(b.inlines, link, personLink(b.line))
+                    val row: @Composable () -> Unit = {
+                        Row(
+                            Modifier.padding(start = (b.indent * 16).dp)
+                                .then(if (onToggleTask != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { onToggleTask(b.line) } else Modifier),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(if (b.checked) "☑ " else "☐ ", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                line,
+                                style = MaterialTheme.typography.bodyMedium,
+                                textDecoration = if (b.checked) TextDecoration.LineThrough else null,
+                                color = if (b.checked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                    // Правый щелчок по строке чекбокса — кому она поручена (редактор).
+                    if (assignMenu == null) row() else androidx.compose.foundation.ContextMenuArea(
+                        items = { assignMenu(b.line).map { (label, act) -> androidx.compose.foundation.ContextMenuItem(label, act) } },
+                    ) { row() }
                 }
                 is Markdown.Block.Quote -> Text(
                     inlines(b.inlines, link),
@@ -134,16 +163,19 @@ internal fun MarkdownText(text: String, onToggleTask: ((Int) -> Unit)? = null) {
     }
 }
 
-internal fun inlines(list: List<Markdown.Inline>, link: TextLinkStyles): AnnotatedString = buildAnnotatedString {
-    for (i in list) {
-        when (i) {
-            is Markdown.Inline.Plain -> append(i.text)
-            is Markdown.Inline.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(i.text) }
-            is Markdown.Inline.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(i.text) }
-            is Markdown.Inline.BoldItalic -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic)) { append(i.text) }
-            is Markdown.Inline.Strike -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { append(i.text) }
-            is Markdown.Inline.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(i.text) }
-            is Markdown.Inline.Link -> withLink(LinkAnnotation.Url(i.url, link)) { append(i.text) }
+/** [person] — метка человека по имени из «[[Имя]]»: null — показать текст как набран. */
+internal fun inlines(list: List<Markdown.Inline>, link: TextLinkStyles, person: (String) -> LinkAnnotation? = { null }): AnnotatedString =
+    buildAnnotatedString {
+        for (i in list) {
+            when (i) {
+                is Markdown.Inline.Plain -> append(i.text)
+                is Markdown.Inline.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(i.text) }
+                is Markdown.Inline.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(i.text) }
+                is Markdown.Inline.BoldItalic -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic)) { append(i.text) }
+                is Markdown.Inline.Strike -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { append(i.text) }
+                is Markdown.Inline.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(i.text) }
+                is Markdown.Inline.Link -> withLink(LinkAnnotation.Url(i.url, link)) { append(i.text) }
+                is Markdown.Inline.Mention -> person(i.text)?.let { withLink(it) { append("👤 " + i.text) } } ?: append("[[${i.text}]]")
+            }
         }
     }
-}

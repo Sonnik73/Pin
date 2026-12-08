@@ -327,6 +327,26 @@ class RepositoryTest {
     }
 
     @Test
+    fun `ответственный хранится, переименование переписывает поручения, удаление человека оставляет задачи`() = runBlocking {
+        val day0 = today()
+        val pid = repo.savePerson(null, "Аня", Relation.WIFE.name, "", null, emptyList())
+        val id = repo.create(TaskDraft("Ремонт", "- [ ] Выключить автомат [[Аня]]", day0, personId = pid))
+        assertEquals(pid, repo.get(id)!!.personId)
+
+        // Имя сменилось — порученный пункт назван по-новому, ответственный тот же.
+        repo.savePerson(pid, "Мама", Relation.WIFE.name, "", null, emptyList())
+        assertEquals("- [ ] Выключить автомат [[Мама]]", repo.get(id)!!.body)
+        assertEquals(pid, repo.get(id)!!.personId)
+
+        // Человек удалён — задача жива, только без ответственного.
+        repo.deletePerson(pid)
+        val task = repo.get(id)!!
+        assertFalse(task.deleted)
+        assertNull(task.personId)
+        assertEquals("Ремонт", task.title)
+    }
+
+    @Test
     fun `праздники засеваются один раз и не попадают в журнал`() = runBlocking {
         repo.seedHolidays()
         repo.seedHolidays()

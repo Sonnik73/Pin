@@ -1,8 +1,8 @@
 package com.sonnik.pin.engine
 
 /**
- * Небольшой разбор markdown для предпросмотра: заголовки, списки, чекбоксы, цитаты, код, жирный/курсив, ссылки.
- * Не стремится к полной CommonMark — только то, что пишут в заметках к задачам. Отрисовка — в Compose.
+ * Небольшой разбор markdown для предпросмотра: заголовки, списки, чекбоксы, цитаты, код, жирный/курсив, ссылки,
+ * человек в тексте — «[[Аня]]». Не стремится к полной CommonMark — только то, что пишут в заметках к задачам. Отрисовка — в Compose.
  */
 object Markdown {
     sealed interface Inline {
@@ -15,6 +15,9 @@ object Markdown {
         data class Strike(override val text: String) : Inline
         data class Code(override val text: String) : Inline
         data class Link(override val text: String, val url: String) : Inline
+
+        /** Человек в тексте — «[[Аня]]», как ссылка Obsidian; [text] — имя без скобок. */
+        data class Mention(override val text: String) : Inline
     }
 
     sealed interface Block {
@@ -102,6 +105,13 @@ object Markdown {
 
     private fun level(indent: String): Int = indent.replace("\t", "    ").length / 2
 
+    /**
+     * Человек в тексте — «[[Аня]]». После имени может стоять подпись, как в ссылках Obsidian («[[Аня|А.]]»):
+     * разбор её не сохраняет.
+     */
+    private const val MENTION_PATTERN = """\[\[([^\[\]|]+)(?:\|[^\[\]]*)?]]"""
+    private val MENTION = Regex(MENTION_PATTERN)
+
     private val INLINE = Regex(
         """\*\*\*(.+?)\*\*\*""" + // 1 жирный курсив
             """|\*\*(.+?)\*\*|__(.+?)__""" + // 2, 3 жирный
@@ -109,7 +119,8 @@ object Markdown {
             """|~~(.+?)~~""" + // 6 зачёркнутый
             """|`([^`]+)`""" + // 7 код
             """|\[([^\]]+)]\(([^)\s]+)\)""" + // 8, 9 ссылка
-            """|(https?://[^\s<>()]+[^\s<>().,;:!?'"»])""", // 10 голая ссылка
+            """|(https?://[^\s<>()]+[^\s<>().,;:!?'"»])""" + // 10 голая ссылка
+            "|" + MENTION_PATTERN, // 11 человек «[[Аня]]»
     )
 
     fun inline(text: String): List<Inline> {
@@ -127,13 +138,77 @@ object Markdown {
                 g[6].isNotEmpty() -> Inline.Strike(g[6])
                 g[7].isNotEmpty() -> Inline.Code(g[7])
                 g[8].isNotEmpty() -> Inline.Link(g[8], g[9])
-                else -> Inline.Link(g[10], g[10])
+                g[10].isNotEmpty() -> Inline.Link(g[10], g[10])
+                else -> Inline.Mention(g[11].trim())
             }
             pos = m.range.last + 1
         }
         if (pos < text.length) out += Inline.Plain(text.substring(pos))
         return out
     }
+
+    /** Имена в упоминании и у человека совпадают — без разницы регистра и «е»/«ё»: «[[аня]]» — тоже Аня. */
+    fun sameName(a: String, b: String): Boolean = Search.normalize(a) == Search.normalize(b)
+
+    /** «[[Старое имя]]» → «[[Новое имя]]» по всему тексту, остальное не меняется. Старого имени в тексте нет — null. */
+    fun renameMention(text: String, from: String, to: String): String? {
+        var changed = false
+        val out = MENTION.replace(text) { m ->
+            val same = sameName(m.groupValues[1], from)
+            if (same) changed = true
+            if (same) "[[" + to.trim() + "]]" else m.value
+        }
+        return if (changed) out else null
+    }
+
+    /**
+     * Поручить строку чекбокса [line] человеку: «[[Имя]]» встаёт в конец строки вместо прежнего. Имени нет (null) —
+     * упоминание снимается. Строка — не чекбокс или менять нечего: тот же текст.
+     */
+    fun setMention(text: String, line: Int, name: String?): String {
+        val current = text.split('\n').getOrNull(line) ?: return text
+        val bare = current.removeSuffix("\r")
+        val next = mentioned(bare, name)?.plus(if (bare == current) "" else "\r") ?: return text
+        if (next == current) return text
+        val lines = text.split('\n').toMutableList()
+        lines[line] = next
+        return lines.joinToString("\n")
+    }
+
+    /**
+     * Поставить человека на строку с курсором [cursor]: строка становится (или остаётся) пунктом «- [ ]», «[[Имя]]» встаёт
+     * в её конец вместо прежнего. Возвращает новый текст и курсор сразу после имени; null — в имени есть «[», «]» или «|»,
+     * из них упоминания не собрать.
+     */
+    fun insertMention(text: String, cursor: Int, name: String): Pair<String, Int>? {
+        if (name.isBlank() || name.any { it == '[' || it == ']' || it == '|' }) return null
+        val at = cursor.coerceIn(0, text.length)
+        val start = if (at == 0) 0 else text.lastIndexOf('\n', at - 1) + 1
+        val end = text.indexOf('\n', at).let { if (it < 0) text.length else it }
+        val raw = text.substring(start, end).removeSuffix("\r")
+        val bullet = BULLET.matchEntire(raw)
+        val line = when {
+            TASK.matches(raw) -> raw
+            // Пункт списка «- текст» становится чекбоксом: отступ и маркер остаются.
+            bullet != null -> raw.replaceRange(bullet.groups[2]!!.range.first, bullet.groups[2]!!.range.first, "[ ] ")
+            // Пустая строка или просто текст — новый пункт «- [ ]».
+            else -> if (raw.isBlank()) "- [ ]" else "- [ ] " + raw.trim()
+        }
+        val next = mentioned(line, name) ?: return null
+        val cr = if (end > start + raw.length) "\r" else ""
+        return (text.substring(0, start) + next + cr + text.substring(end)) to (start + next.length)
+    }
+
+    /** Строка чекбокса с человеком в конце (имени нет — без него); null — строка не чекбокс. */
+    private fun mentioned(line: String, name: String?): String? {
+        val who = name?.trim()?.takeIf(String::isNotEmpty)
+        // Снятое упоминание не должно оставлять двойных пробелов; отступ строки слева — не трогаем.
+        val bare = MENTION.replace(line, "").trimEnd().replace(MANY_SPACES, " ")
+        if (!TASK.matches(bare)) return null
+        return bare + (who?.let { " [[$it]]" } ?: "")
+    }
+
+    private val MANY_SPACES = Regex("""(?<=\S) {2,}""")
 
     /** Переключить чекбокс в строке [line] исходного текста. Если там не чекбокс — текст не меняется. */
     fun toggleTask(text: String, line: Int): String {

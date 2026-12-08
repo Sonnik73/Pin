@@ -62,6 +62,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.Printout
 import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Attachments
@@ -261,6 +262,8 @@ private fun App(window: ComposeWindow) {
     /** Окно правки: null — закрыто. */
     var editing by remember { mutableStateOf<EditTarget?>(null) }
     var reviewing by remember { mutableStateOf(false) }
+    /** Человек, чью карточку открывают с другого экрана (метка «👤» у задачи): «Люди» → его окно. */
+    var personToOpen by remember { mutableStateOf<String?>(null) }
     var searchState by remember { mutableStateOf(SearchState.ALL) }
     var searchKey by remember { mutableIntStateOf(0) }
 
@@ -335,6 +338,19 @@ private fun App(window: ComposeWindow) {
             print = { e ->
                 store.loaded?.data?.let { d -> printSheet(Draft.of(e), d.listsById[e.listId]?.name, Attachments.parse(e.attachments)) }
             },
+            people = { if (com.sonnik.pin.engine.Feature.PEOPLE.on()) store.loaded?.data?.people ?: emptyList() else emptyList() },
+            openPerson = { id ->
+                if (com.sonnik.pin.engine.Feature.PEOPLE.on()) {
+                    tab = Tab.PEOPLE
+                    personToOpen = id
+                }
+            },
+            printPerson = { id ->
+                // Лист — по данным на момент нажатия: что ушло на принтер, то и на бумаге.
+                store.loaded?.data?.let { d ->
+                    d.people.firstOrNull { it.id == id }?.let { p -> TaskPrinter.print(Printout.forPerson(p, Assignments.of(p, d.people, d.entries), today)) }
+                }
+            },
         )
     }
 
@@ -403,7 +419,7 @@ private fun App(window: ComposeWindow) {
                         }
                         tab == Tab.FOCUS -> FocusPane(data, today, focusTimer)
                         tab == Tab.HABITS -> HabitsPane(data, today, store)
-                        else -> PeoplePane(data, today, store)
+                        else -> PeoplePane(data, today, store, openId = personToOpen, onOpened = { personToOpen = null })
                     }
                 }
             }
@@ -437,6 +453,7 @@ private fun App(window: ComposeWindow) {
             onRemoveAttachment = { id, aid -> store.commit { Edits.removeAttachment(it, id, aid, System.currentTimeMillis()) } },
             onCreateList = { name -> store.commit { Edits.listIdFor(it, name, System.currentTimeMillis()).first } },
             onPrint = { draft, list, attachments -> printSheet(draft, list, attachments) },
+            onOpenPerson = { id -> tab = Tab.PEOPLE; personToOpen = id },
         )
     }
 }

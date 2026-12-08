@@ -8,6 +8,7 @@ import com.sonnik.pin.engine.Holidays
 import com.sonnik.pin.engine.ImportAction
 import com.sonnik.pin.engine.ListColor
 import com.sonnik.pin.engine.Lists
+import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Moments
 import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.PeopleImport
@@ -52,13 +53,31 @@ object RecordEdits {
         fun birthdayOf(personId: String): EntryEntity? = birthday[personId]
     }
 
-    /** Сохранить человека и его день рождения (null — без дня рождения). [relation] — имя встроенной категории ([Relation]) или своя текстом. */
+    /**
+     * Сохранить человека и его день рождения (null — без дня рождения). [relation] — имя встроенной категории ([Relation])
+     * или своя текстом. [entries] — все записи: если имя сменилось, «[[Старое имя]]» в описаниях становится «[[Новое имя]]» —
+     * иначе порученные человеку пункты остались бы на прежнем имени.
+     */
     fun savePerson(
         book: PeopleBook, id: String?, name: String, relation: String, note: String, birthday: Birthday?, remindDays: List<Int>,
-        today: Long, now: Long, newId: () -> String,
+        today: Long, now: Long, newId: () -> String, entries: List<EntryEntity> = emptyList(),
     ): Pair<Change, String> {
         val c = Change()
-        return c to personInto(c, book, id, name, relation, note, birthday, remindDays, today, now, newId)
+        val personId = personInto(c, book, id, name, relation, note, birthday, remindDays, today, now, newId)
+        val was = book.person(personId)?.name
+        if (was != null && !Markdown.sameName(was, name)) renameMentionsInto(c, entries, was, name.trim(), now)
+        return c to personId
+    }
+
+    /** Имя человека сменилось: в описаниях живых записей «[[Старое имя]]» → «[[Новое имя]]»; записи без прежнего имени не трогаются. */
+    private fun renameMentionsInto(c: Change, entries: List<EntryEntity>, was: String, became: String, now: Long) {
+        for (e in entries) {
+            if (e.deleted) continue
+            val body = Markdown.renameMention(e.body, was, became)
+            val done = e.completedBody?.let { Markdown.renameMention(it, was, became) }
+            if (body == null && done == null) continue
+            c.put(e.copy(body = body ?: e.body, completedBody = done ?: e.completedBody, updatedAt = now))
+        }
     }
 
     /** Пишет человека в [c] и возвращает id человека. */
@@ -101,10 +120,17 @@ object RecordEdits {
         return personId
     }
 
-    /** Удалить человека вместе с его днём рождения и подарками (пометкой). [own] — всё человека, включая удалённое; уже удалённое не трогается. */
+    /**
+     * Удалить человека. Его день рождения и подарки удаляются (пометкой). Задачи остаются — ответственный с них снимается:
+     * дело никуда не делось, пусть и без имени. [own] — всё человека, включая удалённое; уже удалённое не трогается.
+     */
     fun deletePerson(person: PersonEntity, own: List<EntryEntity>, now: Long): Change {
         val c = Change().put(person.copy(deleted = true, updatedAt = now))
-        for (e in own) if (!e.deleted) c.put(e.copy(deleted = true, updatedAt = now))
+        for (e in own) {
+            if (e.deleted) continue
+            val ownRecord = e.entryType == EntryType.BIRTHDAY || e.entryType == EntryType.GIFT
+            c.put(if (ownRecord) e.copy(deleted = true, updatedAt = now) else e.copy(personId = null, updatedAt = now))
+        }
         return c
     }
 

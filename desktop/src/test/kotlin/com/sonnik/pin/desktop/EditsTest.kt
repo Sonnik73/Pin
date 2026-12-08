@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.data.bodyFor
@@ -266,6 +267,27 @@ class EditsTest {
         val gone = roundTrip(Edits.deletePerson(read, pid, t0 + 1000))
         assertTrue(gone.people.single().deleted)
         assertTrue(gone.monthEvents(today, today + 30).isEmpty())
+    }
+
+    @Test
+    fun `ответственный доезжает через файл, переименование переписывает поручения, удаление человека оставляет задачи`() {
+        val (d, pid) = Edits.savePerson(data(), null, "Аня", "жена", "", null, emptyList(), today, t0)
+        val (withTask, id) = Edits.create(d, Draft("Ремонт", "- [ ] Выключить автомат [[Аня]]", day = today, personId = pid), t0)
+        val read = roundTrip(withTask)
+        assertEquals(pid, read.byId.getValue(id).personId)
+        assertEquals(listOf("Ремонт"), Assignments.of(read.people.single(), read.people, read.entries).map { it.entry.title })
+
+        // Имя сменилось — порученный пункт назван по-новому, ответственный тот же.
+        val (renamed, _) = Edits.savePerson(read, pid, "Мама", "жена", "", null, emptyList(), today, t0 + 1000)
+        val after = roundTrip(renamed)
+        assertEquals("- [ ] Выключить автомат [[Мама]]", after.byId.getValue(id).body)
+        assertEquals(pid, after.byId.getValue(id).personId)
+
+        // Человек удалён — задача жива, только без ответственного; 
+        val task = roundTrip(Edits.deletePerson(after, pid, t0 + 2000)).byId.getValue(id)
+        assertFalse(task.deleted)
+        assertNull(task.personId)
+        assertEquals("- [ ] Выключить автомат [[Мама]]", task.body)
     }
 
     @Test

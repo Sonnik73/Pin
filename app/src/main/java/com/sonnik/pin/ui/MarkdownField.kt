@@ -47,12 +47,24 @@ private fun TextFieldValue.wrap(left: String, right: String, placeholder: String
     return copy(text = newText, selection = TextRange(sel.min + left.length, sel.min + left.length + inner.length))
 }
 
-/** Описание в markdown: правка с панелью разметки и предпросмотр, где чекбоксы отмечаются нажатием. */
+/**
+ * Описание в markdown: правка с панелью разметки и предпросмотр, где чекбоксы отмечаются нажатием.
+ * Есть [people] — строке можно поручить человека: кнопка «👤 кому» — строке под курсором (не чекбокс — станет им),
+ * «Кому» у строки в предпросмотре — этой строке; в текст пишется «[[Имя]]».
+ */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun MarkdownField(body: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, label: String = "Описание") {
+fun MarkdownField(
+    body: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "Описание",
+    people: List<com.sonnik.pin.data.PersonEntity> = emptyList(),
+) {
     var preview by rememberSaveable { mutableStateOf(body.isNotBlank()) }
     var value by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(body)) }
+    // Кому поручаем: строка под курсором (-2) или строка предпросмотра (номер строки); -1 — окно закрыто.
+    var assignLine by rememberSaveable { mutableStateOf(-1) }
     if (value.text != body) value = value.copy(text = body, selection = TextRange(body.length))
     fun update(v: TextFieldValue) {
         value = v
@@ -94,6 +106,7 @@ fun MarkdownField(body: String, onChange: (String) -> Unit, modifier: Modifier =
             MarkdownView(
                 text = body,
                 onToggle = { line -> update(TextFieldValue(Markdown.toggleTask(body, line))) },
+                onAssign = if (people.isEmpty()) null else { line -> assignLine = line },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 96.dp)
@@ -109,6 +122,7 @@ fun MarkdownField(body: String, onChange: (String) -> Unit, modifier: Modifier =
                 ToolButton("Ж", bold = true) { update(value.wrap("**", "**", "жирный")) }
                 ToolButton("К") { update(value.wrap("*", "*", "курсив")) }
                 ToolButton("Ссылка") { update(value.wrap("[", "](https://)", "текст")) }
+                if (people.isNotEmpty()) ToolButton("👤 кому") { assignLine = -2 }
             }
             OutlinedTextField(
                 value = value,
@@ -119,6 +133,28 @@ fun MarkdownField(body: String, onChange: (String) -> Unit, modifier: Modifier =
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
         }
+    }
+    if (assignLine != -1) {
+        val line = assignLine
+        val lookup = LocalPeople.current
+        PersonPickerDialog(
+            people = people,
+            title = if (line >= 0) "Кто выполняет" else "Кому поручить строку",
+            selected = if (line >= 0) lookup.assignedOn(body, line) else null,
+            onPick = { id ->
+                val name = people.firstOrNull { it.id == id }?.name
+                if (line >= 0) {
+                    update(TextFieldValue(Markdown.setMention(body, line, name)))
+                } else {
+                    // Строка под курсором; курсор — сразу после имени.
+                    Markdown.insertMention(value.text, value.selection.end, name.orEmpty())?.let { (text, cursor) ->
+                        update(TextFieldValue(text, TextRange(cursor)))
+                    }
+                }
+                assignLine = -1
+            },
+            onDismiss = { assignLine = -1 },
+        )
     }
 }
 

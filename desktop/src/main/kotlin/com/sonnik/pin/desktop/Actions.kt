@@ -2,6 +2,7 @@ package com.sonnik.pin.desktop
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.engine.QuickDraft
 import com.sonnik.pin.engine.SearchState
 
@@ -32,6 +33,12 @@ class Actions(
     val focus: (EntryEntity) -> Unit = {},
     /** Распечатать задачу на принтере. */
     val print: (EntryEntity) -> Unit = {},
+    /** Люди (живые) — чтобы разметка описания узнала «[[Имя]]»; читаются на момент показа. */
+    val people: () -> List<PersonEntity> = { emptyList() },
+    /** Открыть человека — «Люди», его карточка. */
+    val openPerson: (String) -> Unit = {},
+    /** Распечатать открытые задачи человека — лист, который вручают на бумаге. */
+    val printPerson: (String) -> Unit = {},
 )
 
 val LocalActions = staticCompositionLocalOf { Actions() }

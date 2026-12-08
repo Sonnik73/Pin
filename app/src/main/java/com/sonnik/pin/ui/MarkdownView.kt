@@ -37,12 +37,34 @@ import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Markdown.Block
 import com.sonnik.pin.engine.Markdown.Inline
 
-/** Предпросмотр markdown. Чекбоксы нажимаются: [onToggle] получает номер строки исходного текста. */
+/**
+ * Предпросмотр markdown. Чекбоксы нажимаются: [onToggle] получает номер строки исходного текста. Человек «[[Имя]]» — меткой
+ * «👤 Аня», нажатие открывает его; нет такого человека — текст как набран. В редакторе ([onAssign]) метка и кнопка «👤» у строки
+ * вместо этого спрашивают, кто выполняет строку.
+ */
 @Composable
-fun MarkdownView(text: String, modifier: Modifier = Modifier, onToggle: ((Int) -> Unit)? = null) {
+fun MarkdownView(
+    text: String,
+    modifier: Modifier = Modifier,
+    onToggle: ((Int) -> Unit)? = null,
+    /** Редактор описания: кому поручена строка чекбокса — номер строки исходного текста. */
+    onAssign: ((Int) -> Unit)? = null,
+) {
     val blocks = remember(text) { Markdown.parse(text) }
     val linkColor = MaterialTheme.colorScheme.primary
     val codeBg = MaterialTheme.colorScheme.surfaceVariant
+    val people = LocalPeople.current
+    val personStyle = TextLinkStyles(SpanStyle(color = linkColor, fontWeight = FontWeight.SemiBold))
+    /** Метка человека в строке чекбокса [line] (null — строка не чекбокс): в редакторе — кому поручена, иначе — открыть человека. */
+    fun personLink(line: Int?): (String) -> LinkAnnotation? = { name ->
+        val id = people.idOf(name)
+        when {
+            // Нет такого человека или это не строка чекбокса — текст как набран.
+            id == null || line == null -> null
+            onAssign != null -> LinkAnnotation.Clickable("assign:$line", personStyle) { onAssign(line) }
+            else -> LinkAnnotation.Clickable("person:$id", personStyle) { people.open(id) }
+        }
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (blocks.isEmpty()) {
             Text("Пусто", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -50,7 +72,7 @@ fun MarkdownView(text: String, modifier: Modifier = Modifier, onToggle: ((Int) -
         for (block in blocks) {
             when (block) {
                 is Block.Heading -> Text(
-                    annotated(block.inlines, linkColor, codeBg),
+                    annotated(block.inlines, linkColor, codeBg, personLink(null)),
                     style = when (block.level) {
                         1 -> MaterialTheme.typography.titleLarge
                         2 -> MaterialTheme.typography.titleMedium
@@ -58,10 +80,10 @@ fun MarkdownView(text: String, modifier: Modifier = Modifier, onToggle: ((Int) -
                     },
                     modifier = Modifier.padding(top = 6.dp),
                 )
-                is Block.Paragraph -> Text(annotated(block.inlines, linkColor, codeBg), style = MaterialTheme.typography.bodyLarge)
+                is Block.Paragraph -> Text(annotated(block.inlines, linkColor, codeBg, personLink(null)), style = MaterialTheme.typography.bodyLarge)
                 is Block.Item -> Row(Modifier.padding(start = (block.indent * 16).dp)) {
                     Text(block.marker, modifier = Modifier.width(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(annotated(block.inlines, linkColor, codeBg), style = MaterialTheme.typography.bodyLarge)
+                    Text(annotated(block.inlines, linkColor, codeBg, personLink(null)), style = MaterialTheme.typography.bodyLarge)
                 }
                 is Block.Task -> Row(
                     Modifier.padding(start = (block.indent * 16).dp),
@@ -74,16 +96,26 @@ fun MarkdownView(text: String, modifier: Modifier = Modifier, onToggle: ((Int) -
                         )
                     }
                     Text(
-                        annotated(block.inlines, linkColor, codeBg),
+                        annotated(block.inlines, linkColor, codeBg, personLink(block.line)),
                         style = MaterialTheme.typography.bodyLarge,
                         textDecoration = if (block.checked) TextDecoration.LineThrough else null,
                         color = if (block.checked) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
+                    // Редактору — кому поручена строка: «Кому» у строки, где человека ещё нет; где он есть, метка сама открывает выбор.
+                    if (onAssign != null && block.inlines.none { it is Inline.Mention && people.idOf(it.text) != null }) {
+                        Text(
+                            "Кому",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable(onClickLabel = "Кто выполняет", onClick = { onAssign(block.line) }).padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
                 }
                 is Block.Quote -> Row {
                     Box(Modifier.width(3.dp).size(3.dp, 22.dp).background(MaterialTheme.colorScheme.outlineVariant))
                     Text(
-                        annotated(block.inlines, linkColor, codeBg),
+                        annotated(block.inlines, linkColor, codeBg, personLink(null)),
                         style = MaterialTheme.typography.bodyLarge,
                         fontStyle = FontStyle.Italic,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -102,21 +134,24 @@ fun MarkdownView(text: String, modifier: Modifier = Modifier, onToggle: ((Int) -
     }
 }
 
-private fun annotated(inlines: List<Inline>, linkColor: Color, codeBg: Color): AnnotatedString = buildAnnotatedString {
-    for (i in inlines) {
-        when (i) {
-            is Inline.Plain -> append(i.text)
-            is Inline.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(i.text) }
-            is Inline.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(i.text) }
-            is Inline.BoldItalic -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic)) { append(i.text) }
-            is Inline.Strike -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { append(i.text) }
-            is Inline.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBg)) { append(i.text) }
-            is Inline.Link -> withLink(
-                LinkAnnotation.Url(i.url, TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))),
-            ) { append(i.text) }
+/** [person] — метка человека по имени из «[[Имя]]»: null — показать текст как набран. */
+private fun annotated(inlines: List<Inline>, linkColor: Color, codeBg: Color, person: (String) -> LinkAnnotation?): AnnotatedString =
+    buildAnnotatedString {
+        for (i in inlines) {
+            when (i) {
+                is Inline.Plain -> append(i.text)
+                is Inline.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(i.text) }
+                is Inline.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(i.text) }
+                is Inline.BoldItalic -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic)) { append(i.text) }
+                is Inline.Strike -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { append(i.text) }
+                is Inline.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBg)) { append(i.text) }
+                is Inline.Link -> withLink(
+                    LinkAnnotation.Url(i.url, TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))),
+                ) { append(i.text) }
+                is Inline.Mention -> person(i.text)?.let { withLink(it) { append("👤 " + i.text) } } ?: append("[[${i.text}]]")
+            }
         }
     }
-}
 
 /**
  * Кнопка «раскрыть» под задачей: подпункты, ссылки и текст описания прямо в списке,

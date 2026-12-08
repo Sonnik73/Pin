@@ -38,6 +38,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
+import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.JournalEvent
 import com.sonnik.pin.data.PersonEntity
@@ -88,15 +90,25 @@ internal fun personRows(data: PinData, today: Long): List<PersonRow> =
         PersonRow(p, b, next)
     }.sortedWith(compareBy<PersonRow> { it.nextDay ?: Long.MAX_VALUE }.thenBy { it.person.name })
 
+/** [openId] — человека, чью карточку открыли с другого экрана (метка «👤» в задаче); после открытия его сбрасывают. */
 @Composable
-internal fun PeoplePane(data: PinData, today: Long, store: PinStore?) {
+internal fun PeoplePane(data: PinData, today: Long, store: PinStore?, openId: String? = null, onOpened: () -> Unit = {}) {
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf<com.sonnik.pin.engine.BirthdayText.Result?>(null) }
     var sharing by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
+    val actions = LocalActions.current
     val rows = remember(data, today) { personRows(data, today) }
+    // Сколько открытых задач у каждого — записи читаются один раз на смену данных.
+    val taskCounts = remember(data) { Assignments.counts(data.people, data.entries) }
+    LaunchedEffect(openId) {
+        if (openId != null) {
+            if (rows.any { it.person.id == openId }) editing = openId
+            onOpened()
+        }
+    }
     val shown = rows.filter { query.isBlank() || it.person.name.contains(query.trim(), ignoreCase = true) }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
@@ -141,6 +153,7 @@ internal fun PeoplePane(data: PinData, today: Long, store: PinStore?) {
                                 val bought = gifts.count { GiftStatus.parse(it.giftStatus) == GiftStatus.BOUGHT }
                                 if (ideas > 0) add("🎁 идей: $ideas")
                                 if (bought > 0) add("куплено: $bought")
+                                taskCounts[row.person.id]?.let { add("👤 задач: $it") }
                             }
                             Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (row.person.note.isNotBlank()) {
@@ -203,6 +216,8 @@ internal fun PeoplePane(data: PinData, today: Long, store: PinStore?) {
                 onSaveGift = { gid, gift -> store.commit { Edits.saveGift(it, gid, gift, System.currentTimeMillis()).first } },
                 onGiftStatus = { gid, status -> store.commit { Edits.setGiftStatus(it, gid, status, System.currentTimeMillis()) } },
                 onDeleteGift = { gid -> store.commit { Edits.delete(it, gid, System.currentTimeMillis()) } },
+                onOpenTask = { id -> data.byId[id]?.let { actions.open(it) } },
+                onPrintTasks = { id -> actions.printPerson(id) },
             )
         }
     }
@@ -231,6 +246,10 @@ internal fun PersonContent(
     onSaveGift: (String?, RecordEdits.GiftDraft) -> Unit = { _, _ -> },
     onGiftStatus: (String, GiftStatus) -> Unit = { _, _ -> },
     onDeleteGift: (String) -> Unit = {},
+    /** Открыть задачу из блока «Задачи» (id записи). */
+    onOpenTask: (String) -> Unit = {},
+    /** Распечатать открытые задачи этого человека (id человека) — лист, который вручают на бумаге. */
+    onPrintTasks: (String) -> Unit = {},
 ) {
     val person = id?.let { pid -> data.people.firstOrNull { it.id == pid } }
     // Правка подарка: null — закрыта, "" — новая идея.
@@ -298,6 +317,39 @@ internal fun PersonContent(
         OutlinedTextField(note, { note = it }, label = { Text("Заметка: что любит, размеры…") }, minLines = 3, modifier = Modifier.fillMaxWidth())
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (person != null) {
+            val tasks = remember(data, person.id) { Assignments.of(person, data.people, data.entries) }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FieldLabel("Задачи")
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { onPrintTasks(person.id) }, enabled = tasks.isNotEmpty()) { Text("Печать задач…") }
+            }
+            if (tasks.isEmpty()) Hint("Пока нет. Ответственного выбирают в задаче, а пункт поручают кнопкой «👤 кому» в её описании.")
+            tasks.forEach { item ->
+                // В чужой задаче его дело — только эти пункты; щелчок по строке открывает задачу.
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onOpenTask(item.entry.id) }.padding(vertical = 6.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(item.entry.title.ifBlank { "Задача без названия" }, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(
+                            listOfNotNull(item.entry.rule?.let { "↻ " + RepeatRule.describe(it) }, item.entry.dueDay?.let { RuText.relativeDayWithDate(it, today) })
+                                .joinToString(" · "),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    item.items.forEach { line ->
+                        Text(
+                            (if (line.checked) "☑ " else "☐ ") + Assignments.lineText(line.inlines, person),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textDecoration = if (line.checked) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                            color = if (line.checked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                }
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FieldLabel("Подарки")

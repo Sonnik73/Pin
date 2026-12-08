@@ -112,20 +112,58 @@ class RecordEditsTest {
     }
 
     @Test
-    fun `удаление человека — пометкой вместе с днём рождения и подарками, удалённое не трогается`() {
+    fun `удаление человека — день рождения и подарки удаляются, задачи остаются без ответственного`() {
         val anya = person("a", "Аня")
         val birthday = RecordEdits.savePerson(book(listOf(anya)), "a", "Аня", "жена", "", RecordEdits.Birthday(11, 29, 1975), listOf(7, 1), today, t0, ids("b")).first
             .birthday("a")
         val gift = RecordEdits.saveGift(null, "c", RecordEdits.GiftDraft("Шарф", "a", null, "1500", "", GiftStatus.IDEA), t0).entries.getValue("c")
         val oldGift = gift.copy(id = "d", deleted = true, updatedAt = t0 - 100)
-        val c = RecordEdits.deletePerson(anya, listOf(birthday, gift, oldGift), t0 + 1)
+        val task = TaskEdits.create(TaskDraft("Отчёт", "- [ ] сводка [[Аня]]", today, personId = "a"), t0, "t").entries.getValue("t")
+        val done = task.copy(id = "t2", status = TaskStatus.DONE.name)
+        val c = RecordEdits.deletePerson(anya, listOf(birthday, gift, oldGift, task, done), t0 + 1)
         assertTrue(c.people.getValue("a").deleted)
         assertEquals(t0 + 1, c.people.getValue("a").updatedAt)
-        assertEquals(setOf("b", "c"), c.entries.keys)
+        assertEquals(setOf("b", "c", "t", "t2"), c.entries.keys)
         assertTrue(c.entries.getValue("b").deleted)
         assertTrue(c.entries.getValue("c").deleted)
         assertEquals("Шарф", c.entries.getValue("c").title)
+        // Задачи живы: дело никуда не делось, только ответственный снят; описание и статус как были.
+        for (id in listOf("t", "t2")) {
+            val e = c.entries.getValue(id)
+            assertFalse(e.deleted)
+            assertNull(e.personId)
+            assertEquals("Отчёт", e.title)
+            assertEquals("- [ ] сводка [[Аня]]", e.body)
+            assertEquals(t0 + 1, e.updatedAt)
+        }
+        assertEquals(TaskStatus.DONE.name, c.entries.getValue("t2").status)
         assertTrue(c.lists.isEmpty())
+    }
+
+    @Test
+    fun `переименование человека переписывает его имя в описаниях`() {
+        val anya = person("a", "Аня")
+        fun task(id: String, body: String) = TaskEdits.create(TaskDraft("Дело", body, today, personId = "a"), t0, id).entries.getValue(id)
+        val mine = task("t1", "- [ ] Выключить автомат [[Аня]]\n- [ ] Позвонить [[Борис]]")
+        val other = task("t2", "- [ ] Пункт [[Аня Петрова]]")
+        val gone = task("t3", "- [x] Было [[Аня]]").copy(deleted = true)
+        // Описание выполненного повтора тоже хранится — в нём имя переписывается так же.
+        val finished = task("t4", "- [ ] Новый повтор").copy(completedBody = "- [x] Прежний [[аня]]")
+        val c = RecordEdits.savePerson(
+            book(listOf(anya)), "a", " Мама ", "жена", "", null, listOf(7), today, t0 + 1, ids("x"), entries = listOf(mine, other, gone, finished),
+        ).first
+        assertEquals("Мама", c.people.getValue("a").name)
+        val renamed = c.entries.getValue("t1")
+        assertEquals("- [ ] Выключить автомат [[Мама]]\n- [ ] Позвонить [[Борис]]", renamed.body)
+        assertEquals(t0 + 1, renamed.updatedAt)
+        assertEquals("- [ ] Новый повтор", c.entries.getValue("t4").body)
+        assertEquals("- [x] Прежний [[Мама]]", c.entries.getValue("t4").completedBody)
+        assertFalse("запись без прежнего имени не правится", "t2" in c.entries)
+        assertFalse("удалённая запись не правится", "t3" in c.entries)
+
+        // Имя то же, пусть и в другом регистре, — описания не трогаются.
+        val same = RecordEdits.savePerson(book(listOf(anya)), "a", "аня", "жена", "", null, listOf(7), today, t0 + 2, ids("x"), entries = listOf(mine)).first
+        assertTrue(same.entries.isEmpty())
     }
 
     @Test

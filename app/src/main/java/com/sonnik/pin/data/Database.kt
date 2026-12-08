@@ -31,7 +31,7 @@ interface EntryDao {
     @Query("SELECT * FROM entries WHERE type = 'BIRTHDAY'")
     suspend fun birthdays(): List<EntryEntity>
 
-    /** Всё человека (день рождения, подарки) — включая помеченные удалёнными. */
+    /** Всё человека (день рождения, подарки, задачи, где он ответственный) — включая помеченные удалёнными. */
     @Query("SELECT * FROM entries WHERE personId = :personId")
     suspend fun forPerson(personId: String): List<EntryEntity>
 

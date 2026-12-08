@@ -178,12 +178,13 @@ object Edits {
     fun savePerson(
         data: PinData, id: String?, name: String, relation: String, note: String, birthday: RecordEdits.Birthday?, remindDays: List<Int>, today: Long, now: Long,
     ): Pair<PinData, String> {
+        // Записи — чтобы при смене имени переписать «[[Имя]]» в порученных пунктах.
         val (c, personId) =
-            RecordEdits.savePerson(peopleBook(data), id, name, relation, note, birthday, remindDays, today, now) { UUID.randomUUID().toString() }
+            RecordEdits.savePerson(peopleBook(data), id, name, relation, note, birthday, remindDays, today, now, { UUID.randomUUID().toString() }, data.entries)
         return data.withChange(c) to personId
     }
 
-    /** Удалить человека вместе с его днём рождения и подарками (пометкой). */
+    /** Удалить человека: день рождения и подарки удаляются (пометкой), задачи остаются без ответственного. */
     fun deletePerson(data: PinData, id: String, now: Long): PinData {
         val person = data.people.firstOrNull { it.id == id } ?: return data
         return data.withChange(RecordEdits.deletePerson(person, data.entries.filter { it.personId == id }, now))

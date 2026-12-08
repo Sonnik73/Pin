@@ -69,6 +69,8 @@ fun EditorScreen(
     newDay: Long = today,
     allTags: Collection<String> = emptyList(),
     lists: List<com.sonnik.pin.data.ListEntity> = emptyList(),
+    /** Люди — выбор ответственного и поручение пунктов описания. */
+    people: List<com.sonnik.pin.data.PersonEntity> = emptyList(),
     /** История повторов — для периодической задачи; null — не показывать. */
     history: OccurrenceHistory? = null,
     onSave: (TaskDraft) -> Unit,
@@ -91,16 +93,22 @@ fun EditorScreen(
     var priority by rememberSaveable { mutableStateOf(entry?.entryPriority ?: Priority.NORMAL) }
     var tags by rememberSaveable { mutableStateOf(entry?.tagList?.joinToString(", ") ?: "") }
     var listId by rememberSaveable { mutableStateOf(entry?.listId?.takeIf { id -> lists.any { it.id == id } }) }
+    var personId by rememberSaveable { mutableStateOf(entry?.personId?.takeIf { id -> people.any { it.id == id } }) }
+    var pickPerson by rememberSaveable { mutableStateOf(false) }
     var pickDate by rememberSaveable { mutableStateOf(false) }
     var pickTime by rememberSaveable { mutableStateOf(false) }
     // Какую строку напоминания правим (-1 — никакую).
     var pickAdvance by rememberSaveable { mutableStateOf(-1) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    // Ответственный и поручение пунктов — пока включены «Люди».
+    val who = if (com.sonnik.pin.engine.Feature.PEOPLE.on()) people else emptyList()
 
     val canSave = title.isNotBlank()
     fun save() {
         if (!canSave) return
-        onSave(TaskDraft(title, body, day, time, priority, PinRepository.parseTags(tags), RepeatRule.parse(repeat), listId = listId, reminders = reminders))
+        onSave(
+            TaskDraft(title, body, day, time, priority, PinRepository.parseTags(tags), RepeatRule.parse(repeat), listId = listId, personId = personId, reminders = reminders),
+        )
         onClose()
     }
 
@@ -188,6 +196,16 @@ fun EditorScreen(
 
             ListPicker(lists, listId, { listId = it }, Modifier.fillMaxWidth())
 
+            if (who.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Label("Ответственный")
+                    AssistChip(
+                        onClick = { pickPerson = true },
+                        label = { Text(who.firstOrNull { it.id == personId }?.let { "👤 ${it.name}" } ?: "Не задан") },
+                    )
+                }
+            }
+
             TagField(tags, { tags = it }, allTags, Modifier.fillMaxWidth())
 
             AttachmentsSection(
@@ -198,7 +216,7 @@ fun EditorScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            MarkdownField(body = body, onChange = { body = it })
+            MarkdownField(body = body, onChange = { body = it }, people = who)
 
             if (entry != null) {
                 val originalDay = entry.originalDay
@@ -279,6 +297,17 @@ fun EditorScreen(
             day = day,
             onPick = { repeat = it?.let(RepeatRule::format); pickRepeat = false },
             onDismiss = { pickRepeat = false },
+        )
+    }
+
+    if (pickPerson) {
+        PersonPickerDialog(
+            people = who,
+            title = "Кто ответственный",
+            selected = personId,
+            none = "Без ответственного",
+            onPick = { personId = it; pickPerson = false },
+            onDismiss = { pickPerson = false },
         )
     }
 

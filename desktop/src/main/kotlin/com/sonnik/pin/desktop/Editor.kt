@@ -38,9 +38,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.EntryType
+import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.History
 import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Priority
@@ -107,6 +109,8 @@ internal fun EditorWindow(
     onRemoveAttachment: (String, String) -> Unit,
     onCreateList: (String) -> Unit,
     onPrint: (Draft, String?, List<Attachment>) -> Unit,
+    /** Щелчок по метке человека в описании — открыть его карточку. */
+    onOpenPerson: (String) -> Unit = {},
 ) {
     DialogWindow(
         onCloseRequest = onClose,
@@ -120,6 +124,7 @@ internal fun EditorWindow(
                     val dialog = FileDialog(window, "Приложить файл", FileDialog.LOAD).apply { isVisible = true }
                     dialog.file?.let { File(dialog.directory, it) }
                 },
+                onOpenPerson = onOpenPerson,
             )
         }
     }
@@ -142,6 +147,7 @@ internal fun EditorContent(
     /** Напечатать лист задачи: черновик — что сейчас в окне, — список и вложения записи. */
     onPrint: (Draft, String?, List<Attachment>) -> Unit,
     pickFile: () -> File?,
+    onOpenPerson: (String) -> Unit = {},
 ) {
     // Правка начинается с записи на сегодня: отставшая от переноса задача не утащит галочки пропущенного повтора в новый.
     val entry = target.id?.let { data.byId[it]?.let { e -> Edits.rolled(e, today) } }
@@ -152,11 +158,26 @@ internal fun EditorContent(
     var priority by remember(target) { mutableStateOf(initial.priority) }
     var repeat by remember(target) { mutableStateOf(initial.repeat) }
     var listId by remember(target) { mutableStateOf(initial.listId) }
+    var personId by remember(target) { mutableStateOf(initial.personId) }
     var tags by remember(target) { mutableStateOf(initial.tags.joinToString(", ")) }
     // Новая задача — одно напоминание «в срок», как на телефоне.
     var reminders by remember(target) { mutableStateOf(if (entry == null) listOf(0) else initial.reminders) }
     var body by remember(target) { mutableStateOf(TextFieldValue(initial.body)) }
     var error by remember(target) { mutableStateOf<String?>(null) }
+    // Кому можно поручить — пока включены «Люди».
+    val who: List<PersonEntity> = if (Feature.PEOPLE.on()) data.people.filter { !it.deleted } else emptyList()
+
+    /** Поручить строку под курсором: она станет пунктом «- [ ]», в конец встанет «[[Имя]]»; курсор — сразу после имени. */
+    fun assignAtCursor(name: String) {
+        val (text, cursor) = Markdown.insertMention(body.text, body.selection.end, name) ?: return
+        body = TextFieldValue(text, TextRange(cursor))
+    }
+
+    /** Поручить строку предпросмотра [line]; имени нет — снять человека со строки. */
+    fun assignLine(line: Int, name: String?) {
+        val text = Markdown.setMention(body.text, line, name)
+        body = TextFieldValue(text, TextRange(text.length))
+    }
 
     val day = DateText.parse(dateText, today)
     val time = if (timeText.isBlank()) null else DateText.parseTime(timeText)
@@ -172,6 +193,7 @@ internal fun EditorContent(
         tags = tags.split(',', ' ', ';').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() },
         repeat = repeat,
         listId = listId,
+        personId = personId,
         reminders = reminders,
     )
 
@@ -276,9 +298,24 @@ internal fun EditorContent(
                 }) { Text("Создать") }
             }
 
+            if (who.isNotEmpty()) {
+                Label("Ответственный")
+                Choice(
+                    current = who.firstOrNull { it.id == personId }?.let { "👤 ${it.name}" } ?: "Не задан",
+                    options = listOf("Не задан" to { personId = null }) + who.map { p -> p.name to { personId = p.id } },
+                )
+            }
+
             OutlinedTextField(tags, { tags = it }, label = { Text("Теги через запятую") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
 
-            Label("Описание (markdown: «- [ ] пункт», **жирный**, ссылки)")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Label("Описание (markdown: «- [ ] пункт», **жирный**, ссылки)")
+                Spacer(Modifier.weight(1f))
+                if (who.isNotEmpty()) {
+                    // Строка под курсором: не чекбокс — станет им; в текст пишется «[[Имя]]».
+                    Choice("👤 кому", who.map { p -> p.name to { assignAtCursor(p.name) } })
+                }
+            }
             OutlinedTextField(
                 value = body,
                 onValueChange = { new ->
@@ -289,7 +326,15 @@ internal fun EditorContent(
                 modifier = Modifier.fillMaxWidth(),
             )
             if (body.text.isNotBlank()) {
-                Box(Modifier.padding(start = 4.dp)) { MarkdownText(body.text) }
+                Box(Modifier.padding(start = 4.dp)) {
+                    MarkdownText(
+                        body.text,
+                        // Правый щелчок по строке чекбокса — кому она поручена.
+                        assignMenu = if (who.isEmpty()) null else ({ line -> listOf("Снять" to { assignLine(line, null) }) + who.map { p -> p.name to { assignLine(line, p.name) } } }),
+                        people = who,
+                        onOpenPerson = onOpenPerson,
+                    )
+                }
             }
 
             Label("Вложения")

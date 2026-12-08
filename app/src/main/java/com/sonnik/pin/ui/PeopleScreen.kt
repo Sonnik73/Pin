@@ -51,6 +51,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,6 +62,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.data.PinRepository
@@ -110,6 +112,8 @@ fun PeopleScreen(
     ) { uri -> uri?.let(onImportFile) }
     var query by rememberSaveable { mutableStateOf("") }
     val all = ui.people.sortedBy { ui.birthdayOf(it.id)?.dueDay ?: Long.MAX_VALUE }
+    // Сколько открытых задач у каждого — один проход по записям на смену данных.
+    val taskCounts = remember(ui) { Assignments.counts(ui.people, ui.entries.values) }
     // Ищем по имени, кем приходится, заметке и подаркам.
     val people = all.filter { p ->
         Search.matchesAll(query, listOf(p.name, Relation.title(p.relation), p.note) + ui.giftsOf(p.id).map { it.title })
@@ -206,6 +210,7 @@ fun PeopleScreen(
                             val ideas = gifts.count { GiftStatus.parse(it.giftStatus) == GiftStatus.IDEA }
                             val bought = gifts.count { GiftStatus.parse(it.giftStatus) == GiftStatus.BOUGHT }
                             if (ideas + bought > 0) add("🎁 идей: $ideas, куплено: $bought")
+                            taskCounts[person.id]?.let { add("👤 задач: $it") }
                         }
                         Text(lines.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -216,7 +221,7 @@ fun PeopleScreen(
     }
 }
 
-/** Карточка человека: имя, кто это, день рождения и подарки. [personId] = null — новый человек. */
+/** Карточка человека: имя, кто это, день рождения, задачи и подарки. [personId] = null — новый человек. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PersonScreen(
@@ -228,6 +233,8 @@ fun PersonScreen(
     onGiftStatus: (String, GiftStatus) -> Unit,
     onDeleteEntry: (String) -> Unit,
     onClose: () -> Unit,
+    /** Открыть задачу из блока «Задачи». */
+    onOpenTask: (String) -> Unit = {},
 ) {
     val person: PersonEntity? = personId?.let { id -> ui.people.firstOrNull { it.id == id } }
     val birthday = person?.let { ui.birthdayOf(it.id) }
@@ -350,6 +357,8 @@ fun PersonScreen(
 
             if (person != null) {
                 HorizontalDivider()
+                AssignmentsBlock(ui, person.id, onOpenTask)
+                HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Подарки", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     TextButton(onClick = { giftEditor = "" }) { Text("+ Идея") }
@@ -379,7 +388,7 @@ fun PersonScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Удалить «${person?.name}»?") },
-            text = { Text("Вместе с днём рождения и подарками.") },
+            text = { Text("Вместе с днём рождения и подарками. Задачи останутся — только без ответственного.") },
             confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete(); onClose() }) { Text("Удалить") } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
         )

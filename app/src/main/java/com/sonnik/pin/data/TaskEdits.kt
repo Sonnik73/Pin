@@ -27,6 +27,8 @@ data class TaskDraft(
     val remindBefore: Int = 0,
     /** Список (проект). */
     val listId: String? = null,
+    /** Ответственный за задачу — человек из «Людей»; null — ответственного нет. */
+    val personId: String? = null,
     /** Напоминания: за сколько минут до времени задачи, до пяти; пусто — не напоминать. */
     val reminders: List<Int> = listOf(remindBefore),
 ) {
@@ -41,6 +43,7 @@ data class TaskDraft(
             tags = e.tagList,
             repeat = e.rule,
             listId = e.listId,
+            personId = e.personId,
             remindBefore = e.remindBefore,
             reminders = e.reminderList,
         )
@@ -78,6 +81,7 @@ object TaskEdits {
                 remindBefore = Reminders.normalize(draft.reminders).firstOrNull() ?: 0,
                 reminders = Reminders.format(draft.reminders),
                 listId = draft.listId,
+                personId = draft.personId,
             ),
         )
     }
@@ -126,6 +130,7 @@ object TaskEdits {
                 reminders = Reminders.format(draft.reminders),
                 snoozeUntil = null,
                 listId = draft.listId,
+                personId = draft.personId,
                 updatedAt = now,
             ),
         )

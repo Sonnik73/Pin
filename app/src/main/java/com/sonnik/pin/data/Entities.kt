@@ -52,7 +52,7 @@ data class EntryEntity(
     val repeatRule: String? = null,
     /** День, от которого отсчитываются повторы. */
     val repeatAnchor: Long? = null,
-    /** Человек (дни рождения, подарки). */
+    /** Человек: у дня рождения и подарка — чей он, у задачи — ответственный ([com.sonnik.pin.data.Assignments]). */
     val personId: String? = null,
     /** Год рождения — для возраста. */
     val birthYear: Int? = null,
@@ -315,7 +315,7 @@ object JournalEvent {
     fun isRemoved(event: String): Boolean = event.startsWith("-")
 }
 
-/** Человек из справочника: к нему привязаны день рождения и подарки. */
+/** Человек из справочника: к нему привязаны день рождения и подарки; ему же поручают задачи и их пункты. */
 @Entity(tableName = "people")
 data class PersonEntity(
     @PrimaryKey val id: String,
