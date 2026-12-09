@@ -29,7 +29,6 @@ import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.LogicalDay
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RepeatRule
-import com.sonnik.pin.engine.Reminders
 import com.sonnik.pin.engine.Rollover
 import com.sonnik.pin.engine.TaskStatus
 import java.time.Clock
@@ -953,9 +952,6 @@ class PinRepository(
     }
 
     companion object {
-        /** entryId записи фокуса без задачи. */
-        const val FOCUS_NO_TASK = RecordEdits.FOCUS_NO_TASK
-
         fun JournalEntity.toStatEvent() = StatEvent(
             entryId, event, day, EntryType.parse(kind) ?: EntryType.ONE_TIME, priority, rollovers, onTime, occurrenceDay, itemsDone, itemsTotal,
         )

@@ -3,7 +3,6 @@ package com.sonnik.pin.data
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Relation
-import com.sonnik.pin.engine.Rollover
 import com.sonnik.pin.engine.Search
 import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus

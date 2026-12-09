@@ -106,25 +106,6 @@ object Archive {
         return Content(stripCommonRoot(md), blobs)
     }
 
-    /**
-     * Все .md из архива: путь без общей верхней папки (архив мог быть упакован как «Pin/…» или просто «tasks/…»).
-     * Слишком большие файлы и чужие расширения пропускаются.
-     */
-    fun read(input: InputStream, maxFileBytes: Int = 2 * 1024 * 1024): List<Pair<String, String>> {
-        val out = ArrayList<Pair<String, String>>()
-        ZipInputStream(input).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                val name = entry.name.replace('\\', '/')
-                if (entry.isDirectory || !name.endsWith(".md", ignoreCase = true) || name.contains("../")) continue
-                val bytes = zip.readNBytesCompat(maxFileBytes + 1)
-                if (bytes.size > maxFileBytes) continue
-                out += name to bytes.toString(Charsets.UTF_8)
-            }
-        }
-        return stripCommonRoot(out)
-    }
-
     /** Поток не длиннее [limit] байт и не закрывающий архив под собой. */
     private class LimitedStream(private val src: InputStream, private var left: Long) : InputStream() {
         override fun read(): Int = if (left <= 0) -1 else src.read().also { if (it >= 0) left-- }

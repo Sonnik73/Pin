@@ -47,7 +47,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
-import com.sonnik.pin.data.PinRepository
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.engine.Tags

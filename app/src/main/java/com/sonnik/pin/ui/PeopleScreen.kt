@@ -66,7 +66,6 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.PersonEntity
-import com.sonnik.pin.data.PinRepository
 import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.GiftStatus

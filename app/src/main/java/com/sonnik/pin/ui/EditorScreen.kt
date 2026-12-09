@@ -50,7 +50,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
-import com.sonnik.pin.data.PinRepository
 import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.engine.OccurrenceHistory
 import com.sonnik.pin.engine.Priority

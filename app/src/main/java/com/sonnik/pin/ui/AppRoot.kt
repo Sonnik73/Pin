@@ -3,8 +3,6 @@ package com.sonnik.pin.ui
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.fillMaxWidth

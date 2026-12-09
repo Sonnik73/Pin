@@ -26,8 +26,6 @@ import com.sonnik.pin.engine.MonthMarks
 import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RepeatRule
-import com.sonnik.pin.engine.Rollover
-import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.TodayBoard
 import java.io.ByteArrayInputStream
@@ -204,8 +202,5 @@ class PinData(
             }
             return PinData(entries.values.toList(), people.values.toList(), lists.values.toList(), MdFiles.purgeRemoved(journal), blobs.toMap())
         }
-
-        /** Снимок задачи для строки: тот же, что строит [board]. */
-        fun snapshotOf(e: EntryEntity): TaskSnapshot? = e.toSnapshot()
     }
 }

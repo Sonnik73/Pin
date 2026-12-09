@@ -15,7 +15,6 @@ import androidx.work.WorkerParameters
 import com.sonnik.pin.PinApp
 import com.sonnik.pin.data.Archive
 import com.sonnik.pin.data.PinRepository
-import java.io.ByteArrayInputStream
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit

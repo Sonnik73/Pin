@@ -22,7 +22,6 @@ import com.sonnik.pin.engine.StatEvent
 import com.sonnik.pin.sync.SyncWorker
 import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.PlanScope
-import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.engine.TaskStatus

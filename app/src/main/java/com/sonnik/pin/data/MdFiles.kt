@@ -37,8 +37,6 @@ object MdFiles {
         "link", "occasion", "plan", "disabled", "deleted", "created", "updated", "remind_before", "list", "list_id", "attachments",
         "reminders", "date", "end", "group", "ongoing", "remind_every", "completed_body",
     )
-    private val PERSON_KEYS = setOf("id", "type", "name", "relation", "created", "updated", "deleted")
-
     fun folderOf(type: EntryType): String = when (type) {
         EntryType.ONE_TIME, EntryType.RECURRING -> "tasks"
         EntryType.BIRTHDAY -> "birthdays"

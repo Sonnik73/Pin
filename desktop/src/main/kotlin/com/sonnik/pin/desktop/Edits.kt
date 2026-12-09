@@ -12,9 +12,6 @@ import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.data.TaskEdits
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.data.settledToday
-import com.sonnik.pin.data.atOccurrence
-import com.sonnik.pin.data.revived
-import com.sonnik.pin.data.withoutLeftoverChecks
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.GiftStatus
 import com.sonnik.pin.engine.PeopleImport
@@ -24,7 +21,6 @@ import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.QuickDraft
 import com.sonnik.pin.engine.RepeatRule
-import com.sonnik.pin.engine.Rollover
 import java.time.ZoneId
 import java.util.UUID
 
@@ -162,9 +158,6 @@ object Edits {
         val c = RecordEdits.logFocus(taskId?.let(data.byId::get), taskId, minutes, startedAt, day) ?: return data
         return data.withChange(c)
     }
-
-    /** Фокус без задачи — тот же id, что у телефона. */
-    const val FOCUS_NO_TASK = RecordEdits.FOCUS_NO_TASK
 
     private fun lastDone(data: PinData, id: String): JournalEntity? =
         data.journal.filter { it.entryId == id && it.event == JournalEvent.DONE }.maxByOrNull { it.at }
