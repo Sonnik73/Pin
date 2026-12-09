@@ -89,7 +89,7 @@ fun StatsScreen(
     val stuck = ui.entries.values
         .filter { it.entryStatus == TaskStatus.OPEN && it.rollovers > 0 && it.dueDay != null }
         .sortedByDescending { it.rollovers }
-        .take(5)
+        .take(Stats.STUCK_SHOWN)
 
     androidx.compose.material3.Scaffold(
         topBar = {
@@ -175,7 +175,7 @@ fun StatsScreen(
             }
             if (summary.byTag.isNotEmpty()) {
                 Card("По тегам") {
-                    HBars(summary.byTag.take(8).map { (tag, n) -> (if (tag.isEmpty()) "без тега" else "#$tag") to n })
+                    HBars(summary.byTag.take(Stats.TAGS_SHOWN).map { (tag, n) -> (if (tag.isEmpty()) "без тега" else "#$tag") to n })
                 }
             }
             if (stuck.isNotEmpty()) {
@@ -352,6 +352,6 @@ private fun MomentStatsBlock(moments: List<com.sonnik.pin.engine.Moments.Entry>,
     }
     if (stats.years.isNotEmpty()) {
         Section("По годам")
-        stats.years.take(8).forEach { Line(it.year.toString(), MomentStatsText.year(it)) }
+        stats.years.take(Stats.YEARS_SHOWN).forEach { Line(it.year.toString(), MomentStatsText.year(it)) }
     }
 }

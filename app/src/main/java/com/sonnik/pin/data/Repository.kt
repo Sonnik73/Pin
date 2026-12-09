@@ -983,9 +983,5 @@ class PinRepository(
             val notices = Occasions.notices(occasions, { Occasions.parseRemindDays(byId[it.entryId]?.remindDays) }, gifts, today)
             return holidaysToday to notices
         }
-
-        fun normalizeTags(tags: List<String>): String = com.sonnik.pin.engine.Tags.normalize(tags)
-
-        fun parseTags(text: String): List<String> = text.split(',', ' ', ';').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() }
     }
 }

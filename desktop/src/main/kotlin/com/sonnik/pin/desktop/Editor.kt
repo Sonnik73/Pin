@@ -66,6 +66,7 @@ import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.TaskListRef
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.Tags
 import com.sonnik.pin.ui.HistoryBlock
 import java.awt.FileDialog
 import java.io.File
@@ -226,7 +227,7 @@ internal fun EditorContent(
         day = day ?: initial.day,
         timeMinutes = time,
         priority = priority,
-        tags = tags.split(',', ' ', ';').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() },
+        tags = Tags.parse(tags),
         repeat = repeat,
         listId = listId,
         personIds = personIds,

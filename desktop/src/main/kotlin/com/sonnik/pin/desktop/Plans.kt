@@ -66,6 +66,7 @@ import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.Tags
 import com.sonnik.pin.ui.ThemeMode
 import com.sonnik.pin.ui.ThemePalette
 import com.sonnik.pin.ui.staticColorScheme
@@ -181,7 +182,7 @@ internal fun PlanContent(
             OutlinedButton(onClick = onClose) { Text("Отмена") }
             Button(onClick = {
                 if (title.isBlank()) error = "Напишите, что запланировано"
-                else onSave(title, body.text, scope, tags.split(',', ' ', ';').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() })
+                else onSave(title, body.text, scope, Tags.parse(tags))
             }) { Text("Сохранить") }
         },
     ) {

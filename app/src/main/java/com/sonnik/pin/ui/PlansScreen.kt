@@ -50,6 +50,7 @@ import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.PinRepository
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.PlanScope
+import com.sonnik.pin.engine.Tags
 import java.time.LocalDate
 
 private const val DAY_MS = 24L * 60 * 60 * 1000
@@ -204,7 +205,7 @@ private fun PlanDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = title.isNotBlank(), onClick = { onSave(title, body, scope, PinRepository.parseTags(tags)) }) { Text("Сохранить") }
+            TextButton(enabled = title.isNotBlank(), onClick = { onSave(title, body, scope, Tags.parse(tags)) }) { Text("Сохранить") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
@@ -233,13 +234,13 @@ private fun PlanDialog(
             text = { TimePicker(state = timeState) },
             confirmButton = {
                 TextButton(onClick = {
-                    onToTask(day, timeState.hour * 60 + timeState.minute, title, body, scope, PinRepository.parseTags(tags))
+                    onToTask(day, timeState.hour * 60 + timeState.minute, title, body, scope, Tags.parse(tags))
                     taskDay = null
                 }) { Text("В задачу") }
             },
             dismissButton = {
                 TextButton(onClick = {
-                    onToTask(day, null, title, body, scope, PinRepository.parseTags(tags))
+                    onToTask(day, null, title, body, scope, Tags.parse(tags))
                     taskDay = null
                 }) { Text("Без времени") }
             },

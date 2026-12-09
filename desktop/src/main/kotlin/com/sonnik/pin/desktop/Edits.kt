@@ -11,6 +11,7 @@ import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.data.TaskEdits
 import com.sonnik.pin.data.PersonEntity
+import com.sonnik.pin.data.settledToday
 import com.sonnik.pin.data.atOccurrence
 import com.sonnik.pin.data.revived
 import com.sonnik.pin.data.withoutLeftoverChecks
@@ -66,13 +67,9 @@ object Edits {
      * пропущенный повтор начинается с чистого списка, галочки от прежних версий сняты, застрявшая «выполненной»
      * периодическая открыта на сегодняшний повтор. Отставшую от переноса запись правят и показывают через неё:
      * иначе телефон, получив её на прежнем повторе, закроет его как пропущенный и снимет галочки уже вместе с правкой.
+     * Сам расчёт — общий ([settledToday]): так же запись встаёт на сегодня на «Сегодня» и в списке задач человека.
      */
-    fun rolled(e: EntryEntity, today: Long): EntryEntity {
-        val settled = e.revived(today).withoutLeftoverChecks()
-        val snapshot = settled.toSnapshot() ?: return settled
-        val r = Rollover.apply(snapshot, today, settled.schedule) ?: return settled
-        return settled.atOccurrence(r.task)
-    }
+    fun rolled(e: EntryEntity, today: Long): EntryEntity = e.settledToday(today)
 
     /**
      * Черновик, с которым открывается правка (и который уходит на лист по «Печать…» из меню строки): запись на сегодняшнем дне,

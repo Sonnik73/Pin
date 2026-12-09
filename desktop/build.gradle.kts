@@ -23,12 +23,14 @@ val sharedSources = tasks.register<Sync>("sharedSources") {
     into(layout.buildDirectory.dir("shared"))
 }
 
-// Данные и отчёт проверки нагрузкой и тесты общих правил правок и листа печати — общие с тестами телефона.
+// Данные и отчёт проверки нагрузкой, тесты общих правил правок, листа печати, записи на сегодня и все проверки ядра —
+// общие с тестами телефона: ядро собирается в Windows из тех же файлов, значит и проверяется теми же тестами.
 val sharedTestSources = tasks.register<Sync>("sharedTestSources") {
     from("$rootDir/app/src/test/java") {
+        include("com/sonnik/pin/engine/**")
         include(
             "com/sonnik/pin/data/LoadData.kt", "com/sonnik/pin/data/TaskEditsTest.kt", "com/sonnik/pin/data/RecordEditsTest.kt",
-            "com/sonnik/pin/data/PrintoutTest.kt", "com/sonnik/pin/data/AssignmentsTest.kt",
+            "com/sonnik/pin/data/PrintoutTest.kt", "com/sonnik/pin/data/AssignmentsTest.kt", "com/sonnik/pin/data/SettleTest.kt",
         )
     }
     into(layout.buildDirectory.dir("sharedTest"))

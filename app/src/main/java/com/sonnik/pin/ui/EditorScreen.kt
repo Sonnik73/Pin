@@ -58,6 +58,7 @@ import com.sonnik.pin.engine.Reminders
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.Tags
 
 private const val DAY_MILLIS = 24L * 60 * 60 * 1000
 
@@ -113,7 +114,7 @@ fun EditorScreen(
     fun save() {
         if (!canSave) return
         onSave(
-            TaskDraft(title, body, day, time, priority, PinRepository.parseTags(tags), RepeatRule.parse(repeat), listId = listId, personIds = responsibleIds, reminders = reminders),
+            TaskDraft(title, body, day, time, priority, Tags.parse(tags), RepeatRule.parse(repeat), listId = listId, personIds = responsibleIds, reminders = reminders),
         )
         onClose()
     }

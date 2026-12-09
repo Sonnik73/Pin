@@ -17,6 +17,12 @@ class TagsTest {
     }
 
     @Test
+    fun `метки из строки поля — запятая, пробел или точка с запятой, «#» необязателен`() {
+        assertEquals(listOf("дом", "работа", "дача", "сад"), Tags.parse("дом, работа; дача #сад"))
+        assertEquals(emptyList<String>(), Tags.parse("  , ; "))
+    }
+
+    @Test
     fun `подстановка`() {
         assertEquals("работа, ", Tags.apply("раб", "работа"))
         assertEquals("дом, дача, ", Tags.apply("дом, да", "дача"))

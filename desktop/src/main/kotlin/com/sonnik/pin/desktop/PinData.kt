@@ -7,7 +7,7 @@ import com.sonnik.pin.data.JournalEvent
 import com.sonnik.pin.data.ListEntity
 import com.sonnik.pin.data.MdFiles
 import com.sonnik.pin.data.PersonEntity
-import com.sonnik.pin.data.revived
+import com.sonnik.pin.data.settledToday
 import com.sonnik.pin.data.toMoment
 import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.CalendarEvent
@@ -59,11 +59,10 @@ class PinData(
      * только для показа, в файл ничего не пишется.
      */
     fun board(today: Long): TodayBoard {
-        // Зависшая «выполненной» периодическая показывается открытой на сегодняшнем повторе — телефон откроет её при переносе.
-        val dated = live.filter { it.dueDay != null }.map { it.revived(today) }
-        val snapshots = dated.mapNotNull { it.toSnapshot() }.map { s ->
-            Rollover.apply(s, today, byId[s.id]?.schedule)?.task ?: s
-        }
+        // Зависшая «выполненной» периодическая показывается открытой на сегодняшнем повторе — телефон откроет её при переносе;
+        // невыполненная с прошлых дней — перенесённой на сегодня. Расчёт общий (settledToday) — тот же, что в карточке и правке.
+        val dated = live.filter { it.dueDay != null }.map { it.settledToday(today) }
+        val snapshots = dated.mapNotNull { it.toSnapshot() }
         val doneRecurring = dated
             .filter { it.schedule != null && it.completedDay == today }
             .mapNotNull { e -> e.toSnapshot()?.copy(status = TaskStatus.DONE, currentDay = today, originalDay = today, rollovers = 0) }

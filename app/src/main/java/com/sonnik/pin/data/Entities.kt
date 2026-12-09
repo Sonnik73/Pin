@@ -198,6 +198,20 @@ fun EntryEntity.revived(today: Long): EntryEntity {
 }
 
 /**
+ * Запись на [today] — расчётом, без журнала (журнал пишет ночной перенос хранилища, а [Rollover.apply] там тот же):
+ * застрявшая «выполненной» периодическая открыта на ближайший повтор ([revived]), чек-лист повтора — с чистого листа
+ * ([withoutLeftoverChecks], а на новом повторе — [atOccurrence]), невыполненная с прошлых дней перенесена на сегодня.
+ * Одно место для всех, кто показывает и правит запись до того, как её перенесли: Windows читает файл, который переносит
+ * телефон; телефону с уже перенесёнными записями это ничего не меняет.
+ */
+fun EntryEntity.settledToday(today: Long): EntryEntity {
+    val settled = revived(today).withoutLeftoverChecks()
+    val snapshot = settled.toSnapshot() ?: return settled
+    val result = Rollover.apply(snapshot, today, settled.schedule) ?: return settled
+    return settled.atOccurrence(result.task)
+}
+
+/**
  * События журнала за переносы одной записи — по расчёту [result] ([Rollover.apply] от сохранённого состояния записи):
  * ROLLED на каждую ночь и MISSED на каждый повтор, закрытый следующим. Счётчик переносов идёт от сохранённого, обнуляясь
  * на пропущенных повторах. Праздник — событие, а не задача: в журнал и статистику не попадает.

@@ -52,6 +52,7 @@ import com.sonnik.pin.data.PinRepository
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Moments
 import com.sonnik.pin.engine.Search
+import com.sonnik.pin.engine.Tags
 import java.time.LocalDate
 
 private const val DAY_MS = 24L * 60 * 60 * 1000
@@ -254,7 +255,7 @@ private fun MomentDialog(
                 if (isPeriod && !ongoing) {
                     OutlinedTextField(
                         daysText,
-                        { t -> daysText = t.filter(Char::isDigit).take(4) },
+                        { t -> daysText = t.filter(Char::isDigit).take(Moments.DAYS_DIGITS) },
                         label = { Text("Сколько дней") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -294,7 +295,7 @@ private fun MomentDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = canSave, onClick = { onSave(title, body, day, end, PinRepository.parseTags(tags), Moments.groupName(group), running, remind) }) { Text("Сохранить") }
+            TextButton(enabled = canSave, onClick = { onSave(title, body, day, end, Tags.parse(tags), Moments.groupName(group), running, remind) }) { Text("Сохранить") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )

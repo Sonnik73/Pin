@@ -6,6 +6,9 @@ object Tags {
     fun normalize(tags: List<String>): String =
         tags.map { it.trim().removePrefix("#").trim().lowercase() }.filter { it.isNotEmpty() }.distinct().joinToString(",")
 
+    /** Метки из строки поля — как их разбирал редактор: через запятую, пробел или точку с запятой, «#» необязателен. */
+    fun parse(text: String): List<String> = text.split(',', ' ', ';').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() }
+
     private fun tokens(input: String) = input.split(',').map { it.trim().removePrefix("#").lowercase() }
 
     /** Подходящие теги для последнего слова: сначала начинающиеся с него, потом содержащие; уже введённые — нет. */

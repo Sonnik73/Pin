@@ -110,7 +110,7 @@ internal fun StatsPane(data: PinData, today: Long, onFocus: () -> Unit = {}) {
     val buckets = remember(summary, period) { Stats.buckets(summary.days, byMonth = period == Period.YEAR) }
     val stuck = remember(data, today) {
         data.entries.filter { !it.deleted && it.entryStatus == TaskStatus.OPEN && it.dueDay != null }
-            .map { Edits.rolled(it, today) }.filter { it.rollovers > 0 }.sortedByDescending { it.rollovers }.take(5)
+            .map { Edits.rolled(it, today) }.filter { it.rollovers > 0 }.sortedByDescending { it.rollovers }.take(Stats.STUCK_SHOWN)
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 900.dp).fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -160,7 +160,7 @@ internal fun StatsPane(data: PinData, today: Long, onFocus: () -> Unit = {}) {
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (summary.byTag.isNotEmpty()) StatCard("По тегам") {
-                        HBars(summary.byTag.take(8).map { (tag, n) -> (if (tag.isEmpty()) "без тега" else "#$tag") to n })
+                        HBars(summary.byTag.take(Stats.TAGS_SHOWN).map { (tag, n) -> (if (tag.isEmpty()) "без тега" else "#$tag") to n })
                     }
                     if (stuck.isNotEmpty()) StatCard("Самые «зависшие»") {
                         stuck.forEach { e ->
@@ -545,7 +545,7 @@ private fun MomentStatsBlock(moments: List<com.sonnik.pin.engine.Moments.Entry>,
             stats.next?.let { Line(it.title, MomentStatsText.ahead(it, today), it.id) }
             if (stats.years.isNotEmpty()) {
                 Section("По годам")
-                stats.years.take(8).forEach { Line(it.year.toString(), MomentStatsText.year(it)) }
+                stats.years.take(Stats.YEARS_SHOWN).forEach { Line(it.year.toString(), MomentStatsText.year(it)) }
             }
         }
         if (stats.groups.isNotEmpty()) Column(Modifier.weight(1f)) {

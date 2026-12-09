@@ -68,6 +68,11 @@ object Stats {
     /** Не задачи: праздники — события, привычки считаются отдельно ([Habits]). */
     val NOT_TASKS = setOf(EntryType.HOLIDAY, EntryType.HABIT)
 
+    /** Сколько строк показывают в «Итогах» на телефоне и на Windows — одни числа, чтобы экраны не расходились. */
+    const val STUCK_SHOWN = 5
+    const val TAGS_SHOWN = 8
+    const val YEARS_SHOWN = 8
+
     /**
      * Цифры по дням в отрезке [from]..[to].
      * [openByDay] — открытые сейчас задачи по дням (для сегодняшнего дня: что ещё запланировано, но не сделано).

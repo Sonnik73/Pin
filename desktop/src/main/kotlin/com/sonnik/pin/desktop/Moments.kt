@@ -32,6 +32,7 @@ import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Moments
 import com.sonnik.pin.engine.Search
+import com.sonnik.pin.engine.Tags
 import java.time.LocalDate
 
 /** Важные даты и периоды: по годам, новые сверху, поиск; под каждой — счётчик «прошло…». */
@@ -180,7 +181,7 @@ internal fun MomentContent(
                 if (error == null && day != null) {
                     onSave(
                         title, body, day, end,
-                        tags.split(',', ' ', ';').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() },
+                        Tags.parse(tags),
                         Moments.groupName(group),
                         running,
                         remind,
@@ -227,7 +228,7 @@ internal fun MomentContent(
                 OutlinedTextField(
                     daysText,
                     { t ->
-                        daysText = t.filter(Char::isDigit).take(4)
+                        daysText = t.filter(Char::isDigit).take(Moments.DAYS_DIGITS)
                         error = null
                         val n = daysText.toIntOrNull()?.takeIf { it in 1..Moments.MAX_PERIOD_DAYS }
                         if (day != null && n != null) endText = DateText.format(Moments.endOf(day, n))

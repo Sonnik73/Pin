@@ -18,9 +18,10 @@ import com.sonnik.pin.engine.TodayBoard
 object Assignments {
     /**
      * Одна строка в списке человека. [owner] — он отвечает за задачу целиком ([items] пуст: показывают саму задачу);
-     * иначе [items] — его пункты чужой задачи.
+     * иначе [items] — его пункты чужой задачи. [settled] — запись, досчитанная до сегодняшнего дня ([settledToday]): с неё
+     * берут снимок и пункты, пока файл переносит другой устройство; [entry] — запись как её откроют.
      */
-    class Item(val entry: EntryEntity, val owner: Boolean, val items: List<Markdown.Block.Task>)
+    class Item(val entry: EntryEntity, val owner: Boolean, val items: List<Markdown.Block.Task>, val settled: EntryEntity = entry)
 
     /**
      * Задачи человека по разделам «Сегодня». В каждом — тот же порядок, что и на «Сегодня»; пустой раздел не показывают.
@@ -52,21 +53,24 @@ object Assignments {
     fun sections(person: PersonEntity, people: List<PersonEntity>, entries: Iterable<EntryEntity>, today: Long): Sections =
         index(people, entries, today).sections(person)
 
+    /** Открытая задача и те, кто её выполняет: [entry] — ожившая на сегодня, [settled] — досчитанная до него ([settledToday]); [responsibles] отвечают за неё целиком, [owners] — её пункты (пункт → id человека). */
+    private class Open(val entry: EntryEntity, val settled: EntryEntity, val responsibles: Set<String>, val owners: List<Pair<Markdown.Block.Task, String>>)
+
     /**
      * Задачи всех людей, посчитанные одним проходом по записям, — для экрана, где нужны задачи не одного человека:
      * список «Люди» со счётчиком в каждой строке, карточка и открытый рядом список. Записи читаются и разбираются
      * один раз на смену данных, [counts] и [sections] дальше только раскладывают готовое. Строит [index]; сам проход
      * отложен до первого обращения — индекс держат наготове всё окно, а нужен он, лишь пока открыты «Люди», карточка или список.
      */
-    /** Открытая задача и те, кто её выполняет: [responsibles] отвечают за неё целиком, [owners] — её пункты (пункт → id человека). */
-    private class Open(val entry: EntryEntity, val responsibles: Set<String>, val owners: List<Pair<Markdown.Block.Task, String>>)
-
     class Index internal constructor(people: List<PersonEntity>, entries: Collection<EntryEntity>, private val today: Long) {
         /** Записи по id и открытые задачи — ожившие на [today], как их читают [counts] и [sections], — с исполнителями. */
         private val ready: Pair<Map<String, EntryEntity>, List<Open>> by lazy {
             val names = Names(people)
             val stored = entries.associateBy { it.id }
-            stored to stored.values.map { it.revived(today) }.filter { isOpenTask(it) }.map { Open(it, it.personIdList.toSet(), itemOwners(it, names)) }
+            stored to stored.values.map { it.revived(today) }.filter { isOpenTask(it) }.map { e ->
+                val settled = e.settledToday(today)
+                Open(e, settled, e.personIdList.toSet(), itemOwners(settled, names))
+            }
         }
 
         /** Сколько открытых задач у каждого человека (id → число) — то же, что [counts]. */
@@ -85,17 +89,15 @@ object Assignments {
         fun sections(person: PersonEntity): Sections {
             val (stored, open) = ready
             val items = of(person, open)
-            val dated = items.mapNotNull { item ->
-                val settled = item.entry.toSnapshot() ?: return@mapNotNull null
-                Line(stored.getValue(item.entry.id), Rollover.apply(settled, today, item.entry.schedule)?.task ?: settled, item.items)
-            }
+            // Запись в строке — та, что в файле (её и откроют); снимок и пункты — у записи, досчитанной до сегодня (settledToday).
+            val dated = items.mapNotNull { item -> Line(stored.getValue(item.entry.id), item.settled.toSnapshot() ?: return@mapNotNull null, item.items) }
             val board = TodayBoard.build(dated.map { it.task }, today, doneDayOf = { null }, upcomingDays = Int.MAX_VALUE)
             val lineOf = dated.associateBy { it.task.id }
             return Sections(
                 rolledOver = board.rolledOver.mapNotNull { lineOf[it.id] },
                 today = board.today.mapNotNull { lineOf[it.id] },
                 upcoming = board.upcoming.mapNotNull { lineOf[it.id] },
-                undated = items.filter { it.entry.dueDay == null }.map { Line(stored.getValue(it.entry.id), undated(it.entry), it.items) },
+                undated = items.filter { it.settled.dueDay == null }.map { Line(stored.getValue(it.entry.id), undated(it.entry), it.items) },
             )
         }
     }
@@ -179,7 +181,7 @@ object Assignments {
     /** Открытые задачи [person] по датам — просроченные вверху; в один день раньше идёт задача с более ранним временем. */
     fun of(person: PersonEntity, people: List<PersonEntity>, entries: Iterable<EntryEntity>): List<Item> {
         val names = Names(people)
-        return of(person, entries.filter { isOpenTask(it) }.map { Open(it, it.personIdList.toSet(), itemOwners(it, names)) })
+        return of(person, entries.filter { isOpenTask(it) }.map { Open(it, it, it.personIdList.toSet(), itemOwners(it, names)) })
     }
 
     private fun of(person: PersonEntity, open: List<Open>): List<Item> {
@@ -187,7 +189,7 @@ object Assignments {
         for (o in open) {
             val owner = person.id in o.responsibles
             val mine = o.owners.filter { it.second == person.id }.map { it.first }
-            if (owner || mine.isNotEmpty()) items += Item(o.entry, owner, if (owner) emptyList() else mine)
+            if (owner || mine.isNotEmpty()) items += Item(o.entry, owner, if (owner) emptyList() else mine, o.settled)
         }
         return sorted(items)
     }
