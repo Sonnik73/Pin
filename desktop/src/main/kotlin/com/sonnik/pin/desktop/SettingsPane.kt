@@ -1,8 +1,6 @@
 package com.sonnik.pin.desktop
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -46,18 +42,13 @@ import com.sonnik.pin.engine.Holidays
 import com.sonnik.pin.engine.ListColor
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
-import com.sonnik.pin.ui.ThemeMode
-import com.sonnik.pin.ui.ThemePalette
-import com.sonnik.pin.ui.staticColorScheme
 import java.io.File
 import java.util.Locale
 import javax.swing.JFileChooser
-import kotlinx.coroutines.launch
 
 private val RU = Locale.forLanguageTag("ru")
 // ---------- Настройки ----------
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsPane(
     path: String?,
@@ -75,216 +66,23 @@ internal fun SettingsPane(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             PaneHeader("Настройки", "Pin $APP_VERSION для Windows", null) {}
-            FieldLabel("Файл")
-            Card {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(path ?: "Не выбран", style = MaterialTheme.typography.bodyLarge)
-                        modified?.takeIf { it > 0 }?.let {
-                            Hint("Изменён " + java.time.format.DateTimeFormatter.ofPattern("d.MM.yyyy HH:mm").format(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault())))
-                        }
-                        Hint("Pin.zip — лучше в папке Google Диска, тогда тот же файл подключается на телефоне. Программа перечитывает его сама.")
-                        Hint("Копия всех данных хранится и на этом компьютере (" + LocalCopy.defaultDir().path + "): если общий файл недоступен, задачи видны и правятся, а правки уедут в файл, когда он вернётся.")
-                        offlineSince?.let {
-                            Text(
-                                "Нет связи с файлом с " + java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault())) +
-                                    " — работаю с копией на этом компьютере.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.tertiary,
-                            )
-                        }
-                    }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick = onChoose) { Text("Открыть…") }
-                        TextButton(onClick = onCreate) { Text("Новый файл…") }
-                    }
-                }
-            }
-            FieldLabel("Тема")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemeMode.entries.forEach { m ->
-                    FilterChip(selected = Appearance.mode == m, onClick = { Appearance.update(mode = m) }, label = { Text(m.title) })
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Чёрный фон в тёмной теме", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Switch(checked = Appearance.pureBlack, onCheckedChange = { Appearance.update(pureBlack = it) })
-            }
-            FieldLabel("Палитра")
-            val dark = isDark()
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                (ThemePalette.entries - ThemePalette.DYNAMIC).forEach { p ->
-                    val scheme = staticColorScheme(p, dark)
-                    val selected = Appearance.palette == p
-                    Column(
-                        Modifier.width(120.dp).clip(RoundedCornerShape(14.dp))
-                            .background(scheme.background)
-                            .border(if (selected) 3.dp else 1.dp, if (selected) scheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
-                            .clickable { Appearance.update(palette = p) }
-                            .padding(12.dp),
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(scheme.primary, scheme.tertiary, scheme.surfaceContainerHigh).forEach { c ->
-                                Box(Modifier.size(18.dp).clip(CircleShape).background(c))
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text(p.title, color = scheme.onBackground, style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            }
-            Hint("Оформление хранится на этом компьютере и в телефон не передаётся.")
-
+            FileCard(path, modified, offlineSince, onChoose, onCreate)
+            ThemeFields()
             if (data != null) {
-                FieldLabel("Списки")
-                Card {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val lists = data.lists.filter { !it.deleted }.sortedBy { it.sortOrder }
-                        if (lists.isEmpty()) Hint("Списков пока нет. Их можно создать здесь или строкой «@дом» в быстром добавлении.")
-                        lists.forEach { l ->
-                            val count = data.entries.count { !it.deleted && it.listId == l.id && it.entryStatus == com.sonnik.pin.engine.TaskStatus.OPEN }
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { listEditing = l.id }.padding(vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(Modifier.size(12.dp).clip(CircleShape).background(listColor(l.color)))
-                                Spacer(Modifier.width(12.dp))
-                                Text(l.name, modifier = Modifier.weight(1f))
-                                Text("открытых: $count", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        TextButton(onClick = { listEditing = "" }) { Text("+ Список") }
-                    }
-                }
-                FieldLabel("Праздники и журнал изменений")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { holidays = true }) { Text("Праздники…") }
-                    OutlinedButton(onClick = { changelog = true }) { Text("Что нового…") }
-                }
+                ListsFields(
+                    data,
+                    onEditList = { listEditing = it },
+                    onHolidays = { holidays = true },
+                    onChangelog = { changelog = true },
+                )
             }
 
-            FieldLabel("Новый день начинается в")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(0, 1, 2, 3, 4, 5, 6).forEach { h ->
-                    FilterChip(
-                        selected = DesktopPrefs.boundaryMinutes == h * 60,
-                        onClick = { DesktopPrefs.setBoundary(h * 60) },
-                        label = { Text("%d:00".format(h)) },
-                    )
-                }
-            }
-            Hint("Поставьте так же, как на телефоне (Настройки → «Граница дня»): до этого времени ещё «вчера», ночью ничего не переносится.")
+            DayBoundaryFields()
 
-            FieldLabel("Напоминания и запуск")
-            Card {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SwitchLine("Напоминания Windows", "Время задач, привычки, утренняя сводка с днями рождения — пока Pin запущен (можно в трее)", DesktopReminders.enabled) {
-                        DesktopReminders.switch(it)
-                    }
-                    SwitchLine(
-                        "Напоминания требуют действия",
-                        "Окно в углу экрана поверх всех программ не исчезает само: «Готово», «Через 10 мин» или «Закрыть». Выключено — обычные уведомления Windows, которые пропадают сами",
-                        DesktopReminders.sticky,
-                    ) { DesktopReminders.switchSticky(it) }
-                    var morning by remember { mutableStateOf(RuText.time(DesktopReminders.morningMinutes)) }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Утренняя сводка в", style = MaterialTheme.typography.bodyLarge)
-                        OutlinedTextField(
-                            morning,
-                            { v -> morning = v; DateText.parseTime(v)?.let(DesktopReminders::setMorning) },
-                            textStyle = fieldTextStyle,
-                            singleLine = true,
-                            isError = DateText.parseTime(morning) == null,
-                            modifier = Modifier.width(110.dp),
-                        )
-                    }
-                    SwitchLine("Закрывать в трей", "Крестик прячет окно, Pin остаётся в области уведомлений; выйти — правой кнопкой по значку", TrayMode.onClose) {
-                        TrayMode.set(it)
-                    }
-                    SwitchLine(
-                        "Запускать при входе в Windows",
-                        if (Autostart.exe != null) "Сразу в трей, без окна — чтобы напоминания приходили с утра" else "Доступно в установленной программе",
-                        Autostart.enabled,
-                        enabled = Autostart.exe != null,
-                    ) { Autostart.set(it) }
-                }
-            }
-            FieldLabel("Обновления")
-            Card {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SwitchLine("Проверять обновления", "Не чаще раза в 6 часов спросить GitHub, нет ли новой версии", UpdateCheck.enabled) { UpdateCheck.switch(it) }
-                    var checking by remember { mutableStateOf<String?>(null) }
-                    val scope = androidx.compose.runtime.rememberCoroutineScope()
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedButton(onClick = {
-                            checking = "Проверяю…"
-                            scope.launch {
-                                val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { UpdateCheck.check(force = true) }
-                                checking = if (found != null) "Есть новая версия ${found.version} — плашка вверху окна" else "У вас последняя версия ($APP_VERSION)"
-                            }
-                        }) { Text("Проверить сейчас") }
-                        checking?.let { Hint(it) }
-                    }
-                    if (Updater.canInstall) {
-                        SwitchLine(
-                            "Ставить обновление самому",
-                            "Скачает установщик и перезапустит программу, когда никто не работает в Pin: окно в трее и все правки записаны",
-                            UpdatePrefs.auto,
-                        ) { UpdatePrefs.switchAuto(it) }
-                        val folder = UpdatePrefs.folder(store?.path)
-                        var folderEditing by remember { mutableStateOf(false) }
-                        SwitchLine(
-                            "Обновляться по локальной сети",
-                            if (folder != null) "Кто скачает обновление первым, положит установщик в общую папку — остальные возьмут его из сети"
-                            else "Компьютеры в одной сети скачают обновление один раз: включите и укажите папку, которую видят все",
-                            folder != null,
-                        ) {
-                            if (it) folderEditing = true else UpdatePrefs.setFolder(null)
-                        }
-                        folder?.let {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    "Папка: ${it.path}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                TextButton(onClick = { folderEditing = true }) { Text("Сменить…") }
-                            }
-                        }
-                        if (folderEditing) {
-                            EditDialog("Общая папка обновлений", 320, onClose = { folderEditing = false }) {
-                                SharedFolderContent(
-                                    current = folder,
-                                    suggested = store?.path?.let { File(it).parentFile },
-                                    onClose = { folderEditing = false },
-                                    onSave = {
-                                        UpdatePrefs.setFolder(it)
-                                        Updater.share(store?.path)
-                                        folderEditing = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            ReminderSettings()
+            UpdateSettings(store)
 
-            FieldLabel("Функции")
-            Hint("Выключенное только прячется: данные остаются, включите — всё на месте. Хранится на этом компьютере.")
-            Card {
-                Column {
-                    DESKTOP_FEATURES.forEach { f ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(f.title, style = MaterialTheme.typography.bodyLarge)
-                                Text(f.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Switch(checked = f.on(), onCheckedChange = { DesktopFeatures.set(f, it) })
-                        }
-                    }
-                }
-            }
+            FeatureFields()
         }
     }
 
