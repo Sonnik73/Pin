@@ -57,21 +57,18 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon testReleaseUnitTest :desktop:test assembleRelease 2>&1 | tee build-output.txt
 
-      # Экранные тесты, которым нужны данные приложения (стопка карточки и списков, запрос на запуск), в общий прогон не входят:
-      # в одном JVM они мешают другим тестам Robolectric с настоящим приложением. Каждый идёт один — своим запуском.
-      - name: Screen test of the person's tasks
+      # Экранные тесты, которым нужны данные приложения (стопка карточки и списков, запрос на запуск, состояние вкладок), в общий
+      # прогон не входят: в одном JVM они мешают другим тестам Robolectric с настоящим приложением. Идут по требованию, и при
+      # PIN_UI=1 каждый класс выполняется в своём процессе (forkEvery = 1 в app/build.gradle.kts) — поэтому все одним запуском.
+      - name: Screen tests on demand
         env:
           PIN_UI: "1"
         run: |
           set -o pipefail
-          ./gradlew --no-daemon testReleaseUnitTest --tests 'com.sonnik.pin.ui.PersonTasksTest' 2>&1 | tee ui-output.txt
-
-      - name: Screen test of the launch intent
-        env:
-          PIN_UI: "1"
-        run: |
-          set -o pipefail
-          ./gradlew --no-daemon testReleaseUnitTest --tests 'com.sonnik.pin.ui.LaunchIntentTest' 2>&1 | tee -a ui-output.txt
+          ./gradlew --no-daemon testReleaseUnitTest \
+            --tests 'com.sonnik.pin.ui.PersonTasksTest' \
+            --tests 'com.sonnik.pin.ui.LaunchIntentTest' \
+            --tests 'com.sonnik.pin.ui.TabStateTest' 2>&1 | tee ui-output.txt
 
       # Снимки экранов — только при ручном запуске сборки, и отдельным запуском: ScreenshotTest вместе с PeoplePickerTest
       # в одном JVM падают (та же причина). Выходные файлы шага проверки перезаписывает — позже они не нужны.

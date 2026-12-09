@@ -44,6 +44,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,6 +109,9 @@ fun AppRoot(viewModel: PinViewModel) {
             var newDay by rememberSaveable { mutableLongStateOf(Long.MIN_VALUE) }
             var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
             var plansSection by rememberSaveable { mutableStateOf(PlansSection.PLANS) }
+            // Состояние каждой вкладки переживает уход с неё — на другую вкладку или на экран поверх (задача,
+            // настройки): прокрутка, свёрнутые разделы, месяц календаря и запрос поиска остаются, пока открыто окно.
+            val tabState = rememberSaveableStateHolder()
             // null — вкладки; "settings", "holidays", "person:<id>" ("person:" — новый человек).
             var screen by rememberSaveable { mutableStateOf<String?>(null) }
             // Откуда открыли журнал изменений — туда вернёт «назад»: из «Настроек» в настройки, после обновления — на экран, что был.
@@ -402,94 +406,98 @@ fun AppRoot(viewModel: PinViewModel) {
                             else -> Tab.TODAY
                         }
                         Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
-                            when (activeTab) {
-                                Tab.TODAY -> TodayScreen(
-                                    ui = state,
-                                    onOpen = ::open,
-                                    onAdd = { newDay = state.today; editorId = NEW },
-                                    onToggle = viewModel::setDone,
-                                    onSettings = { screen = SCREEN_SETTINGS },
-                                    onQuickAdd = viewModel::quickAdd,
-                                    onSearch = { screen = SCREEN_SEARCH },
-                                    onReview = { screen = SCREEN_REVIEW },
-                                    onHabitToggle = { viewModel.toggleHabit(it, state.today) },
-                                    onHabitOpen = { screen = SCREEN_HABIT + it },
-                                    focus = focusState,
-                                    onFocus = { screen = SCREEN_FOCUS },
-                                    onMatrix = { screen = SCREEN_MATRIX },
-                                    onArchive = { screen = SCREEN_ARCHIVE },
-                                    onTomorrow = { viewModel.review(it, ReviewAction.Keep(state.today + 1)) },
-                                    onFail = viewModel::fail,
-                                    onBodyChange = viewModel::setBody,
-                                )
-                                Tab.CALENDAR -> CalendarScreen(
-                                    ui = state,
-                                    doneBetween = viewModel::doneBetween,
-                                    onOpen = ::open,
-                                    onAdd = { newDay = it; editorId = NEW },
-                                    onToggle = viewModel::setDone,
-                                    onSettings = { screen = SCREEN_SETTINGS },
-                                    phoneEvents = { from, to -> com.sonnik.pin.data.PhoneCalendar.between(appContext, from, to) },
-                                    onPhoneEvent = { com.sonnik.pin.data.PhoneCalendar.open(appContext, it) },
-                                    onBodyChange = viewModel::setBody,
-                                    jumpTo = viewModel.calendarJump.collectAsStateWithLifecycle().value,
-                                    onJumped = { viewModel.calendarJump.value = null },
-                                )
-                                Tab.PEOPLE -> PeopleScreen(
-                                    ui = state,
-                                    onOpen = { screen = SCREEN_PERSON + it },
-                                    onAdd = { screen = SCREEN_PERSON },
-                                    onSettings = { screen = SCREEN_SETTINGS },
-                                    onShare = viewModel::sharePeople,
-                                    onImportFile = viewModel::loadPeopleFile,
-                                )
-                                Tab.STATS -> {
-                                    val events by viewModel.statEvents.collectAsStateWithLifecycle()
-                                    StatsScreen(
-                                        state,
-                                        events,
+                            // Состояние вкладки держится отдельным держателем над экранами: вкладки уходят из композиции и при открытии
+                            // экрана поверх, а вернуться нужно туда же — на тот же месяц, с тем же запросом поиска.
+                            tabState.SaveableStateProvider(activeTab.name) {
+                                when (activeTab) {
+                                    Tab.TODAY -> TodayScreen(
+                                        ui = state,
                                         onOpen = ::open,
+                                        onAdd = { newDay = state.today; editorId = NEW },
+                                        onToggle = viewModel::setDone,
                                         onSettings = { screen = SCREEN_SETTINGS },
+                                        onQuickAdd = viewModel::quickAdd,
+                                        onSearch = { screen = SCREEN_SEARCH },
+                                        onReview = { screen = SCREEN_REVIEW },
+                                        onHabitToggle = { viewModel.toggleHabit(it, state.today) },
+                                        onHabitOpen = { screen = SCREEN_HABIT + it },
+                                        focus = focusState,
+                                        onFocus = { screen = SCREEN_FOCUS },
+                                        onMatrix = { screen = SCREEN_MATRIX },
+                                        onArchive = { screen = SCREEN_ARCHIVE },
+                                        onTomorrow = { viewModel.review(it, ReviewAction.Keep(state.today + 1)) },
+                                        onFail = viewModel::fail,
+                                        onBodyChange = viewModel::setBody,
+                                    )
+                                    Tab.CALENDAR -> CalendarScreen(
+                                        ui = state,
+                                        doneBetween = viewModel::doneBetween,
+                                        onOpen = ::open,
+                                        onAdd = { newDay = it; editorId = NEW },
+                                        onToggle = viewModel::setDone,
+                                        onSettings = { screen = SCREEN_SETTINGS },
+                                        phoneEvents = { from, to -> com.sonnik.pin.data.PhoneCalendar.between(appContext, from, to) },
+                                        onPhoneEvent = { com.sonnik.pin.data.PhoneCalendar.open(appContext, it) },
+                                        onBodyChange = viewModel::setBody,
+                                        jumpTo = viewModel.calendarJump.collectAsStateWithLifecycle().value,
+                                        onJumped = { viewModel.calendarJump.value = null },
+                                    )
+                                    Tab.PEOPLE -> PeopleScreen(
+                                        ui = state,
+                                        onOpen = { screen = SCREEN_PERSON + it },
+                                        onAdd = { screen = SCREEN_PERSON },
+                                        onSettings = { screen = SCREEN_SETTINGS },
+                                        onShare = viewModel::sharePeople,
+                                        onImportFile = viewModel::loadPeopleFile,
+                                    )
+                                    Tab.STATS -> {
+                                        val events by viewModel.statEvents.collectAsStateWithLifecycle()
+                                        StatsScreen(
+                                            state,
+                                            events,
+                                            onOpen = ::open,
+                                            onSettings = { screen = SCREEN_SETTINGS },
+                                            onHabitOpen = { screen = SCREEN_HABIT + (it ?: "") },
+                                            onHabitToggle = { viewModel.toggleHabit(it, state.today) },
+                                            onFocus = { viewModel.focusTask.value = null; screen = SCREEN_FOCUS },
+                                        )
+                                    }
+                                    Tab.HABITS -> HabitsTabScreen(
+                                        state,
                                         onHabitOpen = { screen = SCREEN_HABIT + (it ?: "") },
                                         onHabitToggle = { viewModel.toggleHabit(it, state.today) },
                                         onFocus = { viewModel.focusTask.value = null; screen = SCREEN_FOCUS },
+                                        onSettings = { screen = SCREEN_SETTINGS },
                                     )
-                                }
-                                Tab.HABITS -> HabitsTabScreen(
-                                    state,
-                                    onHabitOpen = { screen = SCREEN_HABIT + (it ?: "") },
-                                    onHabitToggle = { viewModel.toggleHabit(it, state.today) },
-                                    onFocus = { viewModel.focusTask.value = null; screen = SCREEN_FOCUS },
-                                    onSettings = { screen = SCREEN_SETTINGS },
-                                )
-                                Tab.PLANS -> {
-                                    val plansOn = com.sonnik.pin.engine.Feature.PLANS !in disabled
-                                    val momentsOn = com.sonnik.pin.engine.Feature.MOMENTS !in disabled
-                                    val section = when {
-                                        !momentsOn -> PlansSection.PLANS
-                                        !plansOn -> PlansSection.MOMENTS
-                                        else -> plansSection
-                                    }
-                                    val switcher: (@Composable () -> Unit)? =
-                                        if (plansOn && momentsOn) ({ PlansSwitcher(section) { plansSection = it } }) else null
-                                    if (section == PlansSection.MOMENTS) {
-                                        MomentsScreen(
-                                            ui = state,
-                                            onSave = viewModel::saveMoment,
-                                            onDelete = viewModel::delete,
-                                            onSettings = { screen = SCREEN_SETTINGS },
-                                            switcher = switcher,
-                                        )
-                                    } else {
-                                        PlansScreen(
-                                            ui = state,
-                                            onSave = viewModel::savePlan,
-                                            onToTask = viewModel::planToTask,
-                                            onBodyChange = viewModel::setBody,
-                                            onDelete = viewModel::delete,
-                                            onSettings = { screen = SCREEN_SETTINGS },
-                                            switcher = switcher,
-                                        )
+                                    Tab.PLANS -> {
+                                        val plansOn = com.sonnik.pin.engine.Feature.PLANS !in disabled
+                                        val momentsOn = com.sonnik.pin.engine.Feature.MOMENTS !in disabled
+                                        val section = when {
+                                            !momentsOn -> PlansSection.PLANS
+                                            !plansOn -> PlansSection.MOMENTS
+                                            else -> plansSection
+                                        }
+                                        val switcher: (@Composable () -> Unit)? =
+                                            if (plansOn && momentsOn) ({ PlansSwitcher(section) { plansSection = it } }) else null
+                                        if (section == PlansSection.MOMENTS) {
+                                            MomentsScreen(
+                                                ui = state,
+                                                onSave = viewModel::saveMoment,
+                                                onDelete = viewModel::delete,
+                                                onSettings = { screen = SCREEN_SETTINGS },
+                                                switcher = switcher,
+                                            )
+                                        } else {
+                                            PlansScreen(
+                                                ui = state,
+                                                onSave = viewModel::savePlan,
+                                                onToTask = viewModel::planToTask,
+                                                onBodyChange = viewModel::setBody,
+                                                onDelete = viewModel::delete,
+                                                onSettings = { screen = SCREEN_SETTINGS },
+                                                switcher = switcher,
+                                            )
+                                        }
                                     }
                                 }
                             }
