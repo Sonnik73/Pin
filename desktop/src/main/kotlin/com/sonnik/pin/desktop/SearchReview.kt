@@ -160,10 +160,10 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
                 val task = taskCardOf(e, today)
                 if (task != null) {
                     // Открытая или выполненная задача — той же карточкой, что на «Сегодня»: галочка (у выполненной возвращает
-                    // в работу), меню, нажимаемые тег, список и метки людей. День — при каждой: список не разделён по дням.
-                    // Без дня написано «без даты»: нулевой день строки наружу не выходит.
+                    // в работу), меню, нажимаемые тег, список и метки людей. День — при каждой: список не разделён по дням
+                    // (у записи без дня карточка его не покажет). Без дня написано «без даты».
                     TaskCard(
-                        task, e, data, today, showDay = e.dueDay != null,
+                        task, e, data, today, showDay = true,
                         notes = buildList {
                             if (e.dueDay == null) add("без даты")
                             if (task.status == TaskStatus.DONE) e.completedDay?.let { add("выполнено " + RuText.relativeDayWithDate(it, today)) }

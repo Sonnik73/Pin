@@ -2,8 +2,10 @@ package com.sonnik.pin.data
 
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Markdown
+import com.sonnik.pin.engine.Matrix
 import com.sonnik.pin.engine.MdDoc
 import com.sonnik.pin.engine.Priority
+import com.sonnik.pin.engine.Quadrant
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.RuText
@@ -381,7 +383,7 @@ class AssignmentsTest {
         assertEquals("list:l1", EntryList.encode(home))
         assertEquals(home, EntryList.decode("list:l1"))
         assertNull(EntryList.decode("list:"))
-        assertNull(EntryList.decode("day:5"))
+        assertNull(EntryList.decode("week:5"))
         assertNull(EntryList.decode("работа"))
 
         val s = work.sections(entries, today)
@@ -437,5 +439,110 @@ class AssignmentsTest {
         assertEquals(TaskStatus.DONE, snapshot.status)
         assertEquals(0L, snapshot.currentDay)
         assertEquals(18 * 60, snapshot.timeMinutes)
+    }
+
+    @Test
+    fun `квадрант матрицы — задачи и планы поля в порядке матрицы, отставшая запись — как на сегодня`() {
+        val entries = listOf(
+            task("1", "Отчёт", day = today - 2, time = 9 * 60, priority = Priority.HIGH),
+            task("2", "Созвон", time = 11 * 60, priority = Priority.HIGH),
+            task("3", "Визит", day = today + 1, time = 8 * 60, priority = Priority.HIGH),
+            task("4", "Отпуск", day = today + 30, priority = Priority.HIGH),
+            task("5", "Позвонить", time = 12 * 60),
+            task("6", "Прочитать", day = today + 10),
+            task("7", "Идея").copy(type = EntryType.PLAN.name, dueDay = null),
+            // Выполненная сегодня остаётся в матрице до конца дня — случайную отметку легко снять.
+            task("8", "Сдано", day = today - 1).copy(status = TaskStatus.DONE.name, completedDay = today),
+            task("9", "Вчера сдано", day = today - 3).copy(status = TaskStatus.DONE.name, completedDay = today - 3),
+            // Дальний повтор периодической — не задача на сейчас: в матрице его нет.
+            task("10", "Зарядка", day = today + 5, rule = RepeatRule.Daily),
+            task("11", "Удалено").copy(deleted = true),
+            // Файл переносит телефон: застрявшая «выполненной» периодическая — открытая на сегодняшнем повторе.
+            task("12", "Приседания", day = today - 40, rule = RepeatRule.Daily).copy(status = TaskStatus.DONE.name),
+        )
+        val doNow = EntryList(EntryList.Kind.QUADRANT, "DO")
+
+        // Заголовок поля, код слоя и чтение обратно; чужого поля и не числа в дне не бывает.
+        assertEquals("Сделать сейчас", doNow.title(null))
+        assertEquals("quadrant:DO", EntryList.encode(doNow))
+        assertEquals(doNow, EntryList.decode("quadrant:DO"))
+        assertNull(EntryList.decode("quadrant:NOPE"))
+        assertNull(EntryList.decode("quadrant:"))
+        assertNull(EntryList.decode("day:завтра"))
+
+        // Список — ровно то, что лежит в поле матрицы, в её порядке: сначала не выполненные, затем по дню и времени.
+        val board = Matrix.build(matrixItems(entries, today), today)
+        for (q in Quadrant.entries) {
+            assertEquals(board.getValue(q).map { it.id }, EntryList(EntryList.Kind.QUADRANT, q.name).rows(entries, today).map { it.line.entry.id })
+        }
+        assertEquals(listOf("1", "2", "3"), doNow.rows(entries, today).map { it.line.entry.id })
+        assertEquals(listOf("5", "8"), EntryList(EntryList.Kind.QUADRANT, "QUICK").rows(entries, today).map { it.line.entry.id })
+        assertEquals(listOf("6", "7"), EntryList(EntryList.Kind.QUADRANT, "LATER").rows(entries, today).map { it.line.entry.id })
+        // «Планы» выключили — планов в поле нет.
+        assertEquals(listOf("6"), EntryList(EntryList.Kind.QUADRANT, "LATER").rows(entries, today, plansOn = false).map { it.line.entry.id })
+        // Строка несёт запись как её откроют и снимок для показа: у выполненной — статус выполнения.
+        assertEquals(entries[7], EntryList(EntryList.Kind.QUADRANT, "QUICK").rows(entries, today)[1].line.entry)
+        assertEquals(TaskStatus.DONE, EntryList(EntryList.Kind.QUADRANT, "QUICK").rows(entries, today)[1].line.task.status)
+        assertEquals(TaskStatus.OPEN, doNow.rows(entries, today)[0].line.task.status)
+        assertEquals(EntryType.PLAN, EntryList(EntryList.Kind.QUADRANT, "LATER").rows(entries, today)[1].line.task.type)
+        // Без досчёта переносов (телефон) застрявшая запись в матрицу не попадает; с ним (Windows) — открытой на сегодня.
+        assertTrue(EntryList(EntryList.Kind.QUADRANT, "QUICK").rows(entries, today).none { it.line.entry.id == "12" })
+        val quick = EntryList(EntryList.Kind.QUADRANT, "QUICK").rows(entries, today) { it.settledToday(today) }
+        assertEquals(listOf("5", "12", "8"), quick.map { it.line.entry.id })
+        assertEquals(entries[11], quick[1].line.entry)
+        assertEquals(TaskStatus.OPEN, quick[1].line.task.status)
+        assertEquals(today, quick[1].line.task.currentDay)
+        // Тег и список — списки с разделами: строк без разделов у них нет.
+        assertTrue(EntryList(EntryList.Kind.TAG, "работа").rows(entries, today).isEmpty())
+    }
+
+    @Test
+    fun `день календаря — задачи на этом дне и будущие повторы на него, панель дня считает тем же правилом`() {
+        val day = today + 3
+        val entries = listOf(
+            task("1", "Отчёт", day = day, time = 9 * 60),
+            task("2", "Визит", day = day, time = 8 * 60, priority = Priority.HIGH),
+            task("3", "Зарядка", day = today, rule = RepeatRule.Daily),
+            task("4", "Созвон", day = day + 1),
+            // По вторникам: на пятницу этого повтора нет.
+            task("5", "Совещание", day = today, rule = RepeatRule.Weekly(setOf(DayOfWeek.TUESDAY))),
+            task("6", "Праздник", day = day).copy(type = EntryType.HOLIDAY.name),
+            task("7", "Сдано", day = day).copy(status = TaskStatus.DONE.name),
+            task("8", "Удалено", day = day).copy(deleted = true),
+        )
+        val list = EntryList(EntryList.Kind.DAY, "$day")
+
+        // Заголовок — день недели и число; код слоя читается обратно, не число — не день.
+        assertEquals(RuText.headline(day), list.title(null))
+        assertEquals("day:$day", EntryList.encode(list))
+        assertEquals(list, EntryList.decode("day:$day"))
+        assertNull(EntryList.decode("day:"))
+
+        // Задачи дня — по важности и времени, как в панели; затем будущие повторы на этот день. Праздник, закрытая
+        // и удалённая — не задачи: в списке их нет.
+        val rows = list.rows(entries, today)
+        assertEquals(listOf("2", "1", "3"), rows.map { it.line.entry.id })
+        assertEquals(listOf(false, false, true), rows.map { it.projected })
+        // Стоящая на дне — снимок записи; повтор — на своём дне, без переносов, а запись в строке — как её откроют.
+        assertEquals(day, rows[0].line.task.currentDay)
+        assertEquals(8 * 60, rows[0].line.task.timeMinutes)
+        assertEquals(entries[2], rows[2].line.entry)
+        assertEquals(today, rows[2].line.entry.dueDay)
+        assertEquals(day, rows[2].line.task.currentDay)
+        assertEquals(0, rows[2].line.task.rollovers)
+        assertTrue(list.rows(entries, today).none { it.line.task.type == EntryType.HOLIDAY })
+
+        // Панель дня — то же правило на все записи с днём: праздник в панели остаётся, без вторника на пятницу.
+        val panel = openByDay(entries, day - 1, day + 1)
+        assertEquals(listOf("1", "2", "3", "6"), panel.getValue(day).map { it.entry.id })
+        assertEquals(listOf(false, false, true, false), panel.getValue(day).map { it.projected })
+        assertEquals(listOf("3"), panel.getValue(day - 1).map { it.entry.id })
+        assertEquals(listOf("3", "4"), panel.getValue(day + 1).map { it.entry.id })
+        // Счётчик «Задачи · N» — число задач в панели этого дня, и оно же — число строк списка.
+        assertEquals(panel.getValue(day).count { Assignments.isOpenTask(it.entry) }, rows.size)
+
+        // День без задач — пустой список; тег и список с разделами «Сегодня» разделов без строк не дают.
+        assertTrue(EntryList(EntryList.Kind.DAY, "${today - 10}").rows(entries, today).isEmpty())
+        assertTrue(EntryList(EntryList.Kind.TAG, "работа").sections(entries, today).all.isEmpty())
     }
 }

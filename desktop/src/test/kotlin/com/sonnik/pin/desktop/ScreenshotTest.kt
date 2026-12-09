@@ -154,6 +154,19 @@ class ScreenshotTest {
         shot("list_tasks", width = 620, height = 780) {
             TaskListContent(data, EntryList(EntryList.Kind.LIST, "lh").sections(data.entries, today), today, back = "← #работа", onBack = {}, emptyText = "")
         }
+        // Поле матрицы «Сделать быстро» — его задачи карточками «Сегодня» со звёздочкой важности, день при каждой; день
+        // календаря — задачи дня и будущие повторы на него. Строки считает то же правило, что матрицу и панель дня.
+        val none = com.sonnik.pin.data.Assignments.Sections(emptyList(), emptyList(), emptyList(), emptyList())
+        shot("quadrant_tasks", width = 620, height = 780) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalActions provides Actions(people = { data.people })) {
+                val list = EntryList(EntryList.Kind.QUADRANT, "QUICK")
+                TaskListContent(data, none, today, back = null, onBack = {}, emptyText = "", list = list, rows = list.rows(data.entries, today) { Edits.rolled(it, today) })
+            }
+        }
+        shot("day_tasks", width = 620, height = 780) {
+            val list = EntryList(EntryList.Kind.DAY, "${today + 2}")
+            TaskListContent(data, none, today, back = null, onBack = {}, emptyText = "", list = list, rows = list.rows(data.entries, today) { Edits.rolled(it, today) })
+        }
         shot("editor", width = 620, height = 1100) {
             editor(data, EditTarget("1", today))
         }

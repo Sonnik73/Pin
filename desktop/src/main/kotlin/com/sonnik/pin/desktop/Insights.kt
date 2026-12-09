@@ -55,7 +55,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sonnik.pin.data.toMoment
+import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.data.JournalEvent
+import com.sonnik.pin.data.matrixItems
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.Focus
@@ -269,27 +271,17 @@ private fun HBars(items: List<Pair<String, Int>>) {
 
 // ---------- Матрица Эйзенхауэра ----------
 
-/** Открытые задачи и планы для матрицы — с досчитанным переносом. */
-internal fun PinData.matrixItems(today: Long): List<MatrixItem> = entries
-    .filter { !it.deleted && !it.disabled && (it.entryStatus == TaskStatus.OPEN || (it.entryStatus == TaskStatus.DONE && it.completedDay == today)) }
-    .filter {
-        when (it.entryType) {
-            EntryType.ONE_TIME, EntryType.RECURRING -> it.dueDay != null
-            EntryType.PLAN -> true
-            else -> false
-        }
-    }
-    .map { Edits.rolled(it, today) }
-    .map { MatrixItem(it.id, it.entryType, it.dueDay, it.entryPriority, it.rollovers, it.timeMinutes, done = it.entryStatus == TaskStatus.DONE) }
+/** Открытые задачи и планы для матрицы — с досчитанным переносом. Отбор общий с телефоном и со списком квадранта ([matrixItems]). */
+internal fun PinData.matrixItems(today: Long): List<MatrixItem> = matrixItems(entries.map { Edits.rolled(it, today) }, today)
 
-/** Матрица: срочно — сегодня, завтра и перенесённое; важно — высокий приоритет. Звёздочка меняет важность. */
+/** Матрица: срочно — сегодня, завтра и перенесённое; важно — высокий приоритет. Звёздочка меняет важность, заголовок поля открывает его задачи списком. */
 @Composable
 internal fun MatrixPane(data: PinData, today: Long, onImportant: (String, Boolean) -> Unit) {
     val board = remember(data, today) { Matrix.build(data.matrixItems(today), today) }
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Матрица Эйзенхауэра", style = MaterialTheme.typography.headlineLarge)
         Text(
-            "Срочно — на сегодня, завтра или перенесённое. Важно — высокий приоритет: ☆ делает задачу важной.",
+            "Срочно — на сегодня, завтра или перенесённое. Важно — высокий приоритет: ☆ делает задачу важной. Заголовок поля открывает его задачи списком.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -314,9 +306,14 @@ private fun QuadrantCard(q: Quadrant, items: List<MatrixItem>, data: PinData, to
     }.let { Color(if (dark) it.dark else it.light) }
     Surface(color = base.copy(alpha = if (dark) 0.16f else 0.10f), shape = RoundedCornerShape(16.dp), modifier = modifier.fillMaxHeight()) {
         Column(Modifier.padding(top = 12.dp)) {
-            Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Заголовок поля — вход в окно списка его задач строками «Сегодня»: счётчик в нём тот же, что и в списке.
+            Row(
+                Modifier.fillMaxWidth().clickable { actions.openEntryList(EntryList(EntryList.Kind.QUADRANT, q.name)) }.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(q.title, style = MaterialTheme.typography.titleMedium, color = base, modifier = Modifier.weight(1f))
                 Text("${items.count { !it.done }}", style = MaterialTheme.typography.titleMedium, color = base)
+                Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
             }
             Text(q.hint, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp))
             if (items.isEmpty()) {

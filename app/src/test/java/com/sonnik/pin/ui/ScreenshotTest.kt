@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sonnik.pin.MainActivity
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.data.JournalEntity
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.data.PinRepository
@@ -355,6 +356,30 @@ class ScreenshotTest {
         shot("9_people") { PeopleScreen(full, {}, {}, {}) }
         shot("10_person") { PersonScreen(anyas, "p1", { _, _, _, _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, {}) }
         shot("34_person_tasks") { personTasks() }
+        // Поле матрицы «Сделать быстро» и день календаря — списки без разделов «Сегодня»: строки считает то же правило,
+        // что матрицу и панель дня; у каждой строки поля — звёздочка важности.
+        val quadrantTasks: @Composable () -> Unit = {
+            val list = EntryList(EntryList.Kind.QUADRANT, "QUICK")
+            androidx.compose.runtime.CompositionLocalProvider(LocalPeople provides known) {
+                RowListScreen(
+                    listed, "МАТРИЦА", "Сделать быстро", groups = listOf(RowGroup(null, list.rows(listed.entries.values, listed.today))), hint = "Срочно, не важно.",
+                    look = { RowLook(trailing = { ImportanceStar(false) {} }) }, emptyText = "", onBack = {}, onOpen = {}, onToggle = { _, _ -> },
+                )
+            }
+        }
+        shot("43_quadrant_tasks") { quadrantTasks() }
+        val dayTasks: @Composable () -> Unit = {
+            val list = EntryList(EntryList.Kind.DAY, "$today")
+            val rows = list.rows(full.entries.values, full.today)
+            val projected = rows.filter { it.projected }.map { it.line.entry.id }.toSet()
+            RowListScreen(
+                full, "ДЕНЬ", list.title(null),
+                groups = listOf(RowGroup("Задачи", rows.filter { it.line.entry.id !in projected }), RowGroup("Будущие повторы", rows.filter { it.line.entry.id in projected })),
+                look = { task -> if (task.id in projected) RowLook(canToggle = false, notes = listOf("будущий повтор")) else RowLook() },
+                emptyText = "", onBack = {}, onOpen = {}, onToggle = { _, _ -> },
+            )
+        }
+        shot("44_day_tasks") { dayTasks() }
         shot("11_plans") { PlansScreen(full, { _, _, _, _, _ -> }, { _, _, _, _, _, _, _ -> }, {}, {}, expandedIds = setOf("pl1")) }
         val stats = (0 until 30).flatMap { i ->
             val d = today - i

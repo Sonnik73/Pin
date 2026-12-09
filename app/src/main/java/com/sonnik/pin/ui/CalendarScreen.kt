@@ -72,12 +72,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import com.sonnik.pin.data.toMoment
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.data.JournalEntity
+import com.sonnik.pin.data.openByDay
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
-import com.sonnik.pin.engine.TaskStatus
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 
@@ -219,6 +220,21 @@ fun CalendarScreen(
                     Text(" Задача")
                 }
             }
+            // Задачи дня — списком строк «Сегодня» ([ListStack]): панель показывает день одним взглядом — события телефона,
+            // праздники и выполненное вперемешку, — а список даёт задачи дня с галочкой, свайпами и «Не получилось». Вход стоит
+            // над списком панели: виден, как только панель открылась, каким бы длинным ни был день. Счётчик считает то же
+            // правило, что панель и список; без задач строки нет.
+            val openList = LocalEntryLists.current
+            val dayTasks = remember(ui, selected) { EntryList(EntryList.Kind.DAY, "$selected").rows(ui.entries.values, ui.today).size }
+            if (dayTasks > 0) {
+                Row(
+                    Modifier.fillMaxWidth().clickable(onClickLabel = "Открыть задачи дня") { openList(EntryList(EntryList.Kind.DAY, "$selected").code()) }.padding(start = 20.dp, end = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Задачи · $dayTasks", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             val dayItems = items[selected].orEmpty()
             val dayPhone = phone[selected].orEmpty()
             LazyColumn(Modifier.fillMaxWidth().heightIn(min = peek), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -296,19 +312,10 @@ private fun itemsByDay(ui: PinUi, done: List<JournalEntity>, from: Long, to: Lon
     fun add(day: Long, item: DayItem) {
         if (day in from..to) result.getOrPut(day) { ArrayList() } += item
     }
-    for (entry in ui.entries.values) {
-        if (entry.disabled) continue
-        val due = entry.dueDay ?: continue
-        if (entry.entryStatus == TaskStatus.OPEN) {
-            add(due, DayItem.Open(entry))
-            val schedule = entry.schedule
-            if (schedule != null) {
-                val start = maxOf(entry.originalDay ?: due, due)
-                for (d in RepeatRule.occurrences(schedule.rule, schedule.anchor, maxOf(start + 1, from), to)) {
-                    add(d, DayItem.Projected(entry))
-                }
-            }
-        }
+    // Открытая запись — на своём дне, периодическая — ещё и будущими повторами. То же правило, что считает задачи дня
+    // для списка «Задачи · N» ([EntryList.rows]): панель и счётчик не разойдутся.
+    for ((day, placed) in openByDay(ui.entries.values, from, to)) {
+        for (p in placed) add(day, if (p.projected) DayItem.Projected(p.entry) else DayItem.Open(p.entry))
     }
     // Важные даты «каждый год/месяц/неделю» — в их дни, как дни рождения.
     for (entry in ui.entries.values) {

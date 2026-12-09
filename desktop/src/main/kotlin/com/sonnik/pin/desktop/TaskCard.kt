@@ -75,6 +75,8 @@ internal fun TaskCard(
     focusMenu: Boolean = true,
     /** Дополнительные сведения в строке — после дня, времени и повтора, перед тегами (поиск: «выполнено вчера»). */
     notes: List<String> = emptyList(),
+    /** Звёздочка важности в конце строки — только в списке квадранта матрицы: [Boolean] — важна ли задача сейчас; переносит её в другое поле, как звёздочка в самом поле. */
+    importance: Boolean? = null,
 ) {
     val actions = LocalActions.current
     val done = task.status == TaskStatus.DONE
@@ -109,12 +111,22 @@ internal fun TaskCard(
                         color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
                     )
+                    // Звёздочка важности — в списке квадранта матрицы: та же, что в самом поле, переносит задачу между полями.
+                    if (importance != null) {
+                        Text(
+                            if (importance) "★" else "☆",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clip(CircleShape).clickable { actions.setImportant(entry, !importance) }.padding(horizontal = 8.dp),
+                        )
+                    }
                     if (menu.isNotEmpty()) MoreMenu(menu)
                 }
                 // Тег и список в карточке ведут своими задачами строками «Сегодня» (окно списка); остальное в строке сведений — только текст.
                 val meta = buildList<Meta> {
                     list?.let { add(Meta("● " + it.name, listColor(it.color)) { actions.openEntryList(EntryList(EntryList.Kind.LIST, it.id)) }) }
-                    if (showDay) add(Meta(RuText.relativeDayWithDate(task.currentDay, today)))
+                    // День — только у записи с днём: у снимка записи без дня день нулевой (1970 год).
+                    if (showDay && entry.dueDay != null) add(Meta(RuText.relativeDayWithDate(task.currentDay, today)))
                     task.timeMinutes?.let { add(Meta(RuText.time(it))) }
                     if (task.priority == Priority.HIGH && !done) add(Meta("важно", MaterialTheme.colorScheme.primary))
                     if (task.rollovers > 0) add(Meta(RuText.rollovers(task.rollovers), MaterialTheme.colorScheme.tertiary))

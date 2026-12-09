@@ -4,6 +4,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,12 +16,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -34,24 +38,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sonnik.pin.data.EntryList
+import com.sonnik.pin.data.matrixItems
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Matrix
 import com.sonnik.pin.engine.MatrixItem
 import com.sonnik.pin.engine.Quadrant
 import com.sonnik.pin.engine.RuText
-import com.sonnik.pin.engine.TaskStatus
 
-/** Открытые задачи и планы — то, что раскладывается по матрице. */
-fun PinUi.matrixItems(): List<MatrixItem> = entries.values
-    .filter { !it.disabled && (it.entryStatus == TaskStatus.OPEN || (it.entryStatus == TaskStatus.DONE && it.completedDay == today)) }
-    .filter {
-        when (it.entryType) {
-            EntryType.ONE_TIME, EntryType.RECURRING -> it.dueDay != null
-            EntryType.PLAN -> true
-            else -> false
-        }
-    }
-    .map { MatrixItem(it.id, it.entryType, it.dueDay, it.entryPriority, it.rollovers, it.timeMinutes, done = it.entryStatus == TaskStatus.DONE) }
+/** Открытые задачи и планы — то, что раскладывается по матрице; правило общее с Windows ([matrixItems]) и со списком квадранта. */
+fun PinUi.matrixItems(): List<MatrixItem> = matrixItems(entries.values, today)
 
 /** Матрица Эйзенхауэра: срочно — сегодня, завтра и перенесённое; важно — высокий приоритет. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,6 +58,8 @@ fun MatrixScreen(
     onToggle: (String, Boolean) -> Unit,
     onImportant: (String, Boolean) -> Unit,
     onClose: () -> Unit,
+    /** Хост плашек («Выполнено · Отменить» после отметки в строке) — общий с «Сегодня»; без него плашка ждала бы другого экрана. */
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val plansOn = com.sonnik.pin.engine.Feature.PLANS.on()
     val board = remember(ui, plansOn) { Matrix.build(ui.matrixItems().filter { plansOn || it.type != EntryType.PLAN }, ui.today) }
@@ -74,12 +72,13 @@ fun MatrixScreen(
             )
         },
     ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
         Column(
-            Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp, vertical = 4.dp),
+            Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "Срочно — на сегодня, завтра и перенесённое. Важно — ★ (высокий приоритет). Звёздочка переносит задачу между полями.",
+                "Срочно — на сегодня, завтра и перенесённое. Важно — ★ (высокий приоритет). Звёздочка переносит задачу между полями, заголовок поля открывает его задачи списком.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),
@@ -90,6 +89,8 @@ fun MatrixScreen(
                     QuadrantCard(right, board.getValue(right), ui, onOpen, onToggle, onImportant, Modifier.weight(1f))
                 }
             }
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
@@ -120,10 +121,16 @@ private fun QuadrantCard(
     val (bg, fg) = quadrantColors(q)
     Surface(color = bg, contentColor = fg, shape = RoundedCornerShape(16.dp), modifier = modifier.fillMaxSize()) {
         Column(Modifier.padding(top = 10.dp)) {
-            // Число — отдельно справа, чтобы при переносе заголовка не уезжало на свою строку.
-            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.Top) {
+            // Заголовок поля — вход в список его задач строками «Сегодня» ([ListStack]): счётчик в нём тот же, что и в списке,
+            // их считает одно правило. Число — отдельно справа, чтобы при переносе заголовка не уезжало на свою строку.
+            val openList = LocalEntryLists.current
+            Row(
+                Modifier.fillMaxWidth().clickable(onClickLabel = "Открыть списком") { openList(EntryList(EntryList.Kind.QUADRANT, q.name).code()) }.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
                 Text(q.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("${items.count { !it.done }}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 6.dp))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp, top = 1.dp))
             }
             Text(q.hint, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 12.dp))
             if (items.isEmpty()) {
@@ -159,17 +166,22 @@ private fun QuadrantCard(
                                 Text(meta.joinToString(" · "), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        val important = q.important
-                        IconButton(onClick = { onImportant(item.id, !important) }, modifier = Modifier.size(36.dp)) {
-                            Text(
-                                if (important) "★" else "☆",
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.semantics { contentDescription = if (important) "Сделать не важной" else "Сделать важной" },
-                            )
-                        }
+                        ImportanceStar(q.important, { onImportant(item.id, it) })
                     }
                 }
             }
         }
+    }
+}
+
+/** Звёздочка важности — переносит задачу между полями матрицы; стоит в строке поля и в строке его списка ([RowListScreen]). */
+@Composable
+internal fun ImportanceStar(important: Boolean, onToggle: (Boolean) -> Unit) {
+    IconButton(onClick = { onToggle(!important) }, modifier = Modifier.size(36.dp)) {
+        Text(
+            if (important) "★" else "☆",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { contentDescription = if (important) "Сделать не важной" else "Сделать важной" },
+        )
     }
 }

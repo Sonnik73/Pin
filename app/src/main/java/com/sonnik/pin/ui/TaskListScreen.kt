@@ -38,19 +38,27 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sonnik.pin.data.Assignments
+import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.EntryList
+import com.sonnik.pin.engine.EntryType
+import com.sonnik.pin.engine.Feature
+import com.sonnik.pin.engine.Quadrant
+import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.TaskSnapshot
+import java.time.LocalDate
 
 /**
- * Открыть список задач слоем над экраном: тег («#работа») или список («Дом») в строке задачи ведут их задачами строками
- * «Сегодня». Как именно открывать, решает экран ([AppRoot]); строка только просит ([TaskRow]).
- * Аргумент — код слоя: [EntryList.encode] для тега и списка, «[PERSON_LAYER]<id>» для человека.
+ * Открыть список задач слоем над экраном: тег («#работа») или список («Дом») в строке задачи, заголовок поля матрицы, строка
+ * «Задачи · N» в панели дня ведут своими задачами строками «Сегодня». Как именно открывать, решает экран ([AppRoot]); место,
+ * откуда открыли, только просит ([TaskRow], [MatrixScreen], [CalendarScreen]).
+ * Аргумент — код слоя: [EntryList.encode] для тега, списка, квадранта и дня, «[PERSON_LAYER]<id>» для человека.
  */
 val LocalEntryLists = compositionLocalOf<(String) -> Unit> { {} }
 
-/** Слой «задачи человека» в стопке списков; тег и список хранятся своим кодом ([EntryList.encode]). */
+/** Слой «задачи человека» в стопке списков; тег, список, квадрант и день хранятся своим кодом ([EntryList.encode]). */
 internal const val PERSON_LAYER = "person:"
 
-/** Код слоя для тега или списка — таким его передают [LocalEntryLists]. */
+/** Код слоя для списка — таким его передают [LocalEntryLists]. */
 internal fun EntryList.code(): String = EntryList.encode(this)
 
 /** Слой, закрытый другим сверху: пока тот не закроется, его не видят ни TalkBack (семантика снята), ни фокус с клавиатуры. */
@@ -58,34 +66,22 @@ internal fun Modifier.covered(covered: Boolean): Modifier =
     if (!covered) this else clearAndSetSemantics { }.focusProperties { canFocus = false }
 
 /**
- * Задачи строками «Сегодня» — общий экран для любого их набора: задачи человека ([PersonTasksScreen]), тега, списка.
- * Какие задачи и по каким разделам — общее с Windows правило ([Assignments]); здесь только показ: те же разделы и строки,
- * что на «Сегодня» ([section], [TaskRow]). Открытые только: отмеченная уходит в выполненные, как с «Сегодня». Чужая задача,
- * где у человека часть пунктов, раскрыта сразу — его дело видно без нажатия.
- *
- * Лежит над тем, откуда его открыли, — карточкой человека ([PersonStack]) или экраном ([ListStack]); задача, открытая
- * из списка, — над списком.
+ * Рамка экрана списка: подпись и заголовок, «Назад», пустое состояние и «Не получилось» с вопросом. [content] получает
+ * отступы окна и готовое «Не получилось» и рисует строки.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TaskListScreen(
-    ui: PinUi,
-    /** Строка над заголовком — какой это список: «ЗАДАЧИ», «ТЕГ», «СПИСОК». */
+private fun ListFrame(
     caption: String,
     title: String,
-    sections: Assignments.Sections,
+    empty: Boolean,
     /** Что сказать, когда задач нет. */
     emptyText: String,
     onBack: () -> Unit,
-    onOpen: (String) -> Unit,
-    onToggle: (String, Boolean) -> Unit,
-    onBodyChange: (String, String) -> Unit = { _, _ -> },
-    /** Свайп влево — на завтра. */
-    onTomorrow: (String) -> Unit = {},
     /** «Не получилось выполнить» — у задач на сегодня и раньше. */
-    onFail: (String) -> Unit = {},
+    onFail: (String) -> Unit,
+    content: @Composable (padding: PaddingValues, fail: (TaskSnapshot, EntryEntity) -> Unit) -> Unit,
 ) {
-    val expandedIds = remember(sections) { sections.all.filter { it.items.isNotEmpty() }.map { it.entry.id }.toSet() }
     val fail = failWithConfirm(onFail)
     // Экран под списком остаётся как был, но его поле больше не в фокусе — клавиатура закрывается и не заслоняет список.
     val focus = LocalFocusManager.current
@@ -115,19 +111,104 @@ internal fun TaskListScreen(
             )
         },
     ) { padding ->
-        if (sections.all.isEmpty()) {
+        if (empty) {
             Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(emptyText, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 96.dp)) {
-                section("Перенесённые", sections.rolledOver.map { it.task }, ui, onOpen, onToggle, onBodyChange, expandedIds, accent = true, onTomorrow = onTomorrow, onFail = fail)
-                section("На сегодня", sections.today.map { it.task }, ui, onOpen, onToggle, onBodyChange, expandedIds, onTomorrow = onTomorrow, onFail = fail)
-                // «Скоро» здесь за любую дальность — день при каждой задаче. Выключатель «Скоро» про неделю внизу «Сегодня»
-                // и на список не влияет: без будущих задач он не был бы всем, что открытых по этому списку.
-                section("Скоро", sections.upcoming.map { it.task }, ui, onOpen, onToggle, onBodyChange, expandedIds, showDay = true)
-                // Без дня задачу из списка не закрывают (правилам нечего закрывать) — строка открывает её и уносит «на завтра».
-                section("Без даты", sections.undated.map { it.task }, ui, onOpen, onToggle, onBodyChange, expandedIds, hint = NO_DATE_HINT, onTomorrow = onTomorrow)
+            content(padding, fail)
+        }
+    }
+}
+
+/**
+ * Задачи строками «Сегодня» — общий экран для любого их набора: задачи человека ([PersonTasksScreen]), тега, списка.
+ * Какие задачи и по каким разделам — общее с Windows правило ([Assignments]); здесь только показ: те же разделы и строки,
+ * что на «Сегодня» ([section], [TaskRow]). Открытые только: отмеченная уходит в выполненные, как с «Сегодня». Чужая задача,
+ * где у человека часть пунктов, раскрыта сразу — его дело видно без нажатия.
+ *
+ * Лежит над тем, откуда его открыли, — карточкой человека ([PersonStack]) или экраном ([ListStack]); задача, открытая
+ * из списка, — над списком.
+ */
+@Composable
+internal fun TaskListScreen(
+    ui: PinUi,
+    /** Строка над заголовком — какой это список: «ЗАДАЧИ», «ТЕГ», «СПИСОК». */
+    caption: String,
+    title: String,
+    sections: Assignments.Sections,
+    /** Что сказать, когда задач нет. */
+    emptyText: String,
+    onBack: () -> Unit,
+    onOpen: (String) -> Unit,
+    onToggle: (String, Boolean) -> Unit,
+    onBodyChange: (String, String) -> Unit = { _, _ -> },
+    /** Свайп влево — на завтра. */
+    onTomorrow: (String) -> Unit = {},
+    /** «Не получилось выполнить» — у задач на сегодня и раньше. */
+    onFail: (String) -> Unit = {},
+) {
+    val expandedIds = remember(sections) { sections.all.filter { it.items.isNotEmpty() }.map { it.entry.id }.toSet() }
+    ListFrame(caption, title, sections.all.isEmpty(), emptyText, onBack, onFail) { padding, fail ->
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 96.dp)) {
+            section("Перенесённые", sections.rolledOver.map { it.task }, ui, onOpen, onToggle, onBodyChange, expandedIds, accent = true, onTomorrow = onTomorrow, onFail = fail)
+            section("На сегодня", sections.today.map { it.task }, ui, onOpen, onToggle, onBodyChange, expandedIds, onTomorrow = onTomorrow, onFail = fail)
+            // «Скоро» здесь за любую дальность — день при каждой задаче. Выключатель «Скоро» про неделю внизу «Сегодня»
+            // и на список не влияет: без будущих задач он не был бы всем, что открытых по этому списку.
+            section("Скоро", sections.upcoming.map { it.task }, ui, onOpen, onToggle, onBodyChange, expandedIds, showDay = true)
+            // Без дня задачу из списка не закрывают (правилам нечего закрывать) — строка открывает её и уносит «на завтра».
+            section("Без даты", sections.undated.map { it.task }, ui, onOpen, onToggle, onBodyChange, expandedIds, hint = NO_DATE_HINT, onTomorrow = onTomorrow)
+        }
+    }
+}
+
+/**
+ * Часть списка без разделов «Сегодня»: строки в порядке правила; [title] = null — без заголовка. [showDay] — день при каждой
+ * строке: нужен, когда дни разные (квадрант), и лишний, когда все строки — один день (его пишет заголовок).
+ */
+internal class RowGroup(val title: String?, val rows: List<EntryList.Row>, val showDay: Boolean = false)
+
+/**
+ * Список без разделов «Сегодня» — квадрант матрицы и день календаря: строки в том порядке, как их считают матрица и календарь
+ * ([EntryList.rows]), день при каждой — список не разделён по дням. Те же строки, что на «Сегодня» ([TaskLine]), только
+ * показанные группами ([groups]) — с заголовком или без. [look] — что строка может сверх обычного: звёздочка важности в
+ * списке квадранта, «нельзя отметить» у плана и будущего повтора; [hint] — над первыми строками.
+ *
+ * Открытые только, кроме выполненной сегодня в матрице: она остаётся на месте до конца дня, и галочка её возвращает.
+ */
+@Composable
+internal fun RowListScreen(
+    ui: PinUi,
+    caption: String,
+    title: String,
+    groups: List<RowGroup>,
+    look: (TaskSnapshot) -> RowLook = { RowLook() },
+    hint: String? = null,
+    /** Что сказать, когда строк нет. */
+    emptyText: String,
+    onBack: () -> Unit,
+    onOpen: (String) -> Unit,
+    onToggle: (String, Boolean) -> Unit,
+    onBodyChange: (String, String) -> Unit = { _, _ -> },
+    /** Свайп влево — на завтра. */
+    onTomorrow: (String) -> Unit = {},
+    /** «Не получилось выполнить» — у задач на сегодня и раньше. */
+    onFail: (String) -> Unit = {},
+) {
+    ListFrame(caption, title, groups.all { it.rows.isEmpty() }, emptyText, onBack, onFail) { padding, fail ->
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 96.dp)) {
+            hint?.let {
+                item(key = "hint") {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 4.dp, bottom = 2.dp),
+                    )
+                }
+            }
+            groups.forEach { group ->
+                section(group.title, group.rows.map { it.line.task }, ui, onOpen, onToggle, onBodyChange, emptySet(), showDay = group.showDay, onTomorrow = onTomorrow, onFail = fail, look = look)
             }
         }
     }
@@ -137,14 +218,15 @@ internal fun TaskListScreen(
 internal const val NO_DATE_HINT = "День не поставлен — отметить нельзя. Откройте задачу и выберите день или смахните влево: на завтра."
 
 /**
- * Стопка списков над экраном — то, что открыли из строк задач: тег или список на «Сегодня» и в списке человека, метка «👤»
- * в таком списке. Открыт верхний слой; «Назад» снимает его и возвращает к прежнему. Экран под стопкой остаётся в композиции
- * (недописанное в карточке человека никуда не девается), но закрыт для TalkBack и клавиатуры — его закрывает [AppRoot].
- * Задача, открытая из списка, — быстрой правкой или редактором над стопкой; плашки («Выполнено · Отменить») — здесь же.
+ * Стопка списков над экраном — то, что открыли из строк и заголовков: тег или список на «Сегодня» и в списке человека, метка
+ * «👤» в таком списке, поле матрицы, задачи дня из панели календаря. Открыт верхний слой; «Назад» снимает его и возвращает
+ * к прежнему. Экран под стопкой остаётся в композиции (недописанное в карточке человека никуда не девается), но закрыт для
+ * TalkBack и клавиатуры — его закрывает [AppRoot]. Задача, открытая из списка, — быстрой правкой или редактором над стопкой;
+ * плашки («Выполнено · Отменить») — здесь же.
  *
- * [layers] — что открыто, снизу вверх: код тега или списка ([EntryList.encode]) либо «person:<id>»; удалённого человека
- * [AppRoot] из стопки убирает. [state] держит состояние каждого слоя (место прокрутки, раскрытые описания), пока он
- * закрыт другим слоем или задачей из него.
+ * [layers] — что открыто, снизу вверх: код списка ([EntryList.encode] — тег, список, квадрант, день) либо «person:<id>»;
+ * удалённого человека [AppRoot] из стопки убирает. [state] держит состояние каждого слоя (место прокрутки, раскрытые
+ * описания), пока он закрыт другим слоем или задачей из него.
  */
 @Composable
 internal fun ListStack(
@@ -158,6 +240,8 @@ internal fun ListStack(
     onBodyChange: (String, String) -> Unit,
     onTomorrow: (String) -> Unit,
     onFail: (String) -> Unit,
+    /** Звёздочка важности в списке квадранта — переносит задачу в другое поле матрицы. */
+    onImportant: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     val shown = layers.lastOrNull() ?: return
     // Метка человека в строке ведёт другим слоем сюда же, а не карточкой под стопкой: до неё сквозь списки не добраться,
@@ -167,36 +251,93 @@ internal fun ListStack(
     val people = LocalPeople.current
     val openOther by rememberUpdatedState { id: String -> openList(PERSON_LAYER + id) }
     val listed = remember(people) { people.opening { id -> openOther(id) } }
+    val plansOn = Feature.PLANS.on()
     CompositionLocalProvider(LocalPeople provides listed) {
         Box(Modifier.fillMaxSize()) {
             key(shown) {
                 state.SaveableStateProvider(shown) {
                     val list = EntryList.decode(shown)
-                    if (list == null) {
-                        PersonTasksScreen(ui, shown.removePrefix(PERSON_LAYER), onBack = onBack, onOpen = onOpen, onToggle = onToggle, onBodyChange = onBodyChange, onTomorrow = onTomorrow, onFail = onFail)
-                    } else {
-                        // Записи читаются один раз на смену данных и на смену списка.
-                        val sections = remember(ui, list) { list.sections(ui.entries.values, ui.today) }
-                        val listName = ui.listsById[list.id]?.name
-                        val emptyText = when {
-                            list.kind == EntryList.Kind.TAG -> "Задач с тегом #${list.id} нет.\nТеги ставят в задаче — поле «Теги через запятую»."
-                            // Список удалили с другого устройства, пока его слой открыт: вместе с ним задачи лишились списка.
-                            listName == null -> "Этот список удалили — задач в нём больше нет."
-                            else -> "Задач в списке «$listName» нет.\nСписок выбирают в задаче — строка «Список»."
+                    when {
+                        list == null -> PersonTasksScreen(ui, shown.removePrefix(PERSON_LAYER), onBack = onBack, onOpen = onOpen, onToggle = onToggle, onBodyChange = onBodyChange, onTomorrow = onTomorrow, onFail = onFail)
+                        // Поле матрицы и день календаря — списки без разделов «Сегодня»: какие строки и в каком порядке, считает
+                        // то же правило, что матрицу и панель дня ([EntryList.rows]).
+                        list.kind == EntryList.Kind.QUADRANT || list.kind == EntryList.Kind.DAY -> {
+                            // Записи читаются один раз на смену данных и на смену списка.
+                            val rows = remember(ui, list, plansOn) { list.rows(ui.entries.values, ui.today, plansOn) }
+                            if (list.kind == EntryList.Kind.QUADRANT) {
+                                val quadrant = Quadrant.entries.first { it.name == list.id }
+                                val important = quadrant.important
+                                RowListScreen(
+                                    ui = ui,
+                                    caption = "МАТРИЦА",
+                                    title = quadrant.title,
+                                    groups = listOf(RowGroup(null, rows, showDay = true)),
+                                    // Подсказка поля — как в матрице, с заглавной буквы.
+                                    hint = quadrant.hint.replaceFirstChar { it.uppercase() },
+                                    // План отмечать нельзя — только открыть, и дня у него может не быть; у каждой строки звёздочка, как в самом поле.
+                                    look = { task ->
+                                        RowLook(
+                                            canToggle = if (task.type == EntryType.PLAN) false else null,
+                                            notes = if (task.type == EntryType.PLAN) listOf("💡 план") else emptyList(),
+                                            trailing = { ImportanceStar(important) { onImportant(task.id, it) } },
+                                        )
+                                    },
+                                    emptyText = if (quadrant == Quadrant.DO) "Пусто — хорошо." else "В этом поле матрицы ничего нет.",
+                                    onBack = onBack,
+                                    onOpen = onOpen,
+                                    onToggle = onToggle,
+                                    onBodyChange = onBodyChange,
+                                    onTomorrow = onTomorrow,
+                                    onFail = onFail,
+                                )
+                            } else {
+                                val projected = rows.filter { it.projected }.map { it.line.entry.id }.toSet()
+                                // Год в заголовке — только чужой: своего читают по календарю.
+                                val otherYear = LocalDate.ofEpochDay(list.day).year != LocalDate.ofEpochDay(ui.today).year
+                                RowListScreen(
+                                    ui = ui,
+                                    caption = "ДЕНЬ",
+                                    title = RuText.headline(list.day, year = otherYear),
+                                    groups = listOf(
+                                        RowGroup("Задачи", rows.filter { it.line.entry.id !in projected }),
+                                        RowGroup("Будущие повторы", rows.filter { it.line.entry.id in projected }),
+                                    ),
+                                    // Повтор ещё не начался: строка только показывает его в этот день.
+                                    look = { task -> if (task.id in projected) RowLook(canToggle = false, notes = listOf("будущий повтор")) else RowLook() },
+                                    emptyText = "В этот день задач нет.",
+                                    onBack = onBack,
+                                    onOpen = onOpen,
+                                    onToggle = onToggle,
+                                    onBodyChange = onBodyChange,
+                                    onTomorrow = onTomorrow,
+                                    onFail = onFail,
+                                )
+                            }
                         }
-                        TaskListScreen(
-                            ui = ui,
-                            caption = if (list.kind == EntryList.Kind.TAG) "ТЕГ" else "СПИСОК",
-                            title = list.title(listName),
-                            sections = sections,
-                            emptyText = emptyText,
-                            onBack = onBack,
-                            onOpen = onOpen,
-                            onToggle = onToggle,
-                            onBodyChange = onBodyChange,
-                            onTomorrow = onTomorrow,
-                            onFail = onFail,
-                        )
+                        else -> {
+                            // Записи читаются один раз на смену данных и на смену списка.
+                            val sections = remember(ui, list) { list.sections(ui.entries.values, ui.today) }
+                            val listName = ui.listsById[list.id]?.name
+                            val emptyText = when {
+                                list.kind == EntryList.Kind.TAG -> "Задач с тегом #${list.id} нет.\nТеги ставят в задаче — поле «Теги через запятую»."
+                                // Список удалили с другого устройства, пока его слой открыт: вместе с ним задачи лишились списка.
+                                listName == null -> "Этот список удалили — задач в нём больше нет."
+                                else -> "Задач в списке «$listName» нет.\nСписок выбирают в задаче — строка «Список»."
+                            }
+                            TaskListScreen(
+                                ui = ui,
+                                caption = if (list.kind == EntryList.Kind.TAG) "ТЕГ" else "СПИСОК",
+                                title = list.title(listName),
+                                sections = sections,
+                                emptyText = emptyText,
+                                onBack = onBack,
+                                onOpen = onOpen,
+                                onToggle = onToggle,
+                                onBodyChange = onBodyChange,
+                                onTomorrow = onTomorrow,
+                                onFail = onFail,
+                            )
+                        }
                     }
                 }
             }

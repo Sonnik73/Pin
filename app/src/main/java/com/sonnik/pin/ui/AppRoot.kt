@@ -413,6 +413,7 @@ fun AppRoot(viewModel: PinViewModel) {
                         onToggle = viewModel::setDone,
                         onImportant = viewModel::setImportant,
                         onClose = { screen = null },
+                        snackbar = snackbar,
                     )
                     current == SCREEN_ARCHIVE -> allEntries(com.sonnik.pin.engine.SearchState.DONE)
                     current == SCREEN_SEARCH -> allEntries(com.sonnik.pin.engine.SearchState.ALL)
@@ -549,6 +550,7 @@ fun AppRoot(viewModel: PinViewModel) {
                         onBodyChange = viewModel::setBody,
                         onTomorrow = { viewModel.review(it, ReviewAction.Keep(state.today + 1)) },
                         onFail = viewModel::fail,
+                        onImportant = viewModel::setImportant,
                     )
                 }
             }

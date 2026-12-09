@@ -208,9 +208,9 @@ internal fun HabitTodayRow(entry: EntryEntity, done: Boolean, streak: Int, onTog
     }
 }
 
-/** Раздел со строками задач. [expandedIds] — какие раскрыты сразу (в списке человека — чужие задачи с его пунктами); [hint] — пояснение под заголовком, когда у раздела свои правила; [focusMenu] — есть ли в меню строки «⏱ Фокус по задаче» (в окне списка задач человека его нет, как на телефоне: он сменил бы вкладку под этим окном и закрыл карточку). */
+/** Раздел со строками задач. [title] = null — строки без заголовка (поле матрицы). [expandedIds] — какие раскрыты сразу (в списке человека — чужие задачи с его пунктами); [hint] — пояснение над строками, когда у раздела свои правила; [focusMenu] — есть ли в меню строки «⏱ Фокус по задаче» (в окне списка задач человека его нет, как на телефоне: он сменил бы вкладку под этим окном и закрыл карточку). [canToggle] — можно ли отметить строку (план и будущий повтор не отмечают); [notes] — дополнение к сведениям строки; [importance] — звёздочка важности в каждой строке (список квадранта матрицы). */
 internal fun androidx.compose.foundation.lazy.LazyListScope.section(
-    title: String,
+    title: String?,
     tasks: List<TaskSnapshot>,
     data: PinData,
     today: Long,
@@ -220,27 +220,34 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.section(
     expandedIds: Set<String> = emptySet(),
     hint: String? = null,
     focusMenu: Boolean = true,
+    canToggle: (TaskSnapshot) -> Boolean = { true },
+    /** Дополнение к сведениям строки — у каждой своё (план, будущий повтор). */
+    notes: (TaskSnapshot) -> List<String> = { emptyList() },
+    importance: Boolean? = null,
 ) {
     if (tasks.isEmpty()) return
-    item(key = "h:$title") {
-        SectionTitle(
-            (if (onCollapse != null) (if (collapsed) "▸ " else "▾ ") else "") + "$title · ${tasks.size}",
-            if (title == "Перенесённые") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-            onClick = onCollapse?.let { { it(title) } },
-        )
+    val key = title ?: "rows"
+    if (title != null) {
+        item(key = "h:$title") {
+            SectionTitle(
+                (if (onCollapse != null) (if (collapsed) "▸ " else "▾ ") else "") + "$title · ${tasks.size}",
+                if (title == "Перенесённые") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                onClick = onCollapse?.let { { it(title) } },
+            )
+        }
     }
     if (collapsed) return
     hint?.let {
-        item(key = "hint:$title") {
-            Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 28.dp, end = 24.dp, top = 2.dp, bottom = 4.dp)) {
+        item(key = "hint:$key") {
+            Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 28.dp, end = 24.dp, top = if (title == null) 12.dp else 2.dp, bottom = 4.dp)) {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
-    items(tasks, key = { "$title:${it.id}" }) { task ->
+    items(tasks, key = { "$key:${it.id}" }) { task ->
         val entry = data.byId[task.id] ?: return@items
         Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp)) {
-            TaskCard(task, entry, data, today, showDay, startExpanded = task.id in expandedIds, focusMenu = focusMenu)
+            TaskCard(task, entry, data, today, showDay, canToggle = canToggle(task), startExpanded = task.id in expandedIds, focusMenu = focusMenu, notes = notes(task), importance = importance)
         }
     }
 }

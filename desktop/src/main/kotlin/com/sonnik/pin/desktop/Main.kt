@@ -472,10 +472,13 @@ internal fun PinMainWindow(
                     personToOpen = id
                 }
             },
-            // Тег или список в строке задачи — окном списков; тот же список, что уже открыт наверху, вторым слоем не кладётся.
+            // Тег, список, квадрант матрицы или день — окном списков; тот же список, что уже открыт наверху, вторым слоем не кладётся.
             openEntryList = { list ->
                 val code = EntryList.encode(list)
                 listStack = if (listStack.lastOrNull() == code) listStack else listStack + code
+            },
+            setImportant = { e, important ->
+                store.commit { Edits.setPriority(it, e.id, if (important) Priority.HIGH else Priority.NORMAL, System.currentTimeMillis()) }
             },
             printPerson = { id ->
                 // Лист — по данным на момент нажатия: что ушло на принтер, то и на бумаге. Те же задачи, что в списке
@@ -561,9 +564,7 @@ internal fun PinMainWindow(
                         tab == Tab.MOMENTS -> MomentsPane(data, today, store)
                         tab == Tab.SEARCH -> SearchPane(data, today, searchState, searchKey)
                         tab == Tab.STATS -> StatsPane(data, today, onFocus = { tab = Tab.FOCUS })
-                        tab == Tab.MATRIX -> MatrixPane(data, today) { id, important ->
-                            store.commit { Edits.setPriority(it, id, if (important) Priority.HIGH else Priority.NORMAL, System.currentTimeMillis()) }
-                        }
+                        tab == Tab.MATRIX -> MatrixPane(data, today, onImportant = { id, important -> data.byId[id]?.let { actions.setImportant(it, important) } })
                         tab == Tab.FOCUS -> FocusPane(data, today, focusTimer)
                         tab == Tab.HABITS -> HabitsPane(data, today, store)
                         // Карточка уже открыта и просят другого человека — его список ложится следующим слоем того же окна;

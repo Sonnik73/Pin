@@ -235,7 +235,8 @@ object Assignments {
     fun counts(people: List<PersonEntity>, entries: Iterable<EntryEntity>, today: Long): Map<String, Int> =
         index(people, entries, today).counts()
 
-    private fun isOpenTask(e: EntryEntity): Boolean =
+    /** Открытая разовая или периодическая задача — не удалённая и не выключенная; планы, праздники и привычки — не задачи. */
+    fun isOpenTask(e: EntryEntity): Boolean =
         !e.deleted && !e.disabled && e.entryStatus == TaskStatus.OPEN && (e.entryType == EntryType.ONE_TIME || e.entryType == EntryType.RECURRING)
 
     /** Пункты задачи с тем, кто их выполняет: строка чекбокса → id человека. Имён в строке может быть несколько — строка достаётся каждому. */

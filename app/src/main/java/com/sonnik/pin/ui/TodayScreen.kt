@@ -261,10 +261,20 @@ fun TodayScreen(
 
 }
 
-/** Раздел «Сегодня»: прилипающий заголовок со счётом и строки задач. В списках (человека, тега, списка) — те же разделы и строки. */
+/** Как строка выглядит в своём списке сверх обычного: [canToggle] = null — как всегда (задача с днём), иначе — можно ли её отметить; [notes] — дополнение к сведениям; [trailing] — действие в конце строки перед «Не получилось» (звёздочка важности в списке квадранта). */
+internal class RowLook(
+    val canToggle: Boolean? = null,
+    val notes: List<String> = emptyList(),
+    val trailing: (@Composable () -> Unit)? = null,
+)
+
+/**
+ * Раздел со строками задач: прилипающий заголовок со счётом ([title] = null — строки без заголовка) и строки. На «Сегодня»,
+ * в списках (человека, тега, списка) — те же разделы и строки; [look] — что строка может сверх обычного.
+ */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 internal fun LazyListScope.section(
-    title: String,
+    title: String?,
     tasks: List<TaskSnapshot>,
     ui: PinUi,
     onOpen: (String) -> Unit,
@@ -276,35 +286,41 @@ internal fun LazyListScope.section(
     collapsible: Boolean = false,
     collapsed: Boolean = false,
     onCollapse: (String) -> Unit = {},
-    /** Пояснение под заголовком — когда у раздела свои правила (у «Без даты» в списке человека). */
+    /** Пояснение над строками — когда у раздела свои правила (у «Без даты» в списке человека). */
     hint: String? = null,
     onTomorrow: (String) -> Unit = {},
     /** Кнопка «Не получилось выполнить» — только у открытых задач на сегодня и раньше. */
     onFail: (TaskSnapshot, EntryEntity) -> Unit = { _, _ -> },
+    look: (TaskSnapshot) -> RowLook = { RowLook() },
 ) {
     if (tasks.isEmpty()) return
+    val prefix = title ?: "rows"
     // Заголовок прилипает к верху, пока листаешь его раздел.
-    stickyHeader(key = "header-$title") {
-        Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
-            SectionHeader(title, tasks.size, accent, collapsible, collapsed, onToggle = { onCollapse(title) })
+    if (title != null) {
+        stickyHeader(key = "header-$title") {
+            Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+                SectionHeader(title, tasks.size, accent, collapsible, collapsed, onToggle = { onCollapse(title) })
+            }
         }
     }
     if (collapsed) return
     hint?.let {
-        item(key = "hint-$title") {
+        item(key = "hint-$prefix") {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 22.dp, end = 22.dp, bottom = 2.dp))
         }
     }
-    items(tasks, key = { "$title-${it.id}" }) { task ->
-        TaskLine(task, ui, showDay, expandedIds, Modifier.animateItem(), onOpen, onToggle, onBodyChange, onTomorrow, onFail)
+    items(tasks, key = { "$prefix-${it.id}" }) { task ->
+        val l = look(task)
+        TaskLine(task, ui, showDay, expandedIds, Modifier.animateItem(), onOpen, onToggle, onBodyChange, onTomorrow, onFail, notes = l.notes, canToggle = l.canToggle, trailing = l.trailing)
     }
 }
 
 /**
  * Строка задачи в любом списке — с галочкой, свайпами и «Не получилось»: одна и та же на «Сегодня», в списках (человека,
- * тега, списка) и в поиске. [modifier] — от списка (плавный переезд между разделами). Без дня задачу правила закрыть
- * не могут (не с чего снять снимок выполнения): такая строка только открывается и уходит «на завтра» — с днём она
- * станет как все. «Не получилось выполнить» — только у открытых задач на сегодня и раньше.
+ * тега, списка), в поиске, в списке квадранта и дня. [modifier] — от списка (плавный переезд между разделами). Без дня задачу
+ * правила закрыть не могут (не с чего снять снимок выполнения): такая строка только открывается и уходит «на завтра» — с днём
+ * она станет как все. «Не получилось выполнить» — только у открытых задач на сегодня и раньше. [canToggle] = false — строку
+ * не отмечают (план, будущий повтор): ни галочки, ни свайпа вправо, ни «Не получилось»; [trailing] — действие в конце строки.
  */
 @Composable
 internal fun TaskLine(
@@ -320,10 +336,15 @@ internal fun TaskLine(
     onFail: (TaskSnapshot, EntryEntity) -> Unit = { _, _ -> },
     /** Дополнительные сведения в строке — когда список не разделён по дням (поиск: «выполнено вчера»). */
     notes: List<String> = emptyList(),
+    canToggle: Boolean? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val entry = ui.entries[task.id] ?: return
     val done = task.status == TaskStatus.DONE
-    val checkable = entry.dueDay != null
+    // Без дня задачу правила закрыть не могут (не с чего снять снимок выполнения).
+    val checkable = canToggle ?: (entry.dueDay != null)
+    // День в списке, не разделённом по дням, — только у записи с днём: у снимка записи без дня день нулевой (1970 год).
+    val dayShown = showDay && entry.dueDay != null
     // Свайпы: вправо — готово, влево — на завтра.
     Box(modifier) {
         SwipeTask(
@@ -335,7 +356,7 @@ internal fun TaskLine(
                 task,
                 entry,
                 ui.today,
-                showDay,
+                dayShown,
                 entry.listId?.takeIf { com.sonnik.pin.engine.Feature.LISTS !in LocalDisabledFeatures.current }?.let { ui.listsById[it] },
                 onOpen = { onOpen(task.id) },
                 onToggle = { onToggle(task.id, it) },
@@ -344,6 +365,7 @@ internal fun TaskLine(
                 canToggle = checkable,
                 onFail = if (done || !checkable || task.currentDay > ui.today) null else ({ onFail(task, entry) }),
                 notes = notes,
+                trailing = trailing,
             )
         }
     }
@@ -415,6 +437,8 @@ internal fun TaskRow(
     onFail: (() -> Unit)? = null,
     /** Дополнительные сведения в строке — после дня, времени и повтора, перед тегами (поиск: «выполнено вчера»). */
     notes: List<String> = emptyList(),
+    /** Действие в конце строки перед «Не получилось» — звёздочка важности в списке квадранта матрицы. */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val realDone = task.status == TaskStatus.DONE
     // Отметка: галочка и зачёркивание сразу, а в «Выполнено» задача уезжает через мгновение.
@@ -447,7 +471,7 @@ internal fun TaskRow(
     ) {
     Column {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 4.dp, end = if (onFail != null) 4.dp else 14.dp, top = 4.dp, bottom = 4.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 4.dp, end = if (onFail != null || trailing != null) 4.dp else 14.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Место галочки пустое: название стоит там же, где у остальных строк раздела.
@@ -502,6 +526,7 @@ internal fun TaskRow(
                 }
             }
         }
+        trailing?.invoke()
         // «Не получилось выполнить»: вторая круглая кнопка, зеркально галочке слева.
         if (onFail != null) FailButton(onFail)
     }
