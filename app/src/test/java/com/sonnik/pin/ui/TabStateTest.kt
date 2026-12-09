@@ -40,8 +40,10 @@ class TabStateTest {
     val rule: TestRule = screen ?: TestRule { base, _ -> base }
 
     /** Пункт нижней панели — единственный «Сегодня» с состоянием «выбран». */
+    private val selectable = SemanticsMatcher("выбираемый") { it.config.contains(SemanticsProperties.Selected) }
+
     private fun tab(compose: AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>, title: String) =
-        compose.onNode(hasText(title) and SemanticsMatcher("выбираемый") { it.config.contains(SemanticsProperties.Selected) })
+        compose.onNode(hasText(title) and selectable)
 
     /** Кнопка «Сегодня» в календаре: появляется, только когда календарь ушёл с сегодняшнего месяца или дня. */
     private fun backToToday(compose: AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>) =
@@ -51,6 +53,10 @@ class TabStateTest {
     fun `вкладка помнит месяц календаря, пока открыта другая вкладка или экран поверх`() {
         assumeTrue(onDemand)
         val compose = requireNotNull(screen)
+
+        // Приложение рисует вкладки, когда данные загружены; на медленной машине это дольше, чем занимает запуск правила.
+        val calendarTab = hasText("Календарь") and selectable
+        compose.waitUntil(15_000) { compose.onAllNodes(calendarTab).fetchSemanticsNodes().isNotEmpty() }
 
         tab(compose, "Календарь").performClick()
         compose.onNodeWithContentDescription("Следующий месяц").assertExists()
