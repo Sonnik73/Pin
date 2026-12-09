@@ -90,18 +90,45 @@ object Assignments {
             val items = of(person, open)
             // Запись в строке — та, что в файле (её и откроют); снимок и пункты — у записи, досчитанной до сегодня (settledToday).
             val dated = items.mapNotNull { item -> Line(stored.getValue(item.entry.id), item.settled.toSnapshot() ?: return@mapNotNull null, item.items) }
-            val board = TodayBoard.build(dated.map { it.task }, today, doneDayOf = { null }, upcomingDays = Int.MAX_VALUE)
-            val lineOf = dated.associateBy { it.task.id }
-            return Sections(
-                rolledOver = board.rolledOver.mapNotNull { lineOf[it.id] },
-                today = board.today.mapNotNull { lineOf[it.id] },
-                upcoming = board.upcoming.mapNotNull { lineOf[it.id] },
-                undated = items.filter { it.settled.dueDay == null }.map { Line(stored.getValue(it.entry.id), undated(it.entry), it.items) },
-            )
+            val undated = items.filter { it.settled.dueDay == null }.map { Line(stored.getValue(it.entry.id), undated(it.entry), it.items) }
+            return layOut(dated, undated, today)
         }
     }
 
     fun index(people: List<PersonEntity>, entries: Iterable<EntryEntity>, today: Long): Index = Index(people, entries.toList(), today)
+
+    /**
+     * Открытые задачи, подошедшие под [pick], по разделам «Сегодня» — правило то же, что в списке человека ([Index.sections]):
+     * так показывают задачи тега и списка ([EntryList]). Открытость — у ожившей на [today] записи ([revived]:
+     * застрявшая «выполненной» периодическая считается открытой, как на «Сегодня»), снимок — у досчитанной ([settledToday]);
+     * строка списка несёт запись как её откроют.
+     */
+    fun picked(entries: Iterable<EntryEntity>, today: Long, pick: (EntryEntity) -> Boolean): Sections {
+        val dated = ArrayList<Line>()
+        val undated = ArrayList<Line>()
+        for (e in entries) {
+            // Отбор — по ожившей записи и до полного досчёта: переносы и чистый чек-лист не меняют, подошла ли задача
+            // (тег и список в них не участвуют), а стоят работы — их делает только подошедшим.
+            val live = e.revived(today)
+            if (!isOpenTask(live) || !pick(live)) continue
+            val settled = live.settledToday(today)
+            val snapshot = settled.toSnapshot()
+            if (snapshot == null) undated += Line(e, undated(settled), emptyList()) else dated += Line(e, snapshot, emptyList())
+        }
+        return layOut(dated, undated, today)
+    }
+
+    /** Разложить датированные строки по разделам «Сегодня» (порядок внутри разделов задаёт [TodayBoard.build]); задачи без даты — своим разделом в конце. */
+    private fun layOut(dated: List<Line>, undated: List<Line>, today: Long): Sections {
+        val board = TodayBoard.build(dated.map { it.task }, today, doneDayOf = { null }, upcomingDays = Int.MAX_VALUE)
+        val lineOf = dated.associateBy { it.task.id }
+        return Sections(
+            rolledOver = board.rolledOver.mapNotNull { lineOf[it.id] },
+            today = board.today.mapNotNull { lineOf[it.id] },
+            upcoming = board.upcoming.mapNotNull { lineOf[it.id] },
+            undated = undated,
+        )
+    }
 
     /**
      * Имена живых людей без регистра и «ё» → id. Такое имя носит один человек — упоминание обозначает его;

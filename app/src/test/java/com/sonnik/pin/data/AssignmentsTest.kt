@@ -351,4 +351,68 @@ class AssignmentsTest {
         assertEquals(index.sections(anya).all.map { it.entry.id }, index.sections(anya).all.map { it.entry.id })
         assertEquals(mapOf("a" to 2, "b" to 4), index.counts())
     }
+
+    @Test
+    fun `задачи тега и списка — по тем же разделам и в том же порядке, что список человека, только подошедшие`() {
+        val entries = listOf(
+            task("1", "Отчёт", day = today - 3, personId = "a").copy(tags = "работа,срочное", listId = "l1"),
+            task("2", "Ремонт", day = today - 1, time = 18 * 60, personId = "a").copy(tags = "дом", listId = "l1"),
+            task("3", "Созвон", time = 9 * 60, personId = "a").copy(tags = "работа", listId = "l1"),
+            task("4", "Лампа", day = today + 1, time = 12 * 60, personId = "a").copy(tags = "дом"),
+            task("5", "Отпуск", day = today + 40, personId = "a").copy(tags = "работа"),
+            task("6", "Идея", personId = "a").copy(tags = "работа,дом", dueDay = null),
+            // Файл переносит телефон: застрявшую «выполненной» периодическую список считает открытой, как «Сегодня».
+            task("7", "Зарядка", day = today - 40, rule = RepeatRule.Daily, personId = "a").copy(tags = "работа", status = TaskStatus.DONE.name),
+            task("8", "Сдано", day = today - 1, personId = "a").copy(tags = "работа", status = TaskStatus.DONE.name),
+            task("9", "Удалено", day = today - 1, personId = "a").copy(tags = "дом", deleted = true),
+            task("10", "План", personId = "a").copy(tags = "работа", type = EntryType.PLAN.name, dueDay = null),
+            task("11", "Чужое").copy(tags = "дача", listId = "l2"),
+        )
+        val work = EntryList(EntryList.Kind.TAG, "работа")
+        val home = EntryList(EntryList.Kind.LIST, "l1")
+
+        // Заголовок: у тега — с решёткой, у списка — имя; списка больше нет — так и написано, код не показывают.
+        assertEquals("#работа", work.title(null))
+        assertEquals("Дом", home.title("Дом"))
+        assertEquals("удалённый список", home.title(null))
+        // В сохраняемом состоянии экрана список — строкой и читается обратно; чужое и пустое — не список.
+        assertEquals("tag:работа", EntryList.encode(work))
+        assertEquals(work, EntryList.decode("tag:работа"))
+        assertEquals("list:l1", EntryList.encode(home))
+        assertEquals(home, EntryList.decode("list:l1"))
+        assertNull(EntryList.decode("list:"))
+        assertNull(EntryList.decode("day:5"))
+        assertNull(EntryList.decode("работа"))
+
+        val s = work.sections(entries, today)
+        // Разделы и порядок — как у человека: самые «зависшие» вверху, на сегодня — по времени, «Скоро» — по дню, без дня — в конце.
+        assertEquals(listOf("1"), s.rolledOver.map { it.entry.id })
+        assertEquals(listOf("3", "7"), s.today.map { it.entry.id })
+        assertEquals(listOf("5"), s.upcoming.map { it.entry.id })
+        assertEquals(listOf("6"), s.undated.map { it.entry.id })
+        assertEquals(5, s.size)
+        // Строка несёт запись как есть — её и откроют; день и число переносов — досчитанные, как на «Сегодня».
+        assertEquals(entries[0], s.rolledOver[0].entry)
+        assertEquals(today - 3, s.rolledOver[0].entry.dueDay)
+        assertEquals(today, s.rolledOver[0].task.currentDay)
+        assertEquals(3, s.rolledOver[0].task.rollovers)
+        assertEquals(TaskStatus.OPEN, s.today[1].task.status)
+        // Список — те же записи, что с меткой, только своего списка.
+        assertEquals(listOf("1", "2", "3"), home.sections(entries, today).all.map { it.entry.id })
+        assertEquals(listOf("1", "2"), home.sections(entries, today).rolledOver.map { it.entry.id })
+        assertEquals(listOf("11"), EntryList(EntryList.Kind.LIST, "l2").sections(entries, today).today.map { it.entry.id })
+        assertEquals(listOf("11"), EntryList(EntryList.Kind.TAG, "дача").sections(entries, today).today.map { it.entry.id })
+        // Такой метки и такого списка нет — пусто, и пустой список считает 0.
+        val none = EntryList(EntryList.Kind.TAG, "нет такой").sections(entries, today)
+        assertTrue(none.all.isEmpty())
+        assertEquals(0, none.size)
+        assertTrue(EntryList(EntryList.Kind.LIST, "нет").sections(entries, today).all.isEmpty())
+
+        // Тег — список человека без чужого: те же разделы, тот же порядок (все задачи с тегами здесь — Анины).
+        val hers = Assignments.sections(anya, people, entries, today).all
+        for ((list, tags) in listOf(work to "работа", EntryList(EntryList.Kind.TAG, "дом") to "дом", EntryList(EntryList.Kind.TAG, "срочное") to "срочное")) {
+            val expected = hers.filter { tags in it.entry.tagList }.map { it.entry.id }
+            assertEquals(expected, list.sections(entries, today).all.map { it.entry.id })
+        }
+    }
 }

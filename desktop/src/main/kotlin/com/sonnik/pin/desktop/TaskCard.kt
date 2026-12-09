@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.data.bodyFor
 import com.sonnik.pin.data.isCompletedOccurrence
 import com.sonnik.pin.engine.Attachment
@@ -55,6 +56,9 @@ import java.awt.Desktop
 import java.io.File
 
 // ---------- Строка задачи ----------
+
+/** Строка сведений о задаче (список, день, время, важность, переносы, повтор, теги); [open] — что открывает щелчок — у списка и тега. */
+private class Meta(val text: String, val color: Color? = null, val open: (() -> Unit)? = null)
 
 /** [startExpanded] — раскрыть описание сразу: в списке человека чужая задача показывается с его пунктами. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -105,14 +109,15 @@ internal fun TaskCard(
                     )
                     if (menu.isNotEmpty()) MoreMenu(menu)
                 }
-                val meta = buildList<Pair<String, Color?>> {
-                    list?.let { add("● " + it.name to listColor(it.color)) }
-                    if (showDay) add(RuText.relativeDayWithDate(task.currentDay, today) to null)
-                    task.timeMinutes?.let { add(RuText.time(it) to null) }
-                    if (task.priority == Priority.HIGH && !done) add("важно" to MaterialTheme.colorScheme.primary)
-                    if (task.rollovers > 0) add(RuText.rollovers(task.rollovers) to MaterialTheme.colorScheme.tertiary)
-                    if (entry.entryType == EntryType.RECURRING) entry.rule?.let { add("↻ " + RepeatRule.describe(it) to null) }
-                    entry.tagList.forEach { add("#$it" to null) }
+                // Тег и список в карточке ведут своими задачами строками «Сегодня» (окно списка); остальное в строке сведений — только текст.
+                val meta = buildList<Meta> {
+                    list?.let { add(Meta("● " + it.name, listColor(it.color)) { actions.openEntryList(EntryList(EntryList.Kind.LIST, it.id)) }) }
+                    if (showDay) add(Meta(RuText.relativeDayWithDate(task.currentDay, today)))
+                    task.timeMinutes?.let { add(Meta(RuText.time(it))) }
+                    if (task.priority == Priority.HIGH && !done) add(Meta("важно", MaterialTheme.colorScheme.primary))
+                    if (task.rollovers > 0) add(Meta(RuText.rollovers(task.rollovers), MaterialTheme.colorScheme.tertiary))
+                    if (entry.entryType == EntryType.RECURRING) entry.rule?.let { add(Meta("↻ " + RepeatRule.describe(it))) }
+                    entry.tagList.forEach { tag -> add(Meta("#$tag") { actions.openEntryList(EntryList(EntryList.Kind.TAG, tag)) }) }
                 }
                 val attachments = Attachments.parse(entry.attachments)
                 // Ответственные — по метке на каждого; щелчок открывает его карточку. «Люди» выключены или человек удалён — метки нет.
@@ -124,8 +129,14 @@ internal fun TaskCard(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        meta.forEach { (text, color) ->
-                            Text(text, style = MaterialTheme.typography.labelLarge, color = color ?: MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        meta.forEach { m ->
+                            Text(
+                                m.text,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = m.color ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                modifier = m.open?.let { open -> Modifier.clickable(onClick = open) } ?: Modifier,
+                            )
                         }
                         responsible.forEach { p -> Chip("👤 " + p.name) { actions.openPerson(p.id) } }
                         if (body.isNotBlank()) {

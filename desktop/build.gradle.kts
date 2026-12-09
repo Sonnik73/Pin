@@ -16,7 +16,7 @@ val sharedSources = tasks.register<Sync>("sharedSources") {
         include(
             "com/sonnik/pin/data/Entities.kt", "com/sonnik/pin/data/MdFiles.kt", "com/sonnik/pin/data/Archive.kt",
             "com/sonnik/pin/data/Change.kt", "com/sonnik/pin/data/TaskEdits.kt", "com/sonnik/pin/data/RecordEdits.kt", "com/sonnik/pin/data/Printout.kt",
-            "com/sonnik/pin/data/Assignments.kt",
+            "com/sonnik/pin/data/Assignments.kt", "com/sonnik/pin/data/EntryLists.kt",
         )
         include("com/sonnik/pin/ui/Palettes.kt", "com/sonnik/pin/ui/Icons.kt", "com/sonnik/pin/ui/MomentCards.kt", "com/sonnik/pin/ui/HistoryBlock.kt")
     }

@@ -61,6 +61,7 @@ import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.sonnik.pin.data.Assignments
+import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.data.Printout
 import com.sonnik.pin.data.revived
 import com.sonnik.pin.engine.Attachment
@@ -341,8 +342,9 @@ internal fun PinMainWindow(
     var reviewing by remember { mutableStateOf(false) }
     /** Человек, чью карточку открывают с другого экрана (метка «👤» у задачи): «Люди» → его окно. */
     var personToOpen by remember { mutableStateOf<String?>(null) }
-    /** Чьи задачи открыты окном над карточкой (строка «Задачи»), снизу вверх — метка человека в списке ведёт списком другого; пусто — окно закрыто. */
-    var personTasks by remember { mutableStateOf(listOf<String>()) }
+    /** Какие списки задач открыты окном (TaskListsWindow), снизу вверх: задачи человека из карточки (строка «Задачи»), тег или список
+     * из строки задачи; метка человека, тег или список в строке окна ведёт другим списком здесь же; пусто — окно закрыто. */
+    var listStack by remember { mutableStateOf(listOf<String>()) }
     var searchState by remember { mutableStateOf(SearchState.ALL) }
     var searchKey by remember { mutableIntStateOf(0) }
 
@@ -470,6 +472,11 @@ internal fun PinMainWindow(
                     personToOpen = id
                 }
             },
+            // Тег или список в строке задачи — окном списков; тот же список, что уже открыт наверху, вторым слоем не кладётся.
+            openEntryList = { list ->
+                val code = EntryList.encode(list)
+                listStack = if (listStack.lastOrNull() == code) listStack else listStack + code
+            },
             printPerson = { id ->
                 // Лист — по данным на момент нажатия: что ушло на принтер, то и на бумаге. Те же задачи, что в списке
                 // и в счётчике карточки, — с переносом отставших от ночного переноса.
@@ -561,7 +568,7 @@ internal fun PinMainWindow(
                         tab == Tab.HABITS -> HabitsPane(data, today, store)
                         // Карточка уже открыта и просят другого человека — его список ложится следующим слоем того же окна;
                         // этот человек уже верхний слой — ничего не меняется.
-                        else -> PeoplePane(data, today, store, openId = personToOpen, onOpened = { personToOpen = null }, onOpenTasks = { personTasks = if (personTasks.lastOrNull() == it) personTasks else personTasks + it }, index = assignments)
+                        else -> PeoplePane(data, today, store, openId = personToOpen, onOpened = { personToOpen = null }, onOpenTasks = { id -> val code = PERSON_LAYER + id; listStack = if (listStack.lastOrNull() == code) listStack else listStack + code }, index = assignments)
                     }
                 }
             }
@@ -577,13 +584,15 @@ internal fun PinMainWindow(
     val data = store.loaded?.data
     // Человека могли удалить, пока окно открыто (правка с другого устройства), — его список пропускается; когда закрыть
     // стало нечего, окно закрывается само и не возвращается, если запись вернётся.
-    val taskLists = personTasks.filter { id -> data?.people?.any { it.id == id && !it.deleted } == true }
-    if (taskLists.isNotEmpty() && data != null) {
+    val shownLists = listStack.filter { layer ->
+        EntryList.decode(layer) != null || data?.people?.any { it.id == layer.removePrefix(PERSON_LAYER) && !it.deleted } == true
+    }
+    if (shownLists.isNotEmpty() && data != null) {
         CompositionLocalProvider(LocalActions provides actions) {
-            PersonTasksWindow(data, taskLists, today, show = { personTasks = it }, index = assignments)
+            TaskListsWindow(data, shownLists, today, show = { listStack = it }, index = assignments)
         }
-    } else if (personTasks.isNotEmpty() && data != null) {
-        SideEffect { personTasks = emptyList() }
+    } else if (listStack.isNotEmpty() && data != null) {
+        SideEffect { listStack = emptyList() }
     }
     // Окна правки — каждое своё, новое поверх прежних; закрыть верхнее — активным становится нижнее с его недописанным.
     editors.forEach { open ->

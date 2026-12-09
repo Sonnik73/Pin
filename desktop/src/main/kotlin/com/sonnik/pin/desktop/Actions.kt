@@ -2,6 +2,7 @@ package com.sonnik.pin.desktop
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.engine.QuickDraft
 import com.sonnik.pin.engine.SearchState
@@ -37,6 +38,8 @@ data class Actions(
     val people: () -> List<PersonEntity> = { emptyList() },
     /** Открыть человека — «Люди», его карточка. */
     val openPerson: (String) -> Unit = {},
+    /** Открыть задачи тега («#работа») или списка («Дом») строками «Сегодня» — окном списка. */
+    val openEntryList: (EntryList) -> Unit = {},
     /** Распечатать открытые задачи человека — лист, который вручают на бумаге. */
     val printPerson: (String) -> Unit = {},
 )

@@ -112,16 +112,23 @@ fun AppRoot(viewModel: PinViewModel) {
             var screen by rememberSaveable { mutableStateOf<String?>(null) }
             // Откуда открыли журнал изменений — туда вернёт «назад»: из «Настроек» в настройки, после обновления — на экран, что был.
             var changelogBack by rememberSaveable { mutableStateOf<String?>(SCREEN_SETTINGS) }
+            // Списки, открытые из строк задач (тег, список, метка человека в таком списке) — слоями над тем, что открыто
+            // (ListStack): тег и список — своим кодом, человек — «person:<id>»; пусто — закрыты. Экран под ними остаётся
+            // в композиции, а состояние слоёв (прокрутка, раскрытые описания) держит отдельный держатель — на то время,
+            // пока слой закрыт другим слоем или задачей из списка.
+            var lists by rememberSaveable { mutableStateOf(listOf<String>()) }
+            val listState = rememberSaveableStateHolder()
             val state = ui
             if (state == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 return@Surface
             }
 
-            /** Открыть журнал изменений: экран, что был открыт, запоминается — в него вернёт «назад»; редактор закрывается. */
+            /** Открыть журнал изменений: экран, что был открыт, запоминается — в него вернёт «назад»; редактор закрывается, списки над экраном — тоже. */
             fun showChangelog() {
                 changelogBack = screen
                 editorId = null
+                lists = emptyList()
                 screen = SCREEN_CHANGELOG
             }
 
@@ -130,6 +137,7 @@ fun AppRoot(viewModel: PinViewModel) {
             LaunchedEffect(pending) {
                 pending?.let { target ->
                     editorId = null
+                    lists = emptyList()
                     viewModel.pendingScreen.value = null
                     // Виджет календаря: «calendar:<день>» — вкладка «Календарь» с этим днём.
                     val day = target.removePrefix("calendar:").takeIf { target.startsWith("calendar:") }?.toLongOrNull()
@@ -231,7 +239,21 @@ fun AppRoot(viewModel: PinViewModel) {
             // Открыватель читается через состояние, поэтому lookup меняется только со сменой людей, а не при каждой перерисовке.
             val openPerson by androidx.compose.runtime.rememberUpdatedState { id: String -> screen = SCREEN_PERSON + id }
             val lookup = remember(state.people) { PeopleLookup(state.people) { id -> openPerson(id) } }
-            androidx.compose.runtime.CompositionLocalProvider(LocalPeople provides lookup) {
+            // Тег и список в строке просят открыть свои задачи; тот же список, что уже открыт наверху, вторым слоем не кладётся.
+            // Открываемый заново слой начинают с начала: запасённое состояние (прокрутка) стирают до того, как слой соберётся, —
+            // потом его не убрать: уходя из композиции, слой записывает состояние обратно.
+            val openList = remember {
+                { code: String ->
+                    if (lists.lastOrNull() != code) {
+                        listState.removeState(code)
+                        lists = lists + code
+                    }
+                }
+            }
+            // Человека могли удалить, пока список открыт (правка с другого устройства), — его слой пропускается.
+            val openLists = lists.filter { code -> com.sonnik.pin.data.EntryList.decode(code) != null || state.people.any { it.id == code.removePrefix(PERSON_LAYER) } }
+            LaunchedEffect(openLists) { if (openLists.size < lists.size) lists = openLists }
+            androidx.compose.runtime.CompositionLocalProvider(LocalPeople provides lookup, LocalEntryLists provides openList) {
                 /** Задача в редакторе — экраном над тем, откуда её открыли. */
                 @Composable
                 fun taskEditor(id: String) {
@@ -253,16 +275,23 @@ fun AppRoot(viewModel: PinViewModel) {
                             onDelete = { entry?.let { viewModel.delete(it.id) } },
                             onToggleDone = { done -> entry?.let { viewModel.setDone(it.id, done) } },
                             onClose = { editorId = null },
-                            onFocus = entry?.let { e -> { viewModel.focusTask.value = e.id; editorId = null; screen = SCREEN_FOCUS } },
+                            // Экран фокуса открывают на месте всего, что было, — стопку списков закрывают.
+                            onFocus = entry?.let { e -> { viewModel.focusTask.value = e.id; editorId = null; lists = emptyList(); screen = SCREEN_FOCUS } },
                         )
                     }
                 }
+                // Экран, закрытый стопкой списков, не виден ни TalkBack, ни клавиатурой — как карточка под списком в PersonStack.
+                // Пока на месте экрана стоит полный редактор задачи из списка (стопка в это время не собрана), закрывать нечего —
+                // иначе закрытым оказался бы сам редактор.
+                val listsShown = openLists.isNotEmpty() && id == null
+                Box(Modifier.fillMaxSize().covered(listsShown)) {
                 when {
                     // Карточка человека и всё, что открывают из неё, — слоями: «назад» поднимается на уровень выше,
                     // а написанное в карточке без «Сохранить» не пропадает (PersonStack).
                     current != null && current.startsWith(SCREEN_PERSON) -> {
                         val personId = current.removePrefix(SCREEN_PERSON).ifEmpty { null }
-                        // Записи читаются один раз на смену данных — и для карточки, и для списка задач над ней.
+                        // Записи читаются один раз на смену данных — и для карточки, и для списка задач над ней. Индекс держат
+                        // здесь, а не в корне: он нужен, лишь пока открыты «Люди», карточка или список.
                         val peopleIndex = remember(state) { PeopleIndex(state) }
                         PersonStack(
                             personId = personId,
@@ -494,6 +523,23 @@ fun AppRoot(viewModel: PinViewModel) {
                         SnackbarHost(snackbar, Modifier.fillMaxWidth())
                         PinNavigationBar(activeTab) { tab = it }
                     }
+                }
+                }
+                // Стопка списков над экраном. Пока открыта задача из списка (полный редактор занимает место экрана под
+                // стопкой), стопка не собирается — иначе встала бы над редактором; состояние слоёв за это время держит listState.
+                if (listsShown) {
+                    ListStack(
+                        layers = openLists,
+                        ui = state,
+                        snackbar = snackbar,
+                        state = listState,
+                        onBack = { lists = openLists.dropLast(1) },
+                        onOpen = ::open,
+                        onToggle = viewModel::setDone,
+                        onBodyChange = viewModel::setBody,
+                        onTomorrow = { viewModel.review(it, ReviewAction.Keep(state.today + 1)) },
+                        onFail = viewModel::fail,
+                    )
                 }
             }
         }

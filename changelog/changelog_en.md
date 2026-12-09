@@ -1,5 +1,12 @@
 # Pin changelog
 
+## 1.11
+
+- A tag or a list in a task row opens its tasks. Tap "#work" or "● Home" in a task row on Today (on Windows in the calendar too) — all open tasks with that tag or in that list open, the same way as a person's tasks: the same rows with the check mark, "Couldn't get it done" and swipes (on the phone), and the same sections "Carried over", "For today", "Soon" and "No date". Before, the tag and the list in a row were only a label: to gather the tasks by a tag, one had to look for them in "All entries", and the list filter on Today showed only the tasks within today's screen. Now the list shows everything open in it, including future tasks and tasks without a date. Inside such a list a tag, a list and a "👤" label open one more list right here: "back" returns to the previous one, and what was open before it (for example, a person's card with an unsaved note) stays in place. On the phone the list opens as a screen on top; a task opened from the list closes back into it. On Windows — as a separate window: "←" returns to the previous list, the cross closes the window.
+- Phone: tabs keep their state. While another tab or a screen on top is open — a task, settings — the calendar stays on the same month, Today does not scroll back to the beginning, collapsed sections stay collapsed, a query typed on the tab stays. Before, coming back to a tab, one had to look for everything again.
+- Phone: "People" no longer freezes on a large base. Task counters and people's task lists were counted anew at every redraw of the screen — with thousands of tasks every redraw took noticeable time. Now the records are read once per data change. Attachments are read and removed off the main thread — the screen does not wait for the file.
+- Windows: the person's task list counts records the same way as Today and the task window. When the phone is rolling the file over and Windows has not reread it yet, a task lagging behind is shown in the list on today's occurrence with a clean checklist — as on Today.
+
 ## 1.10
 
 - A task without a date no longer goes to the year 1970 on Windows. Such a task opened in the task window with the date "1.01.1970", and "Save" put it on that day — and the phone, after syncing, counted a rollover for it for every day since 1970. Now it opens on today's date, as on the phone, and "Save" leaves it on that day.

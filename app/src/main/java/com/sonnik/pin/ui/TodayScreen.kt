@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.data.bodyFor
 import com.sonnik.pin.data.isCompletedOccurrence
 import com.sonnik.pin.engine.EntryType
@@ -260,7 +261,7 @@ fun TodayScreen(
 
 }
 
-/** Раздел «Сегодня»: прилипающий заголовок со счётом и строки задач. В списке человека — те же разделы и строки. */
+/** Раздел «Сегодня»: прилипающий заголовок со счётом и строки задач. В списках (человека, тега, списка) — те же разделы и строки. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 internal fun LazyListScope.section(
     title: String,
@@ -358,7 +359,10 @@ private fun FailButton(onFail: () -> Unit) {
     }
 }
 
-/** Строка задачи — как на «Сегодня», так и в списке человека: галочка, свайпы и «Не получилось» задаются разделом. */
+/** Строка сведений о задаче (список, день, время, важность, переносы, повтор, теги); [open] — что открывает нажатие — у списка и тега. */
+private class Meta(val text: String, val color: Color = Color.Unspecified, val open: (() -> Unit)? = null)
+
+/** Строка задачи — как на «Сегодня», так и в списках (человека, тега, списка): галочка, свайпы и «Не получилось» задаются разделом. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TaskRow(
@@ -421,26 +425,29 @@ internal fun TaskRow(
                 textDecoration = if (done) TextDecoration.LineThrough else null,
                 color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
             )
+            // Список и тег в строке ведут своими задачами строками «Сегодня»; остальное в строке сведений — только текст.
+            val openList = LocalEntryLists.current
             val meta = buildList {
-                list?.let { add("● " + it.name to it.color()) }
-                if (showDay) add(RuText.relativeDayWithDate(task.currentDay, today) to Color.Unspecified)
-                task.timeMinutes?.let { add(RuText.time(it) to Color.Unspecified) }
-                if (task.priority == Priority.HIGH && !done) add("важно" to MaterialTheme.colorScheme.primary)
-                if (task.rollovers > 0) add(RuText.rollovers(task.rollovers) to MaterialTheme.colorScheme.tertiary)
-                if (entry.entryType == EntryType.RECURRING) entry.rule?.let { add("↻ " + RepeatRule.describe(it) to Color.Unspecified) }
-                entry.tagList.forEach { add("#$it" to Color.Unspecified) }
+                list?.let { add(Meta("● " + it.name, it.color()) { openList(EntryList(EntryList.Kind.LIST, it.id).code()) }) }
+                if (showDay) add(Meta(RuText.relativeDayWithDate(task.currentDay, today)))
+                task.timeMinutes?.let { add(Meta(RuText.time(it))) }
+                if (task.priority == Priority.HIGH && !done) add(Meta("важно", MaterialTheme.colorScheme.primary))
+                if (task.rollovers > 0) add(Meta(RuText.rollovers(task.rollovers), MaterialTheme.colorScheme.tertiary))
+                if (entry.entryType == EntryType.RECURRING) entry.rule?.let { add(Meta("↻ " + RepeatRule.describe(it))) }
+                entry.tagList.forEach { tag -> add(Meta("#$tag") { openList(EntryList(EntryList.Kind.TAG, tag).code()) }) }
             }
             // Ответственные — по метке на каждого; нажатие открывает человека. «Люди» выключили или человек удалён — метки нет.
             val people = LocalPeople.current
             val responsible = if (com.sonnik.pin.engine.Feature.PEOPLE.on()) entry.personIdList.mapNotNull { id -> people.nameOf(id)?.let { id to it } } else emptyList()
             if (meta.isNotEmpty() || body.isNotBlank() || entry.attachments != null || responsible.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    meta.forEach { (text, color) ->
+                    meta.forEach { m ->
                         Text(
-                            text,
+                            m.text,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else color,
+                            color = if (m.color == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else m.color,
                             maxLines = 1,
+                            modifier = m.open?.let { open -> Modifier.clickable(onClickLabel = "Открыть список задач", onClick = open) } ?: Modifier,
                         )
                     }
                     responsible.forEach { (id, name) ->

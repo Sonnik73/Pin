@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.data.JournalEntity
 import com.sonnik.pin.data.JournalEvent
 import com.sonnik.pin.data.ListEntity
@@ -139,8 +140,19 @@ class ScreenshotTest {
         // Люди — настоящие: иначе «[[Аня]]» в пункте не узнаёт человека и остаётся как набрано.
         shot("person_tasks", width = 620, height = 1000) {
             androidx.compose.runtime.CompositionLocalProvider(LocalActions provides Actions(people = { anyas.people })) {
-                PersonTasksContent(anyas, anyas.people.first { it.id == "p1" }, today, back = "← Карточка", onBack = {})
+                // Разделы — из того же индекса, что считает окно.
+                TaskListContent(anyas, com.sonnik.pin.data.Assignments.index(anyas.people, anyas.entries, today).sections(anyas.people.first { it.id == "p1" }), today, back = "← Карточка", onBack = {}, emptyText = "")
             }
+        }
+        // Задачи тега «#работа» и списка «Дом» — те же строки и разделы, что у человека; над главным окном без «← Карточка»,
+        // а в стеке над другим списком — с возвратом к нему.
+        shot("tag_tasks", width = 620, height = 780) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalActions provides Actions(people = { data.people })) {
+                TaskListContent(data, EntryList(EntryList.Kind.TAG, "работа").sections(data.entries, today), today, back = null, onBack = {}, emptyText = "")
+            }
+        }
+        shot("list_tasks", width = 620, height = 780) {
+            TaskListContent(data, EntryList(EntryList.Kind.LIST, "lh").sections(data.entries, today), today, back = "← #работа", onBack = {}, emptyText = "")
         }
         shot("editor", width = 620, height = 1100) {
             editor(data, EditTarget("1", today))
