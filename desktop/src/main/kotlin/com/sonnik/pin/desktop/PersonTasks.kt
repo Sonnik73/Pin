@@ -14,8 +14,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -34,7 +36,14 @@ import com.sonnik.pin.data.PersonEntity
  * [persons] — чьи списки открыты, снизу вверх; [show] — каким сделать стек после шага (пустой — закрыть окно).
  */
 @Composable
-internal fun PersonTasksWindow(data: PinData, persons: List<String>, today: Long, show: (List<String>) -> Unit) {
+internal fun PersonTasksWindow(
+    data: PinData,
+    persons: List<String>,
+    today: Long,
+    show: (List<String>) -> Unit,
+    /** Задачи людей, посчитанные одним проходом на смену данных; без параметра окно считает их само. */
+    index: Assignments.Index = remember(data, today) { Assignments.index(data.people, data.entries, today) },
+) {
     val named = { id: String -> data.people.firstOrNull { it.id == id && !it.deleted } }
     val person = persons.lastOrNull()?.let(named) ?: return
     val previous = persons.getOrNull(persons.size - 2)?.let(named)
@@ -46,11 +55,15 @@ internal fun PersonTasksWindow(data: PinData, persons: List<String>, today: Long
     ) {
         PinTheme {
             // Метка человека в строке ведёт другим списком здесь же, а не карточкой: карточка под окном осталась бы от прежнего
-            // человека — уже без недописанного. Своя метка ничего не открывает: его список и так открыт.
-            val actions = LocalActions.current.copy(openPerson = { id -> if (id != person.id) show(persons + id) })
+            // человека — уже без недописанного. Своя метка ничего не открывает: его список и так открыт. Самого открывателя
+            // держим через состояние: тогда действия меняются только со сменой родительских, и строки списка не перерисовываются
+            // из-за новых действий при каждой перерисовке окна.
+            val parent = LocalActions.current
+            val showOther by rememberUpdatedState { id: String -> if (id != person.id) show(persons + id) }
+            val actions = remember(parent) { parent.copy(openPerson = { id -> showOther(id) }) }
             CompositionLocalProvider(LocalActions provides actions) {
                 key(person.id) {
-                    PersonTasksContent(data, person, today, back = if (previous == null) "← Карточка" else "← ${previous.name.trim()}", onBack = { show(persons.dropLast(1)) })
+                    PersonTasksContent(data, person, today, back = if (previous == null) "← Карточка" else "← ${previous.name.trim()}", onBack = { show(persons.dropLast(1)) }, index = index)
                 }
             }
         }
@@ -63,8 +76,16 @@ internal fun PersonTasksWindow(data: PinData, persons: List<String>, today: Long
  * на «Сегодня». Чужая задача, где у него часть пунктов, раскрыта сразу.
  */
 @Composable
-internal fun PersonTasksContent(data: PinData, person: PersonEntity, today: Long, back: String, onBack: () -> Unit) {
-    val sections = remember(data, person.id, today) { Assignments.sections(person, data.people, data.entries, today) }
+internal fun PersonTasksContent(
+    data: PinData,
+    person: PersonEntity,
+    today: Long,
+    back: String,
+    onBack: () -> Unit,
+    /** Задачи людей, посчитанные одним проходом на смену данных; без параметра список считает их сам. */
+    index: Assignments.Index = remember(data, today) { Assignments.index(data.people, data.entries, today) },
+) {
+    val sections = remember(index, person.id) { index.sections(person) }
     val expandedIds = remember(sections) { sections.all.filter { it.items.isNotEmpty() }.map { it.entry.id }.toSet() }
     fun tasks(lines: List<Assignments.Line>) = lines.map { it.task }
     Column(Modifier.fillMaxSize()) {

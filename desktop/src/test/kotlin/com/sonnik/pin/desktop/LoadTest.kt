@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.LoadData
 import com.sonnik.pin.data.LoadReport
 import com.sonnik.pin.engine.Reminders
@@ -59,6 +60,13 @@ class LoadTest {
         report.measure("Проверка напоминаний (раз в 30 с)", 2_000) {
             Reminders.due(data.openSnapshots(later), now - 30_000, now, zone, 240)
             data.occasionTexts(later)
+        }
+        // «Люди»: счётчик в каждой строке и список задач каждого человека — из одного прохода по записям (Assignments.Index).
+        // До индекса каждая строка перечитывала и разбирала все записи заново.
+        report.measure("«Люди»: счётчики строк и списки задач всех людей", 1_000) {
+            val index = Assignments.index(data.people, data.entries, later)
+            val counts = index.counts()
+            data.people.filter { !it.deleted }.sumOf { index.sections(it).size + (counts[it.id] ?: 0) }
         }
         val items = data.entries.map { e -> SearchItem(e.id, e.entryType, e.title, e.body, e.tagList, e.entryPriority, e.entryStatus, e.dueDay ?: e.momentDay, "", e.completedDay, e.updatedAt) }
         report.measure("Поиск: 12 нажатий клавиш", 6_000) {

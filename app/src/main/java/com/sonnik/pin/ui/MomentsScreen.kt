@@ -79,9 +79,12 @@ fun MomentsScreen(
     val all = remember(ui.entries) { ui.entries.values.filter { it.entryType == EntryType.MOMENT && it.momentDay != null } }
     val groups = remember(all) { Moments.groups(all.map { it.momentGroup }) }
     val colors = remember(all) { Moments.groupColors(all.map { it.momentGroup }) }
-    val inGroup = if (group == null) all else all.filter { Moments.sameGroup(it.momentGroup, group) }
-    val found = inGroup.filter { Search.matchesAll(query, listOf(it.title, it.body, it.tagList.joinToString(" "), it.momentGroup)) }
-        .sortedWith(compareByDescending<EntryEntity> { it.momentDay }.thenByDescending { it.createdAt })
+    // Группа и поиск пересчитываются только при их смене, а не при каждой перерисовке экрана.
+    val inGroup = remember(all, group) { if (group == null) all else all.filter { Moments.sameGroup(it.momentGroup, group) } }
+    val found = remember(inGroup, query) {
+        inGroup.filter { Search.matchesAll(query, listOf(it.title, it.body, it.tagList.joinToString(" "), it.momentGroup)) }
+            .sortedWith(compareByDescending<EntryEntity> { it.momentDay }.thenByDescending { it.createdAt })
+    }
     Scaffold(
         topBar = {
             TopAppBar(

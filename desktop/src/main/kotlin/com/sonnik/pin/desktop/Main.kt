@@ -341,6 +341,12 @@ internal fun PinMainWindow(
 ) {
     var tab by remember { mutableStateOf(Tab.TODAY) }
     var today by remember { mutableLongStateOf(currentDay()) }
+    // Задачи всех людей — одним проходом по записям на смену данных (сам проход — при первом обращении): счётчики строк
+    // «Люди», карточка и окно списка берут из него готовое, а не перечитывают записи каждый сам.
+    val assignments = remember(store.loaded?.data, today) {
+        val d = store.loaded?.data
+        Assignments.index(d?.people ?: emptyList(), d?.entries ?: emptyList(), today)
+    }
     /** Окна правки, снизу вверх; пусто — закрыты. У каждого своя задача со своим недописанным: второе окно не заменяет первое. */
     var editors by remember { mutableStateOf<List<OpenEditor>>(emptyList()) }
     var editorKey by remember { mutableIntStateOf(0) }
@@ -567,7 +573,7 @@ internal fun PinMainWindow(
                         tab == Tab.HABITS -> HabitsPane(data, today, store)
                         // Карточка уже открыта и просят другого человека — его список ложится следующим слоем того же окна;
                         // этот человек уже верхний слой — ничего не меняется.
-                        else -> PeoplePane(data, today, store, openId = personToOpen, onOpened = { personToOpen = null }, onOpenTasks = { personTasks = if (personTasks.lastOrNull() == it) personTasks else personTasks + it })
+                        else -> PeoplePane(data, today, store, openId = personToOpen, onOpened = { personToOpen = null }, onOpenTasks = { personTasks = if (personTasks.lastOrNull() == it) personTasks else personTasks + it }, index = assignments)
                     }
                 }
             }
@@ -586,7 +592,7 @@ internal fun PinMainWindow(
     val taskLists = personTasks.filter { id -> data?.people?.any { it.id == id && !it.deleted } == true }
     if (taskLists.isNotEmpty() && data != null) {
         CompositionLocalProvider(LocalActions provides actions) {
-            PersonTasksWindow(data, taskLists, today, show = { personTasks = it })
+            PersonTasksWindow(data, taskLists, today, show = { personTasks = it }, index = assignments)
         }
     } else if (personTasks.isNotEmpty() && data != null) {
         SideEffect { personTasks = emptyList() }

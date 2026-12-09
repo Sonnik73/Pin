@@ -160,11 +160,14 @@ private fun annotated(inlines: List<Inline>, linkColor: Color, codeBg: Color, pe
 @Composable
 fun BodyToggle(body: String, expanded: Boolean, onExpand: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     if (body.isBlank()) return
-    val (done, total) = remember(body) { Markdown.checklist(body) }
-    val label = when {
-        total > 0 -> "☑ $done/$total"
-        Markdown.parse(body).any { b -> b is Block.Item } -> "список"
-        else -> "описание"
+    // Текст разбирается один раз на текст: подпись строки не зависит от перерисовок списка.
+    val label = remember(body) {
+        val (done, total) = Markdown.checklist(body)
+        when {
+            total > 0 -> "☑ $done/$total"
+            Markdown.parse(body).any { b -> b is Block.Item } -> "список"
+            else -> "описание"
+        }
     }
     Text(
         label + if (expanded) "  ▲" else "  ▼",

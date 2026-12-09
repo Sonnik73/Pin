@@ -513,7 +513,7 @@ private fun PeopleChoice(
             var query by remember { mutableStateOf("") }
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-            val found = Assignments.find(people, query)
+            val found = remember(people, query) { Assignments.find(people, query) }
             // Ширина строки — как у самого широкого пункта меню: список не меняет ширину, пока печатают.
             PersonSearchLine(
                 query, { query = it }, focus,
@@ -549,7 +549,7 @@ private fun PeopleChoiceMulti(current: List<PersonEntity>, people: List<PersonEn
             var query by remember { mutableStateOf("") }
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-            val found = Assignments.find(people, query)
+            val found = remember(people, query) { Assignments.find(people, query) }
             // Отметить или снять — и вернуть курсор в строку поиска: пункт меню забирает фокус себе.
             fun toggle(id: String) {
                 chosen = if (id in chosen) chosen - id else chosen + id
@@ -614,7 +614,7 @@ private fun PersonPickerDialog(people: List<PersonEntity>, onClose: () -> Unit, 
         val focus = remember { FocusRequester() }
         // Курсор — в строке поиска с открытия: можно сразу набирать.
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-        val found = Assignments.find(people, query)
+        val found = remember(people, query) { Assignments.find(people, query) }
         DialogBody(
             buttons = {
                 Spacer(Modifier.weight(1f))

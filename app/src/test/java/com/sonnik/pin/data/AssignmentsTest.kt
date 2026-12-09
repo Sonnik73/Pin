@@ -320,4 +320,35 @@ class AssignmentsTest {
         assertEquals(Markdown.Block.Task(0, false, listOf(Markdown.Inline.Plain("Кузов")), 0), b[6])
         assertEquals(7, b.size)
     }
+
+    @Test
+    fun `индекс задач людей — один проход даёт те же разделы и счётчики, что правила по одному`() {
+        val mine = task("1", "Зависло", "- [ ] Кузов\n- [ ] Коврики [[Борис]]", today - 2, personId = "a").copy(rollovers = 2)
+        val shared = task("2", "Ремонт", "- [ ] Выключить автомат [[Аня]]\n- [ ] Провода [[Борис]]", today, time = 9 * 60).withResponsible(listOf("a", "b"))
+        // Файл переносит телефон: застрявшую «выполненной» периодическую список считает открытой, как «Сегодня».
+        val stuck = task("3", "Застрявшая", personId = "b", day = today - 40, rule = RepeatRule.Daily).copy(status = TaskStatus.DONE.name)
+        val undated = task("4", "Без дня", personId = "b").copy(dueDay = null)
+        val done = task("5", "Готово", personId = "a").copy(status = TaskStatus.DONE.name)
+        val entries = listOf(mine, shared, stuck, undated, done)
+
+        val index = Assignments.index(people, entries, today)
+
+        assertEquals(Assignments.counts(people, entries, today), index.counts())
+        assertEquals(mapOf("a" to 2, "b" to 4), index.counts())
+        for (p in people) {
+            val alone = Assignments.sections(p, people, entries, today)
+            val fromIndex = index.sections(p)
+            assertEquals(alone.all.map { it.entry.id }, fromIndex.all.map { it.entry.id })
+            assertEquals(alone.all.map { it.items.map { it.line } }, fromIndex.all.map { it.items.map { it.line } })
+            assertEquals(index.counts()[p.id], fromIndex.size)
+        }
+        assertEquals(listOf("1", "2"), index.sections(anya).all.map { it.entry.id })
+        // Его пункт в чужой задаче, общая задача, ожившая периодическая и без дня — своим разделом в конце.
+        assertEquals(listOf("1", "2", "3", "4"), index.sections(boris).all.map { it.entry.id })
+        assertEquals(listOf("3", "4"), index.sections(boris).all.drop(2).map { it.entry.id })
+        assertEquals(listOf(1), index.sections(boris).all.first().items.map { it.line })
+        // Один индекс отвечает столько раз, сколько спросят, — ответ тот же.
+        assertEquals(index.sections(anya).all.map { it.entry.id }, index.sections(anya).all.map { it.entry.id })
+        assertEquals(mapOf("a" to 2, "b" to 4), index.counts())
+    }
 }

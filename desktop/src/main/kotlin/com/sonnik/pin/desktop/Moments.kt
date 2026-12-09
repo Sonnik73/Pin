@@ -45,9 +45,12 @@ internal fun MomentsPane(data: PinData, today: Long, store: PinStore?, initialGr
     val all = remember(data) { data.entries.filter { !it.deleted && it.entryType == EntryType.MOMENT && it.momentDay != null } }
     val groups = remember(all) { Moments.groups(all.map { it.momentGroup }) }
     val colors = remember(all) { Moments.groupColors(all.map { it.momentGroup }) }
-    val inGroup = if (group == null) all else all.filter { Moments.sameGroup(it.momentGroup, group) }
-    val found = inGroup.filter { Search.matchesAll(query, listOf(it.title, it.body, it.tagList.joinToString(" "), it.momentGroup)) }
-        .sortedWith(compareByDescending<EntryEntity> { it.momentDay }.thenByDescending { it.createdAt })
+    // Группа и поиск пересчитываются только при их смене, а не при каждой перерисовке вкладки.
+    val inGroup = remember(all, group) { if (group == null) all else all.filter { Moments.sameGroup(it.momentGroup, group) } }
+    val found = remember(inGroup, query) {
+        inGroup.filter { Search.matchesAll(query, listOf(it.title, it.body, it.tagList.joinToString(" "), it.momentGroup)) }
+            .sortedWith(compareByDescending<EntryEntity> { it.momentDay }.thenByDescending { it.createdAt })
+    }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
             PaneHeader("Важные даты", "События и периоды — когда это было и сколько прошло", "Дата") { creating = true }

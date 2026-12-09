@@ -79,8 +79,23 @@ import com.sonnik.pin.engine.RuText
 internal fun PinUi.birthdayOf(personId: String): EntryEntity? =
     entries.values.firstOrNull { it.entryType == EntryType.BIRTHDAY && it.personId == personId }
 
-private fun PinUi.giftsOf(personId: String): List<EntryEntity> =
-    entries.values.filter { it.entryType == EntryType.GIFT && it.personId == personId }.sortedBy { GiftStatus.parse(it.giftStatus).ordinal }
+/**
+ * Всё, что вкладка «Люди», карточка и список задач читают из записей, — одним проходом на смену данных: дни рождения,
+ * подарки и задачи людей ([Assignments.Index]). Без него каждая строка списка перечитывала бы все записи при каждой
+ * перерисовке.
+ */
+class PeopleIndex(ui: PinUi) {
+    /** Записи каждого человека в порядке записей. */
+    private val own: Map<String, List<EntryEntity>> = ui.entries.values.filter { it.personId != null }.groupBy { it.personId!! }
+
+    val assignments: Assignments.Index = Assignments.index(ui.people, ui.entries.values, ui.today)
+
+    fun birthdayOf(personId: String): EntryEntity? = own[personId]?.firstOrNull { it.entryType == EntryType.BIRTHDAY }
+
+    /** Подарки человека по статусу: идея, куплен, подарен. */
+    fun giftsOf(personId: String): List<EntryEntity> =
+        (own[personId] ?: emptyList()).filter { it.entryType == EntryType.GIFT }.sortedBy { GiftStatus.parse(it.giftStatus).ordinal }
+}
 
 /** «5 марта, через 124 дня · исполнится 31». */
 private fun birthdayLine(birthday: EntryEntity, today: Long): String {
@@ -112,13 +127,14 @@ fun PeopleScreen(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let(onImportFile) }
     var query by rememberSaveable { mutableStateOf("") }
-    val all = ui.people.sortedBy { ui.birthdayOf(it.id)?.dueDay ?: Long.MAX_VALUE }
-    // Сколько открытых задач у каждого — один проход по записям на смену данных.
-    // Сколько открытых задач у каждого — записи читаются один раз на смену данных.
-    val taskCounts = remember(ui) { Assignments.counts(ui.people, ui.entries.values, ui.today) }
+    // Записи читаются один раз на смену данных; дальше список и его строки только раскладывают готовое.
+    val index = remember(ui) { PeopleIndex(ui) }
+    // Ближайшие дни рождения сверху.
+    val all = remember(ui.people, index) { ui.people.sortedBy { index.birthdayOf(it.id)?.dueDay ?: Long.MAX_VALUE } }
+    val taskCounts = remember(index) { index.assignments.counts() }
     // Ищем по имени, кем приходится, заметке и подаркам.
-    val people = all.filter { p ->
-        Search.matchesAll(query, listOf(p.name, Relation.title(p.relation), p.note) + ui.giftsOf(p.id).map { it.title })
+    val people = remember(all, index, query) {
+        all.filter { p -> Search.matchesAll(query, listOf(p.name, Relation.title(p.relation), p.note) + index.giftsOf(p.id).map { it.title }) }
     }
     if (sharing) {
         SharePeopleDialog(ui.shareRows(), onShare = { ids -> sharing = false; onShare(ids) }, onDismiss = { sharing = false })
@@ -192,8 +208,8 @@ fun PeopleScreen(
                 }
             }
             items(people, key = { it.id }) { person ->
-                val birthday = ui.birthdayOf(person.id)
-                val gifts = ui.giftsOf(person.id)
+                val birthday = index.birthdayOf(person.id)
+                val gifts = index.giftsOf(person.id)
                 PinCard(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), onClick = { onOpen(person.id) }) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
@@ -237,9 +253,11 @@ fun PersonScreen(
     onClose: () -> Unit,
     /** Открыть задачи человека — экраном над карточкой, строками «Сегодня». */
     onOpenTasks: () -> Unit = {},
+    /** Записи, прочитанные один раз на смену данных; без параметра карточка читает их сама. */
+    index: PeopleIndex = remember(ui) { PeopleIndex(ui) },
 ) {
     val person: PersonEntity? = personId?.let { id -> ui.people.firstOrNull { it.id == id } }
-    val birthday = person?.let { ui.birthdayOf(it.id) }
+    val birthday = person?.let { index.birthdayOf(it.id) }
     val initialDate = (birthday?.rule as? RepeatRule.Yearly)?.let { dateDigits(RuText.formatDayMonth(it.day, it.month, birthday?.birthYear)) } ?: ""
     var name by rememberSaveable { mutableStateOf(person?.name ?: "") }
     // Имя встроенной категории (WIFE, HUSBAND…) или своя категория текстом.
@@ -360,7 +378,7 @@ fun PersonScreen(
             if (person != null) {
                 HorizontalDivider()
                 // Счётчик сходится со списком: его считает то же правило, что раскладывает задачи по разделам.
-                val tasks = remember(ui, person.id) { Assignments.sections(person, ui.people, ui.entries.values, ui.today).size }
+                val tasks = remember(index, person.id) { index.assignments.sections(person).size }
                 Row(
                     Modifier.fillMaxWidth().clickable(onClick = onOpenTasks).padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -378,7 +396,7 @@ fun PersonScreen(
                     Text("Подарки", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     TextButton(onClick = { giftEditor = "" }) { Text("+ Идея") }
                 }
-                val gifts = ui.giftsOf(person.id)
+                val gifts = index.giftsOf(person.id)
                 if (gifts.isEmpty()) {
                     Text("Идей пока нет.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

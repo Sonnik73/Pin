@@ -35,8 +35,9 @@ object Assignments {
         /** Без дня: на «Сегодня» их нет вовсе, здесь — единственное место, где их видно. */
         val undated: List<Line>,
     ) {
-        val all: List<Line> get() = rolledOver + today + upcoming + undated
-        val size: Int get() = rolledOver.size + today.size + upcoming.size + undated.size
+        /** Все строки по порядку разделов — считается один раз, вместе с разделами. */
+        val all: List<Line> = rolledOver + today + upcoming + undated
+        val size: Int get() = all.size
     }
 
     /** Строка списка: [entry] — запись, которую откроют; [task] — каким её покажет строка задачи; [items] — как у [Item]. */
@@ -48,22 +49,75 @@ object Assignments {
      * невыполненная с прошлых дней — перенесённой на сегодня, застрявшая «выполненной» периодическая — открытой на ближайший
      * повтор. Телефону с уже перенесёнными записями это ничего не меняет.
      */
-    fun sections(person: PersonEntity, people: List<PersonEntity>, entries: Iterable<EntryEntity>, today: Long): Sections {
-        val stored = entries.associateBy { it.id }
-        val items = of(person, people, stored.values.map { it.revived(today) })
-        val dated = items.mapNotNull { item ->
-            val settled = item.entry.toSnapshot() ?: return@mapNotNull null
-            Line(stored.getValue(item.entry.id), Rollover.apply(settled, today, item.entry.schedule)?.task ?: settled, item.items)
+    fun sections(person: PersonEntity, people: List<PersonEntity>, entries: Iterable<EntryEntity>, today: Long): Sections =
+        index(people, entries, today).sections(person)
+
+    /**
+     * Задачи всех людей, посчитанные одним проходом по записям, — для экрана, где нужны задачи не одного человека:
+     * список «Люди» со счётчиком в каждой строке, карточка и открытый рядом список. Записи читаются и разбираются
+     * один раз на смену данных, [counts] и [sections] дальше только раскладывают готовое. Строит [index]; сам проход
+     * отложен до первого обращения — индекс держат наготове всё окно, а нужен он, лишь пока открыты «Люди», карточка или список.
+     */
+    /** Открытая задача и те, кто её выполняет: [responsibles] отвечают за неё целиком, [owners] — её пункты (пункт → id человека). */
+    private class Open(val entry: EntryEntity, val responsibles: Set<String>, val owners: List<Pair<Markdown.Block.Task, String>>)
+
+    class Index internal constructor(people: List<PersonEntity>, entries: Collection<EntryEntity>, private val today: Long) {
+        /** Записи по id и открытые задачи — ожившие на [today], как их читают [counts] и [sections], — с исполнителями. */
+        private val ready: Pair<Map<String, EntryEntity>, List<Open>> by lazy {
+            val names = Names(people)
+            val stored = entries.associateBy { it.id }
+            stored to stored.values.map { it.revived(today) }.filter { isOpenTask(it) }.map { Open(it, it.personIdList.toSet(), itemOwners(it, names)) }
         }
-        val board = TodayBoard.build(dated.map { it.task }, today, doneDayOf = { null }, upcomingDays = Int.MAX_VALUE)
-        val lineOf = dated.associateBy { it.task.id }
-        return Sections(
-            rolledOver = board.rolledOver.mapNotNull { lineOf[it.id] },
-            today = board.today.mapNotNull { lineOf[it.id] },
-            upcoming = board.upcoming.mapNotNull { lineOf[it.id] },
-            undated = items.filter { it.entry.dueDay == null }.map { Line(stored.getValue(it.entry.id), undated(it.entry), it.items) },
-        )
+
+        /** Сколько открытых задач у каждого человека (id → число) — то же, что [counts]. */
+        fun counts(): Map<String, Int> {
+            val counts = HashMap<String, Int>()
+            for (o in ready.second) {
+                val whose = HashSet<String>()
+                for ((_, id) in o.owners) whose += id
+                whose += o.responsibles
+                for (id in whose) counts[id] = (counts[id] ?: 0) + 1
+            }
+            return counts
+        }
+
+        /** Открытые задачи [person] по разделам — то же, что [sections]. */
+        fun sections(person: PersonEntity): Sections {
+            val (stored, open) = ready
+            val items = of(person, open)
+            val dated = items.mapNotNull { item ->
+                val settled = item.entry.toSnapshot() ?: return@mapNotNull null
+                Line(stored.getValue(item.entry.id), Rollover.apply(settled, today, item.entry.schedule)?.task ?: settled, item.items)
+            }
+            val board = TodayBoard.build(dated.map { it.task }, today, doneDayOf = { null }, upcomingDays = Int.MAX_VALUE)
+            val lineOf = dated.associateBy { it.task.id }
+            return Sections(
+                rolledOver = board.rolledOver.mapNotNull { lineOf[it.id] },
+                today = board.today.mapNotNull { lineOf[it.id] },
+                upcoming = board.upcoming.mapNotNull { lineOf[it.id] },
+                undated = items.filter { it.entry.dueDay == null }.map { Line(stored.getValue(it.entry.id), undated(it.entry), it.items) },
+            )
+        }
     }
+
+    fun index(people: List<PersonEntity>, entries: Iterable<EntryEntity>, today: Long): Index = Index(people, entries.toList(), today)
+
+    /**
+     * Имена живых людей без регистра и «ё» → id. Такое имя носит один человек — упоминание обозначает его;
+     * никого или несколько (см. [personIdFor]) — в таблице его нет.
+     */
+    private class Names(people: List<PersonEntity>) {
+        private val ids: Map<String, String> =
+            people.filter { !it.deleted }.groupBy { Search.normalize(it.name) }.filterValues { it.size == 1 }.mapValues { it.value.single().id }
+
+        fun idOf(name: String): String? = ids[Search.normalize(name)]
+    }
+
+    /** Сортировка списка человека: день без даты — в конце, в один день раньше идёт задача с более ранним временем. */
+    private fun sorted(items: List<Item>): List<Item> =
+        items.sortedWith(
+            compareBy({ it.entry.dueDay ?: Long.MAX_VALUE }, { it.entry.timeMinutes ?: Int.MAX_VALUE }, { -it.entry.priority }),
+        )
 
     /**
      * Снимок задачи без дня: строке задачи нужен снимок, а дня у записи нет. Нулевой день наружу не выходит — день строки
@@ -124,16 +178,18 @@ object Assignments {
 
     /** Открытые задачи [person] по датам — просроченные вверху; в один день раньше идёт задача с более ранним временем. */
     fun of(person: PersonEntity, people: List<PersonEntity>, entries: Iterable<EntryEntity>): List<Item> {
+        val names = Names(people)
+        return of(person, entries.filter { isOpenTask(it) }.map { Open(it, it.personIdList.toSet(), itemOwners(it, names)) })
+    }
+
+    private fun of(person: PersonEntity, open: List<Open>): List<Item> {
         val items = ArrayList<Item>()
-        for (e in entries) {
-            if (!isOpenTask(e)) continue
-            val owner = person.id in e.personIdList
-            val mine = itemOwners(e, people).filter { it.second == person.id }.map { it.first }
-            if (owner || mine.isNotEmpty()) items += Item(e, owner, if (owner) emptyList() else mine)
+        for (o in open) {
+            val owner = person.id in o.responsibles
+            val mine = o.owners.filter { it.second == person.id }.map { it.first }
+            if (owner || mine.isNotEmpty()) items += Item(o.entry, owner, if (owner) emptyList() else mine)
         }
-        return items.sortedWith(
-            compareBy({ it.entry.dueDay ?: Long.MAX_VALUE }, { it.entry.timeMinutes ?: Int.MAX_VALUE }, { -it.entry.priority }),
-        )
+        return sorted(items)
     }
 
     /**
@@ -141,23 +197,15 @@ object Assignments {
      * с несколькими ответственными считается каждому. Открытость — как в [sections]: запись, отставшую от ночного переноса,
      * считает так же, и число сходится со списком и карточкой.
      */
-    fun counts(people: List<PersonEntity>, entries: Iterable<EntryEntity>, today: Long): Map<String, Int> {
-        val counts = HashMap<String, Int>()
-        for (e in entries.map { it.revived(today) }) {
-            if (!isOpenTask(e)) continue
-            val whose = itemOwners(e, people).map { it.second }.toMutableSet()
-            whose += e.personIdList
-            for (id in whose) counts[id] = (counts[id] ?: 0) + 1
-        }
-        return counts
-    }
+    fun counts(people: List<PersonEntity>, entries: Iterable<EntryEntity>, today: Long): Map<String, Int> =
+        index(people, entries, today).counts()
 
     private fun isOpenTask(e: EntryEntity): Boolean =
         !e.deleted && !e.disabled && e.entryStatus == TaskStatus.OPEN && (e.entryType == EntryType.ONE_TIME || e.entryType == EntryType.RECURRING)
 
     /** Пункты задачи с тем, кто их выполняет: строка чекбокса → id человека. Имён в строке может быть несколько — строка достаётся каждому. */
-    private fun itemOwners(e: EntryEntity, people: List<PersonEntity>): List<Pair<Markdown.Block.Task, String>> =
+    private fun itemOwners(e: EntryEntity, names: Names): List<Pair<Markdown.Block.Task, String>> =
         Markdown.parse(e.body).filterIsInstance<Markdown.Block.Task>().flatMap { task ->
-            task.inlines.filterIsInstance<Markdown.Inline.Mention>().mapNotNull { personIdFor(it.text, people) }.distinct().map { task to it }
+            task.inlines.filterIsInstance<Markdown.Inline.Mention>().mapNotNull { names.idOf(it.text) }.distinct().map { task to it }
         }
 }

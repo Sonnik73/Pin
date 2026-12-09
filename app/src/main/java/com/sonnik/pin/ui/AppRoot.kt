@@ -235,8 +235,9 @@ fun AppRoot(viewModel: PinViewModel) {
                 }
             }
             // Люди — разметке описания («[[Имя]]») и карточке задачи: метка человека открывает его карточку.
+            // Открыватель читается через состояние, поэтому lookup меняется только со сменой людей, а не при каждой перерисовке.
             val openPerson by androidx.compose.runtime.rememberUpdatedState { id: String -> screen = SCREEN_PERSON + id }
-            val lookup = remember(state.people, openPerson) { PeopleLookup(state.people, openPerson) }
+            val lookup = remember(state.people) { PeopleLookup(state.people) { id -> openPerson(id) } }
             androidx.compose.runtime.CompositionLocalProvider(LocalPeople provides lookup) {
                 /** Задача в редакторе — экраном над тем, откуда её открыли. */
                 @Composable
@@ -268,6 +269,8 @@ fun AppRoot(viewModel: PinViewModel) {
                     // а написанное в карточке без «Сохранить» не пропадает (PersonStack).
                     current != null && current.startsWith(SCREEN_PERSON) -> {
                         val personId = current.removePrefix(SCREEN_PERSON).ifEmpty { null }
+                        // Записи читаются один раз на смену данных — и для карточки, и для списка задач над ней.
+                        val peopleIndex = remember(state) { PeopleIndex(state) }
                         PersonStack(
                             personId = personId,
                             alive = { id -> state.people.any { it.id == id } },
@@ -286,6 +289,7 @@ fun AppRoot(viewModel: PinViewModel) {
                                     onDeleteEntry = viewModel::delete,
                                     onClose = { screen = null },
                                     onOpenTasks = onOpenTasks,
+                                    index = peopleIndex,
                                 )
                             },
                             list = { pid, back ->
@@ -298,6 +302,7 @@ fun AppRoot(viewModel: PinViewModel) {
                                     onBodyChange = viewModel::setBody,
                                     onTomorrow = { viewModel.review(it, ReviewAction.Keep(state.today + 1)) },
                                     onFail = viewModel::fail,
+                                    index = peopleIndex,
                                 )
                             },
                         )

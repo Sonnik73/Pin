@@ -79,15 +79,34 @@ import kotlinx.coroutines.launch
 
 // ---------- Люди ----------
 
-/** Человек для списка: ближайший день рождения и сколько до него. */
-internal data class PersonRow(val person: PersonEntity, val birthday: RecordEdits.Birthday?, val nextDay: Long?)
+/** Человек для списка: ближайший день рождения, сколько до него и сколько подарков-идей и купленных. */
+internal data class PersonRow(
+    val person: PersonEntity,
+    val birthday: RecordEdits.Birthday?,
+    val nextDay: Long?,
+    val ideas: Int,
+    val bought: Int,
+)
 
-internal fun personRows(data: PinData, today: Long): List<PersonRow> =
-    data.people.filter { !it.deleted }.map { p ->
+internal fun personRows(data: PinData, today: Long): List<PersonRow> {
+    // Подарки — одним проходом по записям: строке нужны два числа.
+    val ideas = HashMap<String, Int>()
+    val bought = HashMap<String, Int>()
+    for (g in data.entries) {
+        if (g.deleted || g.entryType != EntryType.GIFT) continue
+        val pid = g.personId ?: continue
+        when (GiftStatus.parse(g.giftStatus)) {
+            GiftStatus.IDEA -> ideas[pid] = (ideas[pid] ?: 0) + 1
+            GiftStatus.BOUGHT -> bought[pid] = (bought[pid] ?: 0) + 1
+            GiftStatus.GIVEN -> Unit
+        }
+    }
+    return data.people.filter { !it.deleted }.map { p ->
         val b = Edits.birthdayOf(data, p.id)
         val next = b?.let { runCatching { RepeatRule.Yearly(it.month, it.day).nextAfter(today - 1, today) }.getOrNull() }
-        PersonRow(p, b, next)
+        PersonRow(p, b, next, ideas[p.id] ?: 0, bought[p.id] ?: 0)
     }.sortedWith(compareBy<PersonRow> { it.nextDay ?: Long.MAX_VALUE }.thenBy { it.person.name })
+}
 
 /** [openId] — человека, чью карточку открыли с другого экрана (метка «👤» в задаче); после открытия его сбрасывают. */
 @Composable
@@ -99,6 +118,8 @@ internal fun PeoplePane(
     onOpened: () -> Unit = {},
     /** Открыть задачи человека — отдельным окном над карточкой (id человека). */
     onOpenTasks: (String) -> Unit = {},
+    /** Задачи людей, посчитанные одним проходом на смену данных; без параметра вкладка считает их сама. */
+    index: Assignments.Index = remember(data, today) { Assignments.index(data.people, data.entries, today) },
 ) {
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<String?>(null) }
@@ -108,8 +129,8 @@ internal fun PeoplePane(
     var notice by remember { mutableStateOf<String?>(null) }
     val actions = LocalActions.current
     val rows = remember(data, today) { personRows(data, today) }
-    // Сколько открытых задач у каждого — записи читаются один раз на смену данных.
-    val taskCounts = remember(data, today) { Assignments.counts(data.people, data.entries, today) }
+    // Сколько открытых задач у каждого — из индекса, что построен один раз на смену данных.
+    val taskCounts = remember(index) { index.counts() }
     LaunchedEffect(openId) {
         if (openId != null) {
             // Под редактором, открытым из карточки, метка другого человека не заменяет эту карточку (в ней могло быть
@@ -118,7 +139,7 @@ internal fun PeoplePane(
             onOpened()
         }
     }
-    val shown = rows.filter { query.isBlank() || it.person.name.contains(query.trim(), ignoreCase = true) }
+    val shown = remember(rows, query) { rows.filter { query.isBlank() || it.person.name.contains(query.trim(), ignoreCase = true) } }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
             PaneHeader("Люди", "Дни рождения — ближайшие сверху", "Человек") { creating = true }
@@ -157,11 +178,8 @@ internal fun PeoplePane(
                             val parts = buildList {
                                 add(Relation.title(row.person.relation))
                                 row.birthday?.let { b -> add("🎂 " + Occasions.nextBirthdayText(b.month, b.day, b.year, today)) }
-                                val gifts = data.giftsOf(row.person.id)
-                                val ideas = gifts.count { GiftStatus.parse(it.giftStatus) == GiftStatus.IDEA }
-                                val bought = gifts.count { GiftStatus.parse(it.giftStatus) == GiftStatus.BOUGHT }
-                                if (ideas > 0) add("🎁 идей: $ideas")
-                                if (bought > 0) add("куплено: $bought")
+                                if (row.ideas > 0) add("🎁 идей: ${row.ideas}")
+                                if (row.bought > 0) add("куплено: ${row.bought}")
                                 taskCounts[row.person.id]?.let { add("👤 задач: $it") }
                             }
                             Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -228,6 +246,7 @@ internal fun PeoplePane(
                 onDeleteGift = { gid -> store.commit { Edits.delete(it, gid, System.currentTimeMillis()) } },
                 onOpenTasks = { id?.let(onOpenTasks) },
                 onPrintTasks = { id -> actions.printPerson(id) },
+                index = index,
             )
         }
     }
@@ -260,6 +279,8 @@ internal fun PersonContent(
     onOpenTasks: () -> Unit = {},
     /** Распечатать открытые задачи этого человека (id человека) — лист, который вручают на бумаге. */
     onPrintTasks: (String) -> Unit = {},
+    /** Задачи людей, посчитанные одним проходом на смену данных; без параметра карточка считает их сама. */
+    index: Assignments.Index = remember(data, today) { Assignments.index(data.people, data.entries, today) },
 ) {
     val person = id?.let { pid -> data.people.firstOrNull { it.id == pid } }
     // Правка подарка: null — закрыта, "" — новая идея.
@@ -327,7 +348,7 @@ internal fun PersonContent(
         // Задачи — над заметкой: вход в список виден, как только открылась карточка, каким бы длинным ни был текст заметки.
         if (person != null) {
             // Счётчик сходится со списком: его считает то же правило, что раскладывает задачи по разделам.
-            val tasks = remember(data, person.id, today) { Assignments.sections(person, data.people, data.entries, today).size }
+            val tasks = remember(index, person.id) { index.sections(person).size }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onOpenTasks) { Text("Задачи · $tasks →") }
@@ -345,7 +366,7 @@ internal fun PersonContent(
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { giftEditing = "" }) { Text("+ Идея") }
             }
-            val gifts = data.giftsOf(person.id)
+            val gifts = remember(data, person.id) { data.giftsOf(person.id) }
             if (gifts.isEmpty()) Hint("Идеи подарков: что подарить, цена, ссылка. Щелчок по статусу: идея → куплен → подарен.")
             gifts.forEach { g ->
                 val status = GiftStatus.parse(g.giftStatus)

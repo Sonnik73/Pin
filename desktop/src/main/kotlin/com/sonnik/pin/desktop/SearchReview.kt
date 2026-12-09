@@ -96,7 +96,7 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
     val filter = SearchFilter(query, setOfNotNull(type), tag, important, state)
     val all = remember(data) { data.searchItems() }
     val tags = remember(data) { data.entries.filter { !it.deleted }.flatMap { it.tagList }.distinct().sorted() }
-    val lists = data.lists.filter { !it.deleted }.sortedBy { it.sortOrder }
+    val lists = remember(data) { data.lists.filter { !it.deleted }.sortedBy { it.sortOrder } }
     val results = remember(all, filter, today, list) {
         Search.filter(all, filter, today) { data.byId[it]?.rollovers ?: 0 }
             .let { found -> if (list == null) found else found.filter { data.byId[it.id]?.listId == list } }

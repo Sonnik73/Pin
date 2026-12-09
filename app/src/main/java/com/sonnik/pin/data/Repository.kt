@@ -398,11 +398,15 @@ class PinRepository(
         onChanged?.invoke()
     }
 
-    /** Отложить напоминание до [until] (кнопки «+15 мин», «+1 ч» в уведомлении). */
+    /** Отложить напоминание до [until] (кнопки «+15 мин», «+1 ч» в уведомлении). Чтение и запись записи — одной транзакцией. */
     suspend fun snooze(id: String, until: Long) {
-        val old = entries.get(id) ?: return
-        entries.upsert(old.copy(snoozeUntil = until))
-        onChanged?.invoke()
+        var changed = false
+        db.withTransaction {
+            val old = entries.get(id) ?: return@withTransaction
+            entries.upsert(old.copy(snoozeUntil = until))
+            changed = true
+        }
+        if (changed) onChanged?.invoke()
     }
 
     // ---------- Списки (2.8) ----------
@@ -450,8 +454,8 @@ class PinRepository(
     /** Файл вложения на диске (может не существовать, если ещё не пришёл с другого телефона). */
     fun attachmentFile(a: com.sonnik.pin.engine.Attachment): java.io.File? = attachmentsDir?.let { java.io.File(it, "${a.id}/${a.name}") }
 
-    /** Приложить файл к записи. Больше [com.sonnik.pin.engine.Attachments.MAX_BYTES] — ошибка. */
-    suspend fun addAttachment(entryId: String, name: String, bytes: ByteArray): com.sonnik.pin.engine.Attachment {
+    /** Приложить файл к записи. Больше [com.sonnik.pin.engine.Attachments.MAX_BYTES] — ошибка. Файл пишет не поток интерфейса. */
+    suspend fun addAttachment(entryId: String, name: String, bytes: ByteArray): com.sonnik.pin.engine.Attachment = withContext(Dispatchers.IO) {
         val used = attachmentsBytes()
         val at = now()
         val old = entries.get(entryId) ?: error("запись не найдена")
@@ -466,20 +470,22 @@ class PinRepository(
             touch(at)
         }
         onChanged?.invoke()
-        return a
+        a
     }
 
     suspend fun removeAttachment(entryId: String, attachmentId: String) {
-        val old = entries.get(entryId) ?: return
-        val at = now()
-        val (c, gone) = RecordEdits.removeAttachment(old, attachmentId, at)
-        if (gone == null) return
-        db.withTransaction {
-            apply(c)
-            touch(at)
+        withContext(Dispatchers.IO) {
+            val old = entries.get(entryId) ?: return@withContext
+            val at = now()
+            val (c, gone) = RecordEdits.removeAttachment(old, attachmentId, at)
+            if (gone == null) return@withContext
+            db.withTransaction {
+                apply(c)
+                touch(at)
+            }
+            attachmentFile(gone)?.parentFile?.deleteRecursively()
+            onChanged?.invoke()
         }
-        attachmentFile(gone)?.parentFile?.deleteRecursively()
-        onChanged?.invoke()
     }
 
     /** Вложения неудалённых записей для архива: путь и байты (только те, что есть на диске). */

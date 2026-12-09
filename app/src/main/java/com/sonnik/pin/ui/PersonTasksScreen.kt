@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,7 +74,11 @@ internal fun PersonStack(
                 if (shown != null) {
                     // Метка человека в строке ведёт другим списком здесь же, а не карточкой: карточка под списком осталась бы
                     // от прежнего человека — уже без недописанного. Своя метка ничего не открывает: его список и так открыт.
-                    CompositionLocalProvider(LocalPeople provides people.opening { id -> if (id != shown) lists = open + id }) {
+                    // Самого открывателя держим через состояние: тогда lookup меняется только со сменой людей, и строки
+                    // списка не перерисовываются из-за нового lookup при каждой перерисовке списка.
+                    val openOther by rememberUpdatedState { id: String -> if (id != shown) lists = open + id }
+                    val listed = remember(people) { people.opening { id -> openOther(id) } }
+                    CompositionLocalProvider(LocalPeople provides listed) {
                         key(shown) { list(shown) { lists = open.dropLast(1) } }
                     }
                 }
@@ -106,9 +111,11 @@ internal fun PersonTasksScreen(
     onTomorrow: (String) -> Unit = {},
     /** «Не получилось выполнить» — у задач на сегодня и раньше. */
     onFail: (String) -> Unit = {},
+    /** Записи, прочитанные один раз на смену данных; без параметра список читает их сам. */
+    index: PeopleIndex = remember(ui) { PeopleIndex(ui) },
 ) {
     val person = ui.people.firstOrNull { it.id == personId } ?: return
-    val sections = remember(ui, personId) { Assignments.sections(person, ui.people, ui.entries.values, ui.today) }
+    val sections = remember(index, personId) { index.assignments.sections(person) }
     val expandedIds = remember(sections) { sections.all.filter { it.items.isNotEmpty() }.map { it.entry.id }.toSet() }
     val fail = failWithConfirm(onFail)
     // Карточка под списком остаётся как была, но её поле больше не в фокусе — клавиатура закрывается и не заслоняет список.

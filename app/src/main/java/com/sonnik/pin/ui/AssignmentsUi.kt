@@ -106,7 +106,7 @@ internal fun PersonPickerCard(
         modifier,
         buttons = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     ) {
-        PersonPickerBody(people.mentionable(), none, { it == selected }, selected == null, onPick)
+        PersonPickerBody(remember(people) { people.mentionable() }, none, { it == selected }, selected == null, onPick)
     }
 }
 
@@ -181,7 +181,7 @@ internal fun PeoplePickerCard(
         },
     ) {
         PersonPickerBody(
-            people.mentionable(), none,
+            remember(people) { people.mentionable() }, none,
             isChosen = { it in chosen },
             noneChosen = chosen.isEmpty(),
             onToggle = { id -> chosen = if (id == null) emptySet() else if (id in chosen) chosen - id else chosen + id },
@@ -203,7 +203,7 @@ private fun PersonPickerBody(
 ) {
     // Живёт, пока окно открыто: каждый раз начинают с пустого запроса.
     var query by remember { mutableStateOf("") }
-    val found = Assignments.find(listed, query)
+    val found = remember(listed, query) { Assignments.find(listed, query) }
     // Людей много — клавиатура открывается сама: листать такое число дольше, чем набрать две буквы.
     val focus = remember { FocusRequester() }
     if (listed.size > Assignments.MANY_PEOPLE) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
