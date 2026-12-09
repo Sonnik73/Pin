@@ -10,7 +10,7 @@ import com.sonnik.pin.engine.SearchState
 data class EditTarget(val id: String?, val day: Long)
 
 /** Действия с задачами из любых экранов; по умолчанию ничего не делают (снимки экранов). */
-class Actions(
+data class Actions(
     val toggle: (EntryEntity, Boolean) -> Unit = { _, _ -> },
     val open: (EntryEntity) -> Unit = {},
     val add: (Long) -> Unit = {},

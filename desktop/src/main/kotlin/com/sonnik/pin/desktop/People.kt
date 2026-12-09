@@ -68,7 +68,6 @@ import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.RepeatRule
-import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.ui.ThemeMode
 import com.sonnik.pin.ui.ThemePalette
 import com.sonnik.pin.ui.staticColorScheme
@@ -92,7 +91,15 @@ internal fun personRows(data: PinData, today: Long): List<PersonRow> =
 
 /** [openId] — человека, чью карточку открыли с другого экрана (метка «👤» в задаче); после открытия его сбрасывают. */
 @Composable
-internal fun PeoplePane(data: PinData, today: Long, store: PinStore?, openId: String? = null, onOpened: () -> Unit = {}) {
+internal fun PeoplePane(
+    data: PinData,
+    today: Long,
+    store: PinStore?,
+    openId: String? = null,
+    onOpened: () -> Unit = {},
+    /** Открыть задачи человека — отдельным окном над карточкой (id человека). */
+    onOpenTasks: (String) -> Unit = {},
+) {
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -102,7 +109,7 @@ internal fun PeoplePane(data: PinData, today: Long, store: PinStore?, openId: St
     val actions = LocalActions.current
     val rows = remember(data, today) { personRows(data, today) }
     // Сколько открытых задач у каждого — записи читаются один раз на смену данных.
-    val taskCounts = remember(data) { Assignments.counts(data.people, data.entries) }
+    val taskCounts = remember(data, today) { Assignments.counts(data.people, data.entries, today) }
     LaunchedEffect(openId) {
         if (openId != null) {
             if (rows.any { it.person.id == openId }) editing = openId
@@ -203,7 +210,8 @@ internal fun PeoplePane(data: PinData, today: Long, store: PinStore?, openId: St
     }
     if (store != null && (creating || editing != null)) {
         val id = editing
-        EditDialog(if (id == null) "Новый человек" else "Человек", 640, onClose = { creating = false; editing = null }) {
+        // 720, а не 640: строка «Задачи» помещается без прокрутки.
+        EditDialog(if (id == null) "Новый человек" else "Человек", 720, onClose = { creating = false; editing = null }) {
             PersonContent(
                 data, id, today,
                 onSave = { name, relation, note, birthday, remind ->
@@ -216,7 +224,7 @@ internal fun PeoplePane(data: PinData, today: Long, store: PinStore?, openId: St
                 onSaveGift = { gid, gift -> store.commit { Edits.saveGift(it, gid, gift, System.currentTimeMillis()).first } },
                 onGiftStatus = { gid, status -> store.commit { Edits.setGiftStatus(it, gid, status, System.currentTimeMillis()) } },
                 onDeleteGift = { gid -> store.commit { Edits.delete(it, gid, System.currentTimeMillis()) } },
-                onOpenTask = { id -> data.byId[id]?.let { actions.open(it) } },
+                onOpenTasks = { id?.let(onOpenTasks) },
                 onPrintTasks = { id -> actions.printPerson(id) },
             )
         }
@@ -246,8 +254,8 @@ internal fun PersonContent(
     onSaveGift: (String?, RecordEdits.GiftDraft) -> Unit = { _, _ -> },
     onGiftStatus: (String, GiftStatus) -> Unit = { _, _ -> },
     onDeleteGift: (String) -> Unit = {},
-    /** Открыть задачу из блока «Задачи» (id записи). */
-    onOpenTask: (String) -> Unit = {},
+    /** Открыть задачи этого человека — окном над карточкой, строками «Сегодня». */
+    onOpenTasks: () -> Unit = {},
     /** Распечатать открытые задачи этого человека (id человека) — лист, который вручают на бумаге. */
     onPrintTasks: (String) -> Unit = {},
 ) {
@@ -314,42 +322,21 @@ internal fun PersonContent(
             supportingText = { Text("через запятую, например 7, 1") },
             modifier = Modifier.fillMaxWidth(),
         )
+        // Задачи — над заметкой: вход в список виден, как только открылась карточка, каким бы длинным ни был текст заметки.
+        if (person != null) {
+            // Счётчик сходится со списком: его считает то же правило, что раскладывает задачи по разделам.
+            val tasks = remember(data, person.id, today) { Assignments.sections(person, data.people, data.entries, today).size }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onOpenTasks) { Text("Задачи · $tasks →") }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { onPrintTasks(person.id) }, enabled = tasks > 0) { Text("Печать задач…") }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
         OutlinedTextField(note, { note = it }, label = { Text("Заметка: что любит, размеры…") }, minLines = 3, modifier = Modifier.fillMaxWidth())
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (person != null) {
-            val tasks = remember(data, person.id) { Assignments.of(person, data.people, data.entries) }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                FieldLabel("Задачи")
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { onPrintTasks(person.id) }, enabled = tasks.isNotEmpty()) { Text("Печать задач…") }
-            }
-            if (tasks.isEmpty()) Hint("Пока нет. Ответственного выбирают в задаче, а пункт поручают кнопкой «👤 кому» в её описании.")
-            tasks.forEach { item ->
-                // В чужой задаче его дело — только эти пункты; щелчок по строке открывает задачу.
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onOpenTask(item.entry.id) }.padding(vertical = 6.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(item.entry.title.ifBlank { "Задача без названия" }, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        Text(
-                            listOfNotNull(item.entry.rule?.let { "↻ " + RepeatRule.describe(it) }, item.entry.dueDay?.let { RuText.relativeDayWithDate(it, today) })
-                                .joinToString(" · "),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    item.items.forEach { line ->
-                        Text(
-                            (if (line.checked) "☑ " else "☐ ") + Assignments.lineText(line.inlines, person),
-                            style = MaterialTheme.typography.bodyMedium,
-                            textDecoration = if (line.checked) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
-                            color = if (line.checked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
-                }
-            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FieldLabel("Подарки")

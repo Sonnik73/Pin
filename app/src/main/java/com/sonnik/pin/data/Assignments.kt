@@ -3,8 +3,11 @@ package com.sonnik.pin.data
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Relation
+import com.sonnik.pin.engine.Rollover
 import com.sonnik.pin.engine.Search
+import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.TodayBoard
 
 /**
  * Задачи человека — общая часть для телефона и Windows (этот файл, как Printout.kt, собирается в оба модуля): какие задачи
@@ -18,6 +21,70 @@ object Assignments {
      * иначе [items] — его пункты чужой задачи.
      */
     class Item(val entry: EntryEntity, val owner: Boolean, val items: List<Markdown.Block.Task>)
+
+    /**
+     * Задачи человека по разделам «Сегодня». В каждом — тот же порядок, что и на «Сегодня»; пустой раздел не показывают.
+     * Вместе — ровно то, что насчитал [of], поэтому счётчик «Задачи · N» сходится со списком.
+     */
+    class Sections(
+        /** Перенесённые с прошлых дней — самые «зависшие» вверху. */
+        val rolledOver: List<Line>,
+        val today: List<Line>,
+        /** Всё, что после сегодняшнего дня: окно «Сегодня» в неделю здесь не нужно, список смотрят целиком. */
+        val upcoming: List<Line>,
+        /** Без дня: на «Сегодня» их нет вовсе, здесь — единственное место, где их видно. */
+        val undated: List<Line>,
+    ) {
+        val all: List<Line> get() = rolledOver + today + upcoming + undated
+        val size: Int get() = rolledOver.size + today.size + upcoming.size + undated.size
+    }
+
+    /** Строка списка: [entry] — запись, которую откроют; [task] — каким её покажет строка задачи; [items] — как у [Item]. */
+    class Line(val entry: EntryEntity, val task: TaskSnapshot, val items: List<Markdown.Block.Task>)
+
+    /**
+     * Открытые задачи [person] по разделам — то же множество, что [of], разложенное правилом «Сегодня» ([TodayBoard.build]).
+     * Запись, отставшая от ночного переноса (Windows читает файл, который переносит телефон), встаёт так же, как на «Сегодня»:
+     * невыполненная с прошлых дней — перенесённой на сегодня, застрявшая «выполненной» периодическая — открытой на ближайший
+     * повтор. Телефону с уже перенесёнными записями это ничего не меняет.
+     */
+    fun sections(person: PersonEntity, people: List<PersonEntity>, entries: Iterable<EntryEntity>, today: Long): Sections {
+        val stored = entries.associateBy { it.id }
+        val items = of(person, people, stored.values.map { it.revived(today) })
+        val dated = items.mapNotNull { item ->
+            val settled = item.entry.toSnapshot() ?: return@mapNotNull null
+            Line(stored.getValue(item.entry.id), Rollover.apply(settled, today, item.entry.schedule)?.task ?: settled, item.items)
+        }
+        val board = TodayBoard.build(dated.map { it.task }, today, doneDayOf = { null }, upcomingDays = Int.MAX_VALUE)
+        val lineOf = dated.associateBy { it.task.id }
+        return Sections(
+            rolledOver = board.rolledOver.mapNotNull { lineOf[it.id] },
+            today = board.today.mapNotNull { lineOf[it.id] },
+            upcoming = board.upcoming.mapNotNull { lineOf[it.id] },
+            undated = items.filter { it.entry.dueDay == null }.map { Line(stored.getValue(it.entry.id), undated(it.entry), it.items) },
+        )
+    }
+
+    /**
+     * Снимок задачи без дня: строке задачи нужен снимок, а дня у записи нет. Нулевой день наружу не выходит — день строки
+     * пишут только в «Скоро», куда такая задача не попадает. Закрыть её из списка нельзя: у правил нет дня, к которому
+     * отнести выполнение ([TaskEdits.setDone] и [TaskEdits.fail] такой записи говорят «нечего делать»), поэтому строка этого
+     * раздела только открывает задачу и уносит её «на завтра».
+     */
+    private fun undated(e: EntryEntity): TaskSnapshot = TaskSnapshot(
+        id = e.id,
+        type = e.entryType,
+        status = e.entryStatus,
+        originalDay = 0,
+        currentDay = 0,
+        timeMinutes = e.timeMinutes,
+        priority = e.entryPriority,
+        rollovers = 0,
+        createdAt = e.createdAt,
+        title = e.title,
+        reminders = e.reminderList,
+        snoozeUntil = e.snoozeUntil,
+    )
 
     /**
      * id живого человека с именем из «[[Имя]]». null — такого нет или их несколько: тогда упоминание никого не обозначает,
@@ -69,23 +136,20 @@ object Assignments {
         )
     }
 
-    /** Сколько открытых задач у каждого человека (id → число) — для строки списка «Люди»; запись читается один раз, задача с несколькими ответственными считается каждому. */
-    fun counts(people: List<PersonEntity>, entries: Iterable<EntryEntity>): Map<String, Int> {
+    /**
+     * Сколько открытых задач у каждого человека (id → число) — для строки списка «Люди»; запись читается один раз, задача
+     * с несколькими ответственными считается каждому. Открытость — как в [sections]: запись, отставшую от ночного переноса,
+     * считает так же, и число сходится со списком и карточкой.
+     */
+    fun counts(people: List<PersonEntity>, entries: Iterable<EntryEntity>, today: Long): Map<String, Int> {
         val counts = HashMap<String, Int>()
-        for (e in entries) {
+        for (e in entries.map { it.revived(today) }) {
             if (!isOpenTask(e)) continue
             val whose = itemOwners(e, people).map { it.second }.toMutableSet()
             whose += e.personIdList
             for (id in whose) counts[id] = (counts[id] ?: 0) + 1
         }
         return counts
-    }
-
-    /** Текст пункта для списка человека: своё имя не повторяется, а с кем он делает пункт — в скобках («Прибраться (ещё Мама)»). */
-    fun lineText(inlines: List<Markdown.Inline>, person: PersonEntity): String {
-        val with = inlines.filterIsInstance<Markdown.Inline.Mention>().map { it.text.trim() }.filterNot { Markdown.sameName(it, person.name) }.distinct()
-        val text = inlines.filterNot { it is Markdown.Inline.Mention }.joinToString("") { it.text }.trim()
-        return text + (if (with.isEmpty()) "" else " (ещё ${with.joinToString(", ")})")
     }
 
     private fun isOpenTask(e: EntryEntity): Boolean =

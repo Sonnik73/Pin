@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
@@ -113,7 +114,8 @@ fun PeopleScreen(
     var query by rememberSaveable { mutableStateOf("") }
     val all = ui.people.sortedBy { ui.birthdayOf(it.id)?.dueDay ?: Long.MAX_VALUE }
     // Сколько открытых задач у каждого — один проход по записям на смену данных.
-    val taskCounts = remember(ui) { Assignments.counts(ui.people, ui.entries.values) }
+    // Сколько открытых задач у каждого — записи читаются один раз на смену данных.
+    val taskCounts = remember(ui) { Assignments.counts(ui.people, ui.entries.values, ui.today) }
     // Ищем по имени, кем приходится, заметке и подаркам.
     val people = all.filter { p ->
         Search.matchesAll(query, listOf(p.name, Relation.title(p.relation), p.note) + ui.giftsOf(p.id).map { it.title })
@@ -221,7 +223,7 @@ fun PeopleScreen(
     }
 }
 
-/** Карточка человека: имя, кто это, день рождения, задачи и подарки. [personId] = null — новый человек. */
+/** Карточка человека: имя, кто это, день рождения, вход в его задачи и подарки. [personId] = null — новый человек. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PersonScreen(
@@ -233,8 +235,8 @@ fun PersonScreen(
     onGiftStatus: (String, GiftStatus) -> Unit,
     onDeleteEntry: (String) -> Unit,
     onClose: () -> Unit,
-    /** Открыть задачу из блока «Задачи». */
-    onOpenTask: (String) -> Unit = {},
+    /** Открыть задачи человека — экраном над карточкой, строками «Сегодня». */
+    onOpenTasks: () -> Unit = {},
 ) {
     val person: PersonEntity? = personId?.let { id -> ui.people.firstOrNull { it.id == id } }
     val birthday = person?.let { ui.birthdayOf(it.id) }
@@ -353,11 +355,23 @@ fun PersonScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            // Задачи — над заметкой: вход в список виден, как только открылась карточка, каким бы длинным ни был текст заметки.
+            if (person != null) {
+                HorizontalDivider()
+                // Счётчик сходится со списком: его считает то же правило, что раскладывает задачи по разделам.
+                val tasks = remember(ui, person.id) { Assignments.sections(person, ui.people, ui.entries.values, ui.today).size }
+                Row(
+                    Modifier.fillMaxWidth().clickable(onClick = onOpenTasks).padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Задачи · $tasks", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                HorizontalDivider()
+            }
             OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Заметка") }, minLines = 2, modifier = Modifier.fillMaxWidth(), keyboardOptions = SENTENCES)
 
             if (person != null) {
-                HorizontalDivider()
-                AssignmentsBlock(ui, person.id, onOpenTask)
                 HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Подарки", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))

@@ -232,6 +232,7 @@ internal fun HabitTodayRow(entry: EntryEntity, done: Boolean, streak: Int, onTog
     }
 }
 
+/** Раздел со строками задач. [expandedIds] — какие раскрыты сразу (в списке человека — чужие задачи с его пунктами); [hint] — пояснение под заголовком, когда у раздела свои правила. */
 internal fun androidx.compose.foundation.lazy.LazyListScope.section(
     title: String,
     tasks: List<TaskSnapshot>,
@@ -240,6 +241,8 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.section(
     showDay: Boolean = false,
     collapsed: Boolean = false,
     onCollapse: ((String) -> Unit)? = null,
+    expandedIds: Set<String> = emptySet(),
+    hint: String? = null,
 ) {
     if (tasks.isEmpty()) return
     item(key = "h:$title") {
@@ -250,10 +253,17 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.section(
         )
     }
     if (collapsed) return
+    hint?.let {
+        item(key = "hint:$title") {
+            Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 28.dp, end = 24.dp, top = 2.dp, bottom = 4.dp)) {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
     items(tasks, key = { "$title:${it.id}" }) { task ->
         val entry = data.byId[task.id] ?: return@items
         Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp)) {
-            TaskCard(task, entry, data, today, showDay)
+            TaskCard(task, entry, data, today, showDay, startExpanded = task.id in expandedIds)
         }
     }
 }

@@ -176,6 +176,16 @@ class ScreenshotTest {
                 com.sonnik.pin.engine.HabitInfo("hb2", null, today - 60, (today - 60 until today).filter { it % 3 != 0L }.toSet()),
             ),
         )
+        // Задачи Ани: «1», «2», «3», «9» — её; «5» — Мамина, где у Ани один пункт; «nd» — без дня, таким строкам раздел «Без даты».
+        val anyas = ui(
+            all.map { e ->
+                when (e.id) {
+                    "1", "2", "3", "9" -> e.copy(personId = "p1")
+                    "5" -> e.copy(personId = "p3", body = "- [ ] молоко\n- [ ] хлеб [[Аня]]\n- [x] яйца")
+                    else -> e
+                }
+            } + entry("nd", "Прочитать «Мастер и Маргариту»").copy(dueDay = null, originalDay = null, personId = "p1"),
+        ).copy(people = people, habits = full.habits)
         val lists = listOf(
             com.sonnik.pin.data.ListEntity("lw", "Работа", "BLUE", 0, 0, 0),
             com.sonnik.pin.data.ListEntity("lh", "Дом", "GREEN", 1, 0, 0),
@@ -315,7 +325,15 @@ class ScreenshotTest {
         big("moments_group") {
             MomentsScreen(ui(moments), { _, _, _, _, _, _, _, _, _ -> }, {}, {}, initialGroup = "Отпуска")
         }
-        big("person") { PersonScreen(full, "p1", { _, _, _, _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, {}) }
+        big("person") { PersonScreen(anyas, "p1", { _, _, _, _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, {}) }
+        // Люди настоящие: иначе «[[Аня]]» в пункте не узнаёт человека и остаётся как набрано.
+        val known = PeopleLookup(people) {}
+        val personTasks: @Composable () -> Unit = {
+            androidx.compose.runtime.CompositionLocalProvider(LocalPeople provides known) {
+                PersonTasksScreen(anyas, "p1", onBack = {}, onOpen = {}, onToggle = { _, _ -> })
+            }
+        }
+        big("person_tasks") { personTasks() }
         big("habit") { HabitScreen(full, "hb1", { _, _, _ -> }, {}, {}, {}) }
         big("all_entries") { AllEntriesScreen(full, {}, {}) }
         big("review") { ReviewScreen(full, { _, _ -> }, {}) }
@@ -335,7 +353,8 @@ class ScreenshotTest {
         shot("21_all_entries") { AllEntriesScreen(full, {}, {}) }
         shot("8_today_events") { TodayScreen(full, {}, {}, { _, _ -> }, {}) }
         shot("9_people") { PeopleScreen(full, {}, {}, {}) }
-        shot("10_person") { PersonScreen(full, "p1", { _, _, _, _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, {}) }
+        shot("10_person") { PersonScreen(anyas, "p1", { _, _, _, _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, {}) }
+        shot("34_person_tasks") { personTasks() }
         shot("11_plans") { PlansScreen(full, { _, _, _, _, _ -> }, { _, _, _, _, _, _, _ -> }, {}, {}, expandedIds = setOf("pl1")) }
         val stats = (0 until 30).flatMap { i ->
             val d = today - i

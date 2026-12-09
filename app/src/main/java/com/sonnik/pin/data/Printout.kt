@@ -47,9 +47,9 @@ object Printout {
     }
 
     /**
-     * Лист с открытыми задачами человека ([Assignments.of]) — по датам, просроченные вверху. Задачу, за которую он отвечает,
-     * печатают с её неотмеченными пунктами, а без списка — одним квадратом; чужую задачу — только с его пунктами.
-     * Отмеченное не печатается: ручкой на бумаге отмечают то, что ещё не сделано.
+     * Лист с открытыми задачами человека ([Assignments.of]) — по датам, просроченные вверху, без дня — в конце. Задачу,
+     * за которую он отвечает, печатают с её неотмеченными пунктами, а без списка — одним квадратом; чужую задачу — только
+     * с его пунктами. Отмеченное не печатается: ручкой на бумаге отмечают то, что ещё не сделано.
      */
     fun forPerson(person: PersonEntity, items: List<Assignments.Item>, today: Long): Sheet {
         val blocks = ArrayList<Markdown.Block>()
@@ -57,9 +57,10 @@ object Printout {
         var day: Long? = null
         for (item in items) {
             val e = item.entry
-            val due = e.dueDay ?: continue
+            // Задачи без дня идут последними (так их сортирует [Assignments.of]) — своим разделом, как в списке на экране.
+            val due = e.dueDay ?: Long.MAX_VALUE
             if (due != day) {
-                blocks += Markdown.Block.Heading(2, listOf(Markdown.Inline.Plain(RuText.headline(due, year = true))))
+                blocks += Markdown.Block.Heading(2, listOf(Markdown.Inline.Plain(if (due == Long.MAX_VALUE) "Без даты" else RuText.headline(due, year = true))))
                 day = due
             }
             val title = e.title.trim().ifEmpty { "Задача без названия" }

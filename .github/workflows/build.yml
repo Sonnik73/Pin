@@ -59,11 +59,20 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon testReleaseUnitTest :desktop:test assembleRelease 2>&1 | tee build-output.txt
 
+      # Экранный тест задач человека (карточка → список → чужой список → задача) в общий прогон не входит: экранные тесты
+      # Robolectric с настоящим приложением мешают друг другу в одном JVM. Здесь он идёт один — отдельным запуском.
+      - name: Screen test of the person's tasks
+        env:
+          PIN_UI: "1"
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon testReleaseUnitTest --tests 'com.sonnik.pin.ui.PersonTasksTest' 2>&1 | tee ui-output.txt
+
       # Логи прогона не всегда доступны снаружи, а аннотации — да: выносим в них причину падения.
       - name: Report failures as annotations
         if: failure()
         run: |
-          grep -E "^e: |FAILED|AssertionError|Exception:|expected:|What went wrong" -A2 build-output.txt \
+          grep -E "^e: |FAILED|AssertionError|Exception:|expected:|What went wrong" -A2 build-output.txt ui-output.txt 2>/dev/null \
             | grep -v "^--$" | head -40 | while IFS= read -r line; do echo "::error::$line"; done
           find app/build/test-results desktop/build/test-results -name "*.xml" 2>/dev/null | xargs -r grep -h -A3 "<failure" | head -30 \
             | while IFS= read -r line; do echo "::error::$line"; done

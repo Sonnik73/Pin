@@ -8,6 +8,7 @@ import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.TaskStatus
+import java.time.DayOfWeek
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,6 +57,74 @@ class AssignmentsTest {
     }
 
     @Test
+    fun `список человека по разделам — перенесённые, на сегодня, скоро и без дня, в порядке «Сегодня»`() {
+        val entries = listOf(
+            task("1", "Зависло на три дня", personId = "a").copy(rollovers = 3),
+            task("2", "Вчера", personId = "a").copy(rollovers = 1),
+            task("3", "Созвон", personId = "a", time = 18 * 60),
+            task("4", "Звонок", personId = "a", time = 9 * 60),
+            task("5", "Важное", personId = "a", priority = Priority.HIGH),
+            task("6", "Завтра", personId = "a", day = today + 1, time = 12 * 60),
+            task("7", "Через месяц", personId = "a", day = today + 30),
+            task("8", "Через неделю пораньше", personId = "a", day = today + 7, time = 7 * 60),
+            task("9", "Ремонт", "- [ ] Выключить автомат [[Аня]]").copy(rollovers = 1, timeMinutes = 10 * 60),
+            task("10", "Без дня", personId = "a").copy(dueDay = null),
+            task("11", "Чужое", personId = "b", day = today - 5),
+            task("12", "Готово", personId = "a").copy(status = TaskStatus.DONE.name),
+        )
+
+        val s = Assignments.sections(anya, people, entries, today)
+
+        // Самые «зависшие» вверху, в один день — важные, потом по времени; «Скоро» — по дню, и дальше недели тоже.
+        assertEquals(listOf("1", "9", "2"), s.rolledOver.map { it.entry.id })
+        assertEquals(listOf("5", "4", "3"), s.today.map { it.entry.id })
+        assertEquals(listOf("6", "8", "7"), s.upcoming.map { it.entry.id })
+        assertEquals(listOf("10"), s.undated.map { it.entry.id })
+        // Те же задачи, что насчитал бы список, и тот же счётчик, что в «Людях».
+        assertEquals(Assignments.of(anya, people, entries).map { it.entry.id }.toSet(), s.all.map { it.entry.id }.toSet())
+        assertEquals(10, s.size)
+        assertEquals(Assignments.counts(people, entries, today)[anya.id], s.size)
+        // Строка несёт запись как есть — её откроют и по ней отметят; пункты чужой задачи едут со строкой.
+        assertEquals(entries[0], s.rolledOver[0].entry)
+        assertTrue(s.rolledOver[0].items.isEmpty())
+        assertEquals(listOf(0), s.rolledOver[1].items.map { it.line })
+        // Уже перенесённые записи список не пересчитывает: день и число переносов — из записи.
+        assertEquals(today, s.rolledOver[0].task.currentDay)
+        assertEquals(3, s.rolledOver[0].task.rollovers)
+        assertEquals(today + 30, s.upcoming[2].task.currentDay)
+        // Без дня строка только открывает задачу: правилам закрывать её нечем — нет дня, нет и снимка выполнения.
+        assertNull(TaskEdits.setDone(entries[9], true, today, t0, null))
+        assertNull(TaskEdits.fail(entries[9], today, t0))
+    }
+
+    @Test
+    fun `отставшая от ночного переноса запись — в списке как на «Сегодня»`() {
+        // Файл переносит телефон: Windows показывает запись, какой она станет после переноса.
+        val stale = task("1", "Не переносилась два дня", personId = "a", day = today - 2)
+        // Вторник, 8 декабря: понедельничная (7-го) не сделана — её повтор висит со вчерашнего дня.
+        val monday = task("2", "Понедельничная", personId = "a", day = today - 8, rule = RepeatRule.Weekly(setOf(DayOfWeek.MONDAY)))
+        // До 0.98 выполненной разовой задаче можно было задать повтор, и она застряла «выполненной»: открывается на сегодняшний повтор.
+        val stuck = task("3", "Застрявшая", personId = "a", day = today - 40, rule = RepeatRule.Daily).copy(status = TaskStatus.DONE.name)
+
+        val s = Assignments.sections(anya, people, listOf(monday, stuck, stale), today)
+
+        assertEquals(listOf("1", "2"), s.rolledOver.map { it.entry.id })
+        assertEquals(listOf("3"), s.today.map { it.entry.id })
+        assertTrue(s.upcoming.isEmpty())
+        assertTrue(s.undated.isEmpty())
+        // День и счётчик переносов — досчитанные, как на «Сегодня»; запись в строке — та, что в файле: по ней правят.
+        assertEquals(today - 2, s.rolledOver[0].entry.dueDay)
+        assertEquals(today, s.rolledOver[0].task.currentDay)
+        assertEquals(2, s.rolledOver[0].task.rollovers)
+        assertEquals(today, s.rolledOver[1].task.currentDay)
+        assertEquals(1, s.rolledOver[1].task.rollovers)
+        assertEquals(TaskStatus.OPEN, s.today[0].task.status)
+        assertEquals(today, s.today[0].task.currentDay)
+        // И в строке «Люди» застрявшая считается открытой — число сходится со списком и карточкой.
+        assertEquals(3, Assignments.counts(people, listOf(monday, stuck, stale), today)[anya.id])
+    }
+
+    @Test
     fun `одно имя у двоих живых — упоминание никого не обозначает`() {
         assertEquals("a", Assignments.personIdFor("  АНЯ ", people))
         assertNull(Assignments.personIdFor("Нет такого", people))
@@ -80,7 +149,7 @@ class AssignmentsTest {
         assertEquals(listOf("2", "1"), Assignments.of(boris, people, entries).map { it.entry.id })
         assertTrue(Assignments.of(boris, people, entries).all { it.owner && it.items.isEmpty() })
         assertEquals(listOf("1", "3"), Assignments.of(anya, people, entries).map { it.entry.id })
-        assertEquals(mapOf("a" to 2, "b" to 2), Assignments.counts(people, entries))
+        assertEquals(mapOf("a" to 2, "b" to 2), Assignments.counts(people, entries, today))
 
         // Имена — в порядке выбора и только живых: удалённого в метках нет.
         assertEquals(listOf("Борис", "Аня"), Assignments.namesOf(shared.personIdList, people))
@@ -142,7 +211,7 @@ class AssignmentsTest {
         )
         // Одна задача считается человеку один раз, сколько бы его пунктов (и имён в строке) в ней ни было;
         // строка с двумя именами — обоим.
-        assertEquals(mapOf("a" to 2, "b" to 1), Assignments.counts(people, entries))
+        assertEquals(mapOf("a" to 2, "b" to 1), Assignments.counts(people, entries, today))
         assertEquals(listOf(0, 1, 2), Assignments.of(anya, people, entries).single { it.entry.id == "2" }.items.map { it.line })
         assertEquals(listOf(1), Assignments.of(boris, people, entries).single { it.entry.id == "2" }.items.map { it.line })
     }
@@ -223,5 +292,32 @@ class AssignmentsTest {
         val untitled = Printout.forPerson(anya, Assignments.of(anya, people, listOf(task("1", "  ", personId = "a"))), today)
         assertEquals(listOf("1 задача, 1 пункт"), untitled.details)
         assertEquals("Задача без названия", (untitled.blocks.last() as Markdown.Block.Task).inlines.single().text)
+    }
+
+    @Test
+    fun `лист человека — задача без дня в конце, своим разделом`() {
+        val items = Assignments.of(
+            anya, people, listOf(
+                task("1", "Завтра", personId = "a", day = today + 1),
+                task("2", "Без дня", "- [ ] Кузов\n- [x] Салон", personId = "a").copy(dueDay = null),
+                task("3", "Сегодня", personId = "a"),
+            ),
+        )
+
+        val sheet = Printout.forPerson(anya, items, today)
+
+        // Как в списке на экране: по датам, без дня — последним; число в сведениях — все задачи листа.
+        val b = sheet.blocks
+        fun date(day: Long) = Markdown.Block.Heading(2, listOf(Markdown.Inline.Plain(RuText.headline(day, year = true))))
+        val noDate = Markdown.Block.Heading(2, listOf(Markdown.Inline.Plain("Без даты")))
+        assertEquals(listOf("3 задачи, 3 пункта"), sheet.details)
+        assertEquals(date(today), b[0])
+        assertEquals(Markdown.Block.Task(0, false, listOf(Markdown.Inline.Plain("Сегодня")), -1), b[1])
+        assertEquals(date(today + 1), b[2])
+        assertEquals(Markdown.Block.Task(0, false, listOf(Markdown.Inline.Plain("Завтра")), -1), b[3])
+        assertEquals(noDate, b[4])
+        assertEquals(Markdown.Block.Paragraph(listOf(Markdown.Inline.Bold("Без дня"))), b[5])
+        assertEquals(Markdown.Block.Task(0, false, listOf(Markdown.Inline.Plain("Кузов")), 0), b[6])
+        assertEquals(7, b.size)
     }
 }

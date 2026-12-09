@@ -124,7 +124,24 @@ class ScreenshotTest {
         shot("plans") { PlansPane(data, today, null) }
         shot("habits") { HabitsPane(data, today, null) }
         shot("settings") { SettingsPane("G:\\Мой диск\\Pin\\Pin.zip", onChoose = {}) }
-        shot("person", width = 560, height = 640) { PersonContent(data, "p1", today, { _, _, _, _, _ -> }, {}, {}) }
+        // Задачи Ани: её — «1», «2», «3», «7», «8»; «5» — Мамина, где у Ани один пункт; «n» — без дня, таким строкам раздел «Без даты».
+        val anyas = PinData(
+            data.entries.map { e ->
+                when (e.id) {
+                    "1", "2", "3", "7", "8" -> e.copy(personId = "p1")
+                    "5" -> e.copy(personId = "p2", body = "- [ ] молоко\n- [ ] хлеб [[Аня]]\n- [x] яйца")
+                    else -> e
+                }
+            } + e("n", "Прочитать «Мастер и Маргариту»", null).copy(personId = "p1"),
+            data.people, data.lists, data.journal, data.blobs,
+        )
+        shot("person", width = 560, height = 720) { PersonContent(anyas, "p1", today, { _, _, _, _, _ -> }, {}, {}) }
+        // Люди — настоящие: иначе «[[Аня]]» в пункте не узнаёт человека и остаётся как набрано.
+        shot("person_tasks", width = 620, height = 1000) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalActions provides Actions(people = { anyas.people })) {
+                PersonTasksContent(anyas, anyas.people.first { it.id == "p1" }, today, back = "← Карточка", onBack = {})
+            }
+        }
         shot("editor", width = 620, height = 1100) {
             EditorContent(data, EditTarget("1", today), today, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, { _, _, _ -> }, pickFile = { null })
         }

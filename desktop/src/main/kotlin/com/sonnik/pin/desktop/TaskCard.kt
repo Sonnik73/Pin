@@ -92,12 +92,24 @@ import java.util.Locale
 
 // ---------- Строка задачи ----------
 
+/** [startExpanded] — раскрыть описание сразу: в списке человека чужая задача показывается с его пунктами. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TaskCard(task: TaskSnapshot, entry: EntryEntity, data: PinData, today: Long, showDay: Boolean = false, canToggle: Boolean = true) {
+internal fun TaskCard(
+    task: TaskSnapshot,
+    entry: EntryEntity,
+    data: PinData,
+    today: Long,
+    showDay: Boolean = false,
+    canToggle: Boolean = true,
+    startExpanded: Boolean = false,
+) {
     val actions = LocalActions.current
     val done = task.status == TaskStatus.DONE
-    var expanded by remember(entry.id) { mutableStateOf(false) }
+    // Без дня задачу правила закрыть не могут (не с чего снять снимок выполнения): у такой строки кружок не нажимается —
+    // только открыть и перенести на день.
+    val checkable = done || entry.dueDay != null
+    var expanded by remember(entry.id) { mutableStateOf(startExpanded) }
     val list = entry.listId?.let(data.listsById::get)
     val stripe = list?.let { listColor(it.color) } ?: Color.Transparent
     val menu = taskMenu(entry, done, today, actions)
@@ -116,7 +128,7 @@ internal fun TaskCard(task: TaskSnapshot, entry: EntryEntity, data: PinData, tod
             Box(Modifier.width(4.dp).fillMaxHeight().background(stripe))
             Column(Modifier.weight(1f).padding(start = 14.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatusMark(done, if (canToggle) ({ actions.toggle(entry, !done) }) else null)
+                    StatusMark(done, if (canToggle && checkable) ({ actions.toggle(entry, !done) }) else null)
                     Spacer(Modifier.width(14.dp))
                     Text(
                         data.titleOf(entry),
@@ -174,7 +186,8 @@ internal fun taskMenu(entry: EntryEntity, done: Boolean, today: Long, actions: A
     if (entry.entryType != EntryType.ONE_TIME && entry.entryType != EntryType.RECURRING) return emptyList()
     return buildList {
         add("Открыть" to { actions.open(entry) })
-        add((if (done) "Вернуть в работу" else "Выполнено") to { actions.toggle(entry, !done) })
+        // Без дня отметить нельзя: у правил нет дня, к которому отнести выполнение.
+        if (done || entry.dueDay != null) add((if (done) "Вернуть в работу" else "Выполнено") to { actions.toggle(entry, !done) })
         if (!done) {
             add("На сегодня" to { actions.reschedule(entry, today) })
             add("На завтра" to { actions.reschedule(entry, today + 1) })

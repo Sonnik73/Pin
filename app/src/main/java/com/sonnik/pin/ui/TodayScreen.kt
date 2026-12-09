@@ -103,28 +103,7 @@ fun TodayScreen(
     expandedIds: Set<String> = emptySet(),
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-    // «Не получилось» закрывает повтор, и отмеченные пункты списка начнутся заново — у такой задачи спрашиваем.
-    var confirmFail by remember { mutableStateOf<(() -> Unit)?>(null) }
-    confirmFail?.let { yes ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirmFail = null },
-            title = { Text("Не получилось выполнить?") },
-            text = { Text("Повтор закроется, а отмеченные пункты списка начнутся заново — со следующим повтором.") },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmFail = null; yes() }) { Text("Не получилось") }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmFail = null }) { Text("Отмена") }
-            },
-        )
-    }
-    val fail: (TaskSnapshot, EntryEntity) -> Unit = { task, entry ->
-        if (task.type == EntryType.RECURRING && com.sonnik.pin.engine.Markdown.checklist(entry.bodyFor(task)).first > 0) {
-            confirmFail = { onFail(task.id) }
-        } else {
-            onFail(task.id)
-        }
-    }
+    val fail = failWithConfirm(onFail)
     Scaffold(
         topBar = {
             TopAppBar(
@@ -285,8 +264,9 @@ fun TodayScreen(
 
 }
 
+/** Раздел «Сегодня»: прилипающий заголовок со счётом и строки задач. В списке человека — те же разделы и строки. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun LazyListScope.section(
+internal fun LazyListScope.section(
     title: String,
     tasks: List<TaskSnapshot>,
     ui: PinUi,
@@ -299,6 +279,8 @@ private fun LazyListScope.section(
     collapsible: Boolean = false,
     collapsed: Boolean = false,
     onCollapse: (String) -> Unit = {},
+    /** Пояснение под заголовком — когда у раздела свои правила (у «Без даты» в списке человека). */
+    hint: String? = null,
     onTomorrow: (String) -> Unit = {},
     /** Кнопка «Не получилось выполнить» — только у открытых задач на сегодня и раньше. */
     onFail: (TaskSnapshot, EntryEntity) -> Unit = { _, _ -> },
@@ -311,18 +293,55 @@ private fun LazyListScope.section(
         }
     }
     if (collapsed) return
+    hint?.let {
+        item(key = "hint-$title") {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 22.dp, end = 22.dp, bottom = 2.dp))
+        }
+    }
     items(tasks, key = { "$title-${it.id}" }) { task ->
         val entry = ui.entries[task.id] ?: return@items
         val done = task.status == TaskStatus.DONE
+        // Без дня задачу правила закрыть не могут (не с чего снять снимок выполнения): такая строка только открывается
+        // и уходит «на завтра» — с днём она станет как все.
+        val checkable = entry.dueDay != null
         // Плавный переезд между разделами и свайпы: вправо — готово, влево — на завтра.
         Box(Modifier.animateItem()) {
             SwipeTask(
                 done = done,
-                onDone = if (com.sonnik.pin.engine.Feature.SWIPE_DONE.on()) ({ onToggle(task.id, it) }) else null,
+                onDone = if (checkable && com.sonnik.pin.engine.Feature.SWIPE_DONE.on()) ({ onToggle(task.id, it) }) else null,
                 onTomorrow = if (done || task.currentDay > ui.today || !com.sonnik.pin.engine.Feature.SWIPE_TOMORROW.on()) null else ({ onTomorrow(task.id) }),
             ) {
-                TaskRow(task, entry, ui.today, showDay, entry.listId?.takeIf { com.sonnik.pin.engine.Feature.LISTS !in LocalDisabledFeatures.current }?.let { ui.listsById[it] }, onOpen = { onOpen(task.id) }, onToggle = { onToggle(task.id, it) }, onBody = { onBodyChange(task.id, it) }, startExpanded = task.id in expandedIds, onFail = if (done || task.currentDay > ui.today) null else ({ onFail(task, entry) }))
+                TaskRow(task, entry, ui.today, showDay, entry.listId?.takeIf { com.sonnik.pin.engine.Feature.LISTS !in LocalDisabledFeatures.current }?.let { ui.listsById[it] }, onOpen = { onOpen(task.id) }, onToggle = { onToggle(task.id, it) }, onBody = { onBodyChange(task.id, it) }, startExpanded = task.id in expandedIds, canToggle = checkable, onFail = if (done || !checkable || task.currentDay > ui.today) null else ({ onFail(task, entry) }))
             }
+        }
+    }
+}
+
+/**
+ * «Не получилось выполнить» для строк задач: у повторяющейся задачи с отмеченными пунктами спрашивает — повтор закроется,
+ * а пункты начнутся заново. Одно и то же на «Сегодня» и в списке человека.
+ */
+@Composable
+internal fun failWithConfirm(onFail: (String) -> Unit): (TaskSnapshot, EntryEntity) -> Unit {
+    var confirmFail by remember { mutableStateOf<(() -> Unit)?>(null) }
+    confirmFail?.let { yes ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmFail = null },
+            title = { Text("Не получилось выполнить?") },
+            text = { Text("Повтор закроется, а отмеченные пункты списка начнутся заново — со следующим повтором.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmFail = null; yes() }) { Text("Не получилось") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmFail = null }) { Text("Отмена") }
+            },
+        )
+    }
+    return { task, entry ->
+        if (task.type == EntryType.RECURRING && com.sonnik.pin.engine.Markdown.checklist(entry.bodyFor(task)).first > 0) {
+            confirmFail = { onFail(task.id) }
+        } else {
+            onFail(task.id)
         }
     }
 }
@@ -343,9 +362,10 @@ private fun FailButton(onFail: () -> Unit) {
     }
 }
 
+/** Строка задачи — как на «Сегодня», так и в списке человека: галочка, свайпы и «Не получилось» задаются разделом. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TaskRow(
+internal fun TaskRow(
     task: TaskSnapshot,
     entry: EntryEntity,
     today: Long,
@@ -355,6 +375,8 @@ private fun TaskRow(
     onToggle: (Boolean) -> Unit,
     onBody: (String) -> Unit,
     startExpanded: Boolean = false,
+    /** [false] — строку нельзя отметить (задача без дня): галочки нет, только открыть. */
+    canToggle: Boolean = true,
     onFail: (() -> Unit)? = null,
 ) {
     val realDone = task.status == TaskStatus.DONE
@@ -391,7 +413,8 @@ private fun TaskRow(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 4.dp, end = if (onFail != null) 4.dp else 14.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RoundCheck(done, { checked -> if (checked && !realDone) completing = true else onToggle(checked) }, ring)
+        // Место галочки пустое: название стоит там же, где у остальных строк раздела.
+        if (canToggle) RoundCheck(done, { checked -> if (checked && !realDone) completing = true else onToggle(checked) }, ring) else Spacer(Modifier.size(48.dp))
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(
                 task.title,

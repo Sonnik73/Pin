@@ -63,7 +63,7 @@ server, stores everything as Markdown, and runs on the phone and on the computer
   review helps to reschedule, plan for later or delete them.
 - Markdown descriptions with `- [ ]` checklists — the items are ticked right in the preview.
 - A task or a checklist item can be given to a person — and a task to several people at once: the task shows who is
-  responsible, and each person's card lists everything on their plate.
+  responsible, and one line in the person's card opens everything on their plate as a list like Today.
 - Quick add in one line: `завтра в 18 позвонить маме`, `в пятницу отчёт #работа`, `через 2 недели`, `!` for important.
 - Tags, coloured lists (projects), three priority levels, reminders, a morning digest and home-screen widgets.
 - A task that was attempted but not done is closed as such, not carried over — and can be returned to work.

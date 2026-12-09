@@ -229,30 +229,71 @@ fun AppRoot(viewModel: PinViewModel) {
             val openPerson by androidx.compose.runtime.rememberUpdatedState { id: String -> screen = SCREEN_PERSON + id }
             val lookup = remember(state.people, openPerson) { PeopleLookup(state.people, openPerson) }
             androidx.compose.runtime.CompositionLocalProvider(LocalPeople provides lookup) {
-                when {
-                    id != null -> {
-                        val entry = if (id == NEW) null else state.entries[id]
-                        // История повторов нужна только периодической задаче.
-                        val history = remember(entry?.id, entry?.rule) { entry?.takeIf { it.rule != null }?.let { e -> viewModel.history(e.id) } }
-                        key(id) {
-                            EditorScreen(
-                                entry = entry,
-                                history = history?.collectAsStateWithLifecycle()?.value,
-                                today = state.today,
-                                newDay = if (newDay == Long.MIN_VALUE) state.today else newDay,
-                                allTags = state.allTags,
-                                lists = state.lists,
-                                people = state.people,
-                                onSave = { viewModel.save(entry?.id, it) },
-                                onAttach = entry?.let { e -> { uri -> viewModel.addAttachment(e.id, uri) } },
-                                onRemoveAttachment = { aid -> entry?.let { viewModel.removeAttachment(it.id, aid) } },
-                                onDelete = { entry?.let { viewModel.delete(it.id) } },
-                                onToggleDone = { done -> entry?.let { viewModel.setDone(it.id, done) } },
-                                onClose = { editorId = null },
-                                onFocus = entry?.let { e -> { viewModel.focusTask.value = e.id; editorId = null; screen = SCREEN_FOCUS } },
-                            )
-                        }
+                /** Задача в редакторе — экраном над тем, откуда её открыли. */
+                @Composable
+                fun taskEditor(id: String) {
+                    val entry = if (id == NEW) null else state.entries[id]
+                    // История повторов нужна только периодической задаче.
+                    val history = remember(entry?.id, entry?.rule) { entry?.takeIf { it.rule != null }?.let { e -> viewModel.history(e.id) } }
+                    key(id) {
+                        EditorScreen(
+                            entry = entry,
+                            history = history?.collectAsStateWithLifecycle()?.value,
+                            today = state.today,
+                            newDay = if (newDay == Long.MIN_VALUE) state.today else newDay,
+                            allTags = state.allTags,
+                            lists = state.lists,
+                            people = state.people,
+                            onSave = { viewModel.save(entry?.id, it) },
+                            onAttach = entry?.let { e -> { uri -> viewModel.addAttachment(e.id, uri) } },
+                            onRemoveAttachment = { aid -> entry?.let { viewModel.removeAttachment(it.id, aid) } },
+                            onDelete = { entry?.let { viewModel.delete(it.id) } },
+                            onToggleDone = { done -> entry?.let { viewModel.setDone(it.id, done) } },
+                            onClose = { editorId = null },
+                            onFocus = entry?.let { e -> { viewModel.focusTask.value = e.id; editorId = null; screen = SCREEN_FOCUS } },
+                        )
                     }
+                }
+                when {
+                    // Карточка человека и всё, что открывают из неё, — слоями: «назад» поднимается на уровень выше,
+                    // а написанное в карточке без «Сохранить» не пропадает (PersonStack).
+                    current != null && current.startsWith(SCREEN_PERSON) -> {
+                        val personId = current.removePrefix(SCREEN_PERSON).ifEmpty { null }
+                        PersonStack(
+                            personId = personId,
+                            alive = { id -> state.people.any { it.id == id } },
+                            snackbar = snackbar,
+                            editor = id?.let { { taskEditor(it) } },
+                            card = { onOpenTasks ->
+                                PersonScreen(
+                                    ui = state,
+                                    personId = personId,
+                                    onSave = { name, relation, note, birthday, remind ->
+                                        viewModel.savePerson(personId, name, relation, note, birthday, remind)
+                                    },
+                                    onDelete = { personId?.let(viewModel::deletePerson) },
+                                    onSaveGift = viewModel::saveGift,
+                                    onGiftStatus = viewModel::setGiftStatus,
+                                    onDeleteEntry = viewModel::delete,
+                                    onClose = { screen = null },
+                                    onOpenTasks = onOpenTasks,
+                                )
+                            },
+                            list = { pid, back ->
+                                PersonTasksScreen(
+                                    ui = state,
+                                    personId = pid,
+                                    onBack = back,
+                                    onOpen = ::open,
+                                    onToggle = viewModel::setDone,
+                                    onBodyChange = viewModel::setBody,
+                                    onTomorrow = { viewModel.review(it, ReviewAction.Keep(state.today + 1)) },
+                                    onFail = viewModel::fail,
+                                )
+                            },
+                        )
+                    }
+                    id != null -> taskEditor(id)
                     current == SCREEN_SETTINGS -> SettingsScreen(
                         settings = state.settings,
                         onDayBoundary = viewModel::setDayBoundary,
@@ -337,24 +378,6 @@ fun AppRoot(viewModel: PinViewModel) {
                         onDelete = viewModel::delete,
                         onClose = { screen = null },
                     )
-                    current != null && current.startsWith(SCREEN_PERSON) -> {
-                        val personId = current.removePrefix(SCREEN_PERSON).ifEmpty { null }
-                        key(current) {
-                            PersonScreen(
-                                ui = state,
-                                personId = personId,
-                                onSave = { name, relation, note, birthday, remind ->
-                                    viewModel.savePerson(personId, name, relation, note, birthday, remind)
-                                },
-                                onDelete = { personId?.let(viewModel::deletePerson) },
-                                onSaveGift = viewModel::saveGift,
-                                onGiftStatus = viewModel::setGiftStatus,
-                                onDeleteEntry = viewModel::delete,
-                                onClose = { screen = null },
-                                onOpenTask = ::open,
-                            )
-                        }
-                    }
                     else -> Column(Modifier.fillMaxSize()) {
                         // Вкладку выключили в «Функциях» — показываем «Сегодня».
                         val activeTab = when {
