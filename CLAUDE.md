@@ -39,7 +39,7 @@ Pin — таск-трекер в экосистеме приложений ав�
 - Проверки по требованию — переменные окружения, каждая своим запуском (в одном JVM они мешают другим тестам):
   `SCREENSHOTS=1 ./gradlew testReleaseUnitTest --tests "*ScreenshotTest" :desktop:test --tests "*ScreenshotTest"` — снимки экранов (телефон и Windows) в `app/build/screenshots/`;
   `PIN_LOAD=1 … --tests "*LoadTest"` — проверка нагрузкой;
-  `PIN_UI=1 ./gradlew testReleaseUnitTest --tests "com.sonnik.pin.ui.PersonTasksTest" --tests "com.sonnik.pin.ui.LaunchIntentTest" --tests "com.sonnik.pin.ui.TabStateTest"`
+  `PIN_UI=1 ./gradlew testReleaseUnitTest --tests "com.sonnik.pin.ui.PersonTasksTest" --tests "com.sonnik.pin.ui.LaunchIntentTest" --tests "com.sonnik.pin.ui.TabStateTest" --tests "com.sonnik.pin.ui.UndoBarsTest"`
   — экранные тесты с настоящим приложением. При `PIN_UI=1` каждый класс идёт в своём процессе (`forkEvery = 1`), поэтому все экранные классы
   пускают одной командой — и на GitHub они идут одним шагом. Окна Windows в настоящем виде проверяются
   пробой: временным тестом, который открывает `PinMainWindow` (главное окно целиком) на пробном `Pin.zip` и проходит шаги мышью.

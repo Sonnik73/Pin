@@ -7,8 +7,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.remember
-import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarHost
 import android.Manifest
@@ -145,25 +143,18 @@ fun AppRoot(viewModel: PinViewModel) {
                 }
             }
             val message by viewModel.message.collectAsStateWithLifecycle()
-            // «Выполнено · Отменить»: случайную отметку можно снять сразу, не ища задачу.
+            // «Выполнено · Отменить» и «Не выполнено · Вернуть»: случайную отметку снимают сразу, не ища задачу (UndoBars).
             val snackbar = remember { SnackbarHostState() }
             val undo by viewModel.undoDone.collectAsStateWithLifecycle()
-            LaunchedEffect(undo) {
-                val (id, title) = undo ?: return@LaunchedEffect
-                snackbar.currentSnackbarData?.dismiss()
-                val result = snackbar.showSnackbar("Выполнено: $title", actionLabel = "Отменить", withDismissAction = true, duration = SnackbarDuration.Short)
-                if (result == SnackbarResult.ActionPerformed) viewModel.setDone(id, false)
-                viewModel.undoDone.value = null
-            }
-            // «Не выполнено · Вернуть»: закрытая случайным нажатием разовая задача возвращается, как ничего и не было.
             val undoFail by viewModel.undoFail.collectAsStateWithLifecycle()
-            LaunchedEffect(undoFail) {
-                val (id, title) = undoFail ?: return@LaunchedEffect
-                snackbar.currentSnackbarData?.dismiss()
-                val result = snackbar.showSnackbar("Не выполнено: $title", actionLabel = "Вернуть", withDismissAction = true, duration = SnackbarDuration.Short)
-                if (result == SnackbarResult.ActionPerformed) viewModel.unfail(id)
-                viewModel.undoFail.value = null
-            }
+            UndoBars(
+                done = undo?.let { Undo(it.first, it.second) },
+                failed = undoFail?.let { Undo(it.first, it.second) },
+                snackbar = snackbar,
+                onUndoDone = { viewModel.setDone(it.id, false) },
+                onUndoFailed = { viewModel.unfail(it.id) },
+                onShown = { if (it) viewModel.undoDone.value = null else viewModel.undoFail.value = null },
+            )
             val focusState by viewModel.focus.collectAsStateWithLifecycle()
             message?.let { text ->
                 AlertDialog(
