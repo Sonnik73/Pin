@@ -1,0 +1,463 @@
+package com.sonnik.pin.desktop
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.sonnik.pin.data.Assignments
+import com.sonnik.pin.data.EntryList
+import com.sonnik.pin.data.Printout
+import com.sonnik.pin.data.revived
+import com.sonnik.pin.engine.Attachment
+import com.sonnik.pin.engine.Attachments
+import com.sonnik.pin.engine.EntryType
+import com.sonnik.pin.engine.Feature
+import com.sonnik.pin.engine.SearchState
+import com.sonnik.pin.engine.Priority
+import com.sonnik.pin.ui.PinIcons
+import java.awt.FileDialog
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Главное окно: панели вкладок и всё, что открывается поверх них, — окна правки, список задач человека, разбор перенесённых.
+ * Отдельно от служебной части ([App]: значок в трее, напоминания, обновление) — так его можно открыть в настоящем окне
+ * на пробных данных и пройти как пользователь.
+ */
+@Composable
+internal fun PinMainWindow(
+    window: ComposeWindow,
+    store: PinStore,
+    scope: CoroutineScope,
+    focusTimer: FocusTimer,
+    visible: () -> Boolean,
+    onQuit: () -> Unit,
+) {
+    var tab by remember { mutableStateOf(Tab.TODAY) }
+    var today by remember { mutableLongStateOf(currentDay()) }
+    // Задачи всех людей — одним проходом по записям на смену данных (сам проход — при первом обращении): счётчики строк
+    // «Люди», карточка и окно списка берут из него готовое, а не перечитывают записи каждый сам.
+    val assignments = remember(store.loaded?.data, today) {
+        val d = store.loaded?.data
+        Assignments.index(d?.people ?: emptyList(), d?.entries ?: emptyList(), today)
+    }
+    /** Окна правки, снизу вверх; пусто — закрыты. У каждого своя задача со своим недописанным: второе окно не заменяет первое. */
+    var editors by remember { mutableStateOf<List<OpenEditor>>(emptyList()) }
+    var editorKey by remember { mutableIntStateOf(0) }
+    var reviewing by remember { mutableStateOf(false) }
+    /** Человек, чью карточку открывают с другого экрана (метка «👤» у задачи): «Люди» → его окно. */
+    var personToOpen by remember { mutableStateOf<String?>(null) }
+    /** Какие списки задач открыты окном (TaskListsWindow), снизу вверх: задачи человека из карточки (строка «Задачи»), тег или список
+     * из строки задачи; метка человека, тег или список в строке окна ведёт другим списком здесь же; пусто — окно закрыто. */
+    var listStack by remember { mutableStateOf(listOf<String>()) }
+    var searchState by remember { mutableStateOf(SearchState.ALL) }
+    var searchKey by remember { mutableIntStateOf(0) }
+
+    // Новый логический день — без перезапуска программы.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            today = currentDay()
+        }
+    }
+    // Сменили границу дня в настройках — «сегодня» пересчитывается сразу.
+    LaunchedEffect(DesktopPrefs.boundaryMinutes) {
+        today = currentDay()
+    }
+    // Файл на Google Диске меняется, когда телефон синхронизируется: перечитываем при каждом изменении.
+    LaunchedEffect(Unit) { store.watch() }
+
+    /** Поставить готовое обновление: напоминания — с собой, программа закроется и откроется уже новой. */
+    fun installUpdate(ready: UpdateFiles.Installer, inTray: Boolean) {
+        scope.launch {
+            Notifier.show("Обновляю Pin", "Ставлю версию ${ready.version.removePrefix("v")} — программа на полминуты закроется и откроется снова.")
+            if (Updater.install(ready, inTray)) onQuit()
+        }
+    }
+
+    // Новая версия найдена — установщик достаём сразу и в фоне (свой, из общей папки, из интернета); установщик готов —
+    // в спокойный момент (окно в трее, ничего не правится, все правки записаны) обновляемся сами. Всё одним циклом по таймеру,
+    // а не реакцией на состояние: окно в трее не перерисовывается, и реакция ждала бы, пока его откроют.
+    LaunchedEffect(Unit) {
+        /** Спокойный момент — [canAutoUpdate]; набранная строка быстрого добавления — тоже начатая работа. */
+        fun quiet() = canAutoUpdate(visible(), store.unsaved, editors.isNotEmpty(), reviewing, focusTimer.state != null, typing = QuickAddLine.text.value.isNotBlank())
+
+        /** «Ставить самому» включено, и эту версию ещё не пробовали поставить безуспешно. */
+        fun wanted(installer: UpdateFiles.Installer) = UpdatePrefs.auto && !UpdatePrefs.failedFor(installer.version)
+        var quietSince = 0L
+        while (true) {
+            // Уже достан той же версии или уже качаем — внутри ничего не делает.
+            val release = UpdateCheck.available
+            if (release != null) Updater.fetch(store.path)
+            // Ставим только ту версию, что GitHub ещё предлагает: выключили проверку или пропустили версию — установщик ждёт своего часа или убран.
+            val ready = release?.let { rel -> Updater.installer?.takeIf { it.version == rel.version } }
+            if (ready != null && quiet() && wanted(ready)) {
+                val now = System.currentTimeMillis()
+                if (quietSince == 0L) quietSince = now
+                // Спокойно непрерывно пять секунд: вдруг только что открыли окно.
+                if (now - quietSince >= 5_000) {
+                    installUpdate(ready, inTray = true)
+                    break
+                }
+            } else {
+                quietSince = 0L
+            }
+            delay(1_000)
+        }
+    }
+
+    /** Открыть окно правки поверх остальных. Эта задача уже открыта — ничего не происходит. */
+    fun openEditor(target: EditTarget) {
+        if (target.id != null && editors.any { it.target.id == target.id }) return
+        editors = editors + OpenEditor(editorKey++, target)
+    }
+
+    /** Лист задачи — на принтер. */
+    fun printSheet(draft: Draft, listName: String?, attachments: List<Attachment>) = TaskPrinter.print(Printout.of(draft, listName, attachments, today))
+
+    val actions = remember(store) {
+        Actions(
+            toggle = { e, done -> store.commit { Edits.setDone(it, e.id, done, currentDay(), System.currentTimeMillis()) } },
+            open = { e ->
+                // Задачи — в окне правки; остальное — на своей вкладке, как на телефоне.
+                when (e.entryType) {
+                    EntryType.ONE_TIME, EntryType.RECURRING -> openEditor(EditTarget(e.id, e.dueDay ?: currentDay()))
+                    EntryType.PLAN -> tab = Tab.PLANS
+                    EntryType.MOMENT -> tab = Tab.MOMENTS
+                    EntryType.HABIT -> tab = Tab.HABITS
+                    EntryType.BIRTHDAY, EntryType.GIFT -> tab = Tab.PEOPLE
+                    EntryType.HOLIDAY -> tab = Tab.CALENDAR
+                }
+            },
+            add = { day -> openEditor(EditTarget(null, day)) },
+            quickAdd = { draft -> store.commit { Edits.quickAdd(it, draft, System.currentTimeMillis()).first } },
+            reschedule = { e, day -> store.commit { Edits.reschedule(it, e.id, day, System.currentTimeMillis()) } },
+            toPlans = { e -> store.commit { Edits.moveToPlans(it, e.id, System.currentTimeMillis()) } },
+            skip = { e -> store.commit { Edits.skipOccurrence(it, e.id, currentDay(), System.currentTimeMillis()) } },
+            fail = { e -> store.commit { Edits.fail(it, e.id, currentDay(), System.currentTimeMillis()) } },
+            delete = { e -> store.commit { Edits.delete(it, e.id, System.currentTimeMillis()) } },
+            setBody = { e, body -> store.commit { Edits.setBody(it, e.id, body, currentDay(), System.currentTimeMillis()) } },
+            toggleHabit = { id, day -> store.commit { Edits.toggleHabit(it, id, day, currentDay(), System.currentTimeMillis()) } },
+            review = { reviewing = true },
+            search = { state -> searchState = state; searchKey++; tab = Tab.SEARCH },
+            focus = { e -> focusTimer.start(e.id); tab = Tab.FOCUS },
+            print = { e ->
+                // Лист — по черновику, с которым открывалась бы правка: отставшая от переноса задача на сегодняшнем повторе.
+                store.loaded?.data?.let { d -> printSheet(Edits.draftOf(e, today), d.listsById[e.listId]?.name, Attachments.parse(e.attachments)) }
+            },
+            people = { if (com.sonnik.pin.engine.Feature.PEOPLE.on()) store.loaded?.data?.people ?: emptyList() else emptyList() },
+            openPerson = { id ->
+                if (com.sonnik.pin.engine.Feature.PEOPLE.on()) {
+                    tab = Tab.PEOPLE
+                    personToOpen = id
+                }
+            },
+            // Тег, список, квадрант матрицы или день — окном списков; тот же список, что уже открыт наверху, вторым слоем не кладётся.
+            openEntryList = { list ->
+                val code = EntryList.encode(list)
+                listStack = if (listStack.lastOrNull() == code) listStack else listStack + code
+            },
+            setImportant = { e, important ->
+                store.commit { Edits.setPriority(it, e.id, if (important) Priority.HIGH else Priority.NORMAL, System.currentTimeMillis()) }
+            },
+            printPerson = { id ->
+                // Лист — по данным на момент нажатия: что ушло на принтер, то и на бумаге. Те же задачи, что в списке
+                // и в счётчике карточки, — с переносом отставших от ночного переноса.
+                store.loaded?.data?.let { d ->
+                    d.people.firstOrNull { it.id == id }?.let { p -> TaskPrinter.print(Printout.forPerson(p, Assignments.of(p, d.people, d.entries.map { it.revived(today) }), today)) }
+                }
+            },
+        )
+    }
+
+    Row(Modifier.fillMaxSize()) {
+        MainWindowRail(tab, onTab = { tab = it }, offline = store.offline, unsaved = store.unsaved)
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            store.problem?.let { ProblemBanner(it, onRetry = store::reload, onDismiss = store::dismissProblem) }
+            UpdateCheck.available?.let { release ->
+                UpdateBanner(
+                    state = updateBannerState(release),
+                    pageUrl = release.pageUrl,
+                    // Кликнули в открытом окне — программа вернётся с окном; само ставит только из трея и туда же возвращает.
+                    onInstall = { Updater.installer?.let { installUpdate(it, inTray = !visible()) } },
+                    onRetry = { Updater.retry(store.path) },
+                    onStop = { Updater.stop("Загрузку остановили.") },
+                    onDownload = { openUrl(UpdateCheck.msiUrl ?: release.pageUrl) },
+                    onSkip = {
+                        UpdateCheck.skip()
+                        Updater.forget(release.version)
+                    },
+                )
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                MainWindowPane(
+                    store = store,
+                    data = store.loaded?.data,
+                    today = today,
+                    tab = tab,
+                    onTab = { tab = it },
+                    searchState = searchState,
+                    searchKey = searchKey,
+                    actions = actions,
+                    assignments = assignments,
+                    personToOpen = personToOpen,
+                    onPersonOpened = { personToOpen = null },
+                    onOpenTasks = { id -> val code = PERSON_LAYER + id; listStack = if (listStack.lastOrNull() == code) listStack else listStack + code },
+                    focusTimer = focusTimer,
+                    onChoose = { chooseFile(window, store) },
+                    onCreate = { createNewFile(window, store) },
+                )
+            }
+        }
+    }
+
+    // Разбор перенесённых, окно списков и окна правки — поверх главного окна.
+    MainWindowWindows(
+        store = store,
+        data = store.loaded?.data,
+        today = today,
+        actions = actions,
+        assignments = assignments,
+        reviewing = reviewing,
+        onReviewed = { reviewing = false },
+        listStack = listStack,
+        onListStack = { listStack = it },
+        editors = editors,
+        onEditors = { editors = it },
+        printSheet = ::printSheet,
+    )
+}
+
+/** Левая колонка главного окна — вкладки; под ними тихие отметки о файле. */
+@Composable
+private fun MainWindowRail(tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, unsaved: Boolean) {
+    NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Spacer(Modifier.padding(top = 12.dp))
+        Text("📌", style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.padding(top = 12.dp))
+        Tab.entries.filter { it.feature?.on() != false }.forEach { t ->
+            if (t == Tab.SETTINGS) Spacer(Modifier.weight(1f))
+            NavigationRailItem(
+                selected = tab == t,
+                onClick = { onTab(t) },
+                icon = {
+                    Icon(
+                        when (t) {
+                            Tab.TODAY -> Icons.Default.Home
+                            Tab.CALENDAR -> Icons.Default.DateRange
+                            Tab.PLANS -> Icons.AutoMirrored.Filled.List
+                            Tab.MOMENTS -> Icons.Default.Star
+                            Tab.HABITS -> Icons.Default.CheckCircle
+                            Tab.PEOPLE -> Icons.Default.Person
+                            Tab.STATS -> PinIcons.Chart
+                            Tab.MATRIX -> PinIcons.Matrix
+                            Tab.FOCUS -> Icons.Default.PlayArrow
+                            Tab.SEARCH -> Icons.Default.Search
+                            Tab.SETTINGS -> Icons.Default.Settings
+                        },
+                        null,
+                    )
+                },
+                label = { Text(t.title) },
+            )
+        }
+        // Правки ещё не легли в файл (Google Диск держит его) — тихая отметка вместо плашки.
+        if (offline) {
+            Text("● нет связи\nс файлом", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary, textAlign = TextAlign.Center)
+            Spacer(Modifier.padding(top = 4.dp))
+        }
+        if (unsaved) {
+            Text("● не\nсохранено", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary, textAlign = TextAlign.Center)
+        }
+        Spacer(Modifier.padding(bottom = 12.dp))
+    }
+}
+
+/**
+ * Содержимое вкладки главного окна — под плашками. Действия с задачами — [actions]; настройки, приветствие и панели вкладок
+ * те же, что были в теле окна. [onOpenTasks] — строка «Задачи» карточки человека открывает его список следующим слоем
+ * окна списков: тот же человек, что уже верхний слой, вторым не кладётся.
+ */
+@Composable
+private fun MainWindowPane(
+    store: PinStore,
+    data: PinData?,
+    today: Long,
+    tab: Tab,
+    onTab: (Tab) -> Unit,
+    searchState: SearchState,
+    searchKey: Int,
+    actions: Actions,
+    assignments: Assignments.Index,
+    personToOpen: String?,
+    onPersonOpened: () -> Unit,
+    onOpenTasks: (String) -> Unit,
+    focusTimer: FocusTimer,
+    onChoose: () -> Unit,
+    onCreate: () -> Unit,
+) {
+    CompositionLocalProvider(LocalActions provides actions) {
+        when {
+            tab == Tab.SETTINGS -> SettingsPane(
+                store.path, onChoose = onChoose, onCreate = onCreate, modified = store.loaded?.modified,
+                data = data, store = store, today = today, offlineSince = store.offlineSince,
+            )
+            store.path == null -> Welcome(onChoose = onChoose, onCreate = onCreate)
+            data == null -> Centered(store.problem ?: "Читаю файл…")
+            tab == Tab.TODAY -> TodayPane(data, today)
+            tab == Tab.CALENDAR -> CalendarPane(data, today)
+            tab == Tab.PLANS -> PlansPane(data, today, store)
+            tab == Tab.MOMENTS -> MomentsPane(data, today, store)
+            tab == Tab.SEARCH -> SearchPane(data, today, searchState, searchKey)
+            tab == Tab.STATS -> StatsPane(data, today, onFocus = { onTab(Tab.FOCUS) })
+            tab == Tab.MATRIX -> MatrixPane(data, today, onImportant = { id, important -> data.byId[id]?.let { actions.setImportant(it, important) } })
+            tab == Tab.FOCUS -> FocusPane(data, today, focusTimer)
+            tab == Tab.HABITS -> HabitsPane(data, today, store)
+            // Карточка уже открыта и просят другого человека — его список ложится следующим слоем того же окна;
+            // этот человек уже верхний слой — ничего не меняется.
+            else -> PeoplePane(data, today, store, openId = personToOpen, onOpened = onPersonOpened, onOpenTasks = onOpenTasks, index = assignments)
+        }
+    }
+}
+
+/**
+ * Окна поверх главного окна: разбор перенесённых, окно списков задач и окна правки — у каждого окна правки своя задача
+ * со своим недописанным. Окна правки пишут в файл через [store] и закрываются сами ([onEditors] — новый список открытых).
+ */
+@Composable
+private fun MainWindowWindows(
+    store: PinStore,
+    data: PinData?,
+    today: Long,
+    actions: Actions,
+    assignments: Assignments.Index,
+    reviewing: Boolean,
+    onReviewed: () -> Unit,
+    listStack: List<String>,
+    onListStack: (List<String>) -> Unit,
+    editors: List<OpenEditor>,
+    onEditors: (List<OpenEditor>) -> Unit,
+    printSheet: (Draft, String?, List<Attachment>) -> Unit,
+) {
+    if (reviewing && data != null) {
+        CompositionLocalProvider(LocalActions provides actions) {
+            ReviewWindow(data, today, onClose = onReviewed)
+        }
+    }
+    // Человека могли удалить, пока окно открыто (правка с другого устройства), — его список пропускается; когда закрыть
+    // стало нечего, окно закрывается само и не возвращается, если запись вернётся.
+    val shownLists = listStack.filter { layer ->
+        EntryList.decode(layer) != null || data?.people?.any { it.id == layer.removePrefix(PERSON_LAYER) && !it.deleted } == true
+    }
+    if (shownLists.isNotEmpty() && data != null) {
+        CompositionLocalProvider(LocalActions provides actions) {
+            TaskListsWindow(data, shownLists, today, show = onListStack, index = assignments)
+        }
+    } else if (listStack.isNotEmpty() && data != null) {
+        SideEffect { onListStack(emptyList()) }
+    }
+    // Окна правки — каждое своё, новое поверх прежних; закрыть верхнее — активным становится нижнее с его недописанным.
+    editors.forEach { open ->
+        val target = open.target
+        if (data != null) {
+            key(open.key) {
+                CompositionLocalProvider(LocalActions provides actions) {
+                    EditorWindow(
+                        data = data,
+                        target = target,
+                        today = today,
+                        onClose = { onEditors(editors - open) },
+                        onSave = { draft ->
+                            val now = System.currentTimeMillis()
+                            store.commit {
+                                if (target.id == null) Edits.create(it, draft, now).first else Edits.update(it, target.id, draft, currentDay(), now)
+                            }
+                            onEditors(editors - open)
+                        },
+                        onSaveAndToggle = { draft, done ->
+                            val now = System.currentTimeMillis()
+                            val day = currentDay()
+                            store.commit { current ->
+                                val id = target.id ?: return@commit current
+                                Edits.saveAndToggle(current, id, draft, done, day, now)
+                            }
+                            onEditors(editors - open)
+                        },
+                        onDelete = { id -> store.commit { Edits.delete(it, id, System.currentTimeMillis()) }; onEditors(editors - open) },
+                        onAttach = { id, name, bytes -> store.commit { Edits.addAttachment(it, id, name, bytes, System.currentTimeMillis()) } },
+                        onRemoveAttachment = { id, aid -> store.commit { Edits.removeAttachment(it, id, aid, System.currentTimeMillis()) } },
+                        onCreateList = { name -> store.commit { Edits.listIdFor(it, name, System.currentTimeMillis()).first } },
+                        onPrint = { draft, list, attachments -> printSheet(draft, list, attachments) },
+                        onOpenPerson = { actions.openPerson(it) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Диалог «выбрать Pin.zip»: открывается в папке нынешнего файла, если он есть; выбор — в [store]. */
+private fun chooseFile(window: ComposeWindow, store: PinStore) {
+    val dialog = FileDialog(window, "Выберите Pin.zip", FileDialog.LOAD).apply {
+        file = "*.zip"
+        setFilenameFilter { _, name -> name.endsWith(".zip", ignoreCase = true) }
+        store.path?.let(::File)?.parentFile?.let { directory = it.path }
+        isVisible = true
+    }
+    val name = dialog.file ?: return
+    store.choose(File(dialog.directory, name).path)
+}
+
+/** Диалог «где хранить задачи»: новый Pin.zip. */
+private fun createNewFile(window: ComposeWindow, store: PinStore) {
+    // Лучше сразу в папку Google Диска: тогда этот же файл потом подключит телефон.
+    val home = File(System.getProperty("user.home"))
+    val suggested = listOf(File("G:\\Мой диск"), File("G:\\My Drive"), File(home, "Documents"), home).firstOrNull { it.isDirectory }
+    val dialog = FileDialog(window, "Где хранить задачи — новый Pin.zip", FileDialog.SAVE).apply {
+        file = "Pin.zip"
+        suggested?.let { directory = it.path }
+        isVisible = true
+    }
+    var name = dialog.file ?: return
+    if (!name.endsWith(".zip", ignoreCase = true)) name += ".zip"
+    store.create(File(dialog.directory, name).path)
+}
+
+/** Открытое окно правки: [key] отличает друг от друга два окна новой задачи, [target] — что в нём правят. */
+private class OpenEditor(val key: Int, val target: EditTarget)
