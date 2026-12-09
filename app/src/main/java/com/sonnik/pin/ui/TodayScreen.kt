@@ -296,20 +296,55 @@ internal fun LazyListScope.section(
         }
     }
     items(tasks, key = { "$title-${it.id}" }) { task ->
-        val entry = ui.entries[task.id] ?: return@items
-        val done = task.status == TaskStatus.DONE
-        // Без дня задачу правила закрыть не могут (не с чего снять снимок выполнения): такая строка только открывается
-        // и уходит «на завтра» — с днём она станет как все.
-        val checkable = entry.dueDay != null
-        // Плавный переезд между разделами и свайпы: вправо — готово, влево — на завтра.
-        Box(Modifier.animateItem()) {
-            SwipeTask(
-                done = done,
-                onDone = if (checkable && com.sonnik.pin.engine.Feature.SWIPE_DONE.on()) ({ onToggle(task.id, it) }) else null,
-                onTomorrow = if (done || task.currentDay > ui.today || !com.sonnik.pin.engine.Feature.SWIPE_TOMORROW.on()) null else ({ onTomorrow(task.id) }),
-            ) {
-                TaskRow(task, entry, ui.today, showDay, entry.listId?.takeIf { com.sonnik.pin.engine.Feature.LISTS !in LocalDisabledFeatures.current }?.let { ui.listsById[it] }, onOpen = { onOpen(task.id) }, onToggle = { onToggle(task.id, it) }, onBody = { onBodyChange(task.id, it) }, startExpanded = task.id in expandedIds, canToggle = checkable, onFail = if (done || !checkable || task.currentDay > ui.today) null else ({ onFail(task, entry) }))
-            }
+        TaskLine(task, ui, showDay, expandedIds, Modifier.animateItem(), onOpen, onToggle, onBodyChange, onTomorrow, onFail)
+    }
+}
+
+/**
+ * Строка задачи в любом списке — с галочкой, свайпами и «Не получилось»: одна и та же на «Сегодня», в списках (человека,
+ * тега, списка) и в поиске. [modifier] — от списка (плавный переезд между разделами). Без дня задачу правила закрыть
+ * не могут (не с чего снять снимок выполнения): такая строка только открывается и уходит «на завтра» — с днём она
+ * станет как все. «Не получилось выполнить» — только у открытых задач на сегодня и раньше.
+ */
+@Composable
+internal fun TaskLine(
+    task: TaskSnapshot,
+    ui: PinUi,
+    showDay: Boolean = false,
+    expandedIds: Set<String> = emptySet(),
+    modifier: Modifier = Modifier,
+    onOpen: (String) -> Unit,
+    onToggle: (String, Boolean) -> Unit,
+    onBodyChange: (String, String) -> Unit = { _, _ -> },
+    onTomorrow: (String) -> Unit = {},
+    onFail: (TaskSnapshot, EntryEntity) -> Unit = { _, _ -> },
+    /** Дополнительные сведения в строке — когда список не разделён по дням (поиск: «выполнено вчера»). */
+    notes: List<String> = emptyList(),
+) {
+    val entry = ui.entries[task.id] ?: return
+    val done = task.status == TaskStatus.DONE
+    val checkable = entry.dueDay != null
+    // Свайпы: вправо — готово, влево — на завтра.
+    Box(modifier) {
+        SwipeTask(
+            done = done,
+            onDone = if (checkable && com.sonnik.pin.engine.Feature.SWIPE_DONE.on()) ({ onToggle(task.id, it) }) else null,
+            onTomorrow = if (done || task.currentDay > ui.today || !com.sonnik.pin.engine.Feature.SWIPE_TOMORROW.on()) null else ({ onTomorrow(task.id) }),
+        ) {
+            TaskRow(
+                task,
+                entry,
+                ui.today,
+                showDay,
+                entry.listId?.takeIf { com.sonnik.pin.engine.Feature.LISTS !in LocalDisabledFeatures.current }?.let { ui.listsById[it] },
+                onOpen = { onOpen(task.id) },
+                onToggle = { onToggle(task.id, it) },
+                onBody = { onBodyChange(task.id, it) },
+                startExpanded = task.id in expandedIds,
+                canToggle = checkable,
+                onFail = if (done || !checkable || task.currentDay > ui.today) null else ({ onFail(task, entry) }),
+                notes = notes,
+            )
         }
     }
 }
@@ -378,6 +413,8 @@ internal fun TaskRow(
     /** [false] — строку нельзя отметить (задача без дня): галочки нет, только открыть. */
     canToggle: Boolean = true,
     onFail: (() -> Unit)? = null,
+    /** Дополнительные сведения в строке — после дня, времени и повтора, перед тегами (поиск: «выполнено вчера»). */
+    notes: List<String> = emptyList(),
 ) {
     val realDone = task.status == TaskStatus.DONE
     // Отметка: галочка и зачёркивание сразу, а в «Выполнено» задача уезжает через мгновение.
@@ -434,6 +471,7 @@ internal fun TaskRow(
                 if (task.priority == Priority.HIGH && !done) add(Meta("важно", MaterialTheme.colorScheme.primary))
                 if (task.rollovers > 0) add(Meta(RuText.rollovers(task.rollovers), MaterialTheme.colorScheme.tertiary))
                 if (entry.entryType == EntryType.RECURRING) entry.rule?.let { add(Meta("↻ " + RepeatRule.describe(it))) }
+                notes.forEach { add(Meta(it)) }
                 entry.tagList.forEach { tag -> add(Meta("#$tag") { openList(EntryList(EntryList.Kind.TAG, tag).code()) }) }
             }
             // Ответственные — по метке на каждого; нажатие открывает человека. «Люди» выключили или человек удалён — метки нет.

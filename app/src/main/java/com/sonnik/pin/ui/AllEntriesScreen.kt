@@ -25,6 +25,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -43,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.GiftStatus
@@ -53,6 +56,7 @@ import com.sonnik.pin.engine.Search
 import com.sonnik.pin.engine.SearchFilter
 import com.sonnik.pin.engine.SearchItem
 import com.sonnik.pin.engine.SearchState
+import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
 
 /** Записи в виде, удобном для поиска: с именем человека и названием повода. */
@@ -69,8 +73,8 @@ fun PinUi.searchItems(): List<SearchItem> {
     }
 }
 
-/** Поиск и «Все записи» с фильтрами по типу, тегу, важности и состоянию. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Поиск и «Все записи» с фильтрами по типу, тегу, важности и состоянию. Задачи здесь — теми же строками, что на «Сегодня» ([TaskLine]). */
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun AllEntriesScreen(
     ui: PinUi,
@@ -78,6 +82,14 @@ fun AllEntriesScreen(
     onClose: () -> Unit,
     initialState: SearchState = SearchState.ALL,
     onReopen: (String) -> Unit = {},
+    onToggle: (String, Boolean) -> Unit = { _, _ -> },
+    onBodyChange: (String, String) -> Unit = { _, _ -> },
+    /** Свайп влево — на завтра. */
+    onTomorrow: (String) -> Unit = {},
+    /** «Не получилось выполнить» — у задач на сегодня и раньше. */
+    onFail: (String) -> Unit = {},
+    /** Хост плашек («Выполнено · Отменить» после отметки в строке) — общий с «Сегодня». */
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf<EntryType?>(null) }
@@ -99,6 +111,7 @@ fun AllEntriesScreen(
     }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val fail = failWithConfirm(onFail)
     BackHandler(onBack = onClose)
 
     Scaffold(
@@ -116,7 +129,8 @@ fun AllEntriesScreen(
             )
         },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 32.dp)) {
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
             item(key = "search") {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(
@@ -181,17 +195,46 @@ fun AllEntriesScreen(
             }
             items(results, key = { it.id }) { item ->
                 val entry = ui.entries[item.id] ?: return@items
-                // Закрытой как «не получилось» — путь назад: снова в работе на сегодня.
-                EntryResultRow(
-                    entry,
-                    ui,
-                    onClick = { onOpen(item.id) },
-                    onReopen = if (entry.entryStatus == TaskStatus.FAILED) ({ onReopen(entry.id) }) else null,
-                )
+                val task = taskRowOf(entry)
+                if (task != null) {
+                    // Открытая или выполненная задача — той же строкой, что на «Сегодня»: галочка (у выполненной возвращает
+                    // в работу), свайпы, «Не получилось», нажимаемые тег, список и метки людей. День — при каждой: список
+                    // не разделён по дням. Без дня написано «без даты»: нулевой день строки наружу не выходит.
+                    TaskLine(
+                        task,
+                        ui,
+                        showDay = entry.dueDay != null,
+                        modifier = Modifier.animateItem(),
+                        onOpen = onOpen,
+                        onToggle = onToggle,
+                        onBodyChange = onBodyChange,
+                        onTomorrow = onTomorrow,
+                        onFail = fail,
+                        notes = buildList {
+                            if (entry.dueDay == null) add("без даты")
+                            if (task.status == TaskStatus.DONE) entry.completedDay?.let { add("выполнено " + RuText.relativeDay(it, ui.today)) }
+                        },
+                    )
+                } else {
+                    // Закрытой как «не получилось» — путь назад: снова в работе на сегодня.
+                    EntryResultRow(
+                        entry,
+                        ui,
+                        onClick = { onOpen(item.id) },
+                        onReopen = if (entry.entryStatus == TaskStatus.FAILED) ({ onReopen(entry.id) }) else null,
+                    )
+                }
             }
+            }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
+
+/** Какую запись показывает строка задачи ([TaskLine]): открытая или выполненная разовая и периодическая. Прочее — планы,
+ *  даты, привычки, праздники и закрытые как «не получилось» — остаётся обычной строкой результата. */
+private fun taskRowOf(e: EntryEntity): TaskSnapshot? =
+    if ((e.entryType == EntryType.ONE_TIME || e.entryType == EntryType.RECURRING) && e.entryStatus != TaskStatus.FAILED) Assignments.snapshotOf(e) else null
 
 @Composable
 internal fun ChipRow(content: @Composable () -> Unit) {

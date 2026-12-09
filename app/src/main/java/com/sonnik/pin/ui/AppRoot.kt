@@ -280,6 +280,22 @@ fun AppRoot(viewModel: PinViewModel) {
                         )
                     }
                 }
+                /** Поиск, «Все записи» и архив выполненных: задачи — теми же строками, что на «Сегодня», с теми же действиями и плашками. */
+                @Composable
+                fun allEntries(initial: com.sonnik.pin.engine.SearchState) {
+                    AllEntriesScreen(
+                        state,
+                        onOpen = ::open,
+                        onClose = { screen = null },
+                        initialState = initial,
+                        onReopen = { viewModel.setDone(it, false) },
+                        onToggle = viewModel::setDone,
+                        onBodyChange = viewModel::setBody,
+                        onTomorrow = { viewModel.review(it, ReviewAction.Keep(state.today + 1)) },
+                        onFail = viewModel::fail,
+                        snackbar = snackbar,
+                    )
+                }
                 // Экран, закрытый стопкой списков, не виден ни TalkBack, ни клавиатурой — как карточка под списком в PersonStack.
                 // Пока на месте экрана стоит полный редактор задачи из списка (стопка в это время не собрана), закрывать нечего —
                 // иначе закрытым оказался бы сам редактор.
@@ -398,14 +414,8 @@ fun AppRoot(viewModel: PinViewModel) {
                         onImportant = viewModel::setImportant,
                         onClose = { screen = null },
                     )
-                    current == SCREEN_ARCHIVE -> AllEntriesScreen(
-                        state,
-                        onOpen = ::open,
-                        onClose = { screen = null },
-                        initialState = com.sonnik.pin.engine.SearchState.DONE,
-                        onReopen = { viewModel.setDone(it, false) },
-                    )
-                    current == SCREEN_SEARCH -> AllEntriesScreen(state, onOpen = ::open, onClose = { screen = null }, onReopen = { viewModel.setDone(it, false) })
+                    current == SCREEN_ARCHIVE -> allEntries(com.sonnik.pin.engine.SearchState.DONE)
+                    current == SCREEN_SEARCH -> allEntries(com.sonnik.pin.engine.SearchState.ALL)
                     current == SCREEN_CHANGELOG -> ChangelogScreen(onClose = { screen = changelogBack })
                     current == SCREEN_HOLIDAYS -> HolidaysScreen(
                         ui = state,

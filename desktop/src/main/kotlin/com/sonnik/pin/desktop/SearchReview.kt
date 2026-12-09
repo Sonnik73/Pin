@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
+import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Feature
@@ -55,9 +56,10 @@ import com.sonnik.pin.engine.Search
 import com.sonnik.pin.engine.SearchFilter
 import com.sonnik.pin.engine.SearchItem
 import com.sonnik.pin.engine.SearchState
+import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
 
-/** Записи для поиска: с именем человека, поводом и списком (как на телефоне). */
+/** Записи для поиска: с именем человека, поводом и списком (как на телефоне). Задачи показываются карточкой задачи ([TaskCard]). */
 internal fun PinData.searchItems(): List<SearchItem> {
     val names = people.associate { it.id to it.name }
     return entries.filter { !it.deleted && !it.disabled }.map { e ->
@@ -155,13 +157,31 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
             if (results.isEmpty()) item { Box(Modifier.height(160.dp)) { Centered("Ничего не найдено") } }
             items(results, key = { it.id }) { item ->
                 val e = data.byId[item.id] ?: return@items
-                // Закрытой как «не получилось» — путь назад: снова в работе на сегодня.
-                ResultRow(e, data, today, onReopen = if (e.entryStatus == TaskStatus.FAILED) ({ actions.toggle(e, false) }) else null) { actions.open(e) }
+                val task = taskCardOf(e, today)
+                if (task != null) {
+                    // Открытая или выполненная задача — той же карточкой, что на «Сегодня»: галочка (у выполненной возвращает
+                    // в работу), меню, нажимаемые тег, список и метки людей. День — при каждой: список не разделён по дням.
+                    // Без дня написано «без даты»: нулевой день строки наружу не выходит.
+                    TaskCard(
+                        task, e, data, today, showDay = e.dueDay != null,
+                        notes = buildList {
+                            if (e.dueDay == null) add("без даты")
+                            if (task.status == TaskStatus.DONE) e.completedDay?.let { add("выполнено " + RuText.relativeDayWithDate(it, today)) }
+                        },
+                    )
+                } else {
+                    // Закрытой как «не получилось» — путь назад: снова в работу на сегодня.
+                    ResultRow(e, data, today, onReopen = if (e.entryStatus == TaskStatus.FAILED) ({ actions.toggle(e, false) }) else null) { actions.open(e) }
+                }
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
 }
+
+/** Какую запись показывает карточка задачи: открытая или выполненная разовая и периодическая, досчитанная до сегодня — как на «Сегодня». Прочее — планы, даты, привычки, праздники и закрытые как «не получилось» — остаётся строкой результата. */
+private fun taskCardOf(e: EntryEntity, today: Long): TaskSnapshot? =
+    if ((e.entryType == EntryType.ONE_TIME || e.entryType == EntryType.RECURRING) && e.entryStatus != TaskStatus.FAILED) Assignments.snapshotOf(Edits.rolled(e, today)) else null
 
 @Composable
 private fun ResultRow(e: EntryEntity, data: PinData, today: Long, onReopen: (() -> Unit)? = null, onClick: () -> Unit) {

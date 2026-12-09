@@ -73,6 +73,8 @@ internal fun TaskCard(
     startExpanded: Boolean = false,
     /** [false] — в меню строки нет «⏱ Фокус по задаче» (окно списка задач человека). */
     focusMenu: Boolean = true,
+    /** Дополнительные сведения в строке — после дня, времени и повтора, перед тегами (поиск: «выполнено вчера»). */
+    notes: List<String> = emptyList(),
 ) {
     val actions = LocalActions.current
     val done = task.status == TaskStatus.DONE
@@ -117,6 +119,7 @@ internal fun TaskCard(
                     if (task.priority == Priority.HIGH && !done) add(Meta("важно", MaterialTheme.colorScheme.primary))
                     if (task.rollovers > 0) add(Meta(RuText.rollovers(task.rollovers), MaterialTheme.colorScheme.tertiary))
                     if (entry.entryType == EntryType.RECURRING) entry.rule?.let { add(Meta("↻ " + RepeatRule.describe(it))) }
+                    notes.forEach { add(Meta(it)) }
                     entry.tagList.forEach { tag -> add(Meta("#$tag") { actions.openEntryList(EntryList(EntryList.Kind.TAG, tag)) }) }
                 }
                 val attachments = Attachments.parse(entry.attachments)

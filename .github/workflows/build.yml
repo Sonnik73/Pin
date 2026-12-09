@@ -57,10 +57,10 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon testReleaseUnitTest :desktop:test assembleRelease 2>&1 | tee build-output.txt
 
-      # Экранные тесты, которым нужны данные приложения (стопка карточки и списков, списки тега и списка, запрос на запуск,
-      # состояние вкладок, плашки отмены), в общий прогон не входят: в одном JVM они мешают другим тестам Robolectric с настоящим
-      # приложением. Идут по требованию, и при PIN_UI=1 каждый класс выполняется в своём процессе (forkEvery = 1 в
-      # app/build.gradle.kts) — поэтому все одним запуском.
+      # Экранные тесты, которым нужны данные приложения (стопка карточки и списков, списки тега и списка, строки задач в поиске,
+      # запрос на запуск, состояние вкладок, плашки отмены), в общий прогон не входят: в одном JVM они мешают другим тестам
+      # Robolectric с настоящим приложением. Идут по требованию, и при PIN_UI=1 каждый класс выполняется в своём процессе
+      # (forkEvery = 1 в app/build.gradle.kts) — поэтому все одним запуском.
       - name: Screen tests on demand
         env:
           PIN_UI: "1"
@@ -69,6 +69,7 @@ jobs:
           ./gradlew --no-daemon testReleaseUnitTest \
             --tests 'com.sonnik.pin.ui.PersonTasksTest' \
             --tests 'com.sonnik.pin.ui.EntryListTest' \
+            --tests 'com.sonnik.pin.ui.SearchRowsTest' \
             --tests 'com.sonnik.pin.ui.LaunchIntentTest' \
             --tests 'com.sonnik.pin.ui.TabStateTest' \
             --tests 'com.sonnik.pin.ui.UndoBarsTest' 2>&1 | tee ui-output.txt

@@ -415,4 +415,27 @@ class AssignmentsTest {
             assertEquals(expected, list.sections(entries, today).all.map { it.entry.id })
         }
     }
+
+    @Test
+    fun `снимок для строки вне разделов — с днём как у записи, без дня — строка без дня`() {
+        val dated = task("1", "Звонок", day = today - 2).copy(rollovers = 3, timeMinutes = 9 * 60)
+        // Запись как есть: поиск показывает сохранённое, переносов не досчитывает.
+        assertEquals(dated.toSnapshot(), Assignments.snapshotOf(dated))
+        assertEquals(today - 2, Assignments.snapshotOf(dated).currentDay)
+        assertEquals(3, Assignments.snapshotOf(dated).rollovers)
+        assertEquals(9 * 60, Assignments.snapshotOf(dated).timeMinutes)
+        // Выполненная — снимок выполнения: закрытый день и статус при ней.
+        val done = task("3", "Сдано", day = today - 1).copy(status = TaskStatus.DONE.name)
+        assertEquals(TaskStatus.DONE, Assignments.snapshotOf(done).status)
+        assertEquals(today - 1, Assignments.snapshotOf(done).currentDay)
+        // Без дня снимка у записи нет — строка без дня, как в списках: тот же id, название, статус и нулевой день.
+        val bare = task("2", "Идея", time = 18 * 60).copy(dueDay = null, status = TaskStatus.DONE.name)
+        assertNull(bare.toSnapshot())
+        val snapshot = Assignments.snapshotOf(bare)
+        assertEquals(bare.id, snapshot.id)
+        assertEquals("Идея", snapshot.title)
+        assertEquals(TaskStatus.DONE, snapshot.status)
+        assertEquals(0L, snapshot.currentDay)
+        assertEquals(18 * 60, snapshot.timeMinutes)
+    }
 }

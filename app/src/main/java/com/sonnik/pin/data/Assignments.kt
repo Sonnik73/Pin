@@ -98,6 +98,13 @@ object Assignments {
     fun index(people: List<PersonEntity>, entries: Iterable<EntryEntity>, today: Long): Index = Index(people, entries.toList(), today)
 
     /**
+     * Снимок записи для строки задачи вне разделов «Сегодня» (поиск, «Все записи»): с днём — снимок записи, без дня —
+     * строка без дня ([undated]), как в списках. Запись должна быть задачей ([isOpenTask] или выполненной): для планов
+     * и праздников строка задачи её не показывает.
+     */
+    fun snapshotOf(e: EntryEntity): TaskSnapshot = e.toSnapshot() ?: undated(e)
+
+    /**
      * Открытые задачи, подошедшие под [pick], по разделам «Сегодня» — правило то же, что в списке человека ([Index.sections]):
      * так показывают задачи тега и списка ([EntryList]). Открытость — у ожившей на [today] записи ([revived]:
      * застрявшая «выполненной» периодическая считается открытой, как на «Сегодня»), снимок — у досчитанной ([settledToday]);
