@@ -1,0 +1,235 @@
+package com.sonnik.pin.ui
+
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.remember
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+/**
+ * Вкладки с их экранами: «Сегодня», «Календарь», «Люди», «Итоги» или «Привычки» (встаёт на место «Итогов», когда их
+ * выключили), «Планы» или «Важные даты»; под ними плашки «Отменить» и нижняя панель. Состояние вкладки держит [tabState].
+ * Переходы (экран поверх, редактор новой задачи, карточка человека) решает корень — сюда переданы действия.
+ */
+@Composable
+internal fun TabScreens(
+    viewModel: PinViewModel,
+    state: PinUi,
+    tab: Tab,
+    disabled: Set<com.sonnik.pin.engine.Feature>,
+    tabState: androidx.compose.runtime.saveable.SaveableStateHolder,
+    plansSection: PlansSection,
+    onPlansSection: (PlansSection) -> Unit,
+    focusState: com.sonnik.pin.engine.FocusState?,
+    snackbar: SnackbarHostState,
+    appContext: android.content.Context,
+    open: (String) -> Unit,
+    /** Новая задача на этот день — открывается полным редактором. */
+    onAdd: (Long) -> Unit,
+    onSettings: () -> Unit,
+    onSearch: () -> Unit,
+    onReview: () -> Unit,
+    onFocus: () -> Unit,
+    onMatrix: () -> Unit,
+    onArchive: () -> Unit,
+    onHabitOpen: (String?) -> Unit,
+    /** Карточка человека; без id — новый человек. */
+    onPerson: (String?) -> Unit,
+    onTab: (Tab) -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+    // Вкладку выключили в «Функциях» — показываем «Сегодня».
+    val activeTab = when {
+        tab.visible(disabled) -> tab
+        // «Итоги» выключили — на их место встают «Привычки», и наоборот.
+        tab == Tab.STATS && Tab.HABITS.visible(disabled) -> Tab.HABITS
+        tab == Tab.HABITS && Tab.STATS.visible(disabled) -> Tab.STATS
+        else -> Tab.TODAY
+    }
+    Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
+        // Состояние вкладки держится отдельным держателем над экранами: вкладки уходят из композиции и при открытии
+        // экрана поверх, а вернуться нужно туда же — на тот же месяц, с тем же запросом поиска.
+        tabState.SaveableStateProvider(activeTab.name) {
+            when (activeTab) {
+                Tab.TODAY -> TodayScreen(
+                    ui = state,
+                    onOpen = open,
+                    onAdd = { onAdd(state.today) },
+                    onToggle = viewModel::setDone,
+                    onSettings = onSettings,
+                    onQuickAdd = viewModel::quickAdd,
+                    onSearch = onSearch,
+                    onReview = onReview,
+                    onHabitToggle = { viewModel.toggleHabit(it, state.today) },
+                    onHabitOpen = { onHabitOpen(it) },
+                    focus = focusState,
+                    onFocus = onFocus,
+                    onMatrix = onMatrix,
+                    onArchive = onArchive,
+                    onTomorrow = { viewModel.review(it, ReviewAction.Keep(state.today + 1)) },
+                    onFail = viewModel::fail,
+                    onBodyChange = viewModel::setBody,
+                )
+                Tab.CALENDAR -> CalendarScreen(
+                    ui = state,
+                    doneBetween = viewModel::doneBetween,
+                    onOpen = open,
+                    onAdd = { onAdd(it) },
+                    onToggle = viewModel::setDone,
+                    onSettings = onSettings,
+                    phoneEvents = { from, to -> com.sonnik.pin.data.PhoneCalendar.between(appContext, from, to) },
+                    onPhoneEvent = { com.sonnik.pin.data.PhoneCalendar.open(appContext, it) },
+                    onBodyChange = viewModel::setBody,
+                    jumpTo = viewModel.calendarJump.collectAsStateWithLifecycle().value,
+                    onJumped = { viewModel.calendarJump.value = null },
+                )
+                Tab.PEOPLE -> PeopleScreen(
+                    ui = state,
+                    onOpen = { onPerson(it) },
+                    onAdd = { onPerson(null) },
+                    onSettings = onSettings,
+                    onShare = viewModel::sharePeople,
+                    onImportFile = viewModel::loadPeopleFile,
+                )
+                Tab.STATS -> {
+                    val events by viewModel.statEvents.collectAsStateWithLifecycle()
+                    StatsScreen(
+                        state,
+                        events,
+                        onOpen = open,
+                        onSettings = onSettings,
+                        onHabitOpen = { onHabitOpen(it) },
+                        onHabitToggle = { viewModel.toggleHabit(it, state.today) },
+                        onFocus = { viewModel.focusTask.value = null; onFocus() },
+                    )
+                }
+                Tab.HABITS -> HabitsTabScreen(
+                    state,
+                    onHabitOpen = { onHabitOpen(it) },
+                    onHabitToggle = { viewModel.toggleHabit(it, state.today) },
+                    onFocus = { viewModel.focusTask.value = null; onFocus() },
+                    onSettings = onSettings,
+                )
+                Tab.PLANS -> {
+                    val plansOn = com.sonnik.pin.engine.Feature.PLANS !in disabled
+                    val momentsOn = com.sonnik.pin.engine.Feature.MOMENTS !in disabled
+                    val section = when {
+                        !momentsOn -> PlansSection.PLANS
+                        !plansOn -> PlansSection.MOMENTS
+                        else -> plansSection
+                    }
+                    val switcher: (@Composable () -> Unit)? =
+                        if (plansOn && momentsOn) ({ PlansSwitcher(section) { onPlansSection(it) } }) else null
+                    if (section == PlansSection.MOMENTS) {
+                        MomentsScreen(
+                            ui = state,
+                            onSave = viewModel::saveMoment,
+                            onDelete = viewModel::delete,
+                            onSettings = onSettings,
+                            switcher = switcher,
+                        )
+                    } else {
+                        PlansScreen(
+                            ui = state,
+                            onSave = viewModel::savePlan,
+                            onToTask = viewModel::planToTask,
+                            onBodyChange = viewModel::setBody,
+                            onDelete = viewModel::delete,
+                            onSettings = onSettings,
+                            switcher = switcher,
+                        )
+                    }
+                }
+            }
+        }
+    }
+    SnackbarHost(snackbar, Modifier.fillMaxWidth())
+    PinNavigationBar(activeTab, onTab)
+    }
+}
+
+/**
+ * Нижняя панель. Подписи — в одну строку: при крупном системном шрифте «Календарь» иначе переносится
+ * на две строки и сдвигает значок.
+ */
+@Composable
+internal fun PinNavigationBar(tab: Tab, onSelect: (Tab) -> Unit) {
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    // Подпись не растёт с системным шрифтом: пять вкладок на узком экране иначе не помещаются.
+    val labelSize = 12.sp / fontScale
+    NavigationBar {
+        val disabled = LocalDisabledFeatures.current
+        Tab.entries.filter { it.visible(disabled) }.forEach { t ->
+            NavigationBarItem(
+                selected = tab == t,
+                onClick = { onSelect(t) },
+                icon = { Icon(t.icon, contentDescription = null) },
+                label = { FitText(t.label(disabled), labelSize) },
+            )
+        }
+    }
+}
+
+
+/**
+ * Подпись в одну строку, которая уменьшается, пока не поместится в отведённую ширину
+ * (на узких экранах «Календарь» иначе обрезался), но не мельче 9 sp.
+ */
+@Composable
+private fun FitText(text: String, maxSize: androidx.compose.ui.unit.TextUnit) {
+    androidx.compose.foundation.layout.BoxWithConstraints(contentAlignment = Alignment.Center) {
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val style = MaterialTheme.typography.labelMedium
+        val width = constraints.maxWidth
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val size = androidx.compose.runtime.remember(text, width, maxSize, density) {
+            var s = maxSize.value
+            val min = 9f / density.fontScale
+            while (s > min && measurer.measure(text, style.copy(fontSize = s.sp), maxLines = 1, softWrap = false).size.width > width) {
+                s -= 0.5f
+            }
+            s.sp
+        }
+        Text(text, fontSize = size, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Clip)
+    }
+}
+
+/** Что показано на вкладке «Планы». */
+internal enum class PlansSection { PLANS, MOMENTS }
+
+/** «Планы | Важные даты» в заголовке вкладки. */
+@Composable
+internal fun PlansSwitcher(section: PlansSection, onSelect: (PlansSection) -> Unit) {
+    androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+        androidx.compose.material3.FilterChip(
+            selected = section == PlansSection.PLANS,
+            onClick = { onSelect(PlansSection.PLANS) },
+            label = { Text("Планы") },
+        )
+        androidx.compose.material3.FilterChip(
+            selected = section == PlansSection.MOMENTS,
+            onClick = { onSelect(PlansSection.MOMENTS) },
+            label = { Text("Важные даты") },
+        )
+    }
+}

@@ -1,24 +1,14 @@
 package com.sonnik.pin.ui
 
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.remember
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarHost
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
@@ -27,10 +17,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -150,7 +137,6 @@ fun AppRoot(viewModel: PinViewModel) {
                     }
                 }
             }
-            val message by viewModel.message.collectAsStateWithLifecycle()
             // «Выполнено · Отменить» и «Не выполнено · Вернуть»: случайную отметку снимают сразу, не ища задачу (UndoBars).
             val snackbar = remember { SnackbarHostState() }
             val undo by viewModel.undoDone.collectAsStateWithLifecycle()
@@ -164,47 +150,7 @@ fun AppRoot(viewModel: PinViewModel) {
                 onShown = { if (it) viewModel.undoDone.value = null else viewModel.undoFail.value = null },
             )
             val focusState by viewModel.focus.collectAsStateWithLifecycle()
-            message?.let { text ->
-                AlertDialog(
-                    onDismissRequest = { viewModel.message.value = null },
-                    text = { Text(text) },
-                    confirmButton = { TextButton(onClick = { viewModel.message.value = null }) { Text("OK") } },
-                )
-            }
-
-            val update by viewModel.update.collectAsStateWithLifecycle()
-            update?.let { release ->
-                val download by viewModel.updateDownload.collectAsStateWithLifecycle()
-                UpdateDialog(
-                    release,
-                    current = viewModel.currentVersion,
-                    download = download,
-                    onDownload = { viewModel.downloadUpdate(release) },
-                    onInstall = { viewModel.installUpdate(release) },
-                    onSkip = { viewModel.skipUpdate(release) },
-                    onLater = { viewModel.update.value = null },
-                )
-            }
-            val peopleImport by viewModel.peopleImport.collectAsStateWithLifecycle()
-            peopleImport?.let { plan ->
-                ImportPeopleDialog(plan, onImport = viewModel::importPeople, onDismiss = { viewModel.peopleImport.value = null })
-            }
-            val updateCheck by viewModel.updateCheck.collectAsStateWithLifecycle()
-            updateCheck?.let { check ->
-                UpdateCheckDialog(
-                    check,
-                    today = state.today,
-                    onRetry = viewModel::checkUpdatesNow,
-                    onChangelog = { viewModel.updateCheck.value = null; showChangelog() },
-                    onDismiss = { viewModel.updateCheck.value = null },
-                )
-            }
-
-            WhatsNewOnUpdate(openChangelog = { showChangelog() })
-
-            NotificationPermission(asked = state.settings.notificationsAsked) {
-                viewModel.updateSettings { it.copy(notificationsAsked = true) }
-            }
+            AppDialogs(viewModel, state) { showChangelog() }
 
             val id = editorId
             val current = screen
@@ -425,115 +371,22 @@ fun AppRoot(viewModel: PinViewModel) {
                         onDelete = viewModel::delete,
                         onClose = { screen = null },
                     )
-                    else -> Column(Modifier.fillMaxSize()) {
-                        // Вкладку выключили в «Функциях» — показываем «Сегодня».
-                        val activeTab = when {
-                            tab.visible(disabled) -> tab
-                            // «Итоги» выключили — на их место встают «Привычки», и наоборот.
-                            tab == Tab.STATS && Tab.HABITS.visible(disabled) -> Tab.HABITS
-                            tab == Tab.HABITS && Tab.STATS.visible(disabled) -> Tab.STATS
-                            else -> Tab.TODAY
-                        }
-                        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
-                            // Состояние вкладки держится отдельным держателем над экранами: вкладки уходят из композиции и при открытии
-                            // экрана поверх, а вернуться нужно туда же — на тот же месяц, с тем же запросом поиска.
-                            tabState.SaveableStateProvider(activeTab.name) {
-                                when (activeTab) {
-                                    Tab.TODAY -> TodayScreen(
-                                        ui = state,
-                                        onOpen = ::open,
-                                        onAdd = { newDay = state.today; editorId = NEW },
-                                        onToggle = viewModel::setDone,
-                                        onSettings = { screen = SCREEN_SETTINGS },
-                                        onQuickAdd = viewModel::quickAdd,
-                                        onSearch = { screen = SCREEN_SEARCH },
-                                        onReview = { screen = SCREEN_REVIEW },
-                                        onHabitToggle = { viewModel.toggleHabit(it, state.today) },
-                                        onHabitOpen = { screen = SCREEN_HABIT + it },
-                                        focus = focusState,
-                                        onFocus = { screen = SCREEN_FOCUS },
-                                        onMatrix = { screen = SCREEN_MATRIX },
-                                        onArchive = { screen = SCREEN_ARCHIVE },
-                                        onTomorrow = { viewModel.review(it, ReviewAction.Keep(state.today + 1)) },
-                                        onFail = viewModel::fail,
-                                        onBodyChange = viewModel::setBody,
-                                    )
-                                    Tab.CALENDAR -> CalendarScreen(
-                                        ui = state,
-                                        doneBetween = viewModel::doneBetween,
-                                        onOpen = ::open,
-                                        onAdd = { newDay = it; editorId = NEW },
-                                        onToggle = viewModel::setDone,
-                                        onSettings = { screen = SCREEN_SETTINGS },
-                                        phoneEvents = { from, to -> com.sonnik.pin.data.PhoneCalendar.between(appContext, from, to) },
-                                        onPhoneEvent = { com.sonnik.pin.data.PhoneCalendar.open(appContext, it) },
-                                        onBodyChange = viewModel::setBody,
-                                        jumpTo = viewModel.calendarJump.collectAsStateWithLifecycle().value,
-                                        onJumped = { viewModel.calendarJump.value = null },
-                                    )
-                                    Tab.PEOPLE -> PeopleScreen(
-                                        ui = state,
-                                        onOpen = { screen = SCREEN_PERSON + it },
-                                        onAdd = { screen = SCREEN_PERSON },
-                                        onSettings = { screen = SCREEN_SETTINGS },
-                                        onShare = viewModel::sharePeople,
-                                        onImportFile = viewModel::loadPeopleFile,
-                                    )
-                                    Tab.STATS -> {
-                                        val events by viewModel.statEvents.collectAsStateWithLifecycle()
-                                        StatsScreen(
-                                            state,
-                                            events,
-                                            onOpen = ::open,
-                                            onSettings = { screen = SCREEN_SETTINGS },
-                                            onHabitOpen = { screen = SCREEN_HABIT + (it ?: "") },
-                                            onHabitToggle = { viewModel.toggleHabit(it, state.today) },
-                                            onFocus = { viewModel.focusTask.value = null; screen = SCREEN_FOCUS },
-                                        )
-                                    }
-                                    Tab.HABITS -> HabitsTabScreen(
-                                        state,
-                                        onHabitOpen = { screen = SCREEN_HABIT + (it ?: "") },
-                                        onHabitToggle = { viewModel.toggleHabit(it, state.today) },
-                                        onFocus = { viewModel.focusTask.value = null; screen = SCREEN_FOCUS },
-                                        onSettings = { screen = SCREEN_SETTINGS },
-                                    )
-                                    Tab.PLANS -> {
-                                        val plansOn = com.sonnik.pin.engine.Feature.PLANS !in disabled
-                                        val momentsOn = com.sonnik.pin.engine.Feature.MOMENTS !in disabled
-                                        val section = when {
-                                            !momentsOn -> PlansSection.PLANS
-                                            !plansOn -> PlansSection.MOMENTS
-                                            else -> plansSection
-                                        }
-                                        val switcher: (@Composable () -> Unit)? =
-                                            if (plansOn && momentsOn) ({ PlansSwitcher(section) { plansSection = it } }) else null
-                                        if (section == PlansSection.MOMENTS) {
-                                            MomentsScreen(
-                                                ui = state,
-                                                onSave = viewModel::saveMoment,
-                                                onDelete = viewModel::delete,
-                                                onSettings = { screen = SCREEN_SETTINGS },
-                                                switcher = switcher,
-                                            )
-                                        } else {
-                                            PlansScreen(
-                                                ui = state,
-                                                onSave = viewModel::savePlan,
-                                                onToTask = viewModel::planToTask,
-                                                onBodyChange = viewModel::setBody,
-                                                onDelete = viewModel::delete,
-                                                onSettings = { screen = SCREEN_SETTINGS },
-                                                switcher = switcher,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        SnackbarHost(snackbar, Modifier.fillMaxWidth())
-                        PinNavigationBar(activeTab) { tab = it }
-                    }
+                else -> TabScreens(
+                    viewModel, state, tab, disabled, tabState, plansSection,
+                    onPlansSection = { plansSection = it },
+                    focusState = focusState, snackbar = snackbar, appContext = appContext,
+                    open = ::open,
+                    onAdd = { newDay = it; editorId = NEW },
+                    onSettings = { screen = SCREEN_SETTINGS },
+                    onSearch = { screen = SCREEN_SEARCH },
+                    onReview = { screen = SCREEN_REVIEW },
+                    onFocus = { screen = SCREEN_FOCUS },
+                    onMatrix = { screen = SCREEN_MATRIX },
+                    onArchive = { screen = SCREEN_ARCHIVE },
+                    onHabitOpen = { screen = SCREEN_HABIT + (it ?: "") },
+                    onPerson = { id -> screen = if (id == null) SCREEN_PERSON else SCREEN_PERSON + id },
+                    onTab = { tab = it },
+                )
                 }
                 }
                 // Стопка списков над экраном. Пока открыта задача из списка (полный редактор занимает место экрана под
@@ -568,67 +421,51 @@ private fun NotificationPermission(asked: Boolean, onAsked: () -> Unit) {
 }
 
 /**
- * Нижняя панель. Подписи — в одну строку: при крупном системном шрифте «Календарь» иначе переносится
- * на две строки и сдвигает значок.
+ * Диалоги поверх всего: сообщение, обновление, импорт людей, предложение проверить обновления; журнал изменений после
+ * обновления и один раз вопрос разрешения на уведомления (Android 13+).
  */
 @Composable
-internal fun PinNavigationBar(tab: Tab, onSelect: (Tab) -> Unit) {
-    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-    // Подпись не растёт с системным шрифтом: пять вкладок на узком экране иначе не помещаются.
-    val labelSize = 12.sp / fontScale
-    NavigationBar {
-        val disabled = LocalDisabledFeatures.current
-        Tab.entries.filter { it.visible(disabled) }.forEach { t ->
-            NavigationBarItem(
-                selected = tab == t,
-                onClick = { onSelect(t) },
-                icon = { Icon(t.icon, contentDescription = null) },
-                label = { FitText(t.label(disabled), labelSize) },
-            )
-        }
-    }
-}
-
-
-/**
- * Подпись в одну строку, которая уменьшается, пока не поместится в отведённую ширину
- * (на узких экранах «Календарь» иначе обрезался), но не мельче 9 sp.
- */
-@Composable
-private fun FitText(text: String, maxSize: androidx.compose.ui.unit.TextUnit) {
-    androidx.compose.foundation.layout.BoxWithConstraints(contentAlignment = Alignment.Center) {
-        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-        val style = MaterialTheme.typography.labelMedium
-        val width = constraints.maxWidth
-        val density = androidx.compose.ui.platform.LocalDensity.current
-        val size = androidx.compose.runtime.remember(text, width, maxSize, density) {
-            var s = maxSize.value
-            val min = 9f / density.fontScale
-            while (s > min && measurer.measure(text, style.copy(fontSize = s.sp), maxLines = 1, softWrap = false).size.width > width) {
-                s -= 0.5f
-            }
-            s.sp
-        }
-        Text(text, fontSize = size, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Clip)
-    }
-}
-
-/** Что показано на вкладке «Планы». */
-internal enum class PlansSection { PLANS, MOMENTS }
-
-/** «Планы | Важные даты» в заголовке вкладки. */
-@Composable
-internal fun PlansSwitcher(section: PlansSection, onSelect: (PlansSection) -> Unit) {
-    androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
-        androidx.compose.material3.FilterChip(
-            selected = section == PlansSection.PLANS,
-            onClick = { onSelect(PlansSection.PLANS) },
-            label = { Text("Планы") },
+private fun AppDialogs(viewModel: PinViewModel, state: PinUi, showChangelog: () -> Unit) {
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    message?.let { text ->
+        AlertDialog(
+            onDismissRequest = { viewModel.message.value = null },
+            text = { Text(text) },
+            confirmButton = { TextButton(onClick = { viewModel.message.value = null }) { Text("OK") } },
         )
-        androidx.compose.material3.FilterChip(
-            selected = section == PlansSection.MOMENTS,
-            onClick = { onSelect(PlansSection.MOMENTS) },
-            label = { Text("Важные даты") },
+    }
+
+    val update by viewModel.update.collectAsStateWithLifecycle()
+    update?.let { release ->
+        val download by viewModel.updateDownload.collectAsStateWithLifecycle()
+        UpdateDialog(
+            release,
+            current = viewModel.currentVersion,
+            download = download,
+            onDownload = { viewModel.downloadUpdate(release) },
+            onInstall = { viewModel.installUpdate(release) },
+            onSkip = { viewModel.skipUpdate(release) },
+            onLater = { viewModel.update.value = null },
         )
+    }
+    val peopleImport by viewModel.peopleImport.collectAsStateWithLifecycle()
+    peopleImport?.let { plan ->
+        ImportPeopleDialog(plan, onImport = viewModel::importPeople, onDismiss = { viewModel.peopleImport.value = null })
+    }
+    val updateCheck by viewModel.updateCheck.collectAsStateWithLifecycle()
+    updateCheck?.let { check ->
+        UpdateCheckDialog(
+            check,
+            today = state.today,
+            onRetry = viewModel::checkUpdatesNow,
+            onChangelog = { viewModel.updateCheck.value = null; showChangelog() },
+            onDismiss = { viewModel.updateCheck.value = null },
+        )
+    }
+
+    WhatsNewOnUpdate(openChangelog = { showChangelog() })
+
+    NotificationPermission(asked = state.settings.notificationsAsked) {
+        viewModel.updateSettings { it.copy(notificationsAsked = true) }
     }
 }
