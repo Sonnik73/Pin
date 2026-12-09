@@ -227,14 +227,28 @@ class UpdaterTest {
 
     @Test
     fun `спокойный момент — только когда никто не работает`() {
-        fun quiet(visible: Boolean = false, unsaved: Boolean = false, editing: Boolean = false, reviewing: Boolean = false, focusing: Boolean = false) =
-            canAutoUpdate(visible, unsaved, editing, reviewing, focusing)
+        fun quiet(visible: Boolean = false, unsaved: Boolean = false, editing: Boolean = false, reviewing: Boolean = false, focusing: Boolean = false, typing: Boolean = false) =
+            canAutoUpdate(visible, unsaved, editing, reviewing, focusing, typing)
         assertTrue("окно в трее, всё записано", quiet())
         assertFalse("окно открыто", quiet(visible = true))
         assertFalse("есть несохранённые правки", quiet(unsaved = true))
         assertFalse("открыто окно правки", quiet(editing = true))
         assertFalse("открыт разбор", quiet(reviewing = true))
         assertFalse("идёт фокус-таймер", quiet(focusing = true))
+        assertFalse("набрана строка быстрого добавления", quiet(typing = true))
+    }
+
+    @Test
+    fun `сколько скачано — obtain передаёт дальше, а не обрывает`() = runBlocking {
+        val seen = ArrayList<Long>()
+        val got = UpdateFiles(local, shared).obtain("v1.06", digest, onProgress = { seen += it }) { target, onBytes ->
+            target.writeBytes(body)
+            onBytes(5)
+            onBytes(body.size.toLong())
+            true
+        }!!
+        assertEquals(UpdateSource.INTERNET, got.source)
+        assertEquals("каждый отчёт качалки дошёл", listOf(5L, body.size.toLong()), seen)
     }
 
     @Test
@@ -279,7 +293,7 @@ class UpdaterTest {
         assertNull("выключили", UpdatePrefs.resolveFolder("off", "$nas\\Pin.zip"))
         assertEquals("выбранная папка важнее папки Pin.zip", File("Z:\\Pin"), UpdatePrefs.resolveFolder("Z:\\Pin", "$nas\\Pin.zip"))
 
-        // Папка файла считается из самой строки, каким бы ни был разделитель в системе, где работает тест: CI идёт на Linux.
+        // Папка файла считается из самой строки, каким бы ни был разделитель в системе, где работает тест: тесты компьютера идут в CI и на Linux, и на Windows.
         assertEquals(nas, UpdatePrefs.parentFolder("$nas\\Pin.zip"))
         assertEquals("косая черта на конце не мешает", nas, UpdatePrefs.parentFolder("$nas\\Pin.zip\\"))
         assertEquals("//nas/family/Pin", UpdatePrefs.parentFolder("//nas/family/Pin/Pin.zip"))

@@ -74,6 +74,12 @@ object Edits {
         return settled.atOccurrence(r.task)
     }
 
+    /**
+     * Черновик, с которым открывается правка (и который уходит на лист по «Печать…» из меню строки): запись на сегодняшнем дне,
+     * как её показывает карточка; задача без дня открывается на [today] — как на телефоне.
+     */
+    fun draftOf(e: EntryEntity, today: Long): Draft = Draft.of(rolled(e, today), today)
+
     fun create(data: PinData, draft: Draft, now: Long): Pair<PinData, String> {
         val id = UUID.randomUUID().toString()
         return data.withChange(TaskEdits.create(draft, now, id)) to id
@@ -88,7 +94,17 @@ object Edits {
     /** Правка — поверх записи на сегодня: смена даты или правила повтора — новый план (исходный день и счётчик переносов сбрасываются). */
     fun update(data: PinData, id: String, draft: Draft, today: Long, now: Long): PinData {
         val old = data.byId[id] ?: return data
-        return data.withChange(TaskEdits.update(rolled(old, today), draft, now))
+        return data.withChange(TaskEdits.update(rolled(old, today), draft, today, now))
+    }
+
+    /**
+     * «Выполнено» / «Вернуть в работу» из окна правки — одной записью: сперва набранное ([draft]; null — поля не трогали),
+     * затем отметка уже по сохранённой записи. Когда черновик не менялся, запись не правится: снятие отметки с выполненного
+     * повтора возвращает его галочки, только если с отметки запись не меняли.
+     */
+    fun saveAndToggle(data: PinData, id: String, draft: Draft?, done: Boolean, today: Long, now: Long): PinData {
+        val saved = if (draft == null) data else update(data, id, draft, today, now)
+        return setDone(saved, id, done, today, now)
     }
 
     fun delete(data: PinData, id: String, now: Long): PinData {

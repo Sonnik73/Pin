@@ -46,23 +46,25 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.ListEntity
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.History
+import com.sonnik.pin.engine.Lists
 import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.Reminders
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.TaskListRef
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.ui.HistoryBlock
 import java.awt.FileDialog
@@ -110,6 +112,14 @@ internal fun repeatChoices(day: Long, current: RepeatRule?): List<Pair<String, R
     return if (current != null && base.none { it.second == current }) base + (RepeatRule.describe(current).replaceFirstChar { it.uppercase() } to current) else base
 }
 
+/**
+ * Только что созданный список — по имени из поля: то же правило, что у быстрого добавления ([Lists.match]), — точное имя без учёта
+ * регистра, иначе единственный список, начинающийся так же. Раньше ждали точного имени: «Дом» при «Домашние дела» правило отдавало
+ * готовый список, окно его не узнавало, и поле очищалось, ничего не выбрав.
+ */
+internal fun createdList(lists: List<ListEntity>, name: String): ListEntity? =
+    Lists.match(lists.filter { !it.deleted }.map { TaskListRef(it.id, it.name) }, name)?.let { ref -> lists.firstOrNull { it.id == ref.id } }
+
 @Composable
 internal fun EditorWindow(
     data: PinData,
@@ -118,27 +128,33 @@ internal fun EditorWindow(
     onClose: () -> Unit,
     onSave: (Draft) -> Unit,
     onDelete: (String) -> Unit,
-    onToggle: (EntryEntity, Boolean) -> Unit,
     onAttach: (String, String, ByteArray) -> Unit,
     onRemoveAttachment: (String, String) -> Unit,
     onCreateList: (String) -> Unit,
     onPrint: (Draft, String?, List<Attachment>) -> Unit,
     /** Щелчок по метке человека в описании — открыть его карточку. */
     onOpenPerson: (String) -> Unit = {},
+    /**
+     * «Выполнено» / «Вернуть в работу»: сохранить черновик, затем отметить задачу — одной записью, чтобы набранное не пропадало.
+     * Черновик null — поля не менялись, нужна только отметка.
+     */
+    onSaveAndToggle: (Draft?, Boolean) -> Unit = { _, _ -> },
 ) {
     DialogWindow(
         onCloseRequest = onClose,
         title = if (target.id == null) "Новая задача" else "Задача",
-        state = rememberDialogState(size = DpSize(620.dp, 780.dp)),
+        state = rememberDialogState(size = dialogSize(620, 780)),
+        resizable = true,
     ) {
         PinTheme {
             EditorContent(
-                data, target, today, onClose, onSave, onDelete, onToggle, onAttach, onRemoveAttachment, onCreateList, onPrint,
+                data, target, today, onClose, onSave, onDelete, onAttach, onRemoveAttachment, onCreateList, onPrint,
                 pickFile = {
                     val dialog = FileDialog(window, "Приложить файл", FileDialog.LOAD).apply { isVisible = true }
                     dialog.file?.let { File(dialog.directory, it) }
                 },
                 onOpenPerson = onOpenPerson,
+                onSaveAndToggle = onSaveAndToggle,
             )
         }
     }
@@ -154,7 +170,6 @@ internal fun EditorContent(
     onClose: () -> Unit,
     onSave: (Draft) -> Unit,
     onDelete: (String) -> Unit,
-    onToggle: (EntryEntity, Boolean) -> Unit,
     onAttach: (String, String, ByteArray) -> Unit,
     onRemoveAttachment: (String, String) -> Unit,
     onCreateList: (String) -> Unit,
@@ -162,10 +177,13 @@ internal fun EditorContent(
     onPrint: (Draft, String?, List<Attachment>) -> Unit,
     pickFile: () -> File?,
     onOpenPerson: (String) -> Unit = {},
+    /** «Выполнено» / «Вернуть в работу»: черновик (null — поля не менялись) и отметка — одной записью. */
+    onSaveAndToggle: (Draft?, Boolean) -> Unit = { _, _ -> },
 ) {
     // Правка начинается с записи на сегодня: отставшая от переноса задача не утащит галочки пропущенного повтора в новый.
     val entry = target.id?.let { data.byId[it]?.let { e -> Edits.rolled(e, today) } }
-    val initial = remember(target) { entry?.let(Draft::of) ?: Draft(title = "", day = target.day) }
+    // Задача без дня открывается на сегодня — как на телефоне.
+    val initial = remember(target) { entry?.let { Edits.draftOf(it, today) } ?: Draft(title = "", day = target.day) }
     var title by remember(target) { mutableStateOf(initial.title) }
     var dateText by remember(target) { mutableStateOf(DateText.format(initial.day)) }
     var timeText by remember(target) { mutableStateOf(initial.timeMinutes?.let(RuText::time) ?: "") }
@@ -182,6 +200,8 @@ internal fun EditorContent(
     val who: List<PersonEntity> = if (Feature.PEOPLE.on()) data.people.filter { !it.deleted } else emptyList()
     // «Поручить…» из правого щелчка по строке описания (людей много): строка, которой поручают.
     var pickLine by remember(target) { mutableStateOf<Int?>(null) }
+    // «Удалить» — в два шага, как у важных дат: первым нажатием спрашиваем.
+    var confirmDelete by remember(target) { mutableStateOf(false) }
 
     /** Поручить строку под курсором: она станет пунктом «- [ ]», в конец встанет «[[Имя]]»; курсор — сразу после имени. */
     fun assignAtCursor(name: String) {
@@ -213,12 +233,30 @@ internal fun EditorContent(
         reminders = reminders,
     )
 
+    /** Проверка полей: null — всё верно, иначе текст ошибки. Один и тот же для «Сохранить» и «Выполнено». */
+    fun problem(): String? = when {
+        title.isBlank() -> "Напишите, что сделать"
+        day == null -> "Дата — в виде 4.11.2026"
+        timeText.isNotBlank() && time == null -> "Время — в виде 18:30"
+        else -> null
+    }
+
     fun save() {
-        when {
-            title.isBlank() -> error = "Напишите, что сделать"
-            day == null -> error = "Дата — в виде 4.11.2026"
-            timeText.isNotBlank() && time == null -> error = "Время — в виде 18:30"
-            else -> onSave(draft())
+        val p = problem()
+        if (p != null) error = p else onSave(draft())
+    }
+
+    /**
+     * «Выполнено» / «Вернуть в работу»: сперва сохраняет набранное — иначе правки, сделанные в окне, пропадали, — затем отмечает.
+     * Поля не трогали — только отметка: снятие отметки с выполненного повтора возвращает его галочки.
+     */
+    fun mark(done: Boolean) {
+        val p = problem()
+        if (p == null) {
+            val d = draft()
+            onSaveAndToggle(if (d == initial) null else d, done)
+        } else {
+            error = p
         }
     }
 
@@ -299,7 +337,7 @@ internal fun EditorContent(
             var newList by remember(target) { mutableStateOf("") }
             // Только что созданный список выбирается сам, как только появится в данных.
             var pending by remember(target) { mutableStateOf<String?>(null) }
-            pending?.let { name -> lists.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { listId = it.id; pending = null } }
+            pending?.let { name -> createdList(lists, name)?.let { listId = it.id; pending = null } }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Choice(
                     current = lists.firstOrNull { it.id == listId }?.name ?: "Без списка",
@@ -415,11 +453,20 @@ internal fun EditorContent(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { onPrint(draft(), data.listsById[listId]?.name, entry?.let { Attachments.parse(it.attachments) } ?: emptyList()) }) { Text("Печать…") }
+            // Пока спрашивают об удалении, «Печать…» и «Выполнено» уступают место вопросу — иначе ряд не помещается по ширине.
+            if (!confirmDelete) {
+                TextButton(onClick = { onPrint(draft(), data.listsById[listId]?.name, entry?.let { Attachments.parse(it.attachments) } ?: emptyList()) }) { Text("Печать…") }
+            }
             if (entry != null) {
-                TextButton(onClick = { onDelete(entry.id) }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
-                val done = entry.entryStatus == TaskStatus.DONE || (entry.schedule != null && entry.completedDay == today)
-                TextButton(onClick = { onToggle(entry, !done); onClose() }) { Text(if (done) "Вернуть в работу" else "Выполнено") }
+                if (confirmDelete) {
+                    Text("Удалить?", modifier = Modifier.align(Alignment.CenterVertically))
+                    TextButton(onClick = { onDelete(entry.id) }) { Text("Да, удалить", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { confirmDelete = false }) { Text("Нет") }
+                } else {
+                    TextButton(onClick = { confirmDelete = true }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                    val done = entry.entryStatus == TaskStatus.DONE || (entry.schedule != null && entry.completedDay == today)
+                    TextButton(onClick = { mark(!done) }) { Text(if (done) "Вернуть в работу" else "Выполнено") }
+                }
             }
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = onClose) { Text("Отмена") }

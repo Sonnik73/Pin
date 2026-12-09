@@ -84,8 +84,9 @@ fun EditorScreen(
 ) {
     var title by rememberSaveable { mutableStateOf(entry?.title ?: "") }
     var body by rememberSaveable { mutableStateOf(entry?.body ?: "") }
-    // У периодической в поле «с какого дня» — якорь повторов, а не текущий повтор.
-    var day by rememberSaveable { mutableStateOf(entry?.let { if (it.rule != null) it.repeatAnchor ?: it.dueDay else it.dueDay } ?: newDay) }
+    // У периодической в поле «с какого дня» — якорь повторов, а не текущий повтор. Задаче без дня подставляется сегодня;
+    // день последнего «Добавить» из календаря ([newDay]) — только новой задаче.
+    var day by rememberSaveable { mutableStateOf(entry?.let { if (it.rule != null) it.repeatAnchor ?: it.dueDay else it.dueDay } ?: if (entry == null) newDay else today) }
     var repeat by rememberSaveable { mutableStateOf(entry?.repeatRule) }
     var pickRepeat by rememberSaveable { mutableStateOf(false) }
     var time by rememberSaveable { mutableStateOf(entry?.timeMinutes) }

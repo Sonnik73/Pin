@@ -26,17 +26,22 @@ class FileSyncEngineTest {
     private val zone = ZoneId.of("Europe/Moscow")
     private var now = LocalDateTime.of(2026, 11, 2, 12, 0)
     private val dbs = ArrayList<PinDatabase>()
+    /** Временные папки проверок — убираются за собой, чтобы не копились в системе. */
+    private val dirs = ArrayList<java.io.File>()
 
     private fun device(withFiles: Boolean = false): PinRepository {
         val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), PinDatabase::class.java)
             .allowMainThreadQueries().build()
         dbs += db
-        val dir = if (withFiles) java.nio.file.Files.createTempDirectory("pin-att").toFile() else null
+        val dir = if (withFiles) java.nio.file.Files.createTempDirectory("pin-att").toFile().also { dirs += it } else null
         return PinRepository(db, attachmentsDir = dir) { Clock.fixed(now.atZone(zone).toInstant(), zone) }
     }
 
     @After
-    fun close() = dbs.forEach { it.close() }
+    fun close() {
+        dbs.forEach { it.close() }
+        dirs.forEach { it.deleteRecursively() }
+    }
 
     /** Файл на «Диске» — просто байты. */
     private var file: ByteArray? = null
@@ -119,7 +124,7 @@ class FileSyncEngineTest {
         var size = 0L
         var modified = 1L
         var reads = 0
-        val tmp = java.nio.file.Files.createTempDirectory("pin-stat").toFile()
+        val tmp = java.nio.file.Files.createTempDirectory("pin-stat").toFile().also { dirs += it }
         suspend fun run() = FileSyncEngine.syncFiles(
             a, tmp,
             readInto = { f -> reads++; file?.let { f.writeBytes(it); true } ?: false },

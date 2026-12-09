@@ -19,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
@@ -39,7 +38,12 @@ internal fun PersonTasksWindow(data: PinData, persons: List<String>, today: Long
     val named = { id: String -> data.people.firstOrNull { it.id == id && !it.deleted } }
     val person = persons.lastOrNull()?.let(named) ?: return
     val previous = persons.getOrNull(persons.size - 2)?.let(named)
-    DialogWindow(onCloseRequest = { show(emptyList()) }, title = "Задачи: ${person.name.trim()}", state = rememberDialogState(size = DpSize(620.dp, 780.dp))) {
+    DialogWindow(
+        onCloseRequest = { show(emptyList()) },
+        title = "Задачи: ${person.name.trim()}",
+        state = rememberDialogState(size = dialogSize(620, 780)),
+        resizable = true,
+    ) {
         PinTheme {
             // Метка человека в строке ведёт другим списком здесь же, а не карточкой: карточка под окном осталась бы от прежнего
             // человека — уже без недописанного. Своя метка ничего не открывает: его список и так открыт.
@@ -77,14 +81,15 @@ internal fun PersonTasksContent(data: PinData, person: PersonEntity, today: Long
                 )
             }
         } else {
+            // «⏱ Фокус по задаче» в этих строках нет: он сменил бы вкладку под окном и закрыл карточку, а окно списка осталось бы с «← Карточка» в никуда.
             LazyColumn(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                section("Перенесённые", tasks(sections.rolledOver), data, today, expandedIds = expandedIds)
-                section("На сегодня", tasks(sections.today), data, today, expandedIds = expandedIds)
+                section("Перенесённые", tasks(sections.rolledOver), data, today, expandedIds = expandedIds, focusMenu = false)
+                section("На сегодня", tasks(sections.today), data, today, expandedIds = expandedIds, focusMenu = false)
                 // «Скоро» здесь за любую дальность — день при каждой задаче. Выключатель «Скоро» про неделю внизу «Сегодня»
                 // и на список не влияет: без будущих задач он не был бы всем, что на человеке.
-                section("Скоро", tasks(sections.upcoming), data, today, showDay = true, expandedIds = expandedIds)
+                section("Скоро", tasks(sections.upcoming), data, today, showDay = true, expandedIds = expandedIds, focusMenu = false)
                 // Без дня задачу из списка не закрывают (правилам нечего закрывать) — строка открывает её и переносит на день.
-                section("Без даты", tasks(sections.undated), data, today, expandedIds = expandedIds, hint = NO_DATE_HINT)
+                section("Без даты", tasks(sections.undated), data, today, expandedIds = expandedIds, hint = NO_DATE_HINT, focusMenu = false)
                 item(key = "tail") { Spacer(Modifier.height(24.dp)) }
             }
         }

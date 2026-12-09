@@ -59,5 +59,6 @@ class PinFileIoTest {
         // Убрали вложение — его файл из копии тоже уходит.
         copy.save("\\\\ПК1\\Pin\\Pin.zip", Edits.removeAttachment(back.data, id, a.id, 3L), unsaved = false, zone = zone)
         assertEquals(null, copy.load("\\\\ПК1\\Pin\\Pin.zip", zone)!!.data.blob(a))
+        dir.deleteRecursively()
     }
 }

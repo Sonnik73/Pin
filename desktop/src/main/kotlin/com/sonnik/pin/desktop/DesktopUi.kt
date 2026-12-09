@@ -117,10 +117,24 @@ internal fun FieldLabel(text: String) {
     Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** Окно правки: поля сверху с прокруткой, кнопки снизу. */
+/**
+ * Размер окна правки: не выше рабочей области экрана (без панели задач, рамки и заголовка). Окно фиксированной высоты на маленьком
+ * экране или при большом масштабе не помещалось: Windows срезает верх, а низ заезжает на панель задач. Поля в окнах прокручиваются.
+ */
+internal fun dialogSize(width: Int, height: Int): DpSize {
+    val usable = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds.height - 48
+    return DpSize(width.dp, minOf(height, usable).coerceAtLeast(400).dp)
+}
+
+/** Окно правки: поля сверху с прокруткой, кнопки снизу; окно можно растягивать. */
 @Composable
 internal fun EditDialog(title: String, height: Int, onClose: () -> Unit, content: @Composable () -> Unit) {
-    DialogWindow(onCloseRequest = onClose, title = title, state = rememberDialogState(size = DpSize(560.dp, height.dp))) {
+    DialogWindow(
+        onCloseRequest = onClose,
+        title = title,
+        state = rememberDialogState(size = dialogSize(560, height)),
+        resizable = true,
+    ) {
         PinTheme { content() }
     }
 }

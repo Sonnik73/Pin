@@ -103,6 +103,8 @@ internal fun TaskCard(
     showDay: Boolean = false,
     canToggle: Boolean = true,
     startExpanded: Boolean = false,
+    /** [false] — в меню строки нет «⏱ Фокус по задаче» (окно списка задач человека). */
+    focusMenu: Boolean = true,
 ) {
     val actions = LocalActions.current
     val done = task.status == TaskStatus.DONE
@@ -112,7 +114,7 @@ internal fun TaskCard(
     var expanded by remember(entry.id) { mutableStateOf(startExpanded) }
     val list = entry.listId?.let(data.listsById::get)
     val stripe = list?.let { listColor(it.color) } ?: Color.Transparent
-    val menu = taskMenu(entry, done, today, actions)
+    val menu = taskMenu(entry, done, today, actions, focusMenu)
     // Запись в памяти могла отстать от ночного переноса (файл давно не перечитан): показываем её на сегодняшнем повторе.
     val shown = remember(entry, today) { Edits.rolled(entry, today) }
     // Выполненный повтор периодической задачи — описание на момент отметки; в записи уже чистый список следующего, его не трогаем.
@@ -181,8 +183,8 @@ internal fun TaskCard(
     }
 }
 
-/** Действия с задачей: правый щелчок по карточке или кнопка «⋯». */
-internal fun taskMenu(entry: EntryEntity, done: Boolean, today: Long, actions: Actions): List<Pair<String, () -> Unit>> {
+/** Действия с задачей: правый щелчок по карточке или кнопка «⋯». [focusMenu] — есть ли «⏱ Фокус по задаче» (в окне списка задач человека его нет). */
+internal fun taskMenu(entry: EntryEntity, done: Boolean, today: Long, actions: Actions, focusMenu: Boolean = true): List<Pair<String, () -> Unit>> {
     if (entry.entryType != EntryType.ONE_TIME && entry.entryType != EntryType.RECURRING) return emptyList()
     return buildList {
         add("Открыть" to { actions.open(entry) })
@@ -194,7 +196,7 @@ internal fun taskMenu(entry: EntryEntity, done: Boolean, today: Long, actions: A
             add("Через неделю" to { actions.reschedule(entry, today + 7) })
             // «Не получилось» — только у задачи на сегодня или раньше: у будущей ещё не было попытки.
             if ((entry.dueDay ?: Long.MAX_VALUE) <= today) add("Не получилось выполнить" to { actions.fail(entry) })
-            if (Feature.FOCUS.on()) add("⏱ Фокус по задаче" to { actions.focus(entry) })
+            if (Feature.FOCUS.on() && focusMenu) add("⏱ Фокус по задаче" to { actions.focus(entry) })
             if (entry.schedule != null) add("Пропустить этот повтор" to { actions.skip(entry) })
             else add("В планы «когда-нибудь»" to { actions.toPlans(entry) })
         }

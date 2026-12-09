@@ -61,6 +61,8 @@ kotlin {
 }
 
 tasks.withType<Test>().configureEach {
+    // Снимки экранов и проверка нагрузкой — часть входов: иначе прогон без них попадёт в кэш, и снимки не перерисуются.
+    inputs.property("screenshots", System.getenv("SCREENSHOTS") ?: "")
     inputs.property("load", System.getenv("PIN_LOAD") ?: "")
     if (System.getenv("PIN_LOAD") == "1") maxHeapSize = "2g"
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }

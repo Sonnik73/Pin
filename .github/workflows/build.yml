@@ -53,20 +53,35 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-          # Скриншоты экранов — только при ручном запуске сборки.
-          SCREENSHOTS: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
         run: |
           set -o pipefail
           ./gradlew --no-daemon testReleaseUnitTest :desktop:test assembleRelease 2>&1 | tee build-output.txt
 
-      # Экранный тест задач человека (карточка → список → чужой список → задача) в общий прогон не входит: экранные тесты
-      # Robolectric с настоящим приложением мешают друг другу в одном JVM. Здесь он идёт один — отдельным запуском.
+      # Экранные тесты, которым нужны данные приложения (стопка карточки и списков, запрос на запуск), в общий прогон не входят:
+      # в одном JVM они мешают другим тестам Robolectric с настоящим приложением. Каждый идёт один — своим запуском.
       - name: Screen test of the person's tasks
         env:
           PIN_UI: "1"
         run: |
           set -o pipefail
           ./gradlew --no-daemon testReleaseUnitTest --tests 'com.sonnik.pin.ui.PersonTasksTest' 2>&1 | tee ui-output.txt
+
+      - name: Screen test of the launch intent
+        env:
+          PIN_UI: "1"
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon testReleaseUnitTest --tests 'com.sonnik.pin.ui.LaunchIntentTest' 2>&1 | tee -a ui-output.txt
+
+      # Снимки экранов — только при ручном запуске сборки, и отдельным запуском: ScreenshotTest вместе с PeoplePickerTest
+      # в одном JVM падают (та же причина). Выходные файлы шага проверки перезаписывает — позже они не нужны.
+      - name: Screenshots
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SCREENSHOTS: "1"
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon testReleaseUnitTest --tests '*ScreenshotTest' :desktop:test --tests '*ScreenshotTest' 2>&1 | tee -a build-output.txt
 
       # Логи прогона не всегда доступны снаружи, а аннотации — да: выносим в них причину падения.
       - name: Report failures as annotations

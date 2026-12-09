@@ -112,7 +112,9 @@ internal fun PeoplePane(
     val taskCounts = remember(data, today) { Assignments.counts(data.people, data.entries, today) }
     LaunchedEffect(openId) {
         if (openId != null) {
-            if (rows.any { it.person.id == openId }) editing = openId
+            // Под редактором, открытым из карточки, метка другого человека не заменяет эту карточку (в ней могло быть
+            // недописанное): его список открывается окном поверх.
+            if (editing != null && editing != openId) onOpenTasks(openId) else if (rows.any { it.person.id == openId }) editing = openId
             onOpened()
         }
     }

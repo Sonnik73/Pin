@@ -24,7 +24,9 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        handleIntent(intent)
+        // Экран из Intent (кнопка уведомления, виджет) — только при новом запуске: при пересоздании окна (поворот, смена
+        // темы или шрифта) тот же Intent приходил бы снова и открывал бы этот экран заново, закрывая редактор.
+        if (savedInstanceState == null) handleIntent(intent)
         val themes = (application as PinApp).themeSettings
         setContent {
             val mode by themes.mode.collectAsStateWithLifecycle()
@@ -57,7 +59,7 @@ class MainActivity : ComponentActivity() {
                 android.content.Intent.ACTION_SEND -> androidx.core.content.IntentCompat.getParcelableExtra(intent, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)
                 else -> null
             }
-            uri?.let { viewModel.loadPeopleFile(it); setIntent(android.content.Intent()) }
+            uri?.let(viewModel::loadPeopleFile)
         }
     }
 

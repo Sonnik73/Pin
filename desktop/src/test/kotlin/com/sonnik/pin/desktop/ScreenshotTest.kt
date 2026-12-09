@@ -21,7 +21,7 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/** Снимки окна программы для Windows (SCREENSHOTS=1, как у телефона) — в docs/screenshots/desktop_*.png. */
+/** Снимки окна программы для Windows (SCREENSHOTS=1, как у телефона) — в app/build/screenshots; в CI при ручном запуске они переходят в docs/screenshots. */
 class ScreenshotTest {
     private val today = LocalDate.of(2026, 11, 4).toEpochDay()
     private val t0 = 1_780_000_000_000L
@@ -143,11 +143,20 @@ class ScreenshotTest {
             }
         }
         shot("editor", width = 620, height = 1100) {
-            EditorContent(data, EditTarget("1", today), today, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, { _, _, _ -> }, pickFile = { null })
+            editor(data, EditTarget("1", today))
         }
         shot("editor_new", width = 620, height = 780) {
-            EditorContent(data, EditTarget(null, today), today, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, { _, _, _ -> }, pickFile = { null })
+            editor(data, EditTarget(null, today))
         }
+    }
+
+    /** Содержимое окна правки для снимка: никуда не пишет, файл не спрашивает. */
+    @androidx.compose.runtime.Composable
+    private fun editor(data: PinData, target: EditTarget) {
+        EditorContent(
+            data, target, today, onClose = {}, onSave = {}, onDelete = {}, onAttach = { _, _, _ -> }, onRemoveAttachment = { _, _ -> },
+            onCreateList = {}, onPrint = { _, _, _ -> }, pickFile = { null },
+        )
     }
 
     /** Плашка обновления во всех состояниях — одна под другой. */

@@ -41,6 +41,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +87,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.prefs.Preferences
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -239,10 +241,7 @@ object Notifier {
 private fun App(window: ComposeWindow, visible: () -> Boolean, onQuit: () -> Unit) {
     val scope = rememberCoroutineScope()
     val store = remember { PinStore(scope) }
-    var tab by remember { mutableStateOf(Tab.TODAY) }
     val zone = ZoneId.systemDefault()
-    // Граница дня меняется в настройках — поэтому логический день берётся заново при каждом обращении.
-    fun currentDay(): Long = DesktopPrefs.logicalDay().today()
     val focusTimer = remember {
         FocusTimer { taskId, minutes, startedAt ->
             store.commit { Edits.logFocus(it, taskId, minutes, startedAt, FocusTimer.dayOf(startedAt)) }
@@ -319,9 +318,32 @@ private fun App(window: ComposeWindow, visible: () -> Boolean, onQuit: () -> Uni
             delay(1_000)
         }
     }
+    // Само окно с вкладками и окнами правки — отдельно: так его открывают в настоящем окне на пробных данных.
+    PinMainWindow(window, store, scope, focusTimer, visible, onQuit)
+}
+
+/** Какой сегодня логический день — по границе дня из настроек; берётся заново при каждом обращении. */
+private fun currentDay(): Long = DesktopPrefs.logicalDay().today()
+
+/**
+ * Главное окно: панели вкладок и всё, что открывается поверх них, — окна правки, список задач человека, разбор перенесённых.
+ * Отдельно от служебной части ([App]: значок в трее, напоминания, обновление) — так его можно открыть в настоящем окне
+ * на пробных данных и пройти как пользователь.
+ */
+@Composable
+internal fun PinMainWindow(
+    window: ComposeWindow,
+    store: PinStore,
+    scope: CoroutineScope,
+    focusTimer: FocusTimer,
+    visible: () -> Boolean,
+    onQuit: () -> Unit,
+) {
+    var tab by remember { mutableStateOf(Tab.TODAY) }
     var today by remember { mutableLongStateOf(currentDay()) }
-    /** Окно правки: null — закрыто. */
-    var editing by remember { mutableStateOf<EditTarget?>(null) }
+    /** Окна правки, снизу вверх; пусто — закрыты. У каждого своя задача со своим недописанным: второе окно не заменяет первое. */
+    var editors by remember { mutableStateOf<List<OpenEditor>>(emptyList()) }
+    var editorKey by remember { mutableIntStateOf(0) }
     var reviewing by remember { mutableStateOf(false) }
     /** Человек, чью карточку открывают с другого экрана (метка «👤» у задачи): «Люди» → его окно. */
     var personToOpen by remember { mutableStateOf<String?>(null) }
@@ -356,8 +378,8 @@ private fun App(window: ComposeWindow, visible: () -> Boolean, onQuit: () -> Uni
     // в спокойный момент (окно в трее, ничего не правится, все правки записаны) обновляемся сами. Всё одним циклом по таймеру,
     // а не реакцией на состояние: окно в трее не перерисовывается, и реакция ждала бы, пока его откроют.
     LaunchedEffect(Unit) {
-        /** Спокойный момент — [canAutoUpdate]. */
-        fun quiet() = canAutoUpdate(visible(), store.unsaved, editing != null, reviewing, focusTimer.state != null)
+        /** Спокойный момент — [canAutoUpdate]; набранная строка быстрого добавления — тоже начатая работа. */
+        fun quiet() = canAutoUpdate(visible(), store.unsaved, editors.isNotEmpty(), reviewing, focusTimer.state != null, typing = QuickAddLine.text.value.isNotBlank())
 
         /** «Ставить самому» включено, и эту версию ещё не пробовали поставить безуспешно. */
         fun wanted(installer: UpdateFiles.Installer) = UpdatePrefs.auto && !UpdatePrefs.failedFor(installer.version)
@@ -394,6 +416,12 @@ private fun App(window: ComposeWindow, visible: () -> Boolean, onQuit: () -> Uni
         store.choose(File(dialog.directory, name).path)
     }
 
+    /** Открыть окно правки поверх остальных. Эта задача уже открыта — ничего не происходит. */
+    fun openEditor(target: EditTarget) {
+        if (target.id != null && editors.any { it.target.id == target.id }) return
+        editors = editors + OpenEditor(editorKey++, target)
+    }
+
     fun createNew() {
         // Лучше сразу в папку Google Диска: тогда этот же файл потом подключит телефон.
         val home = File(System.getProperty("user.home"))
@@ -417,7 +445,7 @@ private fun App(window: ComposeWindow, visible: () -> Boolean, onQuit: () -> Uni
             open = { e ->
                 // Задачи — в окне правки; остальное — на своей вкладке, как на телефоне.
                 when (e.entryType) {
-                    EntryType.ONE_TIME, EntryType.RECURRING -> editing = EditTarget(e.id, e.dueDay ?: currentDay())
+                    EntryType.ONE_TIME, EntryType.RECURRING -> openEditor(EditTarget(e.id, e.dueDay ?: currentDay()))
                     EntryType.PLAN -> tab = Tab.PLANS
                     EntryType.MOMENT -> tab = Tab.MOMENTS
                     EntryType.HABIT -> tab = Tab.HABITS
@@ -425,7 +453,7 @@ private fun App(window: ComposeWindow, visible: () -> Boolean, onQuit: () -> Uni
                     EntryType.HOLIDAY -> tab = Tab.CALENDAR
                 }
             },
-            add = { day -> editing = EditTarget(null, day) },
+            add = { day -> openEditor(EditTarget(null, day)) },
             quickAdd = { draft -> store.commit { Edits.quickAdd(it, draft, System.currentTimeMillis()).first } },
             reschedule = { e, day -> store.commit { Edits.reschedule(it, e.id, day, System.currentTimeMillis()) } },
             toPlans = { e -> store.commit { Edits.moveToPlans(it, e.id, System.currentTimeMillis()) } },
@@ -438,7 +466,8 @@ private fun App(window: ComposeWindow, visible: () -> Boolean, onQuit: () -> Uni
             search = { state -> searchState = state; searchKey++; tab = Tab.SEARCH },
             focus = { e -> focusTimer.start(e.id); tab = Tab.FOCUS },
             print = { e ->
-                store.loaded?.data?.let { d -> printSheet(Draft.of(e), d.listsById[e.listId]?.name, Attachments.parse(e.attachments)) }
+                // Лист — по черновику, с которым открывалась бы правка: отставшая от переноса задача на сегодняшнем повторе.
+                store.loaded?.data?.let { d -> printSheet(Edits.draftOf(e, today), d.listsById[e.listId]?.name, Attachments.parse(e.attachments)) }
             },
             people = { if (com.sonnik.pin.engine.Feature.PEOPLE.on()) store.loaded?.data?.people ?: emptyList() else emptyList() },
             openPerson = { id ->
@@ -536,7 +565,9 @@ private fun App(window: ComposeWindow, visible: () -> Boolean, onQuit: () -> Uni
                         }
                         tab == Tab.FOCUS -> FocusPane(data, today, focusTimer)
                         tab == Tab.HABITS -> HabitsPane(data, today, store)
-                        else -> PeoplePane(data, today, store, openId = personToOpen, onOpened = { personToOpen = null }, onOpenTasks = { personTasks = listOf(it) })
+                        // Карточка уже открыта и просят другого человека — его список ложится следующим слоем того же окна;
+                        // этот человек уже верхний слой — ничего не меняется.
+                        else -> PeoplePane(data, today, store, openId = personToOpen, onOpened = { personToOpen = null }, onOpenTasks = { personTasks = if (personTasks.lastOrNull() == it) personTasks else personTasks + it })
                     }
                 }
             }
@@ -549,7 +580,6 @@ private fun App(window: ComposeWindow, visible: () -> Boolean, onQuit: () -> Uni
         }
     }
 
-    val target = editing
     val data = store.loaded?.data
     // Человека могли удалить, пока окно открыто (правка с другого устройства), — его список пропускается; когда закрыть
     // стало нечего, окно закрывается само и не возвращается, если запись вернётся.
@@ -561,29 +591,48 @@ private fun App(window: ComposeWindow, visible: () -> Boolean, onQuit: () -> Uni
     } else if (personTasks.isNotEmpty() && data != null) {
         SideEffect { personTasks = emptyList() }
     }
-    if (target != null && data != null) {
-        EditorWindow(
-            data = data,
-            target = target,
-            today = today,
-            onClose = { editing = null },
-            onSave = { draft ->
-                val now = System.currentTimeMillis()
-                store.commit {
-                    if (target.id == null) Edits.create(it, draft, now).first else Edits.update(it, target.id, draft, currentDay(), now)
+    // Окна правки — каждое своё, новое поверх прежних; закрыть верхнее — активным становится нижнее с его недописанным.
+    editors.forEach { open ->
+        val target = open.target
+        if (data != null) {
+            key(open.key) {
+                CompositionLocalProvider(LocalActions provides actions) {
+                    EditorWindow(
+                        data = data,
+                        target = target,
+                        today = today,
+                        onClose = { editors = editors - open },
+                        onSave = { draft ->
+                            val now = System.currentTimeMillis()
+                            store.commit {
+                                if (target.id == null) Edits.create(it, draft, now).first else Edits.update(it, target.id, draft, currentDay(), now)
+                            }
+                            editors = editors - open
+                        },
+                        onSaveAndToggle = { draft, done ->
+                            val now = System.currentTimeMillis()
+                            val day = currentDay()
+                            store.commit { current ->
+                                val id = target.id ?: return@commit current
+                                Edits.saveAndToggle(current, id, draft, done, day, now)
+                            }
+                            editors = editors - open
+                        },
+                        onDelete = { id -> store.commit { Edits.delete(it, id, System.currentTimeMillis()) }; editors = editors - open },
+                        onAttach = { id, name, bytes -> store.commit { Edits.addAttachment(it, id, name, bytes, System.currentTimeMillis()) } },
+                        onRemoveAttachment = { id, aid -> store.commit { Edits.removeAttachment(it, id, aid, System.currentTimeMillis()) } },
+                        onCreateList = { name -> store.commit { Edits.listIdFor(it, name, System.currentTimeMillis()).first } },
+                        onPrint = { draft, list, attachments -> printSheet(draft, list, attachments) },
+                        onOpenPerson = { actions.openPerson(it) },
+                    )
                 }
-                editing = null
-            },
-            onDelete = { id -> store.commit { Edits.delete(it, id, System.currentTimeMillis()) }; editing = null },
-            onToggle = { e, done -> actions.toggle(e, done) },
-            onAttach = { id, name, bytes -> store.commit { Edits.addAttachment(it, id, name, bytes, System.currentTimeMillis()) } },
-            onRemoveAttachment = { id, aid -> store.commit { Edits.removeAttachment(it, id, aid, System.currentTimeMillis()) } },
-            onCreateList = { name -> store.commit { Edits.listIdFor(it, name, System.currentTimeMillis()).first } },
-            onPrint = { draft, list, attachments -> printSheet(draft, list, attachments) },
-            onOpenPerson = { id -> tab = Tab.PEOPLE; personToOpen = id },
-        )
+            }
+        }
     }
 }
+
+/** Открытое окно правки: [key] отличает друг от друга два окна новой задачи, [target] — что в нём правят. */
+private class OpenEditor(val key: Int, val target: EditTarget)
 
 /** Что показать в плашке «Вышла новая версия» и какие кнопки дать — снимок состояния обновления на этот момент. */
 internal data class UpdateBannerState(

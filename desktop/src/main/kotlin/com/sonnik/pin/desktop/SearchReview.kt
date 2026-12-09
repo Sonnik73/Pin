@@ -42,7 +42,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
@@ -209,7 +208,12 @@ private fun ResultRow(e: EntryEntity, data: PinData, today: Long, onReopen: (() 
 /** Окно «Разбор перенесённых»: по одной задаче — сегодня, завтра, на дату, сделано, в планы, удалить. */
 @Composable
 internal fun ReviewWindow(data: PinData, today: Long, onClose: () -> Unit) {
-    DialogWindow(onCloseRequest = onClose, title = "Разбор перенесённых", state = rememberDialogState(size = DpSize(560.dp, 620.dp))) {
+    DialogWindow(
+        onCloseRequest = onClose,
+        title = "Разбор перенесённых",
+        state = rememberDialogState(size = dialogSize(560, 620)),
+        resizable = true,
+    ) {
         PinTheme { ReviewContent(data, today, LocalActions.current, onClose) }
     }
 }

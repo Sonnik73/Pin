@@ -64,7 +64,7 @@ class UpdateFiles(private val local: File, private val shared: File?) {
      * во временное имя), и, сверив, кладёт под настоящим и делится копией с общей папкой. null — суммы нет, скачать не удалось
      * или скачанное не сошлось.
      */
-    suspend fun obtain(version: String, digest: String?, download: suspend (target: File, onBytes: (Long) -> Unit) -> Boolean): Installer? {
+    suspend fun obtain(version: String, digest: String?, onProgress: (Long) -> Unit = {}, download: suspend (target: File, onBytes: (Long) -> Unit) -> Boolean): Installer? {
         // Без суммы файл не проверить — качать и ставить нельзя.
         val sum = digestOf(digest) ?: return null
         val name = name(version)
@@ -80,7 +80,8 @@ class UpdateFiles(private val local: File, private val shared: File?) {
         val part = File(local, "$name.part")
         part.delete()
         val ok = try {
-            download(part) { }
+            // Сколько скачано, идёт дальше — в плашку: раньше счётчик обрывался здесь и стоял на нуле.
+            download(part, onProgress)
         } catch (e: IOException) {
             false
         }
@@ -251,9 +252,9 @@ object UpdatePrefs {
 /** Чем кончилось обновление, запущенное в прошлый раз. */
 data class UpdateReport(val title: String, val text: String, val ok: Boolean)
 
-/** Спокойный момент, чтобы обновиться самому: окно спрятано в трей, ничего не правится, все правки записаны и фокус-таймер стоит. */
-internal fun canAutoUpdate(windowVisible: Boolean, unsaved: Boolean, editing: Boolean, reviewing: Boolean, focusing: Boolean): Boolean =
-    !windowVisible && !unsaved && !editing && !reviewing && !focusing
+/** Спокойный момент, чтобы обновиться самому: окно спрятано в трей, ничего не правится — в том числе набрана строка быстрого добавления, — все правки записаны и фокус-таймер стоит. */
+internal fun canAutoUpdate(windowVisible: Boolean, unsaved: Boolean, editing: Boolean, reviewing: Boolean, focusing: Boolean, typing: Boolean = false): Boolean =
+    !windowVisible && !unsaved && !editing && !reviewing && !focusing && !typing
 
 /** Неудачную загрузку сами повторяем не чаще чем через четверть часа; остановленную руками не качаем вовсе. */
 internal const val RETRY_MS = 15 * 60 * 1000L
@@ -325,7 +326,7 @@ object Updater {
             while (!done && UpdateCheck.available != null) {
                 val wanted = UpdateCheck.available ?: break
                 val shared = UpdatePrefs.folder(dataPath)
-                val got = files(shared).obtain(wanted.version, UpdateCheck.msiDigest) { file, onBytes ->
+                val got = files(shared).obtain(wanted.version, UpdateCheck.msiDigest, onProgress = { received = it }) { file, onBytes ->
                     download(UpdateCheck.msiUrl, file, onBytes)
                 }
                 received = null

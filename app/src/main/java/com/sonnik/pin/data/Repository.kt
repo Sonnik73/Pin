@@ -190,10 +190,11 @@ class PinRepository(
 
     /** Правка из редактора: смена дня или правила повтора — новый план (правило общее, [TaskEdits.update]). */
     suspend fun update(id: String, draft: TaskDraft) {
+        val today = logicalDay().today()
         db.withTransaction {
             val old = entries.get(id) ?: return@withTransaction
             val at = now()
-            apply(TaskEdits.update(old, draft, at))
+            apply(TaskEdits.update(old, draft, today, at))
             touch(at)
         }
         rollover()

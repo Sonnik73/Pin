@@ -214,8 +214,7 @@ class PersonTasksTest {
         compose.onAllNodesWithText("Перенесённые").onFirst().assertIsDisplayed()
         assertEquals("без дня и датированная открываются одинаково", listOf("7", "9"), opened)
 
-        // Галочка отмечает, «Не получилось» у периодической с отметками спрашивает.
-        compose.onNodeWithText("Звонок").performScrollTo()
+        // Галочка первой строки («Помыть машину») отмечает; «Не получилось» у периодической с отметками спрашивает.
         compose.onAllNodes(isToggleable()).onFirst().performClick()
         // Галочка сначала закрашивается, отметка уходит в хранилище через мгновение.
         compose.waitUntil(5_000) { toggled.size == 1 }

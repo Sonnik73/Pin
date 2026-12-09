@@ -33,11 +33,14 @@ data class TaskDraft(
     val reminders: List<Int> = listOf(remindBefore),
 ) {
     companion object {
-        /** Редактор открывается на записи: те же поля, что в ней. */
-        fun of(e: EntryEntity): TaskDraft = TaskDraft(
+        /**
+         * Редактор открывается на записи: те же поля, что в ней. Задаче без дня подставляется [undated] — день, который
+         * покажет поле (сегодня): иначе черновик без дня принёс бы в [update] 1 января 1970 года.
+         */
+        fun of(e: EntryEntity, undated: Long): TaskDraft = TaskDraft(
             title = e.title,
             body = e.body,
-            day = if (e.repeatRule != null) e.repeatAnchor ?: e.dueDay ?: 0 else e.dueDay ?: 0,
+            day = if (e.repeatRule != null) e.repeatAnchor ?: e.dueDay ?: undated else e.dueDay ?: undated,
             timeMinutes = e.timeMinutes,
             priority = e.entryPriority,
             tags = e.tagList,
@@ -102,14 +105,21 @@ object TaskEdits {
      * Правка. Если пользователь сам сменил дату или правило повтора — это новый план: исходный день
      * и счётчик переносов сбрасываются. Разовая задача, став периодической, открывается:
      * «выполнена» осталась бы у неё навсегда. Закрытая как «не получилось» открывается, если у неё сменили день.
+     *
+     * Правило у периодической задачи сменили, а день в поле не трогали: в поле стоял прежний день отсчёта, часто давно
+     * прошедший. Новый план начинается с [today] — иначе прошедшие недели запись посчитала бы пропусками.
      */
-    fun update(old: EntryEntity, draft: TaskDraft, now: Long): Change {
+    fun update(old: EntryEntity, draft: TaskDraft, today: Long, now: Long): Change {
         val rule = draft.repeat
         val ruleText = rule?.let { RepeatRule.format(it) }
         val oldStart = if (old.repeatRule != null) old.repeatAnchor ?: old.dueDay else old.dueDay
-        val replanned = oldStart != draft.day || ruleText != old.repeatRule
+        val dayChanged = oldStart != draft.day
+        val ruleChanged = ruleText != old.repeatRule
+        // День нового плана: тот, что стоит в поле; при смене правила у периодической без смены дня — сегодня.
+        val start = if (ruleChanged && !dayChanged && old.repeatRule != null) today else draft.day
+        val replanned = dayChanged || ruleChanged
         val becameRecurring = rule != null && old.entryType != EntryType.RECURRING
-        val first = rule?.let { firstOccurrence(it, draft.day) } ?: draft.day
+        val first = rule?.let { firstOccurrence(it, start) } ?: start
         val (person, people) = responsibleFields(draft.personIds)
         return Change().put(
             old.copy(
@@ -128,7 +138,7 @@ object TaskEdits {
                 priority = draft.priority.level,
                 tags = Tags.normalize(draft.tags),
                 repeatRule = ruleText,
-                repeatAnchor = rule?.let { draft.day },
+                repeatAnchor = rule?.let { start },
                 remindBefore = Reminders.normalize(draft.reminders).firstOrNull() ?: 0,
                 reminders = Reminders.format(draft.reminders),
                 snoozeUntil = null,
@@ -229,10 +239,11 @@ object TaskEdits {
         )
     }
 
-    /** Задача уходит в планы «когда-нибудь». */
+    /** Задача уходит в планы «когда-нибудь». План — открытый: закрытая как «не получилось» задача не приносит в планы закрытое состояние. */
     fun moveToPlans(old: EntryEntity, now: Long): Change = Change().put(
         old.copy(
             type = EntryType.PLAN.name,
+            status = TaskStatus.OPEN.name,
             dueDay = null,
             originalDay = null,
             timeMinutes = null,
@@ -349,10 +360,10 @@ object TaskEdits {
     /** Перенести запись в список (или убрать из списка). */
     fun setList(old: EntryEntity, listId: String?, now: Long): Change = Change().put(old.copy(listId = listId, updatedAt = now))
 
-    /** План становится одноразовой задачей на [day] (запись та же — история и id сохраняются). */
+    /** План становится одноразовой задачей на [day] (запись та же — история и id сохраняются); задача из плана — открытая. */
     fun planToTask(old: EntryEntity, day: Long, timeMinutes: Int?, now: Long): Change = Change().put(
         old.copy(
-            type = EntryType.ONE_TIME.name, dueDay = day, originalDay = day, planScope = null, rollovers = 0,
+            type = EntryType.ONE_TIME.name, status = TaskStatus.OPEN.name, dueDay = day, originalDay = day, planScope = null, rollovers = 0,
             timeMinutes = timeMinutes, updatedAt = now,
         ),
     )

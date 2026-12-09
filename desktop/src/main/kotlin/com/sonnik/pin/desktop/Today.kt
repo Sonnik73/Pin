@@ -37,6 +37,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -232,7 +234,7 @@ internal fun HabitTodayRow(entry: EntryEntity, done: Boolean, streak: Int, onTog
     }
 }
 
-/** Раздел со строками задач. [expandedIds] — какие раскрыты сразу (в списке человека — чужие задачи с его пунктами); [hint] — пояснение под заголовком, когда у раздела свои правила. */
+/** Раздел со строками задач. [expandedIds] — какие раскрыты сразу (в списке человека — чужие задачи с его пунктами); [hint] — пояснение под заголовком, когда у раздела свои правила; [focusMenu] — есть ли в меню строки «⏱ Фокус по задаче» (в окне списка задач человека его нет, как на телефоне: он сменил бы вкладку под этим окном и закрыл карточку). */
 internal fun androidx.compose.foundation.lazy.LazyListScope.section(
     title: String,
     tasks: List<TaskSnapshot>,
@@ -243,6 +245,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.section(
     onCollapse: ((String) -> Unit)? = null,
     expandedIds: Set<String> = emptySet(),
     hint: String? = null,
+    focusMenu: Boolean = true,
 ) {
     if (tasks.isEmpty()) return
     item(key = "h:$title") {
@@ -263,7 +266,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.section(
     items(tasks, key = { "$title:${it.id}" }) { task ->
         val entry = data.byId[task.id] ?: return@items
         Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp)) {
-            TaskCard(task, entry, data, today, showDay, startExpanded = task.id in expandedIds)
+            TaskCard(task, entry, data, today, showDay, startExpanded = task.id in expandedIds, focusMenu = focusMenu)
         }
     }
 }
@@ -316,12 +319,20 @@ internal fun EventsCard(events: List<CalendarEvent>, today: Long) {
 internal fun eventText(ev: CalendarEvent): String =
     if (ev.birthday) "🎂 ${ev.name}" + (ev.age?.let { " — исполнится $it" } ?: "") else "${ev.emoji} ${ev.name}"
 
+/** Набранное в строке быстрого добавления видит и автообновление: набранная строка — начатая работа, программу не перезапускают. */
+internal object QuickAddLine {
+    val text = mutableStateOf("")
+}
+
 /** Быстрое добавление строкой: «завтра в 18 позвонить маме !», «12 ноября отчёт #работа @дом».
  *  Как на телефоне (0.89): распознанное подсвечивается, атрибуты — чипами; поправка — выпадающим списком. */
 @Composable
 internal fun QuickAddField(today: Long) {
     val actions = LocalActions.current
     var text by remember { mutableStateOf("") }
+    // Строка и её поправки живут вместе и пропадают вместе; автообновлению нужно только знать, что строка набрана.
+    SideEffect { QuickAddLine.text.value = text }
+    DisposableEffect(Unit) { onDispose { QuickAddLine.text.value = "" } }
     val parsed = remember(text, today) { if (text.isBlank()) null else com.sonnik.pin.engine.QuickAdd.parse(text, today) }
     // Правки чипами живут, пока текст не поправили: изменил строку — разбор заново.
     var dayOverride by remember(text, today) { mutableStateOf<Long?>(null) }

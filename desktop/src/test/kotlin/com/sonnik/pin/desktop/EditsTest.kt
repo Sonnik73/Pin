@@ -50,6 +50,76 @@ class EditsTest {
     }
 
     @Test
+    fun `задача без дня в правке на компьютере открывается на сегодня, а не на 1970 год`() {
+        val undated = entry("1", "Прочитать книгу", today).copy(dueDay = null, originalDay = null)
+        val start = data(undated)
+        val draft = Edits.draftOf(undated, today)
+        assertEquals("Прочитать книгу", draft.title)
+        assertEquals(today, draft.day)
+        val saved = Edits.update(start, "1", draft, today, t0 + 1000).byId.getValue("1")
+        assertEquals(today, saved.dueDay)
+        assertEquals(today, saved.originalDay)
+        assertEquals(0, saved.rollovers)
+    }
+
+    @Test
+    fun `на компьютере смена правила повтора тоже начинает новый план с сегодняшнего дня`() {
+        // «Каждый день» с 20 октября; на компьютере запись сначала оседает на сегодняшнем повторе.
+        val daily = Edits.create(data(), Draft("Отчёт", day = today - 15, repeat = RepeatRule.Daily), t0).first.let { it to it.entries.single().id }
+        val draft = Edits.draftOf(daily.first.entries.single(), today).copy(repeat = RepeatRule.parse("weekly mon"))
+        assertEquals(today - 15, draft.day)
+        val saved = Edits.update(daily.first, daily.second, draft, today, t0 + 1000).byId.getValue(daily.second)
+        assertEquals("weekly mon", saved.repeatRule)
+        assertEquals(today, saved.repeatAnchor)
+        assertEquals(today + 5, saved.dueDay)
+        assertEquals(today + 5, saved.originalDay)
+    }
+
+    @Test
+    fun `новый список узнаётся и по началу имени — тем же правилом, что быстрое добавление`() {
+        val color = com.sonnik.pin.engine.ListColor.BLUE
+        val home = RecordEdits.saveList(null, "l1", "Домашние дела", color, 0, t0).lists.values.single()
+        val work = RecordEdits.saveList(null, "l2", "Работа", color, 1, t0).lists.values.single()
+        // «Дом» при «Домашние дела»: правило быстрого добавления отдаёт готовый список — окно правки узнаёт его и выбирает.
+        assertEquals("l1", createdList(listOf(home, work), "Дом")!!.id)
+        assertEquals("l1", createdList(listOf(home, work), "домашние дела")!!.id)
+        assertEquals("l2", createdList(listOf(home, work), "Работа")!!.id)
+        assertNull("два списка начинаются так же — не угадываем", createdList(listOf(home, work, home.copy(id = "l3", name = "Домик")), "Дом"))
+        assertNull("удалённые не считаются", createdList(listOf(home.copy(deleted = true), work), "Дом"))
+        assertNull("пустое имя", createdList(listOf(home, work), "  "))
+    }
+
+    @Test
+    fun `отметка из окна правки — набранное сохраняется, а без правок галочки выполненного повтора возвращаются`() {
+        // Периодическая «каждый день»: пункты отметили и выполнили — в записи чистый список следующего повтора, отмеченный — отдельно.
+        val (fresh, id) = Edits.create(data(), Draft("Отчёт", body = "- [ ] сводка\n- [ ] выводы", day = today, repeat = RepeatRule.Daily), t0)
+        val ticked = Edits.setBody(fresh, id, "- [x] сводка\n- [ ] выводы", today, t0 + 500)
+        val done = Edits.setDone(ticked, id, true, today, t0 + 1000)
+        val after = done.byId.getValue(id)
+        assertEquals("- [ ] сводка\n- [ ] выводы", after.body)
+        assertEquals("- [x] сводка\n- [ ] выводы", after.completedBody)
+
+        // «Выполнено» с набранным названием: черновик и отметка — одной записью.
+        val renamed = Edits.saveAndToggle(fresh, id, Draft.of(fresh.byId.getValue(id), today).copy(title = "Отчёт за неделю"), true, today, t0 + 1000)
+            .byId.getValue(id)
+        assertEquals("Отчёт за неделю", renamed.title)
+        assertEquals(today, renamed.completedDay)
+
+        // «Вернуть в работу», ничего не меняя: запись не правилась, галочки выполненного повтора вернулись.
+        val restored = Edits.saveAndToggle(done, id, null, false, today, t0 + 2000).byId.getValue(id)
+        assertEquals("- [x] сводка\n- [ ] выводы", restored.body)
+        assertEquals(null, restored.completedBody)
+        assertEquals(null, restored.completedDay)
+        assertEquals(TaskStatus.OPEN.name, restored.status)
+
+        // А если в окне что-то меняли — запись правилась, пункты не возвращаются (как после любой правки с отметки).
+        val edited = Edits.saveAndToggle(done, id, Draft.of(after, today).copy(title = "Отчёт недели"), false, today, t0 + 2000).byId.getValue(id)
+        assertEquals("Отчёт недели", edited.title)
+        assertEquals("- [ ] сводка\n- [ ] выводы", edited.body)
+        assertEquals(TaskStatus.OPEN.name, edited.status)
+    }
+
+    @Test
     fun `важная дата и период ставятся на компьютере и доезжают через файл`() {
         val (d1, id) = Edits.saveMoment(data(), null, "Отпуск", "море", today, com.sonnik.pin.engine.Moments.endOf(today, 17), listOf("#отдых"), t0, "Отпуска", remind = com.sonnik.pin.engine.Moments.Remind(com.sonnik.pin.engine.Moments.Every.WEEK, 3))
         val e = roundTrip(d1).byId.getValue(id)
@@ -71,8 +141,8 @@ class EditsTest {
         val (d1, id) = Edits.create(data(), Draft("Созвон", day = today, timeMinutes = 18 * 60, reminders = listOf(24 * 60, 120)), t0)
         val e = roundTrip(d1).byId.getValue(id)
         assertEquals(listOf(120, 24 * 60), e.reminderList)
-        assertEquals(listOf(120, 24 * 60), Draft.of(e).reminders)
-        val d2 = Edits.update(roundTrip(d1), id, Draft.of(e).copy(reminders = emptyList()), today, t0 + 1000)
+        assertEquals(listOf(120, 24 * 60), Draft.of(e, today).reminders)
+        val d2 = Edits.update(roundTrip(d1), id, Draft.of(e, today).copy(reminders = emptyList()), today, t0 + 1000)
         assertEquals(emptyList<Int>(), roundTrip(d2).byId.getValue(id).reminderList)
     }
 
@@ -297,7 +367,7 @@ class EditsTest {
         val (d, id) = Edits.create(withB, Draft("Ремонт", day = today, personIds = listOf(b, a)), t0 + 2)
         val read = roundTrip(d)
         assertEquals(listOf(b, a), read.byId.getValue(id).personIdList)
-        assertEquals(listOf(b, a), Draft.of(read.byId.getValue(id)).personIds)
+        assertEquals(listOf(b, a), Draft.of(read.byId.getValue(id), today).personIds)
         for (p in read.people) assertEquals("Ремонт", Assignments.of(p, read.people, read.entries).single().entry.title)
 
         // Одного удалили — второй остался, уже в прежнем поле.
@@ -494,7 +564,11 @@ class EditsTest {
         val seen = first.showRequestedAfter(since)!!
         assertNull(first.showRequestedAfter(seen))
         first.release()
-        assertTrue(SingleInstance(dir).acquire())
+        val third = SingleInstance(dir)
+        assertTrue(third.acquire())
+        third.release()
+        // За собой убираем: иначе во временной папке остаются каталоги «pin-inst» от каждого прогона.
+        dir.deleteRecursively()
     }
 
     @Test

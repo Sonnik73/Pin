@@ -117,6 +117,8 @@ tasks.withType<Test>().configureEach {
     timeout.set(Duration.ofMinutes(8))
     // Скриншоты — часть входов: иначе прогон без них попадёт в кэш, и ручная сборка скриншотов не перерисует.
     inputs.property("screenshots", System.getenv("SCREENSHOTS") ?: "")
+    // Экранные тесты по требованию (PIN_UI=1) — по той же причине.
+    inputs.property("ui", System.getenv("PIN_UI") ?: "")
     // Проверка нагрузкой — только вручную (PIN_LOAD=1), с запасом памяти.
     inputs.property("load", System.getenv("PIN_LOAD") ?: "")
     if (System.getenv("PIN_LOAD") == "1") maxHeapSize = "3g"

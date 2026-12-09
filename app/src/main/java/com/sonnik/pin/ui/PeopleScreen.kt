@@ -255,7 +255,8 @@ fun PersonScreen(
     val parsedDate = RuText.parseDayMonth(RuText.dateFromDigits(date))
     // Дата без года — 4 цифры, с годом — 8; промежуточный ввод ошибкой не считается.
     val dateOk = date.isBlank() || parsedDate != null && (date.length == 4 || date.length == 8)
-    val canSave = name.isNotBlank() && dateOk
+    // Своя степень родства должна быть названа: пустая строка сохранилась бы как «знакомый».
+    val canSave = name.isNotBlank() && dateOk && (!customRelation || customText.isNotBlank())
 
     fun save() {
         if (!canSave) return

@@ -110,10 +110,19 @@ fun AppRoot(viewModel: PinViewModel) {
             var plansSection by rememberSaveable { mutableStateOf(PlansSection.PLANS) }
             // null — вкладки; "settings", "holidays", "person:<id>" ("person:" — новый человек).
             var screen by rememberSaveable { mutableStateOf<String?>(null) }
+            // Откуда открыли журнал изменений — туда вернёт «назад»: из «Настроек» в настройки, после обновления — на экран, что был.
+            var changelogBack by rememberSaveable { mutableStateOf<String?>(SCREEN_SETTINGS) }
             val state = ui
             if (state == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 return@Surface
+            }
+
+            /** Открыть журнал изменений: экран, что был открыт, запоминается — в него вернёт «назад»; редактор закрывается. */
+            fun showChangelog() {
+                changelogBack = screen
+                editorId = null
+                screen = SCREEN_CHANGELOG
             }
 
             // Экран, о котором попросили извне (кнопка «Разобрать» в утренней сводке).
@@ -185,12 +194,12 @@ fun AppRoot(viewModel: PinViewModel) {
                     check,
                     today = state.today,
                     onRetry = viewModel::checkUpdatesNow,
-                    onChangelog = { viewModel.updateCheck.value = null; editorId = null; screen = SCREEN_CHANGELOG },
+                    onChangelog = { viewModel.updateCheck.value = null; showChangelog() },
                     onDismiss = { viewModel.updateCheck.value = null },
                 )
             }
 
-            WhatsNewOnUpdate(openChangelog = { editorId = null; screen = SCREEN_CHANGELOG })
+            WhatsNewOnUpdate(openChangelog = { showChangelog() })
 
             NotificationPermission(asked = state.settings.notificationsAsked) {
                 viewModel.updateSettings { it.copy(notificationsAsked = true) }
@@ -305,7 +314,7 @@ fun AppRoot(viewModel: PinViewModel) {
                         onDriveDisconnect = viewModel::driveDisconnect,
                         onSyncNow = viewModel::syncNow,
                         onMessage = { viewModel.message.value = it },
-                        onChangelog = { screen = SCREEN_CHANGELOG },
+                        onChangelog = { showChangelog() },
                         onClose = { screen = null },
                         onLists = { screen = SCREEN_LISTS },
                         onFeatures = { screen = SCREEN_FEATURES },
@@ -370,7 +379,7 @@ fun AppRoot(viewModel: PinViewModel) {
                         onReopen = { viewModel.setDone(it, false) },
                     )
                     current == SCREEN_SEARCH -> AllEntriesScreen(state, onOpen = ::open, onClose = { screen = null }, onReopen = { viewModel.setDone(it, false) })
-                    current == SCREEN_CHANGELOG -> ChangelogScreen(onClose = { screen = SCREEN_SETTINGS })
+                    current == SCREEN_CHANGELOG -> ChangelogScreen(onClose = { screen = changelogBack })
                     current == SCREEN_HOLIDAYS -> HolidaysScreen(
                         ui = state,
                         onSave = viewModel::saveHoliday,

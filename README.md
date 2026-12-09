@@ -26,7 +26,8 @@
 </div>
 
 Pin is a personal planner for people who want to keep their tasks in plain files. It works without an account or a
-server, stores everything as Markdown, and runs on the phone and on the computer from the same data.
+server, stores everything as Markdown, and runs on the phone and on the computer from the same data. Completed tasks
+earn bonuses in Крепость.
 
 <img src="docs/readme/desktop_calendar.png" alt="Pin for Windows: the calendar and the tasks of the day" width="100%">
 
@@ -131,6 +132,7 @@ The interface and the documentation are in Russian.
 - [Specification](docs/SPEC.md) — every screen, rule and decision
 - [File format](docs/FORMAT.md) — the `.md` files and the zip
 - [Google Drive setup](docs/DRIVE.md)
+- [Contract with Крепость](docs/CONTRACT.md) (Russian)
 - Changelog: [English](changelog/changelog_en.md), [Russian](changelog/changelog_ru.md)
 
 ## Ecosystem

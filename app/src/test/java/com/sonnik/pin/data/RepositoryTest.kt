@@ -811,6 +811,12 @@ class RepositoryTest {
         repoA.removeAttachment(id, a.id)
         assertNull(db.entries().get(id)!!.attachments)
         assertTrue(!repoA.attachmentFile(a)!!.exists())
+        // За собой убираем только здесь: папка нужна последней проверке выше. Последнее выражение теста — Unit:
+        // deleteRecursively возвращает логическое значение, и иначе тест возвращал бы его, а JUnit отказался бы
+        // запускать весь класс.
+        dirA.deleteRecursively()
+        dirB.deleteRecursively()
+        Unit
     }
 
     @Test
