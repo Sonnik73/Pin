@@ -1,5 +1,9 @@
 # Pin changelog
 
+## 1.12
+
+- Windows: a task with several people responsible shows its "description" button again. The marks of people, the list, the time and the tags wrap onto a new line, while the task card stayed one line high — and everything that did not fit was cut off: the "description" or "tasks" button, in the calendar also the "📎" attachment mark. Now the height of the card is set by its content.
+
 ## 1.11
 
 - A tag or a list in a task row opens its tasks. Tap "#work" or "● Home" in a task row on Today (on Windows in the calendar too) — all open tasks with that tag or in that list open, the same way as a person's tasks: the same rows with the check mark, "Couldn't get it done" and swipes (on the phone), and the same sections "Carried over", "For today", "Soon" and "No date". Before, the tag and the list in a row were only a label: to gather the tasks by a tag, one had to look for them in "All entries", and the list filter on Today showed only the tasks within today's screen. Now the list shows everything open in it, including future tasks and tasks without a date. Inside such a list a tag, a list and a "👤" label open one more list right here: "back" returns to the previous one, and what was open before it (for example, a person's card with an unsaved note) stays in place. On the phone the list opens as a screen on top; a task opened from the list closes back into it. On Windows — as a separate window: "←" returns to the previous list, the cross closes the window.

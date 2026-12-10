@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -31,6 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.sonnik.pin.ui.doneColors
@@ -98,74 +99,79 @@ internal fun TaskCard(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { actions.open(entry) },
     ) {
-        Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
-            Box(Modifier.width(4.dp).fillMaxHeight().background(stripe))
-            Column(Modifier.weight(1f).padding(start = 14.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatusMark(done, if (canToggle && checkable) ({ actions.toggle(entry, !done) }) else null)
-                    Spacer(Modifier.width(14.dp))
+        // Полоса списка — вдоль левого края на всю высоту карточки. Высоту задаёт само содержимое, а не прикидка
+        // «минимальной высоты» ряда: при прикидке каждая метка считается не шире одного слова, строка меток с несколькими
+        // ответственными не переносилась, и «описание» со второй строки обрезалось.
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .drawBehind { drawRect(stripe, size = Size(4.dp.toPx(), size.height)) }
+                .padding(start = 18.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusMark(done, if (canToggle && checkable) ({ actions.toggle(entry, !done) }) else null)
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    data.titleOf(entry),
+                    style = MaterialTheme.typography.bodyLarge,
+                    textDecoration = if (done) TextDecoration.LineThrough else null,
+                    color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                // Звёздочка важности — в списке квадранта матрицы: та же, что в самом поле, переносит задачу между полями.
+                if (importance != null) {
                     Text(
-                        data.titleOf(entry),
-                        style = MaterialTheme.typography.bodyLarge,
-                        textDecoration = if (done) TextDecoration.LineThrough else null,
-                        color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
+                        if (importance) "★" else "☆",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clip(CircleShape).clickable { actions.setImportant(entry, !importance) }.padding(horizontal = 8.dp),
                     )
-                    // Звёздочка важности — в списке квадранта матрицы: та же, что в самом поле, переносит задачу между полями.
-                    if (importance != null) {
+                }
+                if (menu.isNotEmpty()) MoreMenu(menu)
+            }
+            // Тег и список в карточке ведут своими задачами строками «Сегодня» (окно списка); остальное в строке сведений — только текст.
+            val meta = buildList<Meta> {
+                list?.let { add(Meta("● " + it.name, listColor(it.color)) { actions.openEntryList(EntryList(EntryList.Kind.LIST, it.id)) }) }
+                // День — только у записи с днём: у снимка записи без дня день нулевой (1970 год).
+                if (showDay && entry.dueDay != null) add(Meta(RuText.relativeDayWithDate(task.currentDay, today)))
+                task.timeMinutes?.let { add(Meta(RuText.time(it))) }
+                if (task.priority == Priority.HIGH && !done) add(Meta("важно", MaterialTheme.colorScheme.primary))
+                if (task.rollovers > 0) add(Meta(RuText.rollovers(task.rollovers), MaterialTheme.colorScheme.tertiary))
+                if (entry.entryType == EntryType.RECURRING) entry.rule?.let { add(Meta("↻ " + RepeatRule.describe(it))) }
+                notes.forEach { add(Meta(it)) }
+                entry.tagList.forEach { tag -> add(Meta("#$tag") { actions.openEntryList(EntryList(EntryList.Kind.TAG, tag)) }) }
+            }
+            val attachments = Attachments.parse(entry.attachments)
+            // Ответственные — по метке на каждого; щелчок открывает его карточку. «Люди» выключены или человек удалён — метки нет.
+            val responsible = if (Feature.PEOPLE.on()) entry.personIdList.mapNotNull { id -> data.people.firstOrNull { it.id == id && !it.deleted } } else emptyList()
+            if (meta.isNotEmpty() || body.isNotBlank() || attachments.isNotEmpty() || responsible.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                FlowRow(
+                    Modifier.padding(start = 34.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    meta.forEach { m ->
                         Text(
-                            if (importance) "★" else "☆",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clip(CircleShape).clickable { actions.setImportant(entry, !importance) }.padding(horizontal = 8.dp),
+                            m.text,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = m.color ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = m.open?.let { open -> Modifier.clickable(onClick = open) } ?: Modifier,
                         )
                     }
-                    if (menu.isNotEmpty()) MoreMenu(menu)
-                }
-                // Тег и список в карточке ведут своими задачами строками «Сегодня» (окно списка); остальное в строке сведений — только текст.
-                val meta = buildList<Meta> {
-                    list?.let { add(Meta("● " + it.name, listColor(it.color)) { actions.openEntryList(EntryList(EntryList.Kind.LIST, it.id)) }) }
-                    // День — только у записи с днём: у снимка записи без дня день нулевой (1970 год).
-                    if (showDay && entry.dueDay != null) add(Meta(RuText.relativeDayWithDate(task.currentDay, today)))
-                    task.timeMinutes?.let { add(Meta(RuText.time(it))) }
-                    if (task.priority == Priority.HIGH && !done) add(Meta("важно", MaterialTheme.colorScheme.primary))
-                    if (task.rollovers > 0) add(Meta(RuText.rollovers(task.rollovers), MaterialTheme.colorScheme.tertiary))
-                    if (entry.entryType == EntryType.RECURRING) entry.rule?.let { add(Meta("↻ " + RepeatRule.describe(it))) }
-                    notes.forEach { add(Meta(it)) }
-                    entry.tagList.forEach { tag -> add(Meta("#$tag") { actions.openEntryList(EntryList(EntryList.Kind.TAG, tag)) }) }
-                }
-                val attachments = Attachments.parse(entry.attachments)
-                // Ответственные — по метке на каждого; щелчок открывает его карточку. «Люди» выключены или человек удалён — метки нет.
-                val responsible = if (Feature.PEOPLE.on()) entry.personIdList.mapNotNull { id -> data.people.firstOrNull { it.id == id && !it.deleted } } else emptyList()
-                if (meta.isNotEmpty() || body.isNotBlank() || attachments.isNotEmpty() || responsible.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    FlowRow(
-                        Modifier.padding(start = 34.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        meta.forEach { m ->
-                            Text(
-                                m.text,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = m.color ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                modifier = m.open?.let { open -> Modifier.clickable(onClick = open) } ?: Modifier,
-                            )
-                        }
-                        responsible.forEach { p -> Chip("👤 " + p.name) { actions.openPerson(p.id) } }
-                        if (body.isNotBlank()) {
-                            val (checked, total) = Markdown.checklist(body)
-                            Chip((if (expanded) "▾ " else "▸ ") + if (total > 0) "пункты $checked/$total" else "описание") { expanded = !expanded }
-                        }
-                        attachments.forEach { a -> Chip("📎 " + a.name) { openAttachment(data, a) } }
+                    responsible.forEach { p -> Chip("👤 " + p.name) { actions.openPerson(p.id) } }
+                    if (body.isNotBlank()) {
+                        val (checked, total) = Markdown.checklist(body)
+                        Chip((if (expanded) "▾ " else "▸ ") + if (total > 0) "пункты $checked/$total" else "описание") { expanded = !expanded }
                     }
+                    attachments.forEach { a -> Chip("📎 " + a.name) { openAttachment(data, a) } }
                 }
-                if (expanded && body.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Box(Modifier.padding(start = 34.dp)) {
-                        MarkdownText(body, onToggleTask = if (locked) null else ({ line -> actions.setBody(entry, Markdown.toggleTask(body, line)) }))
-                    }
+            }
+            if (expanded && body.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.padding(start = 34.dp)) {
+                    MarkdownText(body, onToggleTask = if (locked) null else ({ line -> actions.setBody(entry, Markdown.toggleTask(body, line)) }))
                 }
             }
         }
