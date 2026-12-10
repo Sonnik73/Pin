@@ -14,10 +14,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -145,7 +147,14 @@ private fun runApp(args: Array<String>, instance: SingleInstance) = application 
         LaunchedEffect(showTick) {
             if (showTick > 0) bringToFront(window)
         }
-        PinTheme { App(window, visible = { visible }, onQuit = { instance.release(); exitApplication() }) }
+        PinTheme {
+            App(
+                window,
+                visible = { visible },
+                minimized = { windowState.isMinimized },
+                onQuit = { instance.release(); exitApplication() },
+            )
+        }
     }
     AlertsWindow(icon)
 }
@@ -181,9 +190,12 @@ object Notifier {
     }
 }
 
-/** [visible] — открыто ли окно (false — Pin в трее); [onQuit] — выйти совсем, как через «Выход» в меню значка. */
+/**
+ * [visible] — открыто ли окно (false — Pin в трее); [minimized] — свёрнуто ли; [onQuit] — выйти совсем, как через
+ * «Выход» в меню значка.
+ */
 @Composable
-private fun App(window: ComposeWindow, visible: () -> Boolean, onQuit: () -> Unit) {
+private fun App(window: ComposeWindow, visible: () -> Boolean, minimized: () -> Boolean, onQuit: () -> Unit) {
     val scope = rememberCoroutineScope()
     val store = remember { PinStore(scope) }
     val zone = ZoneId.systemDefault()
@@ -263,6 +275,13 @@ private fun App(window: ComposeWindow, visible: () -> Boolean, onQuit: () -> Uni
             delay(1_000)
         }
     }
+    // Загрузка файла и каждая правка оставляют после себя мусор — уборка в фоне должна знать, что убирать снова.
+    var activity by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(store) {
+        snapshotFlow { store.loaded }.collect { activity++ }
+    }
+    // Лишняя память возвращается системе, когда программой не пользуются: в трее, свёрнуто или без фокуса.
+    TrimWhenIdle(hidden = { !visible() || minimized() }, cards = { Alerts.items.isNotEmpty() }, activity = { activity })
     // Само окно с вкладками и окнами правки — отдельно: так его открывают в настоящем окне на пробных данных.
     PinMainWindow(window, store, scope, focusTimer, visible, onQuit)
 }

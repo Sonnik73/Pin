@@ -1,5 +1,9 @@
 # Pin changelog
 
+## 1.13
+
+- Windows: in the background Pin gives spare memory back to the system. Loading the file and every edit left "garbage" the program no longer needed, and it kept that garbage until you came back. Now, when the window is closed to the tray, minimized or open without focus, the garbage is collected by itself: after 20 seconds in the tray or minimized, after 10 minutes without focus. While you work in the window nothing is collected and nothing slows down. The difference is most visible on a large base without attachments; a small file has almost nothing to collect, and attachments are held in memory as data, so this does not touch them.
+
 ## 1.12
 
 - Windows: a task with several people responsible shows its "description" button again. The marks of people, the list, the time and the tags wrap onto a new line, while the task card stayed one line high — and everything that did not fit was cut off: the "description" or "tasks" button, in the calendar also the "📎" attachment mark. Now the height of the card is set by its content.
