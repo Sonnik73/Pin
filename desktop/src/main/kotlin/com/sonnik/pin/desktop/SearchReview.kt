@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,30 +26,50 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.rememberDialogState
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.ListEntity
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.Priority
@@ -84,34 +107,202 @@ private fun typeLabel(e: EntryEntity): String = when (e.entryType) {
     EntryType.MOMENT -> "важная дата"
 }
 
-/** «Поиск» и «Архив выполненных»: фильтры по состоянию, типу, важности, списку и тегу. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Подпись фильтра: ничего не выбрано — «все»; иначе названия через запятую, пока вместе они короткие (до [LABEL_CHARS] знаков),
+ *  длинные — первое название и сколько ещё («выполнено +1»): кнопкам фильтров делится одна строка, и длинная подпись срезалась бы
+ *  многоточием. */
+internal fun <T> selectionLabel(selected: Collection<T>, name: (T) -> String): String {
+    val names = selected.map(name)
+    val all = names.joinToString(", ")
+    if (all.isEmpty()) return "все"
+    return if (all.length <= LABEL_CHARS) all else names.first() + if (names.size > 1) " +${names.size - 1}" else ""
+}
+
+internal const val LABEL_CHARS = 16
+
+/**
+ * Фильтр выпадающим списком с выбором нескольких: кнопка показывает, что выбрано (без выбора — «все»), под ней открывается
+ * список с галочками ([FilterMenuPanel]). Отмечать можно сколько угодно — подходит запись с любым из выбранного; список
+ * остаётся открытым, пока по нему отмечают, закрывают его щелчок мимо или Esc. [items] — все значения по порядку, в нём же
+ * выбранное стоит на кнопке; [searchHint] — строка поиска поверх списка (null — её нет); [trailingIcon] — метка в конце строки.
+ * [modifier] — от строки кнопок: кнопки делят её поровну и не переносятся — вторая строка сдвинула бы задачи.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun <T> FilterMenu(
+    name: String,
+    items: List<T>,
+    selected: Set<T>,
+    title: (T) -> String,
+    onToggle: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    /** Метка в конце строки — например, цвет списка; null — её нет. */
+    trailingIcon: (@Composable (T) -> Unit)? = null,
+    searchHint: String? = null,
+    /** Название на кнопке; по умолчанию — как в списке. */
+    short: (T) -> String = title,
+) {
+    var open by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var bottom by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val window = LocalWindowInfo.current.containerSize
+    val position = remember(density) { BelowAnchor(with(density) { 8.dp.roundToPx() }) }
+    Box(modifier.onGloballyPositioned { bottom = it.positionInWindow().y.toInt() + it.size.height }) {
+        val label: @Composable RowScope.() -> Unit = {
+            Text("$name: ${selectionLabel(items.filter { it in selected }, short)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(6.dp))
+            Text("▾")
+        }
+        // С выбором кнопка залита: видно, что фильтр работает, и без открытия списка. Поля поуже стандартных: в строке четыре
+        // кнопки, и каждые лишние 16 пикселей — многоточие на подписи.
+        val padding = PaddingValues(horizontal = 16.dp)
+        if (selected.isEmpty()) OutlinedButton(onClick = { query = ""; open = true }, contentPadding = padding, content = label)
+        else FilledTonalButton(onClick = { query = ""; open = true }, contentPadding = padding, content = label)
+        if (open) {
+            // Список не ниже места до кромки окна; не хватило — встанет над кнопкой ([BelowAnchor]), но не меньше двух строк.
+            val room = with(density) { (window.height - bottom).toDp() } - 24.dp - (if (searchHint != null) 64.dp else 0.dp)
+            Popup(popupPositionProvider = position, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
+                FilterMenuPanel(items, selected, title, onToggle, Modifier.width(300.dp).heightIn(max = maxOf(room, 96.dp)), trailingIcon, searchHint, query) { query = it }
+            }
+        }
+    }
+}
+
+/**
+ * Панель фильтра: строка поиска ([searchHint], [query]) и под ней список с галочками — не выше [modifier], лишнее
+ * прокручивается. Строка поиска оставляет только подходящее — без регистра и разницы «е»/«ё», как общий поиск.
+ */
+@Composable
+internal fun <T> FilterMenuPanel(
+    items: List<T>,
+    selected: Set<T>,
+    title: (T) -> String,
+    onToggle: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    trailingIcon: (@Composable (T) -> Unit)? = null,
+    searchHint: String? = null,
+    query: String = "",
+    onQuery: (String) -> Unit = {},
+) {
+    val shown = if (query.isBlank()) items else items.filter { Search.matchesAll(query, listOf(title(it))) }
+    // Список с поиском открывается с курсором в строке: открыл — пиши.
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(searchHint) { if (searchHint != null) runCatching { focus.requestFocus() } }
+    Surface(
+        modifier = modifier,
+        shape = MenuDefaults.shape,
+        color = MenuDefaults.containerColor,
+        tonalElevation = MenuDefaults.TonalElevation,
+        shadowElevation = MenuDefaults.ShadowElevation,
+    ) {
+        Column {
+            if (searchHint != null) {
+                OutlinedTextField(
+                    query, onQuery, placeholder = { Text(searchHint) }, textStyle = fieldTextStyle, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
+                )
+            }
+            // Список — остатком высоты панели под строкой поиска; длиннее — прокручивается, строка поиска остаётся на месте.
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (shown.isEmpty()) Text("Ничего не найдено", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                shown.forEach { t ->
+                    DropdownMenuItem(
+                        text = { Text(title(t), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = { Checkbox(checked = t in selected, onCheckedChange = null) },
+                        trailingIcon = trailingIcon?.let { icon -> { icon(t) } },
+                        onClick = { onToggle(t) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Панель фильтра — под своей кнопкой, левым краем по ней; у кромки окна уходит внутрь, снизу места не хватило — над кнопкой. */
+private class BelowAnchor(private val gap: Int) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val x = anchorBounds.left.coerceIn(gap, (windowSize.width - popupContentSize.width - gap).coerceAtLeast(gap))
+        val below = anchorBounds.bottom + gap
+        val y = if (below + popupContentSize.height <= windowSize.height - gap) below else (anchorBounds.top - popupContentSize.height - gap).coerceAtLeast(gap)
+        return IntOffset(x, y)
+    }
+}
+
+/**
+ * Строка фильтров над задачами: записи, тип, список (когда они есть) и тег (когда они есть) — кнопки выпадающих списков
+ * ([FilterMenu]). Кнопки делят строку поровну и не переносятся: какими бы длинными ни были подписи, строка одна, и задачи
+ * не прыгают при выборе. Отметить или снять значение — [onState], [onType], [onList], [onTag].
+ */
+@Composable
+internal fun SearchFilterRow(
+    states: Set<SearchState>,
+    types: Set<EntryType>,
+    lists: List<ListEntity>,
+    inLists: Set<String>,
+    tags: List<String>,
+    inTags: Set<String>,
+    onState: (SearchState) -> Unit,
+    onType: (EntryType) -> Unit,
+    onList: (ListEntity) -> Unit,
+    onTag: (String) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val share = Modifier.weight(1f, fill = false)
+        FilterMenu(
+            "Записи", SearchState.entries.filter { it != SearchState.ALL }, states, modifier = share,
+            title = { it.title }, short = { it.title.lowercase() }, onToggle = onState,
+        )
+        FilterMenu("Тип", FILTER_TYPES, types, modifier = share, title = Search::typeTitle, onToggle = onType)
+        if (lists.isNotEmpty() && Feature.LISTS.on()) {
+            FilterMenu(
+                "Список", lists, lists.filter { it.id in inLists }.toSet(), modifier = share,
+                title = { it.name }, onToggle = onList,
+                trailingIcon = { Box(Modifier.size(10.dp).clip(CircleShape).background(listColor(it.color))) },
+                searchHint = if (lists.size > 8) "Найти список" else null,
+            )
+        }
+        if (tags.isNotEmpty()) {
+            FilterMenu("Тег", tags, inTags, modifier = share, title = { "#$it" }, onToggle = onTag, searchHint = if (tags.size > 8) "Найти тег" else null)
+        }
+    }
+}
+
+/** Типы в фильтре — как в строке типов раньше: привычки сюда не входят. */
+private val FILTER_TYPES = listOf(EntryType.ONE_TIME, EntryType.RECURRING, EntryType.PLAN, EntryType.MOMENT, EntryType.BIRTHDAY, EntryType.GIFT, EntryType.HOLIDAY)
+
+/** «Поиск» и «Архив и поиск»: запрос и фильтры — состоянием, типом, важностью, списком и тегом. Фильтры — выпадающими списками
+ *  с выбором нескольких ([SearchFilterRow]), одной строкой над задачами: раньше каждый тег, список и состояние лежали в шапке
+ *  своей кнопкой, и при многих тегах задачам почти не оставалось экрана. */
 @Composable
 internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, key: Int) {
     val actions = LocalActions.current
     var query by remember(key) { mutableStateOf("") }
-    var type by remember(key) { mutableStateOf<EntryType?>(null) }
-    var tag by remember(key) { mutableStateOf<String?>(null) }
+    var types by remember(key) { mutableStateOf(setOf<EntryType>()) }
+    var tags by remember(key) { mutableStateOf(setOf<String>()) }
     var important by remember(key) { mutableStateOf(false) }
-    var state by remember(key) { mutableStateOf(initialState) }
-    var list by remember(key) { mutableStateOf<String?>(null) }
-    val filter = SearchFilter(query, setOfNotNull(type), tag, important, state)
+    // Ни одного состояния — все записи. «Все» приходит с «Сегодня» и означает то же.
+    var states by remember(key) { mutableStateOf(setOf(initialState).filter { it != SearchState.ALL }.toSet()) }
+    var inLists by remember(key) { mutableStateOf(setOf<String>()) }
+    val filter = SearchFilter(query, types, importantOnly = important, tags = tags, states = states)
     val all = remember(data) { data.searchItems() }
-    val tags = remember(data) { data.entries.filter { !it.deleted }.flatMap { it.tagList }.distinct().sorted() }
+    val allTags = remember(data) { data.entries.filter { !it.deleted }.flatMap { it.tagList }.distinct().sorted() }
     val lists = remember(data) { data.lists.filter { !it.deleted }.sortedBy { it.sortOrder } }
-    val results = remember(all, filter, today, list) {
+    val results = remember(all, filter, today, inLists) {
         Search.filter(all, filter, today) { data.byId[it]?.rollovers ?: 0 }
-            .let { found -> if (list == null) found else found.filter { data.byId[it.id]?.listId == list } }
+            .let { found -> if (inLists.isEmpty()) found else found.filter { data.byId[it.id]?.listId in inLists } }
     }
+    val archive = states == setOf(SearchState.DONE)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
-            Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp),
+            Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (state == SearchState.DONE) "Архив и поиск" else "Поиск", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-                if (!filter.isEmpty || list != null) {
-                    TextButton(onClick = { query = ""; type = null; tag = null; important = false; state = SearchState.ALL; list = null }) { Text("Сбросить") }
+            // Высота строки — как у «Сбросить»: без этого фильтры прыгали на 8 пикселей, когда кнопка появлялась.
+            Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (archive) "Архив и поиск" else "Поиск", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+                Text("Найдено: ${results.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!filter.isEmpty || inLists.isNotEmpty()) {
+                    TextButton(onClick = { query = ""; types = emptySet(); tags = emptySet(); important = false; states = emptySet(); inLists = emptySet() }) { Text("Сбросить") }
                 }
             }
             OutlinedTextField(
@@ -119,35 +310,24 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
                 placeholder = { Text("Название, описание, тег, человек") },
                 textStyle = fieldTextStyle,
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                SearchState.entries.forEach { s -> FilterChip(selected = state == s, onClick = { state = s }, label = { Text(s.title) }) }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterChip(selected = important, onClick = { important = !important }, label = { Text("Важные") })
-                listOf(EntryType.ONE_TIME, EntryType.RECURRING, EntryType.PLAN, EntryType.MOMENT, EntryType.BIRTHDAY, EntryType.GIFT, EntryType.HOLIDAY).forEach { t ->
-                    FilterChip(selected = type == t, onClick = { type = if (type == t) null else t }, label = { Text(Search.typeTitle(t)) })
-                }
-            }
-            if (lists.isNotEmpty() && Feature.LISTS.on()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    lists.forEach { l ->
-                        FilterChip(
-                            selected = list == l.id,
-                            onClick = { list = if (list == l.id) null else l.id },
-                            label = { Text(l.name) },
-                            leadingIcon = { Box(Modifier.size(10.dp).clip(CircleShape).background(listColor(l.color))) },
+                // «Только важные» — звезда, как важность у задачи; в строке фильтров ей не было места без переноса.
+                trailingIcon = {
+                    IconButton(onClick = { important = !important }) {
+                        Text(
+                            if (important) "★" else "☆", style = MaterialTheme.typography.titleLarge,
+                            color = if (important) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                }
-            }
-            if (tags.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    tags.forEach { t -> FilterChip(selected = tag == t, onClick = { tag = if (tag == t) null else t }, label = { Text("#$t") }) }
-                }
-            }
-            Text("Найдено: ${results.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            SearchFilterRow(
+                states, types, lists, inLists, allTags, tags,
+                onState = { s -> states = if (s in states) states - s else states + s },
+                onType = { t -> types = if (t in types) types - t else types + t },
+                onList = { l -> inLists = if (l.id in inLists) inLists - l.id else inLists + l.id },
+                onTag = { t -> tags = if (t in tags) tags - t else tags + t },
+            )
         }
         LazyColumn(
             Modifier.widthIn(max = 820.dp).fillMaxWidth().weight(1f).padding(horizontal = 20.dp),

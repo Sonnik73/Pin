@@ -41,8 +41,18 @@ data class SearchFilter(
     val tag: String? = null,
     val importantOnly: Boolean = false,
     val state: SearchState = SearchState.ALL,
+    /** Несколько тегов — запись с любым из них. Выбран один — достаточно [tag]. */
+    val tags: Set<String> = emptySet(),
+    /** Несколько состояний — запись в любом из них. Выбрано одно — достаточно [state]; «Все» ничего не отбирает. */
+    val states: Set<SearchState> = emptySet(),
 ) {
-    val isEmpty: Boolean get() = query.isBlank() && types.isEmpty() && tag == null && !importantOnly && state == SearchState.ALL
+    /** Выбранные теги — несколько или один; пусто — тег не выбран. */
+    val selectedTags: Set<String> get() = if (tags.isEmpty()) setOfNotNull(tag) else tags
+
+    /** Выбранные состояния — несколько или одно, без «Все»; пусто — все записи. */
+    val selectedStates: Set<SearchState> get() = (if (states.isEmpty()) setOf(state) else states).filter { it != SearchState.ALL }.toSet()
+
+    val isEmpty: Boolean get() = query.isBlank() && types.isEmpty() && selectedTags.isEmpty() && !importantOnly && selectedStates.isEmpty()
 }
 
 object Search {
@@ -75,26 +85,18 @@ object Search {
     /**
      * Отбор и порядок. Слова запроса должны найтись все (в названии, описании, тегах или [SearchItem.extra]);
      * выше — совпадения в названии, затем открытые с ближней датой, затем выполненные — сначала новые.
+     * Несколько тегов или несколько состояний — запись с любым из выбранных ([SearchFilter.tags], [SearchFilter.states]).
      * Просрочено — открытая задача, которая уже переезжала (её исходный день прошёл) или стоит раньше сегодня.
      */
     fun filter(items: List<SearchItem>, f: SearchFilter, today: Long, rolloversOf: (String) -> Int = { 0 }): List<SearchItem> {
         val words = normalize(f.query).split(' ').filter { it.isNotEmpty() }
-        val tag = f.tag?.let(::normalize)
+        val tags = f.selectedTags.mapTo(HashSet(), ::normalize)
+        val states = f.selectedStates
         return items.asSequence()
             .filter { f.types.isEmpty() || it.type in f.types }
-            .filter { tag == null || tag in it.normTags }
+            .filter { tags.isEmpty() || it.normTags.any(tags::contains) }
             .filter { !f.importantOnly || it.priority == Priority.HIGH }
-            .filter { item ->
-                when (f.state) {
-                    SearchState.ALL -> true
-                    SearchState.OPEN -> item.status == TaskStatus.OPEN && item.type != EntryType.MOMENT
-                    SearchState.DONE -> item.status == TaskStatus.DONE && item.type != EntryType.MOMENT
-                    SearchState.FAILED -> item.status == TaskStatus.FAILED
-                    SearchState.NO_DATE -> item.dueDay == null
-                    SearchState.OVERDUE -> item.status == TaskStatus.OPEN && item.dueDay != null &&
-                        item.type != EntryType.HOLIDAY && item.type != EntryType.MOMENT && (item.dueDay < today || rolloversOf(item.id) > 0)
-                }
-            }
+            .filter { item -> states.isEmpty() || states.any { inState(item, it, today, rolloversOf) } }
             .map { item ->
                 if (words.isEmpty()) return@map Triple(item, 0, 0)
                 val title = item.normTitle
@@ -113,6 +115,17 @@ object Search {
             )
             .map { it.first }
             .toList()
+    }
+
+    /** Подходит ли запись под состояние фильтра: открытая, выполненная, закрытая как «Не получилось», без дня или просроченная. */
+    private fun inState(item: SearchItem, state: SearchState, today: Long, rolloversOf: (String) -> Int): Boolean = when (state) {
+        SearchState.ALL -> true
+        SearchState.OPEN -> item.status == TaskStatus.OPEN && item.type != EntryType.MOMENT
+        SearchState.DONE -> item.status == TaskStatus.DONE && item.type != EntryType.MOMENT
+        SearchState.FAILED -> item.status == TaskStatus.FAILED
+        SearchState.NO_DATE -> item.dueDay == null
+        SearchState.OVERDUE -> item.status == TaskStatus.OPEN && item.dueDay != null &&
+            item.type != EntryType.HOLIDAY && item.type != EntryType.MOMENT && (item.dueDay < today || rolloversOf(item.id) > 0)
     }
 
     fun typeTitle(type: EntryType): String = when (type) {

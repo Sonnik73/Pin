@@ -1,5 +1,10 @@
 # Pin changelog
 
+## 1.14
+
+- Windows: in Search and in Archive and search the filters became dropdowns and take one line above the tasks. The header used to grow with the number of tags and lists: every tag, every list and every state was a button of its own, and with dozens and hundreds of tags the tasks were left with almost no screen. Now above the tasks there is always one line of buttons — "Entries", "Type", "List" and "Tag" — however many tags and lists there are: the header stays the same size, and the tasks keep about three quarters of the window. The header does not change height as you choose — the tasks do not jump. "Found: N" and "Reset" (it clears every filter at once) stand in the title line, and "important only" is the star at the end of the search line.
+- Windows: a search filter takes several values at once. A filter button opens a list with check marks under itself: mark as many as you like, and a record fits if it has any of the marked — several tags, lists, states or types, where before only one could be chosen. The list stays open while you mark; it is closed by a click outside or Esc. A long list does not go past the bottom edge of the window and scrolls, and with more than eight tags or lists there is a search line above the list. The button shows what is chosen: nothing — "all"; otherwise the names ("Tag: tag14, tag16") or the first one and how many more ("done +1"); a button with a choice is filled.
+
 ## 1.13
 
 - Windows: in the background Pin gives spare memory back to the system. Loading the file and every edit left "garbage" the program no longer needed, and it kept that garbage until you came back. Now, when the window is closed to the tray, minimized or open without focus, the garbage is collected by itself: after 20 seconds in the tray or minimized, after 10 minutes without focus. While you work in the window nothing is collected and nothing slows down. The difference is most visible on a large base without attachments; a small file has almost nothing to collect, and attachments are held in memory as data, so this does not touch them.

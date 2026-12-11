@@ -62,6 +62,30 @@ class SearchTest {
     }
 
     @Test
+    fun `несколько тегов — запись с любым из них`() {
+        // Один тег через [SearchFilter.tags] — то же, что через [SearchFilter.tag].
+        assertEquals(ids(SearchFilter(tag = "работа")), ids(SearchFilter(tags = setOf("работа"))))
+        assertEquals(listOf("1", "2"), ids(SearchFilter(tags = setOf("Работа", "ДОМ"))).sorted())
+        assertTrue(ids(SearchFilter(tags = setOf("нет такого", "и такого"))).isEmpty())
+        // С типом — пересечение: план с «путешествиями» не подходит.
+        assertEquals(listOf("1"), ids(SearchFilter(types = setOf(EntryType.ONE_TIME), tags = setOf("дом", "путешествия"))))
+        assertFalse(SearchFilter(tags = setOf("работа")).isEmpty)
+    }
+
+    @Test
+    fun `несколько состояний — запись в любом из них`() {
+        assertEquals(ids(SearchFilter(state = SearchState.DONE)), ids(SearchFilter(states = setOf(SearchState.DONE))))
+        assertEquals(listOf("5", "6"), ids(SearchFilter(states = setOf(SearchState.DONE, SearchState.OVERDUE))).sorted())
+        // Ни одно состояние не выбрано и «Все» — одно и то же.
+        assertEquals(ids(SearchFilter()), ids(SearchFilter(states = setOf(SearchState.ALL))))
+        assertTrue(SearchFilter(states = setOf(SearchState.ALL)).isEmpty)
+        assertFalse(SearchFilter(states = setOf(SearchState.DONE)).isEmpty)
+        // С тегом — пересечение: из записей без дня остаётся только план с тегом.
+        assertEquals(listOf("3"), ids(SearchFilter(tags = setOf("дом", "путешествия"), states = setOf(SearchState.NO_DATE))))
+        assertTrue(ids(SearchFilter(tags = setOf("дом", "путешествия"), states = setOf(SearchState.DONE, SearchState.OVERDUE))).isEmpty())
+    }
+
+    @Test
     fun `фильтр «Не выполнено» — закрытые кнопкой «Не получилось»`() {
         val list = listOf(
             SearchItem("1", EntryType.ONE_TIME, "Закрытая", status = TaskStatus.FAILED, dueDay = 98),
@@ -76,6 +100,8 @@ class SearchTest {
         assertEquals(listOf("3"), ids(SearchState.DONE))
         // А в «Все» она есть — иначе к ней не подобраться, чтобы вернуть в работу.
         assertEquals(listOf("1", "2", "3"), ids(SearchState.ALL).sorted())
+        // Закрытые — вместе: и выполненные, и «Не получилось».
+        assertEquals(listOf("1", "3"), Search.filter(list, SearchFilter(states = setOf(SearchState.DONE, SearchState.FAILED)), today).map { it.id }.sorted())
     }
 
     @Test
