@@ -85,6 +85,20 @@ class SearchFiltersTest {
             image = ImageIO.read(ByteArrayInputStream(png.bytes))
         }
 
+        /**
+         * Следующие кадры — пока [condition] не станет верным; между кадрами — 20 мс настоящего времени. Анимация стартует
+         * в своём потоке и на медленной машине приходит позже, чем на быстрой: поэтому ждём её, а не считаем кадры.
+         * Не стало за [frames] кадров — false.
+         */
+        fun await(frames: Int = 60, condition: () -> Boolean): Boolean {
+            repeat(frames) {
+                Thread.sleep(20)
+                render()
+                if (condition()) return true
+            }
+            return false
+        }
+
         /** Щелчок левой кнопкой и два кадра: перерисовка после щелчка и ещё кадр, чтобы анимации дошли до конца. */
         fun click(x: Int, y: Int) {
             fun pointer(px: Int, py: Int, pressed: Boolean) = listOf(ComposeScenePointer(PointerId(0), Offset(px.toFloat(), py.toFloat()), pressed, PointerType.Mouse))
@@ -97,21 +111,6 @@ class SearchFiltersTest {
             // Курсор — в нижний угол сцены, подальше от того, по чему щёлкнули: не держать наведение.
             scene.sendPointerEvent(PointerEventType.Move, pointer(image.width - 1, image.height - 1, pressed = false))
             render()
-            render()
-        }
-
-        /** Колесо мыши над ([x], [y]): список сдвигается на [px] пикселей вниз. */
-        fun wheel(x: Int, y: Int, px: Int) {
-            fun pointer(at: Int, ay: Int) = listOf(ComposeScenePointer(PointerId(0), Offset(at.toFloat(), ay.toFloat()), false, PointerType.Mouse))
-            scene.sendPointerEvent(PointerEventType.Move, pointer(x, y))
-            scene.sendPointerEvent(
-                PointerEventType.Scroll, pointer(x, y),
-                buttons = PointerButtons(isPrimaryPressed = false), scrollDelta = Offset(0f, px.toFloat()),
-            )
-            // Список докручивается, пока курсор над ним: уводить его — только после перерисовки.
-            render()
-            render()
-            scene.sendPointerEvent(PointerEventType.Move, pointer(image.width - 1, image.height - 1))
             render()
         }
 
@@ -311,8 +310,9 @@ class SearchFiltersTest {
                 val filled = (200 * density * density).roundToInt()
                 val scale = "масштаб ${(density * 100).toInt()}%"
                 assertEquals("$scale: у неотмеченной строки залита галочка", 0, box(0))
-                assertTrue("$scale: у отмеченной строки галочка не залита (${box(1)})", box(1) > filled)
-                assertTrue("$scale: у второй отмеченной строки галочка не залита", box(2) > filled)
+                // Галочка ставится анимацией — ждём, пока отметки зальются (у обеих строк сразу).
+                assertTrue("$scale: у отмеченных строк галочки не залились (${box(1)}, ${box(2)})", f.await { box(1) > filled && box(2) > filled })
+                assertEquals("$scale: у неотмеченной строки залита галочка", 0, box(0))
             }
         }
     }
@@ -343,16 +343,15 @@ class SearchFiltersTest {
         }
     }
 
-    /** Длинный список — не выше потолка, лишнее прокручивается колесом, а строка поиска и короткий список — на месте и своей высоты. */
+    /** Длинный список — не выше потолка, и строки под ним не сплющиваются: лишнее уходит под прокрутку (само колесо в настоящем
+     *  окне проверяют пробой — в сцене без экрана оно список почти не двигает). Короткий список под тем же потолком — своей высоты. */
     @Test
-    fun `длинный список фильтра прокручивается, не выходя за потолок`() {
+    fun `длинный список фильтра не сплющивается под потолком`() {
         assertEquals("двадцать строк под потолком 200 — панель выше потолка", 200, panelHeight(1f, 20, cap = 200))
         assertTrue("две строки под тем же потолком растянули панель", panelHeight(1f, 2, cap = 200) < 200)
-        var outline = Color.Unspecified
         var box = Color.Unspecified
         val shot = shot(400, 400, 1f) {
             PinTheme(dark = false) {
-                outline = MaterialTheme.colorScheme.outline
                 box = MaterialTheme.colorScheme.onSurfaceVariant
                 loose {
                     FilterMenuPanel((1..20).map { "тег$it" }, emptySet(), { it }, {}, Modifier.width(300.dp).heightIn(max = 200.dp), searchHint = "Найти тег")
@@ -360,18 +359,12 @@ class SearchFiltersTest {
             }
         }
         shot.use { f ->
-            // Строка поиска занимает 68 пикселей, строки списка — по 48; рамка галочки первой строки — на 14-м пикселе строки.
-            // Колесо крутит над второй строкой (курсор на 150-м пикселе): его подсветка не касается проверяемой линии.
-            val y = 68 + 14
-            val field = { f.pixels(0, 0, 300, 68, outline) }
-            val frame = { f.pixels(12, y, 20, 1, box) }
-            val fieldBefore = field()
-            assertTrue("рамка строки поиска не нашлась", fieldBefore > 100)
-            assertTrue("рамка галочки первой строки не нашлась", frame() > 10)
-            // На 120 пикселей вниз: на месте первой строки оказывается середина третьей — ниже галочки.
-            f.wheel(150, 150, 120)
-            assertTrue("после колеса список не сдвинулся", frame() == 0)
-            assertEquals("колесо сдвинуло строку поиска", fieldBefore, field())
+            // Строка поиска занимает 68 пикселей, строка — 48, рамка галочки — в 2 пикселя, с 14-го по 33-й пиксель строки.
+            // Под потолком 200 помещаются две строки и ещё 36 пикселей: список прокручивается, поэтому третья строка осталась
+            // полной высоты и лишь обрезана снизу — без прокрутки её сжало бы до остатка места.
+            val lines = (68 until 200).filter { y -> f.pixels(12, y, 20, 1, box) > 10 }
+            val full = (0..2).flatMap { row -> listOf(82, 83, 100, 101).map { it + 48 * row } }.sorted()
+            assertEquals("горизонтальные линии рамок галочек первых трёх строк", full, lines)
         }
     }
 
