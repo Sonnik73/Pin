@@ -57,6 +57,7 @@ val versionSource = tasks.register("versionSource") {
 // «Что нового» в программе — тот же журнал изменений, что у телефона.
 tasks.named<ProcessResources>("processResources") {
     from("$rootDir/changelog/changelog_ru.md")
+    from("$rootDir/changelog/changelog_en.md")
 }
 
 kotlin {

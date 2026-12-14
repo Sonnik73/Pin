@@ -73,6 +73,8 @@ internal const val ANSWER_WAIT_MS = 5_000L
 internal const val QUIT_WAIT_MS = 10_000L
 
 fun main(args: Array<String>) {
+    // Язык — самым первым: меню в трее, окна и сообщения пишутся уже на нём.
+    Appearance.applyLanguage()
     // Момент запуска: просьбы, пришедшие раньше, — устаревший файл от прошлого запуска, их не читают.
     val bootAt = System.currentTimeMillis()
     // Одна копия Pin: повторный запуск показывает окно уже работающей и выходит.

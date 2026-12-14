@@ -46,6 +46,8 @@ class PinApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Язык — самым первым: уведомления, виджеты и сообщения правил правок пишутся уже на нём.
+        themeSettings.applyLanguage()
         Notifier.createChannels(this)
         FocusController.createChannels(this)
         repository.onChanged = {
@@ -64,14 +66,15 @@ class PinApp : Application() {
         changes.trySend(Unit)
         // Включили или выключили функцию (постоянное уведомление, привычки) — пересчитать уведомления.
         scope.launch { featureSettings.disabled.drop(1).collect { changes.trySend(Unit) } }
-        // Сменили тему или палитру — перекрасить виджеты и значок на рабочем столе.
+        // Сменили тему, палитру или язык — перекрасить виджеты и значок на рабочем столе, уведомления — на новом языке.
         scope.launch {
-            kotlinx.coroutines.flow.combine(themeSettings.mode, themeSettings.palette) { m, p -> m to p }
+            kotlinx.coroutines.flow.combine(themeSettings.mode, themeSettings.palette, themeSettings.language) { m, p, _ -> m to p }
                 .drop(1)
                 .collect {
                     runCatching { com.sonnik.pin.ui.LauncherIcon.apply(this@PinApp, it.second) }
                     runCatching { TodayWidget.refresh(this@PinApp, repository) }
                     runCatching { com.sonnik.pin.widget.CalendarWidget.refresh(this@PinApp, repository) }
+                    changes.trySend(Unit)
                 }
         }
         // При старте — значок под текущую палитру (после установки или первого выбора темы).

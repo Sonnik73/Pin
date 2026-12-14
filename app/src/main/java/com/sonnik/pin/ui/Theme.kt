@@ -10,10 +10,13 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sonnik.pin.PinApp
+import com.sonnik.pin.engine.Lang
+import com.sonnik.pin.engine.Strings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +34,15 @@ class ThemeSettings(context: Context) {
     private val _pureBlack = MutableStateFlow(prefs.getBoolean(KEY_PURE_BLACK, false))
     val pureBlack: StateFlow<Boolean> = _pureBlack.asStateFlow()
 
+    /**
+     * Язык интерфейса. Не выбирали: там, где Pin только что поставили, — как в системе; после обновления с версии, где выбора
+     * не было, — русский (интерфейс был русский, и он не должен смениться сам).
+     */
+    private val _language = MutableStateFlow(prefs.getString(KEY_LANGUAGE, null)?.let(Lang::parse) ?: defaultLanguage(context).also { first ->
+        prefs.edit().putString(KEY_LANGUAGE, first.name).apply()
+    })
+    val language: StateFlow<Lang> = _language.asStateFlow()
+
     fun setMode(value: ThemeMode) {
         prefs.edit().putString(KEY_MODE, value.name).apply()
         _mode.value = value
@@ -46,7 +58,23 @@ class ThemeSettings(context: Context) {
         _pureBlack.value = value
     }
 
+    /** Сменить язык: сохраняется и сразу применяется ко всем текстам ([Strings.setLang]). */
+    fun setLanguage(value: Lang) {
+        prefs.edit().putString(KEY_LANGUAGE, value.name).apply()
+        _language.value = value
+        Strings.setLang(value)
+    }
+
+    /** Установить сохранённый язык при старте процесса (уведомления, виджеты и синхронизация пишут тексты тем же языком). */
+    fun applyLanguage() = Strings.setLang(_language.value)
+
+    private fun defaultLanguage(context: Context): Lang {
+        val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
+        return if (info == null || info.firstInstallTime == info.lastUpdateTime) Lang.SYSTEM else Lang.RU
+    }
+
     private companion object {
+        const val KEY_LANGUAGE = "language"
         const val KEY_MODE = "theme_mode"
         const val KEY_PALETTE = "theme_palette"
         const val KEY_PURE_BLACK = "pure_black"
@@ -97,5 +125,9 @@ fun PinTheme(content: @Composable () -> Unit) {
     val mode by settings.mode.collectAsStateWithLifecycle()
     val palette by settings.palette.collectAsStateWithLifecycle()
     val pureBlack by settings.pureBlack.collectAsStateWithLifecycle()
-    MaterialTheme(colorScheme = colorSchemeFor(palette, isDarkTheme(mode), pureBlack), content = content)
+    val language by settings.language.collectAsStateWithLifecycle()
+    // Смена языка пересобирает весь интерфейс: строки переведены в момент показа, и иначе экраны остались бы на старом языке.
+    key(language) {
+        MaterialTheme(colorScheme = colorSchemeFor(palette, isDarkTheme(mode), pureBlack), content = content)
+    }
 }

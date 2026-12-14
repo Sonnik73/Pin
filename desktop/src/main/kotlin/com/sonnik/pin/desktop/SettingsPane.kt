@@ -40,8 +40,10 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.Holidays
+import com.sonnik.pin.engine.Lang
 import com.sonnik.pin.engine.ListColor
 import com.sonnik.pin.engine.RepeatRule
+import com.sonnik.pin.engine.Strings
 import com.sonnik.pin.engine.RuText
 import java.io.File
 import java.util.Locale
@@ -71,6 +73,7 @@ internal fun SettingsPane(
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             PaneHeader("Настройки", "Pin $APP_VERSION для Windows", null) {}
             FileCard(path, modified, offlineSince, onChoose, onCreate)
+            LanguageFields()
             ThemeFields()
             if (data != null) {
                 ListsFields(
@@ -310,7 +313,7 @@ internal fun HolidaysContent(data: PinData, today: Long, store: PinStore?) {
 @Composable
 internal fun ChangelogContent() {
     val entries = remember {
-        val text = Thread.currentThread().contextClassLoader.getResourceAsStream("changelog_ru.md")?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+        val text = Thread.currentThread().contextClassLoader.getResourceAsStream(if (Strings.lang == Lang.EN) "changelog_en.md" else "changelog_ru.md")?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
         com.sonnik.pin.engine.Changelog.parse(text)
     }
     LazyColumn(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

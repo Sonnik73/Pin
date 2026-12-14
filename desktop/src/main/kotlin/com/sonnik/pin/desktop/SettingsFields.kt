@@ -36,7 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.sonnik.pin.engine.Lang
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.tr
 import com.sonnik.pin.ui.ThemeMode
 import com.sonnik.pin.ui.ThemePalette
 import com.sonnik.pin.ui.staticColorScheme
@@ -76,6 +78,17 @@ internal fun FileCard(path: String?, modified: Long?, offlineSince: Long?, onCho
                 OutlinedButton(onClick = onChoose) { Text("Открыть…") }
                 TextButton(onClick = onCreate) { Text("Новый файл…") }
             }
+        }
+    }
+}
+
+/** «Язык» — на каком языке пишет интерфейс на этом компьютере; сохраняется и применяется сразу. */
+@Composable
+internal fun LanguageFields() {
+    FieldLabel(tr("Язык"))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Lang.entries.forEach { lang ->
+            FilterChip(selected = Appearance.language == lang, onClick = { Appearance.setLanguage(lang) }, label = { Text(tr(lang.title)) })
         }
     }
 }

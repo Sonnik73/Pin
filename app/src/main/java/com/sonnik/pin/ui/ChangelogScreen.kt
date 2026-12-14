@@ -39,11 +39,12 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.BuildConfigInfo
 import com.sonnik.pin.engine.Changelog
 import com.sonnik.pin.engine.ChangelogEntry
-import java.util.Locale
+import com.sonnik.pin.engine.Lang
+import com.sonnik.pin.engine.Strings
 
-/** Журнал на языке системы (русский или английский) из assets. */
+/** Журнал на языке интерфейса (русский или английский) из assets. */
 fun loadChangelog(context: Context): List<ChangelogEntry> {
-    val file = if (Locale.getDefault().language == "en") "changelog_en.md" else "changelog_ru.md"
+    val file = if (Strings.lang == Lang.EN) "changelog_en.md" else "changelog_ru.md"
     return runCatching { context.assets.open(file).bufferedReader().use { Changelog.parse(it.readText()) } }.getOrDefault(emptyList())
 }
 

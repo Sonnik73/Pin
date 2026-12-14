@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sonnik.pin.PinApp
+import com.sonnik.pin.engine.Lang
+import com.sonnik.pin.engine.tr
 
 private const val COLUMNS = 3
 
@@ -44,9 +46,17 @@ fun AppearanceSection() {
     val mode by settings.mode.collectAsStateWithLifecycle()
     val palette by settings.palette.collectAsStateWithLifecycle()
     val pureBlack by settings.pureBlack.collectAsStateWithLifecycle()
+    val language by settings.language.collectAsStateWithLifecycle()
     val dark = isDarkTheme(mode)
 
     Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(tr("Язык"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // FlowRow: при крупном шрифте название языка уходит на следующую строку целиком, а не по слогам.
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Lang.entries.forEach { lang ->
+                FilterChip(selected = lang == language, onClick = { settings.setLanguage(lang) }, label = { Text(tr(lang.title), maxLines = 1, softWrap = false) })
+            }
+        }
         // FlowRow: при крупном шрифте «Тёмная» уходит на следующую строку целиком, а не по слогам.
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ThemeMode.entries.forEach { m ->

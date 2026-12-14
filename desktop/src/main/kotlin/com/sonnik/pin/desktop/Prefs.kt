@@ -6,11 +6,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.sonnik.pin.engine.Feature
+import com.sonnik.pin.engine.Lang
 import com.sonnik.pin.engine.LogicalDay
+import com.sonnik.pin.engine.Strings
 import com.sonnik.pin.ui.ThemeMode
 import com.sonnik.pin.ui.ThemePalette
 import com.sonnik.pin.ui.staticColorScheme
@@ -61,6 +64,15 @@ object Appearance {
     var pureBlack by mutableStateOf(prefs.getBoolean("pure_black", false))
         private set
 
+    /**
+     * Язык интерфейса. Не выбирали: где Pin только что поставили (в настройках ничего нет), — как в системе; после обновления
+     * с версии, где выбора не было, — русский: интерфейс был русский и не должен смениться сам.
+     */
+    private var chosenLanguage: Lang by mutableStateOf(prefs.get("language", null)?.let(Lang::parse) ?: defaultLanguage())
+
+    /** Выбранный язык; меняется только через [setLanguage] — вместе с сохранением и применением. */
+    val language: Lang get() = chosenLanguage
+
     fun update(mode: ThemeMode = this.mode, palette: ThemePalette = this.palette, pureBlack: Boolean = this.pureBlack) {
         this.mode = mode
         this.palette = palette
@@ -70,6 +82,18 @@ object Appearance {
         prefs.putBoolean("pure_black", pureBlack)
         prefs.flush()
     }
+
+    /** Сменить язык: сохраняется и сразу применяется ко всем текстам ([Strings.setLang]). */
+    fun setLanguage(value: Lang) {
+        chosenLanguage = value
+        runCatching { prefs.put("language", value.name); prefs.flush() }
+        Strings.setLang(value)
+    }
+
+    /** Установить сохранённый язык при старте программы: все тексты — уже на нём. */
+    fun applyLanguage() = Strings.setLang(language)
+
+    private fun defaultLanguage(): Lang = if (runCatching { prefs.keys().isEmpty() }.getOrDefault(false)) Lang.SYSTEM else Lang.RU
 }
 
 /** Выключенные функции на этом компьютере — как Настройки → «Функции» на телефоне. */
@@ -98,7 +122,10 @@ internal fun isDark(): Boolean = when (Appearance.mode) {
 
 @Composable
 internal fun PinTheme(dark: Boolean = isDark(), palette: ThemePalette = Appearance.palette, content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = staticColorScheme(palette, dark, Appearance.pureBlack), typography = desktopTypography) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = content)
+    // Смена языка пересобирает всё содержимое окна: строки переведены в момент показа, и иначе окно осталось бы на старом языке.
+    key(Appearance.language) {
+        MaterialTheme(colorScheme = staticColorScheme(palette, dark, Appearance.pureBlack), typography = desktopTypography) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = content)
+        }
     }
 }
