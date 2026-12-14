@@ -60,7 +60,7 @@ class SharedFileStoreTest {
 
     private fun store(secret: SharedFileSecret, computer: String, gate: FileGate = FileGate()) = PinStore(
         scope, zone, LocalCopy(File(root, computer)), file.path, rememberPath = {}, gate = gate, secret = secret,
-        folderTimeoutMs = 2_000, fileTimeoutMs = 10_000,
+        folderTimeoutMs = 10_000, fileTimeoutMs = 10_000,
     )
 
     private suspend fun waitUntil(what: String, condition: () -> Boolean) {

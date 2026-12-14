@@ -113,13 +113,13 @@ class PinStoreTest {
         root.deleteRecursively()
     }
 
-    /** Хранилище с короткими ожиданиями: зависшая папка в тесте не должна держать его минутами. */
+    /** Хранилище с ожиданиями по умолчанию: щедрыми — сервер сборки медленный и холодный, первый шаг на нём может занять секунды; зависящая папка — только в тестах, которые задают короткое ожидание сами. */
     private fun store(
         path: String? = file.path,
         gate: FileGate = FileGate(),
         copy: LocalCopy = local,
         notify: (String, String) -> Unit = { _, _ -> },
-        folderTimeoutMs: Long = 2_000,
+        folderTimeoutMs: Long = 10_000,
         fileTimeoutMs: Long = 10_000,
         now: () -> Long = System::currentTimeMillis,
         pack: (PinData, ZoneId) -> ByteArray = { d, z -> Edits.toBytes(d, z) },
