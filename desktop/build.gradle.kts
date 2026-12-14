@@ -22,7 +22,7 @@ val sharedSources = tasks.register<Sync>("sharedSources") {
         include(
             "com/sonnik/pin/data/Entities.kt", "com/sonnik/pin/data/MdFiles.kt", "com/sonnik/pin/data/Archive.kt",
             "com/sonnik/pin/data/Change.kt", "com/sonnik/pin/data/TaskEdits.kt", "com/sonnik/pin/data/RecordEdits.kt", "com/sonnik/pin/data/Printout.kt",
-            "com/sonnik/pin/data/Assignments.kt", "com/sonnik/pin/data/EntryLists.kt",
+            "com/sonnik/pin/data/Assignments.kt", "com/sonnik/pin/data/EntryLists.kt", "com/sonnik/pin/data/AesZip.kt", "com/sonnik/pin/data/SecretArchive.kt",
         )
         include("com/sonnik/pin/ui/Palettes.kt", "com/sonnik/pin/ui/Icons.kt", "com/sonnik/pin/ui/MomentCards.kt", "com/sonnik/pin/ui/HistoryBlock.kt")
     }
@@ -37,6 +37,7 @@ val sharedTestSources = tasks.register<Sync>("sharedTestSources") {
         include(
             "com/sonnik/pin/data/LoadData.kt", "com/sonnik/pin/data/TaskEditsTest.kt", "com/sonnik/pin/data/RecordEditsTest.kt",
             "com/sonnik/pin/data/PrintoutTest.kt", "com/sonnik/pin/data/AssignmentsTest.kt", "com/sonnik/pin/data/SettleTest.kt",
+            "com/sonnik/pin/data/AesZipTest.kt", "com/sonnik/pin/data/SecretArchiveTest.kt",
         )
     }
     into(layout.buildDirectory.dir("sharedTest"))
