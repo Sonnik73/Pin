@@ -119,4 +119,38 @@ class SearchTest {
         val open1 = SearchItem("o1", EntryType.ONE_TIME, "Открыто 1", dueDay = 45)
         assertEquals(listOf("o1", "o2", "new"), Search.filter(listOf(done("new", 30, 5), open, open1), SearchFilter(), today = 40).map { it.id })
     }
+
+    @Test
+    fun `фильтр по дате — день или период, у выполненной день выполнения, у остальных день задачи`() {
+        val list = listOf(
+            SearchItem("done", EntryType.ONE_TIME, "Сделано", status = TaskStatus.DONE, dueDay = 50, doneDay = 60),
+            // День выполнения неизвестен (старая запись) — по дню задачи, как в порядке архива.
+            SearchItem("old", EntryType.ONE_TIME, "Сделано давно", status = TaskStatus.DONE, dueDay = 20),
+            SearchItem("open", EntryType.ONE_TIME, "Открыто", dueDay = 60),
+            SearchItem("failed", EntryType.ONE_TIME, "Не вышло", status = TaskStatus.FAILED, dueDay = 60),
+            SearchItem("later", EntryType.ONE_TIME, "Потом", dueDay = 90),
+            SearchItem("plan", EntryType.PLAN, "Без даты"),
+            // Дата до 1970 года (день рождения): нижняя граница «без начала» — правда без начала, а не с 1970-го.
+            SearchItem("birthday", EntryType.BIRTHDAY, "День рождения", dueDay = -1800),
+        )
+        fun ids(from: Long?, to: Long?) = Search.filter(list, SearchFilter(fromDay = from, toDay = to), today).map { it.id }.sorted()
+        // Один день — границы совпадают.
+        assertEquals(listOf("done", "failed", "open"), ids(60, 60))
+        // Период включителен с обеих сторон.
+        assertEquals(listOf("done", "failed", "open"), ids(59, 61))
+        assertEquals(listOf("done", "failed", "old", "open"), ids(20, 60))
+        // Открытая граница — от дня и до дня.
+        assertEquals(listOf("birthday", "old"), ids(null, 30))
+        assertEquals(listOf("later"), ids(61, null))
+        assertEquals(listOf("later"), ids(90, null))
+        // Запись без даты под фильтр не попадает; без фильтра — все.
+        assertEquals(listOf("birthday", "done", "failed", "later", "old", "open"), ids(null, 100))
+        assertEquals(7, ids(null, null).size)
+        // Начало позже конца — как написано: такого дня нет ни у одной записи.
+        assertTrue(ids(65, 55).isEmpty())
+        // С состоянием — пересечение.
+        assertEquals(listOf("done"), Search.filter(list, SearchFilter(state = SearchState.DONE, fromDay = 55, toDay = 65), today).map { it.id })
+        assertFalse(SearchFilter(fromDay = 60).isEmpty)
+        assertFalse(SearchFilter(toDay = 60).isEmpty)
+    }
 }

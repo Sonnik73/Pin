@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.JavaExec
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -8,6 +9,11 @@ plugins {
 
 val appVersion = providers.gradleProperty("appVersion").get()
 val appVersionCode = providers.gradleProperty("appVersionCode").get().toInt()
+
+// Тёмная системная планка окна (TitleBar.kt) вызывает dwmapi и user32 модулем самой JDK 17 — без библиотек. Безымянному модулю
+// программы нужны сам модуль и разрешение вызывать из него в систему: без второго ключа JDK отказывает (IllegalCallerException).
+// Ключи — во всех запусках (окно разработки, проба в тестах, установщик), модуль — в образе установщика.
+val titleBarJvmArgs = listOf("--add-modules=jdk.incubator.foreign", "--enable-native-access=ALL-UNNAMED")
 
 // Общий код с телефоном: ядро (engine), сущности, правила правок (Change, TaskEdits, RecordEdits), формат .md и архив Pin.zip — те же файлы, без копий в репозитории.
 val sharedSources = tasks.register<Sync>("sharedSources") {
@@ -67,6 +73,8 @@ tasks.withType<Test>().configureEach {
     inputs.property("screenshots", System.getenv("SCREENSHOTS") ?: "")
     inputs.property("load", System.getenv("PIN_LOAD") ?: "")
     if (System.getenv("PIN_LOAD") == "1") maxHeapSize = "2g"
+    // Проба в настоящем окне проверяет и системную планку (TitleBar.kt): тестам нужны те же ключи JDK, что и программе.
+    jvmArgs(titleBarJvmArgs)
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 
@@ -81,7 +89,7 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "com.sonnik.pin.desktop.MainKt"
-        jvmArgs += listOf("-Dfile.encoding=UTF-8")
+        jvmArgs += listOf("-Dfile.encoding=UTF-8") + titleBarJvmArgs
         nativeDistributions {
             targetFormats(TargetFormat.Msi)
             packageName = "Pin"
@@ -90,7 +98,7 @@ compose.desktop {
             // Только латиница: WiX собирает установщик в кодовой странице 1252.
             description = "Pin - tasks, birthdays and plans"
             vendor = "Sonnik"
-            modules("java.prefs", "java.desktop", "java.net.http")
+            modules("java.prefs", "java.desktop", "java.net.http", "jdk.incubator.foreign")
             windows {
                 // Постоянный код обновления: новая версия ставится поверх старой, а не рядом.
                 upgradeUuid = "3251eb79-fbe8-4753-8106-858bf6ff3367"
@@ -104,3 +112,7 @@ compose.desktop {
         }
     }
 }
+
+// Окно разработки из Gradle: в `run` из jvmArgs плагина Compose попадают только свойства -D (задание запускается без этих ключей),
+// поэтому ключи добавляются перед самым запуском задания.
+tasks.withType<JavaExec>().configureEach { if (name == "run") doFirst { jvmArgs(titleBarJvmArgs) } }

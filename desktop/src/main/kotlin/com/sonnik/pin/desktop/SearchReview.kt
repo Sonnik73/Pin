@@ -25,10 +25,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +58,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -81,6 +85,7 @@ import com.sonnik.pin.engine.SearchItem
 import com.sonnik.pin.engine.SearchState
 import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
+import java.time.LocalDate
 
 /** Записи для поиска: с именем человека, поводом и списком (как на телефоне). Задачи показываются карточкой задачи ([TaskCard]). */
 internal fun PinData.searchItems(): List<SearchItem> {
@@ -267,12 +272,166 @@ internal fun SearchFilterRow(
     }
 }
 
+/** Архив — выбрано одно «Выполнено»: у его записей есть день выполнения, и в строке заголовка появляется фильтр по дате. */
+internal fun isArchive(states: Set<SearchState>): Boolean = states == setOf(SearchState.DONE)
+
+/**
+ * Подпись кнопки даты: без выбора — «Дата: все»; один день — дата; открытая граница — «с …» или «до …»; период — обе границы
+ * коротко («1–10.12.2026», «30.11–10.12.2026», «29.12.25–2.01.26»): кнопка стоит в строке заголовка, и длинная подпись
+ * отнимала бы место у заголовка.
+ */
+internal fun dateFilterLabel(from: Long?, to: Long?): String = when {
+    from == null && to == null -> "Дата: все"
+    from == null -> "до ${DateText.format(to!!)}"
+    to == null -> "с ${DateText.format(from)}"
+    from == to -> DateText.format(from)
+    else -> {
+        val a = LocalDate.ofEpochDay(from)
+        val b = LocalDate.ofEpochDay(to)
+        val month = { d: LocalDate -> "%02d".format(d.monthValue) }
+        when {
+            a.year == b.year && a.month == b.month -> "${a.dayOfMonth}–${DateText.format(to)}"
+            a.year == b.year -> "${a.dayOfMonth}.${month(a)}–${DateText.format(to)}"
+            else -> "${a.dayOfMonth}.${month(a)}.${"%02d".format(a.year % 100)}–${b.dayOfMonth}.${month(b)}.${"%02d".format(b.year % 100)}"
+        }
+    }
+}
+
+/** Быстрые периоды архива — по сегодняшний день включительно: неделя, месяц, три месяца и весь этот год. */
+internal fun quickPeriods(today: Long): List<Pair<String, LongRange>> {
+    val end = LocalDate.ofEpochDay(today)
+    fun back(months: Long) = end.minusMonths(months).plusDays(1).toEpochDay()
+    return listOf(
+        "За неделю" to (today - 6..today),
+        "За месяц" to (back(1)..today),
+        "За три месяца" to (back(3)..today),
+        "В этом году" to (end.withDayOfYear(1).toEpochDay()..today),
+    )
+}
+
+/** Какая граница написана неверно: непонятная запись, или «По» раньше «С» — ошибка у «По». */
+internal fun dateFieldErrors(fromText: String, toText: String, today: Long): Pair<Boolean, Boolean> {
+    val from = DateText.parse(fromText, today)
+    val to = DateText.parse(toText, today)
+    val badTo = toText.isNotBlank() && (to == null || (from != null && to < from))
+    return (fromText.isNotBlank() && from == null) to badTo
+}
+
+/** Подпись под границей даты: пустая — «без ограничения», понятная — какой это день («вчера», «ср, 4 ноября»), непонятная — пример;
+ *  «По» ([start] — день «С», если он разобрался) раньше «С» — об этом. */
+internal fun dateFieldHint(text: String, today: Long, start: Long?): String {
+    if (text.isBlank()) return "без ограничения"
+    val day = DateText.parse(text, today)
+    return when {
+        day == null -> "например, 4.11.2026"
+        start != null && day < start -> "раньше, чем «С»"
+        else -> RuText.relativeDay(day, today)
+    }
+}
+
+/**
+ * Фильтр по дню или периоду — кнопкой, как фильтры строки ([FilterMenu]), но в строке заголовка архива: строка фильтров и так
+ * тесная, а пятая кнопка срезала бы «Записи: выполнено». Кнопка показывает выбранное ([dateFilterLabel]), под ней открывается
+ * панель ([DateFilterPanel]). [from], [to] — стоящий период (пустая граница открыта); изменить — [onRange].
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun DateFilter(from: Long?, to: Long?, today: Long, onRange: (Long?, Long?) -> Unit, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    // Запись границ живёт, пока панель открыта; открывается панель с тем, что стоит сейчас.
+    var fromText by remember { mutableStateOf("") }
+    var toText by remember { mutableStateOf("") }
+    fun show() {
+        fromText = from?.let(DateText::format) ?: ""
+        toText = to?.let(DateText::format) ?: ""
+        open = true
+    }
+    val density = LocalDensity.current
+    val position = remember(density) { BelowAnchor(with(density) { 8.dp.roundToPx() }) }
+    Box(modifier) {
+        val label: @Composable RowScope.() -> Unit = {
+            Text(dateFilterLabel(from, to), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(6.dp))
+            Text("▾")
+        }
+        val padding = PaddingValues(horizontal = 16.dp)
+        if (from == null && to == null) OutlinedButton(onClick = { show() }, contentPadding = padding, content = label)
+        else FilledTonalButton(onClick = { show() }, contentPadding = padding, content = label)
+        if (open) {
+            Popup(popupPositionProvider = position, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
+                DateFilterPanel(
+                    fromText, toText, onText = { f, t -> fromText = f; toText = t; onRange(DateText.parse(f, today), DateText.parse(t, today)) },
+                    from, to, today, onPick = { f, t -> onRange(f, t); open = false }, onClose = { open = false }, modifier = Modifier.width(380.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Панель даты: быстрые периоды ([quickPeriods]; отмечен тот, что стоит сейчас) и «Любая дата» — снять выбор; границы «С» / «По» —
+ * текстом, как дата в окне правки; пустая граница открыта. Под границей — какой это день ([dateFieldHint]). Запись границы считается
+ * тут же — [onText]; период — [onPick]; Enter в поле «По» закрывает панель — [onClose]. Непонятная запись или «По» раньше «С» —
+ * ошибка ([dateFieldErrors]).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DateFilterPanel(
+    fromText: String,
+    toText: String,
+    onText: (String, String) -> Unit,
+    from: Long?,
+    to: Long?,
+    today: Long,
+    onPick: (Long?, Long?) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val (badFrom, badTo) = dateFieldErrors(fromText, toText, today)
+    // Открывается с курсором в «С»: открыл — пиши.
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Surface(
+        modifier = modifier,
+        shape = MenuDefaults.shape,
+        color = MenuDefaults.containerColor,
+        tonalElevation = MenuDefaults.TonalElevation,
+        shadowElevation = MenuDefaults.ShadowElevation,
+    ) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = from == null && to == null, onClick = { onPick(null, null) }, label = { Text("Любая дата") })
+                quickPeriods(today).forEach { (name, days) ->
+                    FilterChip(selected = from == days.first && to == days.last, onClick = { onPick(days.first, days.last) }, label = { Text(name) })
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    fromText, { onText(it, toText) },
+                    label = { Text("С") }, textStyle = fieldTextStyle, singleLine = true,
+                    isError = badFrom, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    supportingText = { Text(dateFieldHint(fromText, today, null)) },
+                    modifier = Modifier.weight(1f).focusRequester(focus),
+                )
+                OutlinedTextField(
+                    toText, { onText(fromText, it) },
+                    label = { Text("По") }, textStyle = fieldTextStyle, singleLine = true,
+                    isError = badTo, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { onClose() }),
+                    supportingText = { Text(dateFieldHint(toText, today, DateText.parse(fromText, today))) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Text("По дню выполнения", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 /** Типы в фильтре — как в строке типов раньше: привычки сюда не входят. */
 private val FILTER_TYPES = listOf(EntryType.ONE_TIME, EntryType.RECURRING, EntryType.PLAN, EntryType.MOMENT, EntryType.BIRTHDAY, EntryType.GIFT, EntryType.HOLIDAY)
 
-/** «Поиск» и «Архив и поиск»: запрос и фильтры — состоянием, типом, важностью, списком и тегом. Фильтры — выпадающими списками
- *  с выбором нескольких ([SearchFilterRow]), одной строкой над задачами: раньше каждый тег, список и состояние лежали в шапке
- *  своей кнопкой, и при многих тегах задачам почти не оставалось экрана. */
+/** «Поиск» и «Архив и поиск»: запрос и фильтры — состоянием, типом, важностью, списком и тегом, в архиве ещё и датой выполнения.
+ *  Фильтры — выпадающими списками с выбором нескольких ([SearchFilterRow]), одной строкой над задачами: раньше каждый тег, список
+ *  и состояние лежали в шапке своей кнопкой, и при многих тегах задачам почти не оставалось экрана. */
 @Composable
 internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, key: Int) {
     val actions = LocalActions.current
@@ -283,7 +442,9 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
     // Ни одного состояния — все записи. «Все» приходит с «Сегодня» и означает то же.
     var states by remember(key) { mutableStateOf(setOf(initialState).filter { it != SearchState.ALL }.toSet()) }
     var inLists by remember(key) { mutableStateOf(setOf<String>()) }
-    val filter = SearchFilter(query, types, importantOnly = important, tags = tags, states = states)
+    var fromDay by remember(key) { mutableStateOf<Long?>(null) }
+    var toDay by remember(key) { mutableStateOf<Long?>(null) }
+    val filter = SearchFilter(query, types, importantOnly = important, tags = tags, states = states, fromDay = fromDay, toDay = toDay)
     val all = remember(data) { data.searchItems() }
     val allTags = remember(data) { data.entries.filter { !it.deleted }.flatMap { it.tagList }.distinct().sorted() }
     val lists = remember(data) { data.lists.filter { !it.deleted }.sortedBy { it.sortOrder } }
@@ -291,7 +452,7 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
         Search.filter(all, filter, today) { data.byId[it]?.rollovers ?: 0 }
             .let { found -> if (inLists.isEmpty()) found else found.filter { data.byId[it.id]?.listId in inLists } }
     }
-    val archive = states == setOf(SearchState.DONE)
+    val archive = isArchive(states)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
             Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 20.dp),
@@ -300,9 +461,13 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
             // Высота строки — как у «Сбросить»: без этого фильтры прыгали на 8 пикселей, когда кнопка появлялась.
             Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (archive) "Архив и поиск" else "Поиск", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+                // Дата — в архиве, по дню выполнения. Кнопка первой в правой части строки: панель открывается под ней.
+                if (archive) DateFilter(fromDay, toDay, today, onRange = { f, t -> fromDay = f; toDay = t }, modifier = Modifier.padding(end = 16.dp))
                 Text("Найдено: ${results.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (!filter.isEmpty || inLists.isNotEmpty()) {
-                    TextButton(onClick = { query = ""; types = emptySet(); tags = emptySet(); important = false; states = emptySet(); inLists = emptySet() }) { Text("Сбросить") }
+                    TextButton(onClick = {
+                        query = ""; types = emptySet(); tags = emptySet(); important = false; states = emptySet(); inLists = emptySet(); fromDay = null; toDay = null
+                    }) { Text("Сбросить") }
                 }
             }
             OutlinedTextField(
@@ -323,7 +488,11 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
             )
             SearchFilterRow(
                 states, types, lists, inLists, allTags, tags,
-                onState = { s -> states = if (s in states) states - s else states + s },
+                // Кнопка даты есть только в архиве: вышли из него — выбор даты снимается, иначе он фильтровал бы незаметно.
+                onState = { s ->
+                    states = if (s in states) states - s else states + s
+                    if (!isArchive(states)) { fromDay = null; toDay = null }
+                },
                 onType = { t -> types = if (t in types) types - t else types + t },
                 onList = { l -> inLists = if (l.id in inLists) inLists - l.id else inLists + l.id },
                 onTag = { t -> tags = if (t in tags) tags - t else tags + t },
@@ -414,6 +583,7 @@ internal fun ReviewWindow(data: PinData, today: Long, onClose: () -> Unit) {
         state = rememberDialogState(size = dialogSize(560, 620)),
         resizable = true,
     ) {
+        DarkTitleBar()
         PinTheme { ReviewContent(data, today, LocalActions.current, onClose) }
     }
 }

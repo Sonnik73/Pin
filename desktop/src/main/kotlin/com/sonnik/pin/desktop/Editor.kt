@@ -98,6 +98,7 @@ internal fun EditorWindow(
         state = rememberDialogState(size = dialogSize(620, 780)),
         resizable = true,
     ) {
+        DarkTitleBar()
         PinTheme {
             EditorContent(
                 data, target, today, onClose, onSave, onDelete, onAttach, onRemoveAttachment, onCreateList, onPrint,

@@ -147,6 +147,7 @@ private fun runApp(args: Array<String>, instance: SingleInstance) = application 
         LaunchedEffect(showTick) {
             if (showTick > 0) bringToFront(window)
         }
+        DarkTitleBar()
         PinTheme {
             App(
                 window,

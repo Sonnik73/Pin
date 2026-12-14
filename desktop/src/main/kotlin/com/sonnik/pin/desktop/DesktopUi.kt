@@ -96,6 +96,7 @@ internal fun EditDialog(title: String, height: Int, onClose: () -> Unit, content
         state = rememberDialogState(size = dialogSize(560, height)),
         resizable = true,
     ) {
+        DarkTitleBar()
         PinTheme { content() }
     }
 }

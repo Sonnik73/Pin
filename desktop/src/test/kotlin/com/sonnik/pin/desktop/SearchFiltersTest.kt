@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
@@ -24,6 +25,7 @@ import com.sonnik.pin.data.ListEntity
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.SearchState
+import com.sonnik.pin.engine.TaskStatus
 import java.io.ByteArrayInputStream
 import java.time.LocalDate
 import javax.imageio.ImageIO
@@ -49,8 +51,8 @@ class SearchFiltersTest {
     private val today = LocalDate.of(2026, 11, 4).toEpochDay()
     private val t0 = 1_780_000_000_000L
 
-    /** [tags] тегов у первой записи и [lists] списков «С1», «С2»…; из шести задач одна — важная, когда [important]. */
-    private fun data(tags: Int, lists: Int, important: Boolean = false): PinData {
+    /** [tags] тегов у первой записи, [lists] списков «С1», «С2»… и [done] выполненных; из шести задач одна — важная, когда [important]. */
+    private fun data(tags: Int, lists: Int, important: Boolean = false, done: Int = 0): PinData {
         fun e(id: String, title: String, day: Long, priority: Priority = Priority.NORMAL) =
             EntryEntity(
                 id = id, type = EntryType.ONE_TIME.name, title = title, dueDay = day, originalDay = day,
@@ -58,7 +60,9 @@ class SearchFiltersTest {
             )
         return PinData(
             entries = listOf(e("all", "Всё сразу", today).copy(tags = (1..tags).joinToString(","))) +
-                (1..6).map { e("t$it", "Задача $it", today - it.toLong() + 1, if (important && it == 2) Priority.HIGH else Priority.NORMAL) },
+                (1..6).map { e("t$it", "Задача $it", today - it.toLong() + 1, if (important && it == 2) Priority.HIGH else Priority.NORMAL) } +
+                // Выполненные — с днём выполнения на столько же дней назад.
+                (1..done).map { e("d$it", "Сделано $it", today - 10).copy(status = TaskStatus.DONE.name, completedDay = today - it.toLong()) },
             people = emptyList(),
             lists = (1..lists).map { ListEntity("l$it", "С$it", "BLUE", it - 1, t0, t0) },
             journal = emptyList(),
@@ -174,7 +178,7 @@ class SearchFiltersTest {
         fun cardsTop(what: String): Int = cards().firstOrNull().also { assertTrue("$what — в окне нет карточки задачи", it != null) }!!
     }
 
-    private fun frame(data: PinData, density: Float): Frame {
+    private fun frame(data: PinData, density: Float, state: SearchState = SearchState.ALL): Frame {
         var card = Color.Unspecified
         var outline = Color.Unspecified
         var background = Color.Unspecified
@@ -183,7 +187,7 @@ class SearchFiltersTest {
                 card = MaterialTheme.colorScheme.surfaceContainerLow
                 outline = MaterialTheme.colorScheme.outline
                 background = MaterialTheme.colorScheme.background
-                SearchPane(data, today, SearchState.ALL, 0)
+                SearchPane(data, today, state, 0)
             }
         }
         return Frame(shot, card, outline, background)
@@ -400,5 +404,152 @@ class SearchFiltersTest {
         assertEquals("путешествия", label("путешествия"))
         assertEquals("путешествия +1", label("путешествия", "здоровье"))
         assertEquals("дом +2", label("дом", "дача", "работа"))
+    }
+
+    private fun dayOf(text: String): Long = LocalDate.parse(text).toEpochDay()
+
+    /** На кнопке даты — что выбрано: день, открытая граница или обе границы коротко. */
+    @Test
+    fun `подпись даты — все, день, открытая граница или обе границы коротко`() {
+        val tenth = dayOf("2026-12-10")
+        assertEquals("Дата: все", dateFilterLabel(null, null))
+        assertEquals("10.12.2026", dateFilterLabel(tenth, tenth))
+        assertEquals("с 10.12.2026", dateFilterLabel(tenth, null))
+        assertEquals("до 10.12.2026", dateFilterLabel(null, tenth))
+        assertEquals("1–10.12.2026", dateFilterLabel(dayOf("2026-12-01"), tenth))
+        assertEquals("30.11–10.12.2026", dateFilterLabel(dayOf("2026-11-30"), tenth))
+        assertEquals("30.12.25–2.01.26", dateFilterLabel(dayOf("2025-12-30"), dayOf("2026-01-02")))
+    }
+
+    /** Быстрые периоды — по сегодняшний день включительно; месяц и три месяца назад — календарные. */
+    @Test
+    fun `быстрые периоды — по сегодняшний день включительно`() {
+        val december = dayOf("2026-12-14")
+        assertEquals(
+            listOf(
+                "За неделю" to (dayOf("2026-12-08")..december),
+                "За месяц" to (dayOf("2026-11-15")..december),
+                "За три месяца" to (dayOf("2026-09-15")..december),
+                "В этом году" to (dayOf("2026-01-01")..december),
+            ),
+            quickPeriods(december),
+        )
+        // 15 января месяц назад — 16 декабря прошлого года; год только начался.
+        val january = dayOf("2026-01-15")
+        assertEquals("За месяц" to (dayOf("2025-12-16")..january), quickPeriods(january)[1])
+        assertEquals("В этом году" to (dayOf("2026-01-01")..january), quickPeriods(january)[3])
+    }
+
+    /** Границы даты: непонятная запись — ошибка в своём поле; «По» раньше «С» — ошибка у «По»; открытая граница — не ошибка. */
+    @Test
+    fun `границы даты — ошибка у непонятной записи и у «По» раньше «С»`() {
+        val december = dayOf("2026-12-14")
+        assertEquals(false to false, dateFieldErrors("", "", december))
+        assertEquals(false to false, dateFieldErrors("1.12.2026", "10.12.2026", december))
+        assertEquals(true to false, dateFieldErrors("32.12.2026", "", december))
+        assertEquals(false to true, dateFieldErrors("10.12.2026", "1.12.2026", december))
+        assertEquals(false to true, dateFieldErrors("1.12.2026", "без даты", december))
+        // «С» ещё не разобралась — сравнивать не с чем: ошибка только у «С».
+        assertEquals(true to false, dateFieldErrors("1x", "10.12.2026", december))
+    }
+
+    /** Под границей — подсказка: пустая — «без ограничения», понятная — какой это день, непонятная — пример; «По» раньше «С» — об этом. */
+    @Test
+    fun `подпись под границей даты — какой это день, пример или «раньше, чем «С»»`() {
+        val december = dayOf("2026-12-14")
+        assertEquals("без ограничения", dateFieldHint("", december, null))
+        assertEquals("сегодня", dateFieldHint("14.12.2026", december, null))
+        assertEquals("вчера", dateFieldHint("13.12.2026", december, dayOf("2026-12-10")))
+        assertEquals("ср, 4 ноября", dateFieldHint("4.11", december, dayOf("2026-11-01")))
+        assertEquals("например, 4.11.2026", dateFieldHint("32.13", december, null))
+        assertEquals("раньше, чем «С»", dateFieldHint("10.12.2026", december, dayOf("2026-12-12")))
+        assertEquals("вчера", dateFieldHint("13.12.2026", december, dayOf("2026-12-10")))
+    }
+
+    /**
+     * Кнопка панели даты на снимке. Ищут её по линии верхней грани рамки — [top]; [x] — отрезок грани, внутри кнопки, без
+     * закруглённых углов. [band] — линия чуть ниже грани, ещё без текста: по ней видна заливка; [y] — середина кнопки, сюда щёлкают.
+     */
+    private class Chip(val top: Int, val band: Int, val y: Int, val x: IntRange)
+
+    /**
+     * Панель даты ([DateFilterPanel]) в сцене без экрана шириной 380: сцена, цвет её поверхности и цвет заливки отмеченной кнопки.
+     * [from], [to] — стоящий период, [onPick] — щелчок по готовому выбору. По умолчанию стоит период не из готовых: все кнопки
+     * неотмеченные.
+     */
+    private fun datePanel(density: Float, from: Long? = 1L, to: Long? = 2L, onPick: (Long?, Long?) -> Unit = { _, _ -> }): Triple<Shot, Color, Color> {
+        var panel = Color.Unspecified
+        var fill = Color.Unspecified
+        val f = shot(400, 260, density) {
+            PinTheme(dark = false) {
+                panel = MenuDefaults.containerColor
+                fill = MaterialTheme.colorScheme.secondaryContainer
+                loose { DateFilterPanel("", "", { _, _ -> }, from, to, today, onPick, {}, Modifier.width(380.dp)) }
+            }
+        }
+        return Triple(f, panel, fill)
+    }
+
+    /**
+     * Кнопки панели по порядку, по верхней грани. Кнопка — 48 пикселей с местом под палец, её рамка в 32 — по центру ряда; первый ряд
+     * отступает от верха панели на 12, промежуток между рядами 8: грань рамки — на 20 + 56 · ряд. Грань — рамка у неотмеченной,
+     * заливка у отмеченной — не цвета панели и длиннее тридцати пикселей.
+     */
+    private fun chips(f: Shot, panel: Color): List<Chip> =
+        (0 until 3).flatMap { row ->
+            val top = f.dp(20f + 56f * row)
+            f.spans(top, f.dp(12f), f.dp(392f)) { x -> !f.same(f.image.getRGB(x, top), panel) }
+                .filter { it.last - it.first >= f.dp(30f) }.map { Chip(top, top + f.dp(4f), top + f.dp(16f), it) }
+        }
+
+    /** Отмечена ли кнопка: на линии сразу под гранью залита цветом [fill] почти сплошь — у неотмеченной там цвет панели. */
+    private fun filled(f: Shot, chip: Chip, fill: Color): Boolean =
+        f.pixels(chip.x.first, chip.band, chip.x.last - chip.x.first + 1, 1, fill) > (chip.x.last - chip.x.first) * 4 / 5
+
+    /** Какие кнопки панели отмечены — по порядку. */
+    private fun marked(f: Shot, panel: Color, fill: Color): List<Int> {
+        val buttons = chips(f, panel)
+        return buttons.indices.filter { filled(f, buttons[it], fill) }
+    }
+
+    /** Панель даты: пять кнопок, щелчок по каждой отдаёт его период, «Любая дата» — снять выбор. */
+    @Test
+    fun `панель даты — щелчок по быстрому периоду отдаёт его границы, «Любая дата» снимает выбор`() {
+        for (density in listOf(1f, 2f)) {
+            val what = "масштаб ${(density * 100).toInt()}%"
+            val picked = mutableListOf<Pair<Long?, Long?>>()
+            val (f, panel, fill) = datePanel(density, onPick = { a, b -> picked += a to b })
+            f.use {
+                val buttons = chips(f, panel)
+                assertEquals("$what: кнопок в панели даты", 5, buttons.size)
+                assertEquals("$what: стоит период не из готовых, а отмечены кнопки", emptyList<Int>(), marked(f, panel, fill))
+                buttons.forEach { f.click((it.x.first + it.x.last) / 2, it.y) }
+                assertEquals("$what: щелчки по пяти кнопкам", listOf(null to null) + quickPeriods(today).map { it.second.first to it.second.last }, picked)
+            }
+        }
+    }
+
+    /** В панели даты отмечен тот готовый период, что стоит сейчас, — и только он; без выбора — «Любая дата». */
+    @Test
+    fun `в панели даты отмечен период, который стоит`() {
+        val (none, panel, fill) = datePanel(1f, null, null)
+        none.use { assertEquals("без выбора отмечена «Любая дата»", listOf(0), marked(it, panel, fill)) }
+        quickPeriods(today).forEachIndexed { index, period ->
+            val (f, p, s) = datePanel(1f, period.second.first, period.second.last)
+            f.use { assertEquals("стоит «${period.first}»", listOf(index + 1), marked(it, p, s)) }
+        }
+    }
+
+    /** Дата — кнопкой в строке заголовка архива: шапка архива той же высоты, что и поиска, — задачи не прыгают при переходе. */
+    @Test
+    fun `шапка архива с кнопкой даты — той же высоты, что и поиска`() {
+        for (density in listOf(1f, 2f)) {
+            val what = "масштаб ${(density * 100).toInt()}%"
+            val search = frame(data(0, 0, done = 1), density).use { it.cardsTop(what) to it.cards().size }
+            val archive = frame(data(0, 0, done = 1), density, SearchState.DONE).use { it.cardsTop(what) to it.cards().size }
+            assertEquals("$what: шапка архива выше или ниже шапки поиска", search.first, archive.first)
+            assertEquals("$what: в архиве только выполненные", 1, archive.second)
+            assertEquals("$what: всего карточек до низа окна", 8, search.second)
+        }
     }
 }

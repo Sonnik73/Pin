@@ -98,6 +98,7 @@ internal fun TaskListsWindow(
         state = rememberDialogState(size = dialogSize(620, 780)),
         resizable = true,
     ) {
+        DarkTitleBar()
         PinTheme {
             // Метка человека (тег, список) в строке ведёт другим списком здесь же, а не карточкой или новой цепочкой окон:
             // карточка под окном осталась бы от прежнего человека — уже без недописанного. Тот же список, что уже открыт,

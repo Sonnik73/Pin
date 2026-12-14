@@ -22,6 +22,12 @@ data class SearchItem(
         Search.normalize(body + " " + tags.joinToString(" ") + " " + extra)
     }
     internal val normTags: List<String> by lazy(LazyThreadSafetyMode.PUBLICATION) { tags.map(Search::normalize) }
+
+    /**
+     * День, по которому запись попадает под фильтр по дате ([SearchFilter.fromDay], [SearchFilter.toDay]): у выполненной — день
+     * выполнения (неизвестен — день задачи, как в порядке архива), у остальных — день задачи. null — даты нет, под фильтр не попадает.
+     */
+    val filterDay: Long? get() = if (status == TaskStatus.DONE) doneDay ?: dueDay else dueDay
 }
 
 /** Состояние для фильтра «Все записи». */
@@ -45,6 +51,10 @@ data class SearchFilter(
     val tags: Set<String> = emptySet(),
     /** Несколько состояний — запись в любом из них. Выбрано одно — достаточно [state]; «Все» ничего не отбирает. */
     val states: Set<SearchState> = emptySet(),
+    /** Фильтр по дате — день или период, включительно: [fromDay] и [toDay] — логические дни, пустая граница открыта.
+     *  Запись сравнивается по [SearchItem.filterDay]. */
+    val fromDay: Long? = null,
+    val toDay: Long? = null,
 ) {
     /** Выбранные теги — несколько или один; пусто — тег не выбран. */
     val selectedTags: Set<String> get() = if (tags.isEmpty()) setOfNotNull(tag) else tags
@@ -52,7 +62,11 @@ data class SearchFilter(
     /** Выбранные состояния — несколько или одно, без «Все»; пусто — все записи. */
     val selectedStates: Set<SearchState> get() = (if (states.isEmpty()) setOf(state) else states).filter { it != SearchState.ALL }.toSet()
 
-    val isEmpty: Boolean get() = query.isBlank() && types.isEmpty() && selectedTags.isEmpty() && !importantOnly && selectedStates.isEmpty()
+    /** Период фильтра по дате или null — дату не выбирали. Начало позже конца — как написано: такого дня нет ни у одной записи. */
+    val dayRange: LongRange? get() = if (fromDay == null && toDay == null) null else (fromDay ?: Long.MIN_VALUE)..(toDay ?: Long.MAX_VALUE)
+
+    val isEmpty: Boolean get() =
+        query.isBlank() && types.isEmpty() && selectedTags.isEmpty() && !importantOnly && selectedStates.isEmpty() && fromDay == null && toDay == null
 }
 
 object Search {
@@ -86,17 +100,20 @@ object Search {
      * Отбор и порядок. Слова запроса должны найтись все (в названии, описании, тегах или [SearchItem.extra]);
      * выше — совпадения в названии, затем открытые с ближней датой, затем выполненные — сначала новые.
      * Несколько тегов или несколько состояний — запись с любым из выбранных ([SearchFilter.tags], [SearchFilter.states]).
+     * Фильтр по дате ([SearchFilter.dayRange]) — запись, чей день ([SearchItem.filterDay]) лежит в периоде.
      * Просрочено — открытая задача, которая уже переезжала (её исходный день прошёл) или стоит раньше сегодня.
      */
     fun filter(items: List<SearchItem>, f: SearchFilter, today: Long, rolloversOf: (String) -> Int = { 0 }): List<SearchItem> {
         val words = normalize(f.query).split(' ').filter { it.isNotEmpty() }
         val tags = f.selectedTags.mapTo(HashSet(), ::normalize)
         val states = f.selectedStates
+        val days = f.dayRange
         return items.asSequence()
             .filter { f.types.isEmpty() || it.type in f.types }
             .filter { tags.isEmpty() || it.normTags.any(tags::contains) }
             .filter { !f.importantOnly || it.priority == Priority.HIGH }
             .filter { item -> states.isEmpty() || states.any { inState(item, it, today, rolloversOf) } }
+            .filter { days == null || it.filterDay?.let { day -> day in days } == true }
             .map { item ->
                 if (words.isEmpty()) return@map Triple(item, 0, 0)
                 val title = item.normTitle
