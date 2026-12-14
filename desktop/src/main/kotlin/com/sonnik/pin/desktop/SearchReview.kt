@@ -86,6 +86,7 @@ import com.sonnik.pin.engine.SearchState
 import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
 import java.time.LocalDate
+import kotlinx.coroutines.delay
 
 /** Записи для поиска: с именем человека, поводом и списком (как на телефоне). Задачи показываются карточкой задачи ([TaskCard]). */
 internal fun PinData.searchItems(): List<SearchItem> {
@@ -176,6 +177,7 @@ private fun <T> FilterMenu(
 /**
  * Панель фильтра: строка поиска ([searchHint], [query]) и под ней список с галочками — не выше [modifier], лишнее
  * прокручивается. Строка поиска оставляет только подходящее — без регистра и разницы «е»/«ё», как общий поиск.
+ * Список ленивый: сотни тегов и списков не компонуются все сразу — раньше каждая строка лежала в простой колонке.
  */
 @Composable
 internal fun <T> FilterMenuPanel(
@@ -207,10 +209,10 @@ internal fun <T> FilterMenuPanel(
                     modifier = Modifier.fillMaxWidth().focusRequester(focus).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
                 )
             }
-            // Список — остатком высоты панели под строкой поиска; длиннее — прокручивается, строка поиска остаётся на месте.
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (shown.isEmpty()) Text("Ничего не найдено", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                shown.forEach { t ->
+            // Список — остатком высоты панели под строкой поиска (не растягивая панель); длиннее — прокручивается, строка поиска остаётся на месте.
+            LazyColumn(Modifier.weight(1f, fill = false)) {
+                if (shown.isEmpty()) item { Text("Ничего не найдено", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                items(shown) { t ->
                     DropdownMenuItem(
                         text = { Text(title(t), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         leadingIcon = { Checkbox(checked = t in selected, onCheckedChange = null) },
@@ -317,6 +319,20 @@ internal fun dateFieldErrors(fromText: String, toText: String, today: Long): Pai
     return (fromText.isNotBlank() && from == null) to badTo
 }
 
+/**
+ * Какой период применять к фильтру после правки границ ([fromText], [toText]; [old] — стоящий): разобравшаяся граница — новая,
+ * пустое поле — открытая, а непонятная запись или «С» позже «По» оставляет прежнюю. Раньше опечатка в поле давала пустой
+ * разбор, граница исчезала — и панель закрывалась (Enter, щелчок мимо) уже без неё: «По 20.13» превращалось в «до бесконечности».
+ */
+internal fun settledRange(old: Pair<Long?, Long?>, fromText: String, toText: String, today: Long): Pair<Long?, Long?> {
+    val (badFrom, badTo) = dateFieldErrors(fromText, toText, today)
+    val from = if (fromText.isBlank()) null else if (badFrom) old.first else DateText.parse(fromText, today)
+    val to = if (toText.isBlank()) null else if (badTo) old.second else DateText.parse(toText, today)
+    val result = from to to
+    // «С» позже «По» при открытой прежде границе: период перевернулся — стоят обе прежние.
+    return if (from != null && to != null && from > to) old else result
+}
+
 /** Подпись под границей даты: пустая — «без ограничения», понятная — какой это день («вчера», «ср, 4 ноября»), непонятная — пример;
  *  «По» ([start] — день «С», если он разобрался) раньше «С» — об этом. */
 internal fun dateFieldHint(text: String, today: Long, start: Long?): String {
@@ -341,9 +357,12 @@ private fun DateFilter(from: Long?, to: Long?, today: Long, onRange: (Long?, Lon
     // Запись границ живёт, пока панель открыта; открывается панель с тем, что стоит сейчас.
     var fromText by remember { mutableStateOf("") }
     var toText by remember { mutableStateOf("") }
+    // Период, стоящий у фильтра: поле с опечаткой его не ломает ([settledRange]).
+    var applied by remember { mutableStateOf(from to to) }
     fun show() {
         fromText = from?.let(DateText::format) ?: ""
         toText = to?.let(DateText::format) ?: ""
+        applied = from to to
         open = true
     }
     val density = LocalDensity.current
@@ -360,8 +379,13 @@ private fun DateFilter(from: Long?, to: Long?, today: Long, onRange: (Long?, Lon
         if (open) {
             Popup(popupPositionProvider = position, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
                 DateFilterPanel(
-                    fromText, toText, onText = { f, t -> fromText = f; toText = t; onRange(DateText.parse(f, today), DateText.parse(t, today)) },
-                    from, to, today, onPick = { f, t -> onRange(f, t); open = false }, onClose = { open = false }, modifier = Modifier.width(380.dp),
+                    fromText, toText, onText = { f, t ->
+                        fromText = f
+                        toText = t
+                        applied = settledRange(applied, f, t, today)
+                        onRange(applied.first, applied.second)
+                    },
+                    from, to, today, onPick = { f, t -> applied = f to t; onRange(f, t); open = false }, onClose = { open = false }, modifier = Modifier.width(380.dp),
                 )
             }
         }
@@ -429,6 +453,9 @@ internal fun DateFilterPanel(
 /** Типы в фильтре — как в строке типов раньше: привычки сюда не входят. */
 private val FILTER_TYPES = listOf(EntryType.ONE_TIME, EntryType.RECURRING, EntryType.PLAN, EntryType.MOMENT, EntryType.BIRTHDAY, EntryType.GIFT, EntryType.HOLIDAY)
 
+/** Пауза после знака в строке поиска, прежде чем фильтровать: на каждую букву иначе шёл полный проход по всем записям. */
+internal const val SEARCH_DEBOUNCE_MS = 250L
+
 /** «Поиск» и «Архив и поиск»: запрос и фильтры — состоянием, типом, важностью, списком и тегом, в архиве ещё и датой выполнения.
  *  Фильтры — выпадающими списками с выбором нескольких ([SearchFilterRow]), одной строкой над задачами: раньше каждый тег, список
  *  и состояние лежали в шапке своей кнопкой, и при многих тегах задачам почти не оставалось экрана. */
@@ -436,6 +463,15 @@ private val FILTER_TYPES = listOf(EntryType.ONE_TIME, EntryType.RECURRING, Entry
 internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, key: Int) {
     val actions = LocalActions.current
     var query by remember(key) { mutableStateOf("") }
+    // Искать — с паузой после последнего знака ([SEARCH_DEBOUNCE_MS]): поиск идёт по всем записям и описаниях на потоке интерфейса,
+    // на десятках тысяч задач каждая буква без паузы замирала бы.
+    var asked by remember(key) { mutableStateOf("") }
+    LaunchedEffect(query) {
+        if (query != asked) {
+            delay(SEARCH_DEBOUNCE_MS)
+            asked = query
+        }
+    }
     var types by remember(key) { mutableStateOf(setOf<EntryType>()) }
     var tags by remember(key) { mutableStateOf(setOf<String>()) }
     var important by remember(key) { mutableStateOf(false) }
@@ -444,7 +480,7 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
     var inLists by remember(key) { mutableStateOf(setOf<String>()) }
     var fromDay by remember(key) { mutableStateOf<Long?>(null) }
     var toDay by remember(key) { mutableStateOf<Long?>(null) }
-    val filter = SearchFilter(query, types, importantOnly = important, tags = tags, states = states, fromDay = fromDay, toDay = toDay)
+    val filter = SearchFilter(asked, types, importantOnly = important, tags = tags, states = states, fromDay = fromDay, toDay = toDay)
     val all = remember(data) { data.searchItems() }
     val allTags = remember(data) { data.entries.filter { !it.deleted }.flatMap { it.tagList }.distinct().sorted() }
     val lists = remember(data) { data.lists.filter { !it.deleted }.sortedBy { it.sortOrder } }
@@ -464,9 +500,9 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
                 // Дата — в архиве, по дню выполнения. Кнопка первой в правой части строки: панель открывается под ней.
                 if (archive) DateFilter(fromDay, toDay, today, onRange = { f, t -> fromDay = f; toDay = t }, modifier = Modifier.padding(end = 16.dp))
                 Text("Найдено: ${results.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (!filter.isEmpty || inLists.isNotEmpty()) {
+                if (!filter.isEmpty || inLists.isNotEmpty() || query != asked) {
                     TextButton(onClick = {
-                        query = ""; types = emptySet(); tags = emptySet(); important = false; states = emptySet(); inLists = emptySet(); fromDay = null; toDay = null
+                        query = ""; asked = ""; types = emptySet(); tags = emptySet(); important = false; states = emptySet(); inLists = emptySet(); fromDay = null; toDay = null
                     }) { Text("Сбросить") }
                 }
             }
@@ -574,6 +610,13 @@ private fun ResultRow(e: EntryEntity, data: PinData, today: Long, onReopen: (() 
 
 // ---------- Разбор перенесённых ----------
 
+/** Поле «На дату» разбора: null — день подходит; иначе текст подсказки-ошибки. Прошедший день не годится: задача вернулась бы
+ *  в перенесённые в тот же вечер — с досчитанными за все пропущенные ночи переносами и строками журнала у телефона. */
+internal fun reviewDateProblem(dateText: String, today: Long): String? {
+    val day = DateText.parse(dateText, today) ?: return "например, ${DateText.format(today + 1)}"
+    return if (day < today) "не раньше сегодняшнего дня" else null
+}
+
 /** Окно «Разбор перенесённых»: по одной задаче — сегодня, завтра, на дату, сделано, в планы, удалить. */
 @Composable
 internal fun ReviewWindow(data: PinData, today: Long, onClose: () -> Unit) {
@@ -590,14 +633,37 @@ internal fun ReviewWindow(data: PinData, today: Long, onClose: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ReviewContent(data: PinData, today: Long, actions: Actions, onClose: () -> Unit) {
+internal fun ReviewContent(
+    data: PinData,
+    today: Long,
+    actions: Actions,
+    onClose: () -> Unit,
+    /** Часы — для защиты от двойного щелчка; в сцене без экрана передают свои. */
+    now: () -> Long = System::currentTimeMillis,
+) {
     // Очередь фиксируется при открытии: разобранное уходит, новое не добавляется.
     val queue = remember { data.board(today).rolledOver.map { it.id } }
     var index by remember { mutableIntStateOf(0) }
     var dateText by remember { mutableStateOf(DateText.format(today + 1)) }
+    // Действие и переход — один щелчок, и следующая карточка встаёт на то же место за кадр: второй щелчок двойного попадал
+    // в ту же кнопку уже следующей задачи — дважды «Сделано» выполняли две, «Удалить» удалял две. Щелчок раньше паузы после
+    // предыдущего действия ([DoubleClickGuard]) игнорируется; «Удалить» — с вопросом.
+    val guard = remember { DoubleClickGuard() }
+    var confirmDelete by remember { mutableStateOf(false) }
     val position = (index until queue.size).firstOrNull { data.byId[queue[it]]?.let { e -> !e.deleted } == true } ?: queue.size
     val entry = queue.getOrNull(position)?.let { data.byId[it]?.let { e -> Edits.rolled(e, today) } }
-    fun next() { index = position + 1 }
+    /** Следующая задача; вопрос об удалении к ней не переходит. */
+    fun next() {
+        index = position + 1
+        confirmDelete = false
+    }
+    /** Действие над показанной задачей и переход к следующей; щелчок слишком скоро после предыдущего действия или вопроса не срабатывает. */
+    fun act(action: () -> Unit) {
+        if (!guard.admit(now())) return
+        action()
+        next()
+    }
+    val error = MaterialTheme.colorScheme.error
 
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (queue.isNotEmpty()) {
@@ -631,22 +697,39 @@ internal fun ReviewContent(data: PinData, today: Long, actions: Actions, onClose
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { actions.reschedule(entry, today); next() }) { Text("Оставить на сегодня") }
-            OutlinedButton(onClick = { actions.reschedule(entry, today + 1); next() }) { Text("На завтра") }
-            OutlinedButton(onClick = { actions.toggle(entry, true); next() }) { Text("Сделано") }
+            Button(onClick = { act { actions.reschedule(entry, today) } }) { Text("Оставить на сегодня") }
+            OutlinedButton(onClick = { act { actions.reschedule(entry, today + 1) } }) { Text("На завтра") }
+            OutlinedButton(onClick = { act { actions.toggle(entry, true) } }) { Text("Сделано") }
             if (entry.rule != null) {
-                OutlinedButton(onClick = { actions.skip(entry); next() }) { Text("Пропустить повтор") }
+                OutlinedButton(onClick = { act { actions.skip(entry) } }) { Text("Пропустить повтор") }
             } else {
-                OutlinedButton(onClick = { actions.toPlans(entry); next() }) { Text("В планы") }
+                OutlinedButton(onClick = { act { actions.toPlans(entry) } }) { Text("В планы") }
             }
-            TextButton(onClick = { actions.delete(entry); next() }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            if (confirmDelete) {
+                // Вопрос длиннее кнопки «Удалить»: на её месте не оказывается «Да, удалить».
+                Text("Удалить эту задачу?", modifier = Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { act { actions.delete(entry) } }) { Text("Да, удалить", color = error) }
+                TextButton(onClick = { confirmDelete = false }) { Text("Нет") }
+            } else {
+                TextButton(onClick = { confirmDelete = true; guard.admit(now()) }) { Text("Удалить", color = error) }
+            }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+            val problem = reviewDateProblem(dateText, today)
             val day = DateText.parse(dateText, today)
-            OutlinedTextField(dateText, { dateText = it }, label = { Text("На дату") }, textStyle = fieldTextStyle, singleLine = true, isError = day == null, modifier = Modifier.width(170.dp))
-            OutlinedButton(onClick = { if (day != null) { actions.reschedule(entry, day); next() } }, enabled = day != null) { Text("Перенести") }
+            OutlinedTextField(
+                dateText, { dateText = it }, label = { Text("На дату") }, textStyle = fieldTextStyle, singleLine = true,
+                isError = problem != null,
+                supportingText = { Text(problem ?: RuText.relativeDayWithDate(day!!, today)) },
+                modifier = Modifier.width(200.dp),
+            )
+            OutlinedButton(
+                onClick = { act { actions.reschedule(entry, day!!) } },
+                enabled = problem == null,
+                modifier = Modifier.padding(top = 8.dp),
+            ) { Text("Перенести") }
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { next() }) { Text("Пропустить →") }
+            TextButton(onClick = { act {} }, modifier = Modifier.padding(top = 8.dp)) { Text("Пропустить →") }
         }
     }
 }

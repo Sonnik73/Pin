@@ -24,17 +24,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
 import java.util.Locale
+import kotlin.math.abs
 
 private val RU = Locale.forLanguageTag("ru")
 
@@ -101,15 +106,134 @@ internal fun EditDialog(title: String, height: Int, onClose: () -> Unit, content
     }
 }
 
+/**
+ * Строка сообщения формы над кнопками. Поля прокручиваются, и сообщение в их конце (как было) оказывалось за нижней кромкой
+ * окна: «Сохранить» с пустым названием будто ничего не делал, а «Напишите, что сделать» стояло на сотни пикселей ниже видимого.
+ * Без сообщения строка держит место — появление ошибки не двигает поля и кнопки.
+ */
 @Composable
-internal fun DialogBody(buttons: @Composable RowScope.() -> Unit, fields: @Composable () -> Unit) {
+internal fun FormNotice(error: String?) {
+    Text(
+        error ?: " ",
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodyMedium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 2.dp, bottom = 2.dp),
+    )
+}
+
+/** [error] — сообщение проверки полей: строкой над кнопками ([FormNotice]), всегда на виду. */
+@Composable
+internal fun DialogBody(buttons: @Composable RowScope.() -> Unit, error: String? = null, fields: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             fields()
         }
+        FormNotice(error)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             buttons()
         }
+    }
+}
+
+/** Пауза после принятого действия, в течение которой повторный щелчок по тому же месту игнорируется ([DoubleClickGuard]). */
+internal const val DOUBLE_CLICK_GAP_MS = 600L
+
+/**
+ * Защита от двойного щелчка там, где после действия на месте кнопки встаёт уже другое: в разборе перенесённых — кнопки
+ * следующей задачи, после «Удалить» — «Да, удалить». Второй щелчок двойного (100–500 мс после первого) не должен сработать.
+ * [admit] пропускает действие не раньше [gapMs] после предыдущего принятого; моменты передаёт вызывающий.
+ */
+internal class DoubleClickGuard(private val gapMs: Long = DOUBLE_CLICK_GAP_MS) {
+    private var lastAt: Long? = null
+
+    /** Пропустить действие в момент [now]: true — можно, момент запомнен; false — слишком скоро после предыдущего. */
+    fun admit(now: Long): Boolean {
+        val last = lastAt
+        if (last != null && now - last < gapMs) return false
+        lastAt = now
+        return true
+    }
+}
+
+/**
+ * Защита галочки в списке от второго щелчка двойного. После первого щелчка строка уходит из списка, и на её место встаёт
+ * соседняя — второй щелчок попадает уже в чужую галочку. Второй щелчок не срабатывает, если пришёл скорее [gapMs] после
+ * принятого и в ту же точку экрана (в пределах радиуса галочки); щелчки по другим местам проходят как обычно — быстро
+ * отмечать разные строки можно.
+ */
+internal class ToggleSpot(private val gapMs: Long = DOUBLE_CLICK_GAP_MS, private val now: () -> Long = System::currentTimeMillis) {
+    private var lastAt = 0L
+    private var lastX = Float.NaN
+    private var lastY = Float.NaN
+
+    /** Пропустить щелчок в точке окна ([x], [y] — пиксели): true — можно, точка запомнена; false — второй щелчок двойного. */
+    fun admit(x: Float, y: Float, radius: Float): Boolean {
+        val at = now()
+        val same = abs(x - lastX) <= radius && abs(y - lastY) <= radius
+        if (same && at - lastAt < gapMs) return false
+        lastAt = at
+        lastX = x
+        lastY = y
+        return true
+    }
+}
+
+/** Галочки всех списков окна — одна защита: сравниваются точки щелчков по разным строкам. */
+internal val toggleSpot = ToggleSpot()
+
+/**
+ * Действие, которое нельзя отменить (удалить, убрать вложение), — в два шага: первое нажатие спрашивает, и только нажатие
+ * «Да…» после паузы ([DOUBLE_CLICK_GAP_MS]) выполняет — второй щелчок двойного по первой кнопке, попади он в подтверждение,
+ * ничего не удалит. [action] задают на каждой перерисовке окна — она видит актуальные данные.
+ */
+internal class Ask(private val now: () -> Long = System::currentTimeMillis) {
+    var action: () -> Unit = {}
+    var open by mutableStateOf(false)
+        private set
+    private val guard = DoubleClickGuard()
+
+    /** Первая кнопка («Удалить»): показать вопрос. */
+    fun ask() {
+        open = true
+        guard.admit(now())
+    }
+
+    /** «Да…»: выполняет [action], если с показа вопроса прошла пауза; иначе щелчок слишком скоро — ничего. */
+    fun yes() {
+        if (!open || !guard.admit(now())) return
+        open = false
+        action()
+    }
+
+    /** «Нет»: закрыть вопрос. */
+    fun no() {
+        open = false
+    }
+}
+
+/** Вопрос окна ([Ask]) с действием [action]; [key] — что правят (запись), при его смене вопрос закрывается. */
+@Composable
+internal fun rememberAsk(key: Any?, action: () -> Unit): Ask {
+    val ask = remember(key) { Ask() }
+    ask.action = action
+    return ask
+}
+
+/**
+ * Кнопка необратимого действия в два шага ([Ask]): «Удалить»; после нажатия — вопрос, «Да, …» и «Нет». Вопрос ([question])
+ * пишут длиннее кнопки: на месте её правого края не должно оказаться «Да…» — второй щелчок двойного удалял бы без вопроса.
+ */
+@Composable
+internal fun RowScope.TwoStepButton(ask: Ask, label: String, question: String, yes: String = "Да, удалить") {
+    val error = MaterialTheme.colorScheme.error
+    if (ask.open) {
+        Text(question, modifier = Modifier.align(Alignment.CenterVertically))
+        TextButton(onClick = ask::yes) { Text(yes, color = error) }
+        TextButton(onClick = ask::no) { Text("Нет") }
+    } else {
+        TextButton(onClick = ask::ask) { Text(label, color = error) }
     }
 }

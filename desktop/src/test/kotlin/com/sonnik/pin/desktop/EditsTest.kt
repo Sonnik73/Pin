@@ -14,8 +14,10 @@ import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Stats
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.TodayBoard
+import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -112,11 +114,17 @@ class EditsTest {
         assertEquals(null, restored.completedDay)
         assertEquals(TaskStatus.OPEN.name, restored.status)
 
-        // А если в окне что-то меняли — запись правилась, пункты не возвращаются (как после любой правки с отметки).
-        val edited = Edits.saveAndToggle(done, id, Draft.of(after, today).copy(title = "Отчёт недели"), false, today, t0 + 2000).byId.getValue(id)
-        assertEquals("Отчёт недели", edited.title)
-        assertEquals("- [ ] сводка\n- [ ] выводы", edited.body)
+        // А если в окне меняли описание — в нём уже работа над следующим повтором, пункты не возвращаются.
+        val edited = Edits.saveAndToggle(done, id, Draft.of(after, today).copy(body = "- [ ] сводка\n- [ ] выводы\n- [ ] новое"), false, today, t0 + 2000)
+            .byId.getValue(id)
+        assertEquals("- [ ] сводка\n- [ ] выводы\n- [ ] новое", edited.body)
         assertEquals(TaskStatus.OPEN.name, edited.status)
+        // Правка названия работой над описанием не считается: галочки выполненного повтора возвращаются и после неё.
+        // (Прежде любая правка с отметки двигала время записи и выключала возврат — переименование человека, важность, список.)
+        val titled = Edits.saveAndToggle(done, id, Draft.of(after, today).copy(title = "Отчёт недели"), false, today, t0 + 2000).byId.getValue(id)
+        assertEquals("Отчёт недели", titled.title)
+        assertEquals("- [x] сводка\n- [ ] выводы", titled.body)
+        assertEquals(TaskStatus.OPEN.name, titled.status)
     }
 
     @Test
@@ -552,23 +560,202 @@ class EditsTest {
     }
 
     @Test
-    fun `вторая копия Pin не запускается и просит показать окно`() {
+    fun `сообщения на экране не старше шести часов, карточки о задаче — пока запись та же`() {
+        try {
+            Alerts.items.clear()
+            val morning = Alert("Pin — сводка", "Утро").apply { shownAt = 1_000L }
+            val soon = Alert("Pin — скоро", "Завтра — день рождения").apply { shownAt = 2_000L }
+            val task = Alert("Pin — пора", "Позвонить", "t1", Alert.Kind.TASK).apply { shownAt = 1_000L }
+            Alerts.items += listOf(morning, soon, task)
+            assertEquals("ещё не пора", 0, Alerts.dropStaleInfo(now = 1_000L + Alerts.INFO_TTL_MS - 1))
+            assertEquals("сводка шести часов с экрана убрана", 1, Alerts.dropStaleInfo(now = 1_000L + Alerts.INFO_TTL_MS))
+            assertEquals(listOf(soon, task), Alerts.items.toList())
+            // Время на экране в сравнении карточек не участвует.
+            assertEquals(Alert("Pin — сводка", "Утро"), morning)
+            // Показанная снова (например, вернувшаяся из отложенных) живёт свой срок заново — с момента показа.
+            Alerts.items.clear()
+            Alerts.items += Alerts.onScreen(morning, 500_000L)
+            assertEquals(0, Alerts.dropStaleInfo(now = 500_000L + Alerts.INFO_TTL_MS - 1))
+            assertEquals(1, Alerts.dropStaleInfo(now = 500_000L + Alerts.INFO_TTL_MS))
+            assertTrue(Alerts.items.isEmpty())
+        } finally {
+            Alerts.items.clear()
+        }
+    }
+
+    @Test
+    fun `вторая копия Pin не запускается, а первая показывает окно по её просьбе`() {
         val dir = java.nio.file.Files.createTempDirectory("pin-inst").toFile()
-        val first = SingleInstance(dir)
-        assertTrue(first.acquire())
-        val second = SingleInstance(dir)
-        assertFalse(second.acquire())
-        val since = System.currentTimeMillis() - 5_000
-        second.requestShow()
-        assertTrue(first.showRequestedAfter(since) != null)
-        val seen = first.showRequestedAfter(since)!!
-        assertNull(first.showRequestedAfter(seen))
-        first.release()
-        val third = SingleInstance(dir)
-        assertTrue(third.acquire())
-        third.release()
-        // За собой убираем: иначе во временной папке остаются каталоги «pin-inst» от каждого прогона.
-        dir.deleteRecursively()
+        try {
+            val first = SingleInstance(dir)
+            assertTrue(first.acquire())
+            val second = SingleInstance(dir)
+            assertFalse(second.acquire())
+            // Вторая просит первую показать окно; первая забирает просьбу — это квитанция. Взятой второй раз не бывает.
+            second.requestShow()
+            val since = System.currentTimeMillis() - 5_000
+            assertTrue(first.takeShowRequest(since) != null)
+            assertNull("взятой просьбой не занимаются дважды", first.takeShowRequest(since))
+            // То же — вопрос «жива ли» от второй копии в трее: ответ — забрать вопрос.
+            second.ping()
+            assertTrue(File(dir, "alive.request").isFile)
+            first.takePing(since)
+            assertFalse(File(dir, "alive.request").exists())
+            // Просьба с прошлого запуска (старее момента запуска программы) — не наша: файл лежит, а окно не дёргают.
+            File(dir, "show.request").apply {
+                writeText("1")
+                setLastModified(System.currentTimeMillis() - 60_000)
+            }
+            assertNull(first.takeShowRequest(since))
+            assertTrue("устаревшую не стирают", File(dir, "show.request").isFile)
+            first.release()
+            val third = SingleInstance(dir)
+            assertTrue(third.acquire())
+            third.release()
+        } finally {
+            // За собой убираем: иначе во временной папке остаются каталоги «pin-inst» от каждого прогона.
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `замок держит не Pin, а ответа нет — вторая копия запускается сама`() {
+        val dir = java.nio.file.Files.createTempDirectory("pin-inst").toFile()
+        try {
+            // Замок держит кто-то другой (антивирус, резервное копирование): показать окно некому.
+            val channel = java.io.RandomAccessFile(File(dir, "instance.lock"), "rw").channel
+            val held = channel.tryLock()
+            assertTrue(held != null)
+            val second = SingleInstance(dir)
+            assertFalse(second.acquire())
+            second.requestShow()
+            assertFalse("ни одна копия не забрала просьбу — вторая работает сама", second.answered(300))
+            // Первая копия жива: забрала просьбу — это и есть ответ, вторая молча выходит.
+            val third = SingleInstance(dir)
+            assertFalse(third.acquire())
+            third.requestShow()
+            val first = thread(isDaemon = true) {
+                val request = File(dir, "show.request")
+                while (!request.isFile) Thread.sleep(20)
+                SingleInstance(dir).takeShowRequest(System.currentTimeMillis() - 60_000)
+            }
+            assertTrue(third.answered(5_000))
+            first.join(5_000)
+            held!!.release()
+            channel.close()
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `двойной щелчок по галочке не закрывает следующий повтор`() {
+        val (d, id) = Edits.create(data(), Draft("Зарядка", day = today, repeat = RepeatRule.Daily), t0)
+        val done = Edits.setDone(d, id, true, today, t0 + 1000)
+        assertEquals(today + 1, done.byId.getValue(id).dueDay)
+        // Второе «Выполнено» через полсекунды — тот же щелчок по галочке: следующий повтор остаётся открытым,
+        // в журнале одно выполнение.
+        assertTrue(Edits.setDone(done, id, true, today, t0 + 1500) === done)
+        assertTrue(Edits.saveAndToggle(done, id, null, true, today, t0 + 1500) === done)
+        assertEquals(today + 1, done.byId.getValue(id).dueDay)
+        assertEquals(1, done.journal.count { it.event == JournalEvent.DONE })
+        // Снятие отметки двойным щелчком не считают: «Вернуть в работу» сразу после «Выполнено» — законное действие.
+        assertEquals(TaskStatus.OPEN, Edits.setDone(done, id, false, today, t0 + 1500).byId.getValue(id).entryStatus)
+        // Через полторы секунды и позже — новое выполнение (уже следующего повтора).
+        val last = done.journal.single { it.event == JournalEvent.DONE }
+        assertFalse(Edits.doubleDone(last, last.at + Edits.DONE_REPEAT_GUARD_MS + 1))
+        assertFalse("выполнений ещё не было", Edits.doubleDone(null, t0))
+        val next = Edits.setDone(done, id, true, today + 1, last.at + Edits.DONE_REPEAT_GUARD_MS + 1)
+        assertEquals(2, next.journal.count { it.event == JournalEvent.DONE })
+        assertEquals(today + 2, next.byId.getValue(id).dueDay)
+    }
+
+    @Test
+    fun `снятие отметки оставляет одно надгробие`() {
+        // Правило кладёт в изменение и снятие, и его надгробие: второго (своего) Windows не добавляет — иначе в журнале
+        // лежали бы две одинаковые строки «-DONE» до следующего слияния.
+        val done = Edits.setDone(data(entry("1", "Задача", today - 2)), "1", true, today, t0 + 5000)
+        val back = Edits.setDone(done, "1", false, today, t0 + 6000)
+        assertEquals(listOf("-DONE"), back.journal.map { it.event })
+        assertEquals(1, roundTrip(back).journal.size)
+
+        val (withHabit, habit) = Edits.saveHabit(data(), null, "Зарядка", null, null, today, t0)
+        val marked = Edits.toggleHabit(withHabit, habit, today, today, t0 + 1000)
+        val unmarked = Edits.toggleHabit(marked, habit, today, today, t0 + 2000)
+        assertEquals(listOf("-DONE"), unmarked.journal.map { it.event })
+        assertEquals(1, roundTrip(unmarked).journal.size)
+    }
+
+    @Test
+    fun `пустое изменение — те же данные`() {
+        val seeded = Edits.seedHolidays(data(), today, t0)
+        assertTrue("праздники уже на месте — правило вернуло пустое изменение, данные не пересобираются", Edits.seedHolidays(seeded, today, t0) === seeded)
+        val done = Edits.setDone(data(entry("1", "Задача", today)), "1", true, today, t0 + 1000)
+        assertTrue("выполненное второй раз не выполняют", Edits.setDone(done, "1", true, today, t0 + 5000) === done)
+        val plain = data(entry("1", "Задача", today))
+        assertTrue("разовой нечего пропускать", Edits.skipOccurrence(plain, "1", today, t0) === plain)
+        assertTrue("будущее не отмечается", Edits.toggleHabit(plain, "1", today + 1, today, t0) === plain)
+    }
+
+    @Test
+    fun `вложения удалённых задач не занимают лимит`() {
+        var d = data(entry("1", "Удалить", today), entry("2", "Оставить", today))
+        repeat(5) { d = Edits.addAttachment(d, "1", "f$it.bin", ByteArray(10 * 1024 * 1024), t0 + it) }
+        val gone = Edits.delete(d, "1", t0 + 10)
+        assertTrue("вложения удалённой записи из памяти уходят сразу", gone.blobs.isEmpty())
+        val kept = Edits.addAttachment(gone, "2", "ещё.pdf", ByteArray(1024), t0 + 11)
+        assertEquals(1, Attachments.parse(kept.byId.getValue("2").attachments).size)
+        assertEquals(1, kept.blobs.size)
+        // Файл (или телефон) ещё держит вложения удалённой задачи: слияние и архив их не возвращают.
+        val stale = PinData(gone.entries, gone.people, gone.lists, gone.journal, d.blobs)
+        assertTrue(Edits.merge(stale, stale).blobs.isEmpty())
+        assertTrue(roundTrip(stale).blobs.isEmpty())
+    }
+
+    @Test
+    fun `одно выполнение с двух устройств остаётся в журнале одним`() {
+        val base = data(entry("1", "Задача", today - 2))
+        val mine = Edits.setDone(base, "1", true, today, t0 + 5000)
+        val theirs = Edits.setDone(base, "1", true, today, t0 + 6000)
+        val merged = Edits.merge(roundTrip(mine), roundTrip(theirs))
+        assertEquals("выполнено на двух устройствах до синхронизации — один день в «Итогах», одно выполнение в истории", 1, merged.journal.size)
+        assertEquals(t0 + 5000, merged.journal.single().at)
+        assertEquals("каким бы из двух списков ни шло слияние, остаётся раннее", merged.journal, Edits.merge(theirs, mine).journal)
+        // Разные повторы — оба выполнения на месте; «не получилось» с двух устройств — тоже одно.
+        val (d, id) = Edits.create(data(), Draft("Отчёт", day = today, repeat = RepeatRule.Daily), t0)
+        val first = Edits.setDone(d, id, true, today, t0 + 1000)
+        val second = Edits.setDone(first, id, true, today + 1, t0 + 1000 + 86_400_000L)
+        assertEquals(2, Edits.merge(second, second).journal.size)
+        val failed = Edits.fail(data(entry("2", "Разовая", today - 1)), "2", today, t0 + 1000)
+        val failedAgain = Edits.fail(data(entry("2", "Разовая", today - 1)), "2", today, t0 + 9000)
+        assertEquals(1, Edits.merge(failed, failedAgain).journal.size)
+    }
+
+    @Test
+    fun `карточка помнит запись, о которой напомнила`() {
+        val (d, id) = Edits.create(data(), Draft("Отчёт", day = today, repeat = RepeatRule.Daily), t0)
+        val e = d.byId.getValue(id)
+        val card = Alert("Pin — пора", "Отчёт", id, Alert.Kind.TASK, Alert.Stamp(e.updatedAt, e.dueDay, e.originalDay))
+        assertFalse("пока запись та же — карточка в силе", card.staleIn(d, today))
+        // Выполнили в окне: периодическая остаётся открытой на следующем повторе — выдаёт его день повтора.
+        assertTrue("«Готово» по старой карточке закрывало бы следующий повтор", card.staleIn(Edits.setDone(d, id, true, today, t0 + 1000), today))
+        assertTrue("перенесли", card.staleIn(Edits.reschedule(d, id, today + 3, t0 + 1000), today))
+        assertTrue("правили", card.staleIn(Edits.setPriority(d, id, Priority.HIGH, t0 + 1000), today))
+        assertTrue("удалили на другом устройстве", card.staleIn(Edits.delete(d, id, t0 + 1000), today))
+        assertTrue("записи нет — другой файл", card.staleIn(data(), today))
+        assertTrue("запись выключена", card.staleIn(PinData(listOf(e.copy(disabled = true)), emptyList(), emptyList(), emptyList(), emptyMap()), today))
+        // Без среза устаревшей считает только пропавшую запись.
+        assertFalse(card.copy(stamp = null).staleIn(d, today))
+        assertTrue(card.copy(stamp = null).staleIn(data(), today))
+
+        val (h, hid) = Edits.saveHabit(data(), null, "Зарядка", null, 8 * 60, today, t0)
+        val habitCard = Alert("Pin — привычка", "Зарядка", hid, Alert.Kind.HABIT, Alert.Stamp(h.byId.getValue(hid).updatedAt, today, null))
+        assertFalse(habitCard.staleIn(h, today))
+        assertTrue("отметили в окне — «Отметить» по старой карточке сняло бы отметку", habitCard.staleIn(Edits.toggleHabit(h, hid, today, today, t0 + 1000), today))
+        assertTrue("переименовали", habitCard.staleIn(Edits.saveHabit(h, hid, "Зарядка и бег", null, 8 * 60, today, t0 + 1000).first, today))
+        assertFalse("отметка другого дня не мешает", habitCard.copy(stamp = Alert.Stamp(h.byId.getValue(hid).updatedAt, today - 1, null)).staleIn(h, today))
+        // Сводка и поводы — не о задаче: им устаревать не с чего.
+        assertFalse(Alert("Pin — сводка", "Сегодня 3 задачи").staleIn(data(), today))
     }
 
     @Test

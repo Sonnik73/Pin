@@ -120,7 +120,8 @@ internal fun UpdateBanner(
     }
 }
 
+/** Открыть адрес в браузере — только https: что пришло из сети другой схемой (file:, javascript:), системе не отдают. */
 internal fun openUrl(url: String?) {
-    if (url == null) return
-    runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) }
+    val link = safeLink(url) ?: return
+    runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(link)) }
 }

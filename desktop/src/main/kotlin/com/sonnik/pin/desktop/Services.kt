@@ -15,8 +15,10 @@ import com.sonnik.pin.engine.ReleaseInfo
 import com.sonnik.pin.engine.Reminders
 import com.sonnik.pin.engine.Rollover
 import com.sonnik.pin.engine.TaskSnapshot
+import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.Updates
 import java.io.File
+import java.io.IOException
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -24,6 +26,8 @@ import java.net.http.HttpResponse
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.prefs.Preferences
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -80,8 +84,38 @@ internal fun PinData.occasionTexts(today: Long): Pair<List<String>, List<String>
  * пока Pin запущен (можно в трее). Каждое — ровно один раз: помним, до какого момента уже показали.
  */
 /** Что показать: напоминание о задаче (можно «Готово» и «Отложить»), о привычке (можно отметить) или просто сообщение. */
-data class Alert(val title: String, val text: String, val taskId: String? = null, val kind: Kind = Kind.INFO) {
+data class Alert(val title: String, val text: String, val taskId: String? = null, val kind: Kind = Kind.INFO, val stamp: Stamp? = null) {
     enum class Kind { TASK, HABIT, INFO }
+
+    /**
+     * Срез записи на момент напоминания. Пока запись та же, карточка в силе; изменилась (отмечена в окне, выполнена
+     * на телефоне, перенесена, правлена) — карточка устарела: её убирают, и кнопка по ней ничего не делает.
+     * [day] — о каком дне напоминание (у привычки этот день и отмечают; у задачи — день записи).
+     */
+    data class Stamp(val updatedAt: Long, val day: Long?, val originalDay: Long?)
+
+    /**
+     * Карточка устарела для данных [data]: записи нет (удалена на другом устройстве или файл другой), она выключена,
+     * изменилась с момента напоминания или отметка за день уже стоит. По такой «Готово» снимало бы отметку привычки
+     * или закрывало следующий повтор периодической задачи.
+     */
+    fun staleIn(data: PinData, today: Long): Boolean {
+        val id = taskId ?: return false
+        val e = data.byId[id]
+        if (e == null || e.deleted || e.disabled) return true
+        val s = stamp ?: return false
+        if (e.updatedAt != s.updatedAt) return true
+        return when (kind) {
+            // Отметили в окне или на телефоне — напоминать больше не о чем.
+            Kind.HABIT -> s.day in data.habitDays[id].orEmpty()
+            // После выполнения периодическая остаётся открытой — на следующем повторе: день повтора и выдаёт перемену.
+            Kind.TASK -> e.entryStatus != TaskStatus.OPEN || e.dueDay != s.day || e.originalDay != s.originalDay
+            Kind.INFO -> false
+        }
+    }
+
+    /** Когда карточка встала на экран (обновляется, когда её показывают снова); в сравнении карточек не участвует. */
+    var shownAt: Long = System.currentTimeMillis()
 }
 
 object DesktopReminders {
@@ -120,12 +154,18 @@ object DesktopReminders {
         val result = ArrayList<Alert>()
         for (r in Reminders.due(data.openSnapshots(today), last, now, zone, boundary)) {
             val notice = Reminders.noticeText(r.before, data.byId[r.taskId]?.timeMinutes)
-            result += Alert(notice?.let { "Pin · $it" } ?: "Pin — пора", r.title, r.taskId, Alert.Kind.TASK)
+            val e = data.byId[r.taskId]
+            result += Alert(notice?.let { "Pin · $it" } ?: "Pin — пора", r.title, r.taskId, Alert.Kind.TASK, e?.let { Alert.Stamp(it.updatedAt, it.dueDay, it.originalDay) })
         }
         if (com.sonnik.pin.engine.Feature.HABITS.on()) {
             val alarms = data.entries.filter { !it.deleted && !it.disabled && it.entryType == EntryType.HABIT && it.timeMinutes != null }
                 .map { HabitAlarm(data.habitInfo(it, today), it.title, it.timeMinutes!!) }
-            for (r in Reminders.habitsDue(alarms, today, last, now, zone, boundary)) result += Alert("Pin — привычка", r.title, r.taskId, Alert.Kind.HABIT)
+            for (r in Reminders.habitsDue(alarms, today, last, now, zone, boundary)) {
+                val habit = data.byId[r.taskId]
+                // День напоминания: за него и ставят отметку — карточка о вчера не должна отмечать сегодня.
+                val day = (today - 1..today + 1).firstOrNull { d -> habit?.timeMinutes?.let { Reminders.dayAt(d, it, zone, boundary) == r.at } == true } ?: today
+                result += Alert("Pin — привычка", r.title, r.taskId, Alert.Kind.HABIT, habit?.let { Alert.Stamp(it.updatedAt, day, null) })
+            }
         }
         // Важные даты «каждый год/месяц/неделю» — утром, в то же время, что и сводка.
         val lastMoments = prefs.getLong("moments_last_day", Long.MIN_VALUE)
@@ -221,39 +261,86 @@ object Autostart {
     }
 }
 
-/** Проверка новой версии на GitHub (как на телефоне: не чаще раза в 6 часов, выключается). */
+/**
+ * Проверка новой версии на GitHub (как на телефоне: не чаще раза в 6 часов, выключается). Об общей папке
+ * (сосед положил туда установщик новее) спрашиваем GitHub сразу — но один раз на каждый такой файл.
+ */
 object UpdateCheck {
     var enabled by mutableStateOf(prefs.getBoolean("updates_enabled", true))
         private set
     var available by mutableStateOf<ReleaseInfo?>(null)
         private set
-    /** Ссылка на установщик .msi из выпуска. */
-    var msiUrl by mutableStateOf<String?>(null)
+
+    /** Последняя проверка не достучалась до GitHub (нет сети, таймаут): «Проверить сейчас» скажет об этом, а не «у вас последняя версия». */
+    var failed by mutableStateOf(false)
         private set
+
+    /** Версия, которую пропустили: автоматические проверки её не предлагают, ручная проверка — показывает и предупреждает. */
+    val skipped: String? get() = prefs.get("updates_skipped", null)
+
+    /** Установщик того выпуска, что в [available]: ссылка, сумма и размер из одного ответа GitHub. */
+    internal var installer: InstallerLink? = null
+        private set
+
+    /** Ссылка на установщик .msi из выпуска — только пока тот же выпуск в [available]. */
+    val msiUrl: String? get() = installer?.ofRelease(available?.version)?.url
+
     /** Сумма установщика (sha256) из выпуска — по ней сверяем файл, даже взятый из общей папки в сети. */
-    var msiDigest by mutableStateOf<String?>(null)
-        private set
+    val msiDigest: String? get() = installer?.ofRelease(available?.version)?.digest
+
+    /** Ожидаемый размер установщика из выпуска (для [available]). */
+    internal val msiBytes: Long? get() = installer?.ofRelease(available?.version)?.bytes
 
     /** Не получилось связаться с GitHub — следующая попытка не раньше чем через это время. */
     private const val FAILED_RETRY_MS = 5 * 60 * 1000L
+
+    /** Сколько ждать ответ GitHub целиком (с телом). */
+    private const val BODY_TIMEOUT_SECONDS = 20L
+
+    /** Ответ GitHub больше этого — не JSON, а беда. */
+    private const val MAX_BODY_BYTES = 1024 * 1024
+
+    /** Установщик качаем только с GitHub: адрес из ответа должен быть https и вести на домен GitHub. */
+    private val GITHUB_HOSTS = setOf("github.com", "githubusercontent.com")
 
     fun switch(on: Boolean) {
         enabled = on
         prefs.putBoolean("updates_enabled", on)
         flush()
-        if (!on) available = null
+        if (!on) withdraw()
     }
 
     fun skip() {
         available?.let { prefs.put("updates_skipped", it.version) }
         flush()
+        withdraw()
+    }
+
+    /** Выпуск больше не предлагают: плашку и его установщик убираем, пока GitHub не предложит снова. */
+    private fun withdraw() {
         available = null
+        installer = null
+    }
+
+    /** Что последний раз видели в общей папке: установщик новее нашей версии (имя, размер и время). */
+    private var lanSeen: String? = prefs.get("updates_lan_seen", null)
+
+    /** Установщик новее нашей версии в общей папке [folder], который ещё не видели (след: имя, размер и время); null — нового нет. */
+    private fun lanNews(folder: File): String? =
+        runCatching { UpdateFiles(Updater.dir(), folder).sharedNews(APP_VERSION, lanSeen) }.getOrNull()
+
+    /** Запомнить, что об этом файле из общей папки GitHub уже спросили. */
+    private fun sawLan(stamp: String) {
+        lanSeen = stamp
+        prefs.put("updates_lan_seen", stamp)
+        flush()
     }
 
     /**
-     * Проверить, если пора (или [force]); вызывать не на главном потоке. Возвращает новую версию, если она появилась.
-     * В [lanFolder] — общая папка обновлений: если соседний компьютер уже положил туда установщик новее нашей версии,
-     * спрашиваем GitHub сразу, не дожидаясь своих 6 часов.
+     * Проверить, если пора (или [force]); вызывать не на главном потоке. Возвращает новую версию, когда она появилась
+     * впервые (при [force] — всегда, если она есть): по возвращённому значению показывают уведомление.
+     * В [lanFolder] — общая папка обновлений: если соседний компьютер положил туда установщик новее нашей версии,
+     * спрашиваем GitHub сразу, не дожидаясь своих 6 часов — один раз на каждый такой файл.
      */
     fun check(force: Boolean = false, lanFolder: File? = null): ReleaseInfo? {
         if (!enabled && !force) return null
@@ -261,18 +348,27 @@ object UpdateCheck {
         // GitHub молчит — не спрашивать его каждую минуту, пока он не очнётся.
         if (!force && now - prefs.getLong("updates_failed", 0L) < FAILED_RETRY_MS) return null
         val due = force || Updates.isDue(prefs.getLong("updates_last", 0L), now)
-        val byLan = !force && !due && lanFolder != null && UpdateFiles(Updater.dir(), lanFolder).sharedHasNewer(APP_VERSION)
-        if (!due && !byLan) return null
-        val release = runCatching { fetch() }.getOrNull()
+        val news = if (!force && !due) lanFolder?.let(::lanNews) else null
+        if (!due && news == null) return null
+        val release = runCatching { fetch() }.fold({ failed = false; it }, { failed = true; null })
         if (release == null) {
             if (!force) prefs.putLong("updates_failed", now)
             flush()
             return null
         }
+        // Спрошено удачно — этого файла в общей папке больше не боимся; не удалось — спросим снова, когда GitHub вернётся.
+        news?.let(::sawLan)
         prefs.putLong("updates_last", now)
         flush()
         val skipped = if (force) null else prefs.get("updates_skipped", null)
-        return if (Updates.shouldOffer(release, APP_VERSION, skipped)) release.also { available = it } else null
+        if (!Updates.shouldOffer(release, APP_VERSION, skipped)) {
+            withdraw()
+            return null
+        }
+        val fresh = available?.version != release.version
+        available = release
+        // Рассказать о новой версии — один раз: пока установщик лежит в общей папке, каждую минуту того же не повторяют.
+        return if (force || fresh) release else null
     }
 
     private fun fetch(): ReleaseInfo {
@@ -282,22 +378,59 @@ object UpdateCheck {
             .header("User-Agent", "Pin-Windows/$APP_VERSION")
             .timeout(Duration.ofSeconds(15))
             .build()
-        val body = client.send(request, HttpResponse.BodyHandlers.ofString()).body()
-        val o = Json.parseToJsonElement(body).jsonObject
+        // Таймаут запроса в JDK покрывает только заголовки: тело читаем целиком и с потолком времени, иначе зависшее
+        // тело держало бы минутный цикл проверки до перезапуска.
+        val pending = client.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray())
+        val response = try {
+            pending.get(BODY_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        } catch (e: TimeoutException) {
+            pending.cancel(true)
+            throw IOException("GitHub прислал не всё за $BODY_TIMEOUT_SECONDS секунд")
+        }
+        if (response.statusCode() != 200) throw IOException("GitHub ответил кодом ${response.statusCode()}")
+        val body = response.body()
+        if (body.size > MAX_BODY_BYTES) throw IOException("ответ GitHub больше мегабайта")
+        val o = Json.parseToJsonElement(body.toString(Charsets.UTF_8)).jsonObject
         val assets = o["assets"]?.jsonArray.orEmpty().map { it.jsonObject }
         val msi = assets.firstOrNull { it["name"]?.jsonPrimitive?.content.orEmpty().endsWith(".msi", ignoreCase = true) }
-        msiUrl = msi?.get("browser_download_url")?.jsonPrimitive?.content
-        msiDigest = msi?.get("digest")?.jsonPrimitive?.content
+        // Ссылка и сумма установщика — из этого же ответа, что и выпуск: так они не смешиваются с прежним выпуском.
+        installer = InstallerLink(
+            version = o["tag_name"]!!.jsonPrimitive.content,
+            url = msi?.get("browser_download_url")?.jsonPrimitive?.content.let { safeLink(it, GITHUB_HOSTS) },
+            digest = msi?.get("digest")?.jsonPrimitive?.content,
+            bytes = msi?.get("size")?.jsonPrimitive?.longOrNull,
+        )
         val published = o["published_at"]?.jsonPrimitive?.content?.let {
             runCatching { Instant.parse(it).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay() }.getOrNull()
         }
         return ReleaseInfo(
             version = o["tag_name"]!!.jsonPrimitive.content,
-            pageUrl = o["html_url"]?.jsonPrimitive?.content ?: "https://github.com/Sonnik73/Pin/releases/latest",
+            // Открывать в браузере можно только https-адрес: что пришло бы другой схемой — не наша забота угадывать.
+            pageUrl = safeLink(o["html_url"]?.jsonPrimitive?.content) ?: "https://github.com/Sonnik73/Pin/releases/latest",
             apkUrl = null,
             notes = Updates.cleanNotes(o["body"]?.jsonPrimitive?.content.orEmpty()),
             publishedDay = published,
             apkBytes = msi?.get("size")?.jsonPrimitive?.longOrNull,
         )
     }
+}
+
+/** Установщик выпуска: ссылка, сумма и размер из одного ответа GitHub. */
+internal data class InstallerLink(val version: String, val url: String?, val digest: String?, val bytes: Long?) {
+    /**
+     * Себя — только пока тот же выпуск в [version] (какой сейчас в [UpdateCheck.available]). Выпуск сменился на более
+     * старый, а установщик прежнего ещё не скачан: с новой ссылкой и новой суммой он лёг бы на диск под чужим именем.
+     */
+    fun ofRelease(version: String?): InstallerLink? = takeIf { version == this.version }
+}
+
+/**
+ * Адрес из чужого ответа открывают или качают, только если это https. С [hosts] — ещё и на одном из этих доменов
+ * (сам домен или его поддомен). null — адресу не место в программе.
+ */
+internal fun safeLink(url: String?, hosts: Set<String>? = null): String? {
+    val u = url?.trim()?.takeIf { it.isNotEmpty() }?.let { runCatching { URI(it) }.getOrNull() } ?: return null
+    if (!"https".equals(u.scheme, ignoreCase = true) || u.host.isNullOrBlank()) return null
+    if (hosts != null && u.host.lowercase().let { h -> hosts.none { h == it || h.endsWith(".$it") } }) return null
+    return u.toString()
 }

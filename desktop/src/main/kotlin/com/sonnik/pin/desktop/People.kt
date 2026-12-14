@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,10 +46,15 @@ import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.GiftStatus
+import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.RepeatRule
+import com.sonnik.pin.engine.RuText
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // ---------- Люди ----------
 
@@ -117,17 +123,31 @@ internal fun PeoplePane(
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
             PaneHeader("Люди", "Дни рождения — ближайшие сверху", "Человек") { creating = true }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
-                OutlinedButton(onClick = {
-                    val file = pickFile("Добавить людей из файла (.zip, .vcf, .txt)") ?: return@OutlinedButton
-                    val parsed = runCatching { com.sonnik.pin.engine.PeopleFile.parse(file.readBytes(), LocalDate.ofEpochDay(today).year) }.getOrNull()
-                    if (parsed == null || parsed.people.isEmpty()) {
-                        notice = "В файле не нашлось людей. Подойдёт .zip или .vcf из «Поделиться людьми», .vcf из контактов " +
-                            "или .txt, где на каждой строке имя и дата: «Аня 10.11.1997»."
-                    } else {
-                        notice = null
-                        importing = parsed
-                    }
-                }) { Text("Импорт из файла…") }
+                val scope = rememberCoroutineScope()
+                // Файл читается и разбирается в фоне: раньше выбранный файл целиком читался в обработчике щелчка, и большое
+                // окно висело на время чтения. Размер проверяется до чтения ([readPeopleFile]).
+                var reading by remember { mutableStateOf(false) }
+                OutlinedButton(
+                    enabled = !reading,
+                    onClick = {
+                        val file = pickFile("Добавить людей из файла (.zip, .vcf, .txt)") ?: return@OutlinedButton
+                        reading = true
+                        scope.launch {
+                            val read = withContext(Dispatchers.IO) { readPeopleFile(file, LocalDate.ofEpochDay(today).year) }
+                            reading = false
+                            when (read) {
+                                is PeopleFileRead.Read -> if (read.result.people.isEmpty()) {
+                                    notice = NO_PEOPLE_IN_FILE
+                                } else {
+                                    notice = null
+                                    importing = read.result
+                                }
+                                PeopleFileRead.TooBig -> notice = "Файл больше ${MAX_PEOPLE_FILE_MB} МБ — в нём точно не только люди. Подойдёт .zip или .vcf из «Поделиться людьми»."
+                                PeopleFileRead.Failed -> notice = "Не удалось прочитать файл «${file.name}». Подойдёт .zip или .vcf из «Поделиться людьми», .vcf из контактов или .txt с именем и датой в строке."
+                            }
+                        }
+                    },
+                ) { Text(if (reading) "Читаю файл…" else "Импорт из файла…") }
                 if (rows.isNotEmpty()) OutlinedButton(onClick = { sharing = true }) { Text("Поделиться…") }
             }
             notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(bottom = 8.dp)) }
@@ -143,7 +163,7 @@ internal fun PeoplePane(
                             Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(row.person.name.take(1).uppercase(), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleMedium)
+                            Text(initialOf(row.person.name), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleMedium)
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
@@ -164,7 +184,7 @@ internal fun PeoplePane(
                             val left = d - today
                             if (left <= 7) {
                                 Text(
-                                    if (left == 0L) "сегодня" else "через $left дн.",
+                                    if (left == 0L) "сегодня" else "через $left ${RuText.plural(left, "день", "дня", "дней")}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -208,14 +228,16 @@ internal fun PeoplePane(
             PersonContent(
                 data, id, today,
                 onSave = { name, relation, note, birthday, remind ->
-                    store.commit { Edits.savePerson(it, id, name, relation, note, birthday, remind, today, System.currentTimeMillis()).first }
-                    creating = false
-                    editing = null
+                    // Записи уже нет (удалили на другом устройстве) — окно не закрывают: набранное ещё можно забрать.
+                    if (store.commitEditOrNotice(id) { Edits.savePerson(it, id, name, relation, note, birthday, remind, today, System.currentTimeMillis()).first }) {
+                        creating = false
+                        editing = null
+                    }
                 },
                 onDelete = { pid -> store.commit { Edits.deletePerson(it, pid, System.currentTimeMillis()) }; editing = null },
                 onClose = { creating = false; editing = null },
-                onSaveGift = { gid, gift -> store.commit { Edits.saveGift(it, gid, gift, System.currentTimeMillis()).first } },
-                onGiftStatus = { gid, status -> store.commit { Edits.setGiftStatus(it, gid, status, System.currentTimeMillis()) } },
+                onSaveGift = { gid, gift -> store.commitEdit(gid) { Edits.saveGift(it, gid, gift, System.currentTimeMillis()).first } },
+                onGiftStatus = { gid, status -> store.commitEdit(gid) { Edits.setGiftStatus(it, gid, status, System.currentTimeMillis()) } },
                 onDeleteGift = { gid -> store.commit { Edits.delete(it, gid, System.currentTimeMillis()) } },
                 onOpenTasks = { id?.let(onOpenTasks) },
                 onPrintTasks = { id -> actions.printPerson(id) },
@@ -225,15 +247,71 @@ internal fun PeoplePane(
     }
 }
 
-/** «29.11.1975» или «29.11» → день рождения. */
+/** Что сказано, когда в выбранном файле не нашлось людей. */
+internal const val NO_PEOPLE_IN_FILE =
+    "В файле не нашлось людей. Подойдёт .zip или .vcf из «Поделиться людьми», .vcf из контактов " +
+        "или .txt, где на каждой строке имя и дата: «Аня 10.11.1997»."
+
+/** Файл людей больше этого не читается: людям столько не нужно, а память и время — общие. */
+internal const val MAX_PEOPLE_FILE_BYTES = 64L * 1024 * 1024
+internal const val MAX_PEOPLE_FILE_MB = 64
+
+/** Прочитанный файл людей: [Read] — люди и пропущенные строки; иначе — почему не получилось. */
+internal sealed interface PeopleFileRead {
+    data class Read(val result: com.sonnik.pin.engine.BirthdayText.Result) : PeopleFileRead
+    data object TooBig : PeopleFileRead
+    data object Failed : PeopleFileRead
+}
+
+/**
+ * Прочитать файл людей (.zip с .vcf/.txt, .vcf, .txt): размер проверяется до чтения, ошибка чтения и разбора — [PeopleFileRead.Failed],
+ * а не падение. Читает диск и разбирает весь файл — вызывать не в главном потоке интерфейса.
+ */
+internal fun readPeopleFile(file: java.io.File, year: Int, maxBytes: Long = MAX_PEOPLE_FILE_BYTES): PeopleFileRead {
+    if (file.length() > maxBytes) return PeopleFileRead.TooBig
+    val parsed = runCatching { com.sonnik.pin.engine.PeopleFile.parse(file.readBytes(), year) }.getOrNull() ?: return PeopleFileRead.Failed
+    return PeopleFileRead.Read(parsed)
+}
+
+/** Первая буква имени — целым знаком: эмодзи и редкие буквы занимают две ячейки UTF-16, и половина давала битый значок в кружке. */
+internal fun initialOf(name: String): String {
+    if (name.isEmpty()) return ""
+    return String(Character.toChars(name.codePointAt(0))).uppercase()
+}
+
+/** «29.11.1975» или «29.11» → день рождения; год — четыре цифры из диапазона [RuText.MIN_YEAR]..[RuText.MAX_YEAR]. */
 internal fun parseBirthday(text: String): RecordEdits.Birthday? {
     val m = Regex("""^\s*(\d{1,2})[./-](\d{1,2})(?:[./-](\d{4}))?\s*$""").matchEntire(text) ?: return null
     val d = m.groupValues[1].toInt()
     val mo = m.groupValues[2].toInt()
     val y = m.groupValues[3].toIntOrNull()
+    if (y != null && !RuText.yearAllowed(y)) return null
     // 29 февраля проверяем на високосном годе.
     val ok = runCatching { LocalDate.of(y ?: 2024, mo, d) }.isSuccess
     return if (ok) RecordEdits.Birthday(mo, d, y) else null
+}
+
+/** Дни напоминания из поля («7, 1»): null — всё разобралось (пусто — не напоминать), иначе текст ошибки. Раньше «за неделю»
+ *  и «100» отбрасывались молча — напоминаний не было вовсе, а поле выглядело принятым. */
+internal fun remindDaysProblem(text: String): String? {
+    val parts = text.split(',', ' ', ';').map(String::trim).filter(String::isNotEmpty)
+    val bad = parts.any { it.toIntOrNull()?.let { n -> n in 1..60 } != true }
+    return if (bad) "Напомнить за — числа от 1 до 60 через запятую, например 7, 1" else null
+}
+
+/** «Человек» карточка: проверка полей — null — всё верно, иначе текст ошибки. */
+internal fun personProblem(
+    name: String,
+    dateText: String,
+    birthday: RecordEdits.Birthday?,
+    remindText: String,
+    /** Нынешний год — день рождения в будущем не принимается. */
+    year: Int,
+): String? = when {
+    Markdown.nameProblem(name) != null -> Markdown.nameProblem(name)
+    dateText.isNotBlank() && birthday == null -> "День рождения — в виде 29.11.1975 или 29.11"
+    birthday?.year?.let { it > year } == true -> "Год рождения позже нынешнего — проверьте дату"
+    else -> remindDaysProblem(remindText)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -269,22 +347,38 @@ internal fun PersonContent(
     var remind by remember(id) { mutableStateOf(Occasions.parseRemindDays(remindOld ?: "7,1").joinToString(", ")) }
     var error by remember(id) { mutableStateOf<String?>(null) }
     val parsed = if (date.isBlank()) null else parseBirthday(date)
+    val remindDays = Occasions.parseRemindDays(remind)
+    val year = LocalDate.ofEpochDay(today).year
+    val nameProblem = Markdown.nameProblem(name)
+    // «Сохранить» недоступен, пока ничего не менялось: пустое сохранение переписывало человека, его день рождения и весь файл.
+    // Дни напоминания сверяются, только когда день рождения есть: без него они никуда не записываются.
+    val unchanged = person != null && person.name == name.trim() && person.relation == Relation.key(relation) && person.note == note &&
+        birthday == parsed && (parsed == null || remindOld == Occasions.formatRemindDays(remindDays))
+    // Удаление человека — в два шага: уходят его день рождения и все подарки, отмены в Windows-версии нет.
+    val askDelete = rememberAsk(id) { person?.let { onDelete(it.id) } }
 
     DialogBody(
         buttons = {
-            if (person != null) TextButton(onClick = { onDelete(person.id) }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            if (person != null) TwoStepButton(askDelete, "Удалить", "Удалить человека?")
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = onClose) { Text("Отмена") }
-            Button(onClick = {
-                when {
-                    name.isBlank() -> error = "Напишите имя"
-                    date.isNotBlank() && parsed == null -> error = "День рождения — в виде 29.11.1975 или 29.11"
-                    else -> onSave(name, relation, note, parsed, Occasions.parseRemindDays(remind))
-                }
+            // Ошибка проверки показывается по нажатию — строкой над кнопками, всегда на виду (раньше она была в конце полей,
+            // за нижней кромкой окна).
+            Button(enabled = !unchanged, onClick = {
+                val problem = personProblem(name, date, parsed, remind, year)
+                if (problem != null) error = problem else onSave(name, relation, note, parsed, remindDays)
             }) { Text("Сохранить") }
         },
+        error = error,
     ) {
-        OutlinedTextField(name, { name = it; error = null }, label = { Text("Имя") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            name, { name = it; error = null },
+            label = { Text("Имя") }, textStyle = fieldTextStyle, singleLine = true,
+            // Имя со знаками «[ ] |» — ошибка сразу: из него не собрать упоминание «[[Имя]]», и поручения молча не работали.
+            // Пустое — после неудачного «Сохранить».
+            isError = nameProblem != null && (error != null || name.isNotBlank()),
+            modifier = Modifier.fillMaxWidth(),
+        )
         FieldLabel("Кто это")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             (Relation.entries.map { it.name to it.title } + Relation.customOf(data.people.map { it.relation }).map { it to it }).forEach { (key, title) ->
@@ -304,18 +398,20 @@ internal fun PersonContent(
             label = { Text("День рождения") },
             textStyle = fieldTextStyle,
             singleLine = true,
-            isError = date.isNotBlank() && parsed == null,
+            isError = date.isNotBlank() && (parsed == null || parsed.year?.let { it > year } == true),
             supportingText = {
                 Text(parsed?.let { Occasions.nextBirthdayText(it.month, it.day, it.year, today) } ?: "29.11.1975, год можно не писать")
             },
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
-            remind, { remind = it },
+            remind, { remind = it; error = null },
             label = { Text("Напомнить за, дней") },
             textStyle = fieldTextStyle,
             singleLine = true,
-            supportingText = { Text("через запятую, например 7, 1") },
+            // «за неделю» и «100» раньше отбрасывались молча — напоминаний не было вовсе.
+            isError = remindDaysProblem(remind) != null,
+            supportingText = { Text("числа от 1 до 60 через запятую, например 7, 1; пусто — не напоминать") },
             modifier = Modifier.fillMaxWidth(),
         )
         // Задачи — над заметкой: вход в список виден, как только открылась карточка, каким бы длинным ни был текст заметки.
@@ -331,7 +427,6 @@ internal fun PersonContent(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
         OutlinedTextField(note, { note = it }, label = { Text("Заметка: что любит, размеры…") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (person != null) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -391,17 +486,21 @@ internal fun GiftContent(data: PinData, person: PersonEntity, id: String?, onSav
     var price by remember(id) { mutableStateOf(gift?.price ?: "") }
     var link by remember(id) { mutableStateOf(gift?.link ?: "") }
     var occasion by remember(id) { mutableStateOf(gift?.occasionId ?: birthday?.id) }
+    // «Сохранить» недоступен, пока ничего не менялось: пустое сохранение переписывало запись и весь файл.
+    val unchanged = gift != null && gift.title == title.trim() && gift.price == price.trim().ifEmpty { null } && gift.link == link.trim().ifEmpty { null } &&
+        gift.occasionId == occasion
+    val askDelete = rememberAsk(id) { onDelete() }
     val occasions = buildList {
         birthday?.let { add(it.id to "День рождения") }
         data.entries.filter { it.entryType == EntryType.HOLIDAY && !it.disabled && !it.deleted }.sortedBy { it.dueDay }.forEach { add(it.id to it.title) }
     }
     DialogBody(
         buttons = {
-            if (gift != null) TextButton(onClick = onDelete) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            if (gift != null) TwoStepButton(askDelete, "Удалить", "Удалить подарок?")
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = onClose) { Text("Отмена") }
             Button(
-                enabled = title.isNotBlank(),
+                enabled = title.isNotBlank() && !unchanged,
                 onClick = { onSave(RecordEdits.GiftDraft(title, person.id, occasion, price, link, GiftStatus.parse(gift?.giftStatus), gift?.body ?: "")) },
             ) { Text("Сохранить") }
         },

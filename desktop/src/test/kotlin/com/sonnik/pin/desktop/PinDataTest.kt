@@ -16,6 +16,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -60,15 +61,49 @@ class PinDataTest {
         assertEquals("Дом", data.listsById.getValue("lh").name)
     }
 
+    /** Где начинается последний элемент архива — заголовок «PK\u0003\u0004». */
+    private fun lastEntryAt(bytes: ByteArray): Int = (bytes.size - 4 downTo 1).first {
+        bytes[it] == 0x50.toByte() && bytes[it + 1] == 0x4b.toByte() && bytes[it + 2] == 0x03.toByte() && bytes[it + 3] == 0x04.toByte()
+    }
+
     @Test
-    fun `оборванный архив — ошибка, пустой файл — пустые данные`() {
+    fun `оборванный архив и пустой файл — ошибка, а пустой Pin — это 22 байта, не нулевой файл`() {
         val bytes = zip(listOf(entry("1", "Первая", today), entry("2", "Вторая", today)))
-        val cut = (bytes.size - 4 downTo 1).first {
-            bytes[it] == 0x50.toByte() && bytes[it + 1] == 0x4b.toByte() && bytes[it + 2] == 0x03.toByte() && bytes[it + 3] == 0x04.toByte()
-        }
-        assertTrue(runCatching { PinData.read(bytes.copyOf(cut), zone) }.exceptionOrNull() is java.io.IOException)
-        assertTrue(PinData.read(ByteArray(0), zone).entries.isEmpty())
+        assertTrue(runCatching { PinData.read(bytes.copyOf(bytes.size / 2), zone) }.exceptionOrNull() is java.io.IOException)
+        // Прежнее правило — «пустой файл читается как пустой Pin» — губило последнюю копию данных: нулевой файл на флешке
+        // или в папке Диска считался законным пустым Pin, и данные на экране заменялись пустотой.
+        val empty = runCatching { PinData.read(ByteArray(0), zone) }.exceptionOrNull()
+        assertTrue("пустой файл — испорченный архив, а не пустой Pin", empty is java.io.IOException)
+        assertTrue(empty!!.message.orEmpty().contains("пуст"))
+        val mine = Edits.toBytes(PinData.EMPTY, zone)
+        assertTrue("свой пустой архив — не нулевой файл: в нём запись «конец каталога»", mine.size >= 22)
+        assertTrue(PinData.read(mine, zone).entries.isEmpty())
         assertEquals(2, PinData.read(bytes, zone).entries.size)
+    }
+
+    @Test
+    fun `из испорченного архива читается то, что лежало до обрыва`() {
+        // Записи в архиве идут по дням: «Новая» (вчера), «Первая» (сегодня), «Вторая» (завтра). Обрыв — на последней.
+        val entries = listOf(entry("3", "Новая", today - 1), entry("1", "Первая", today), entry("2", "Вторая", today + 1))
+        val whole = zip(entries)
+        val cut = whole.copyOf(lastEntryAt(whole))
+        assertTrue("такой архив целиком не читается", runCatching { PinData.read(cut, zone) }.isFailure)
+        val saved = PinData.salvage(cut, zone)!!
+        // Целые элементы — по порядку до первого повреждённого; сам повреждённый отбрасывается.
+        assertEquals(setOf("Новая", "Первая"), saved.entries.map { it.title }.toSet())
+        assertNull("пустому файлу спасать нечего", PinData.salvage(ByteArray(0), zone))
+        assertNull("мусору — тоже", PinData.salvage(byteArrayOf(1, 2, 3, 4, 5), zone))
+
+        // Вложения лежат в архиве после файлов записей: обрыв на вложении не трогает записи.
+        val bill = entry("a", "Счёт", today).copy(attachments = "a1b2c3d4/Счёт.pdf")
+        val blob = "attachments/a1b2c3d4/Счёт.pdf" to byteArrayOf(7, 8)
+        val withBlob = zip(entries + bill, blobs = listOf(blob))
+        val inBlob = withBlob.copyOf(lastEntryAt(withBlob) + 60)
+        val kept = PinData.salvage(inBlob, zone)!!
+        assertEquals("все записи целы", 4, kept.entries.size)
+        assertTrue("недокачанное вложение не выдаётся за целое", kept.blobs.isEmpty())
+        val all = PinData.salvage(withBlob, zone)!!
+        assertTrue(all.blob(com.sonnik.pin.engine.Attachments.parse(all.byId.getValue("a").attachments).single())!!.contentEquals(byteArrayOf(7, 8)))
     }
 
     @Test

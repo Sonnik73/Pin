@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.engine.CalendarEvent
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.MarkKind
@@ -52,6 +53,12 @@ import java.util.Locale
 
 private val RU = Locale.forLanguageTag("ru")
 // ---------- Календарь ----------
+
+/** День, который выбирают, листая месяцы: в месяце с сегодняшним днём — сегодня, в другом — его первое число. */
+internal fun monthPickDay(first: LocalDate, today: Long): Long {
+    val t = LocalDate.ofEpochDay(today)
+    return if (t.year == first.year && t.month == first.month) today else first.toEpochDay()
+}
 
 @Composable
 internal fun CalendarPane(data: PinData, today: Long) {
@@ -67,8 +74,10 @@ internal fun CalendarPane(data: PinData, today: Long) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(monthTitle(first), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = { month = LocalDate.ofEpochDay(today).withDayOfMonth(1); selected = today }) { Text("Сегодня") }
-                IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Предыдущий месяц") }
-                IconButton(onClick = { month = month.plusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Следующий месяц") }
+                // Листая месяцы, выбирают день в новом месяце: иначе выбранный оставался в прежнем (за сеткой), а панель
+                // справа продолжала показывать его задачи.
+                IconButton(onClick = { month = month.minusMonths(1); selected = monthPickDay(month, today) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Предыдущий месяц") }
+                IconButton(onClick = { month = month.plusMonths(1); selected = monthPickDay(month, today) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Следующий месяц") }
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth()) {
@@ -190,8 +199,21 @@ internal fun DayDetails(data: PinData, day: Long, today: Long, events: List<Cale
                 val rel = RuText.relativeDay(day, today)
                 if (day - today in -1L..2L) Text(rel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val actions = LocalActions.current
-                TextButton(onClick = { actions.add(maxOf(day, today)) }, modifier = Modifier.padding(top = 4.dp)) {
-                    Text(if (day < today) "+ Задача на сегодня" else "+ Задача на этот день")
+                // Задачи этого дня — окном списка, строками «Сегодня» (как на телефоне): так с Windows открываются и записи
+                // дня, и раздел «Будущие повторы». Счётчик — тем же правилом, что раскладывает список ([EntryList.rows]).
+                val tasks = remember(data, day, today) {
+                    EntryList(EntryList.Kind.DAY, day.toString()).rows(data.entries, today) { Edits.rolled(it, today) }.size
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { actions.add(maxOf(day, today)) }, modifier = Modifier.padding(top = 4.dp)) {
+                        Text(if (day < today) "+ Задача на сегодня" else "+ Задача на этот день")
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (tasks > 0) {
+                        TextButton(onClick = { actions.openEntryList(EntryList(EntryList.Kind.DAY, day.toString())) }, modifier = Modifier.padding(top = 4.dp)) {
+                            Text("Задачи · $tasks →")
+                        }
+                    }
                 }
             }
             items(events) { ev -> Text(eventText(ev), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary) }

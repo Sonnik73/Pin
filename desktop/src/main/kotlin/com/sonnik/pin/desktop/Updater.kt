@@ -53,55 +53,99 @@ class UpdateFiles(private val local: File, private val shared: File?) {
     /** Сумма GitHub в чистом виде («sha256:…» → 64 знака); null — суммы нет или она непохожа на сумму. */
     fun digestOf(digest: String?): String? = digest?.lowercase()?.removePrefix("sha256:")?.takeIf { it.length == 64 }
 
-    /** Сверить файл с суммой GitHub. Суммы нет — файл не верен. */
-    fun isVerified(file: File, digest: String?): Boolean {
+    /** Новее ли версия [a], чем [b]; имя с числом больше Int и прочее непонятное — не версия, не новее. */
+    internal fun isNewer(a: String, b: String): Boolean = runCatching { Updates.isNewer(a, b) }.getOrDefault(false)
+
+    /**
+     * Сверить файл с суммой GitHub. Суммы нет или размер не тот — файл не верен, и его не читают. Ожидаемый размер
+     * ([bytes]) GitHub назвал: файл другого размера отвергаем сразу, не читая по сети гигабайты; не назвал — верим
+     * только не больше [MAX_INSTALLER_BYTES]. Пока просят [cancelled] или чтение длится дольше [HASH_LIMIT_MS] — не верен.
+     */
+    fun isVerified(file: File, digest: String?, bytes: Long? = null, cancelled: () -> Boolean = { false }): Boolean {
         val sum = digestOf(digest) ?: return false
-        return file.isFile && file.length() > 0 && sha256(file) == sum
+        if (!file.isFile) return false
+        val size = file.length()
+        if (size <= 0 || (bytes != null && size != bytes) || size > MAX_INSTALLER_BYTES) return false
+        return sha256(file, sum, cancelled)
     }
 
     /**
      * Готовый установщик версии [version]: сначала свой, затем из общей папки; нет ни там, ни там — качает ([download] пишет
-     * во временное имя), и, сверив, кладёт под настоящим и делится копией с общей папкой. null — суммы нет, скачать не удалось
-     * или скачанное не сошлось.
+     * во временное имя), и, сверив, кладёт под настоящим и делится копией с общей папкой. null — суммы нет, скачать не удалось,
+     * скачанное не сошлось или [cancelled] сказал остановиться. Ожидаемый размер — [bytes] из GitHub.
      */
-    suspend fun obtain(version: String, digest: String?, onProgress: (Long) -> Unit = {}, download: suspend (target: File, onBytes: (Long) -> Unit) -> Boolean): Installer? {
+    suspend fun obtain(
+        version: String,
+        digest: String?,
+        bytes: Long? = null,
+        onProgress: (Long) -> Unit = {},
+        cancelled: () -> Boolean = { false },
+        download: suspend (target: File, onBytes: (Long) -> Unit) -> Boolean,
+    ): Installer? {
         // Без суммы файл не проверить — качать и ставить нельзя.
         val sum = digestOf(digest) ?: return null
-        val name = name(version)
-        val mine = File(local, name)
-        if (isVerified(mine, sum)) return Installer(version, mine, sum, UpdateSource.THIS_PC)
-        shared?.let { dir ->
-            val theirs = File(dir, name)
-            if (isVerified(theirs, sum)) {
-                copyVerified(theirs, mine, sum)?.let { return Installer(version, it, sum, UpdateSource.SHARED_FOLDER) }
+        // Любой сбой — хеш общей папки, переименование (файл держит антивирус) — та же неудача, что и обрыв загрузки:
+        // иначе задача падала без текста и стартовала снова каждую секунду.
+        return runCatching {
+            val name = name(version)
+            val mine = File(local, name)
+            if (isVerified(mine, sum, bytes, cancelled)) return Installer(version, mine, sum, UpdateSource.THIS_PC)
+            shared?.let { dir ->
+                val theirs = File(dir, name)
+                if (isVerified(theirs, sum, bytes, cancelled)) {
+                    copyVerified(theirs, mine, sum, bytes, cancelled)?.let { return Installer(version, it, sum, UpdateSource.SHARED_FOLDER) }
+                }
             }
-        }
-        if (!local.isDirectory && !local.mkdirs()) return null
-        val part = File(local, "$name.part")
-        part.delete()
-        val ok = try {
-            // Сколько скачано, идёт дальше — в плашку: раньше счётчик обрывался здесь и стоял на нуле.
-            download(part, onProgress)
-        } catch (e: IOException) {
-            false
-        }
-        if (!ok || !isVerified(part, sum)) {
+            if (!local.isDirectory && !local.mkdirs()) return null
+            val part = File(local, "$name.part")
             part.delete()
-            return null
-        }
-        Files.move(part.toPath(), mine.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        publish(mine, name, sum)
-        return Installer(version, mine, sum, UpdateSource.INTERNET)
+            val ok = try {
+                // Сколько скачано, идёт дальше — в плашку: раньше счётчик обрывался здесь и стоял на нуле.
+                download(part, onProgress)
+            } catch (e: IOException) {
+                false
+            }
+            if (cancelled() || !ok || !isVerified(part, sum, bytes, cancelled)) {
+                part.delete()
+                return null
+            }
+            try {
+                Files.move(part.toPath(), mine.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } catch (e: IOException) {
+                // Переложить не дали (файл у себя держит антивирус, место занято): скачанное убираем — иначе оно лежало бы
+                // до уборки, а на месте установщика оставался бы непроверенный обрывок.
+                part.delete()
+                return null
+            }
+            publish(mine, sum)
+            Installer(version, mine, sum, UpdateSource.INTERNET)
+        }.getOrNull()
     }
 
     /** Поделиться уже скачанным установщиком — когда общую папку выбрали позже, чем он скачался. */
     fun share(installer: Installer) {
-        publish(installer.file, installer.file.name, installer.digest)
+        publish(installer.file, installer.digest)
     }
 
-    /** В общей папке лежит установщик новее [current] — сосед уже обновился; значит, пора спросить GitHub, не вышла ли версия. */
-    fun sharedHasNewer(current: String): Boolean =
-        shared?.listFiles()?.any { f -> versionOf(f)?.let { Updates.isNewer(it, current) } == true } == true
+    /** Установщики в общей папке новее [current]. */
+    private fun newerInShared(current: String): List<Pair<File, String>> =
+        shared?.listFiles()?.mapNotNull { f -> versionOf(f)?.takeIf { isNewer(it, current) }?.let { f to it } }.orEmpty()
+
+    /** В общей папке лежит установщик новее [current] — сосед уже обновился. */
+    fun sharedHasNewer(current: String): Boolean = newerInShared(current).isNotEmpty()
+
+    /**
+     * След новейшего установщика в общей папке новее [current] (имя, размер и время): null — новее нет или ровно такой
+     * уже видели ([seen]). По нему узнают, что сосед принёс новое, и не спрашивают GitHub каждую минуту о том же файле.
+     */
+    fun sharedNews(current: String, seen: String?): String? {
+        var newest: Pair<File, String>? = null
+        for (f in newerInShared(current)) {
+            if (newest == null || isNewer(f.second, newest.second)) newest = f
+        }
+        val file = newest?.first ?: return null
+        return "${file.name}|${file.length()}|${file.lastModified()}".takeIf { it != seen }
+    }
 
     /**
      * Навести порядок у себя: убрать установщики версий, которые уже стоят или старше (ждать их нечего), и оборванные загрузки
@@ -112,7 +156,7 @@ class UpdateFiles(private val local: File, private val shared: File?) {
         local.listFiles()?.forEach { f ->
             val version = versionOf(f)
             val expiredPart = f.name.endsWith(".part") && f.lastModified() < old
-            if (f.name != keep && (expiredPart || (version != null && !Updates.isNewer(version, current)))) f.delete()
+            if (f.name != keep && (expiredPart || (version != null && !isNewer(version, current)))) f.delete()
         }
     }
 
@@ -123,11 +167,11 @@ class UpdateFiles(private val local: File, private val shared: File?) {
     }
 
     /** Копия прошла проверку — переложить под настоящим именем (через временное, чтобы не подменить хороший файл половиной). */
-    private fun copyVerified(from: File, to: File, sum: String): File? = runCatching {
+    private fun copyVerified(from: File, to: File, sum: String, bytes: Long?, cancelled: () -> Boolean): File? = runCatching {
         if (!to.parentFile.isDirectory && !to.parentFile.mkdirs()) return null
         val part = File(to.parentFile, to.name + ".part")
         from.copyTo(part, overwrite = true)
-        if (!isVerified(part, sum)) {
+        if (cancelled() || !isVerified(part, sum, bytes, cancelled)) {
             part.delete()
             return null
         }
@@ -139,15 +183,17 @@ class UpdateFiles(private val local: File, private val shared: File?) {
      * Поделиться установщиком с другими компьютерами: копия в общую папку через временное имя (сосед не увидит половину файла),
      * прежние версии там — убрать. Не вышло (папка закрыта, сети нет) — не беда: у себя установщик уже есть.
      */
-    private fun publish(mine: File, name: String, sum: String) {
+    private fun publish(mine: File, sum: String) {
         val dir = shared ?: return
         runCatching {
             if (!dir.isDirectory && !dir.mkdirs()) return
+            val name = mine.name
+            val beingShared = versionOf(mine) ?: return
             val target = File(dir, name)
-            if (!isVerified(target, sum)) {
-                val part = File(dir, "$name.${ProcessHandle.current().pid()}.part")
+            val part = File(dir, "$name.${ProcessHandle.current().pid()}.part")
+            if (!isVerified(target, sum, cancelled = { false })) {
                 mine.copyTo(part, overwrite = true)
-                if (isVerified(part, sum)) {
+                if (isVerified(part, sum, cancelled = { false })) {
                     target.delete()
                     // Поверх существующего файла переименовать не дали — тогда копией: читатель всё равно сверит сумму.
                     if (!part.renameTo(target)) part.copyTo(target, overwrite = true)
@@ -156,8 +202,9 @@ class UpdateFiles(private val local: File, private val shared: File?) {
             }
             val old = System.currentTimeMillis() - 3_600_000
             dir.listFiles()?.forEach { f ->
-                // Прежняя версия в общей папке больше никому не нужна — следующая уже здесь.
-                val staleVersion = f != target && versionOf(f) != null
+                // Версия старше нашей в общей папке больше никому не нужна — следующая уже здесь. Более новая — сосед уже
+                // принёс её: её не трогаем, иначе опоздавший на выпуск убирал бы чужую работу.
+                val staleVersion = f != target && f != part && versionOf(f)?.let { isNewer(beingShared, it) } == true
                 // Чья-то оборванная копия (свою мы только что убрали).
                 val stalePart = PART.matches(f.name) && f.lastModified() < old
                 if (staleVersion || stalePart) f.delete()
@@ -165,22 +212,31 @@ class UpdateFiles(private val local: File, private val shared: File?) {
         }
     }
 
-    private fun sha256(file: File): String {
+    /** Сумма файла; чтение обрывается по [cancelled] и по времени — чужой файл из сети не читают бесконечно. */
+    private fun sha256(file: File, expected: String, cancelled: () -> Boolean): Boolean {
         val md = MessageDigest.getInstance("SHA-256")
+        val deadline = System.currentTimeMillis() + HASH_LIMIT_MS
         file.inputStream().use { input ->
             val buf = ByteArray(1 shl 16)
             while (true) {
+                if (cancelled() || System.currentTimeMillis() > deadline) return false
                 val n = input.read(buf)
                 if (n < 0) break
                 md.update(buf, 0, n)
             }
         }
-        return md.digest().joinToString("") { "%02x".format(it) }
+        return md.digest().joinToString("") { "%02x".format(it) } == expected
     }
 
     private companion object {
         val NAME = Regex("""Pin-(\d+(?:\.\d+)*)\.msi""")
         val PART = Regex("""Pin-\d+(?:\.\d+)*\.msi\.\d+\.part""")
+
+        /** Установщик больше этого (GitHub не назвал размер) — не наш, не читаем. */
+        const val MAX_INSTALLER_BYTES = 512L * 1024 * 1024
+
+        /** Сколько можно читать один файл ради его суммы. */
+        const val HASH_LIMIT_MS = 3 * 60_000L
     }
 }
 
@@ -274,11 +330,24 @@ object Updater {
 
     /** Папка с установщиками и записью о ходе обновления — рядом с программой, но вне её папки: установщик её заменяет целиком. */
     internal fun dir(): File =
-        System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let { File(it, "Pin-updates") }
+        folderOverride ?: System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let { File(it, "Pin-updates") }
             ?: File(System.getProperty("user.home"), ".pin-updates")
 
-    /** Обновление поставит только установленная программа: у запуска из сборки нет ни Pin.exe, ни установленной версии. */
-    val canInstall: Boolean get() = Autostart.appPath() != null
+    /** Папка установщиков на время теста — своя временная, чтобы тест не писал в настоящую. */
+    internal var folderOverride: File? = null
+
+    /**
+     * Обновление поставит только установленная программа: у запуска из сборки нет ни Pin.exe, ни установленной версии.
+     * Путь программы читается из реестра (`reg`) — не в главном потоке и не на каждой перерисовке: значение один раз узнают
+     * в фоне ([loadCanInstall]) и держат до конца работы.
+     */
+    var canInstall by mutableStateOf(false)
+        private set
+
+    /** Прочитать [canInstall] в фоне; вызывают один раз при старте. */
+    suspend fun loadCanInstall() {
+        canInstall = withContext(Dispatchers.IO) { Autostart.appPath() != null }
+    }
 
     /** Установщик скачан и сверен — можно ставить. */
     var installer by mutableStateOf<UpdateFiles.Installer?>(null)
@@ -298,8 +367,8 @@ object Updater {
     private var job: Job? = null
     /** Когда не удалось достать установщик — чтобы самому не пробовать каждую секунду. */
     private var failedAt = 0L
-    /** Загрузку остановили руками — сами не возобновляем, пока не нажмут «Ещё раз». */
-    private var stopped = false
+    /** Загрузку остановили руками — сами не возобновляем, пока не нажмут «Ещё раз». Читают и качалка, и сверка суммы: обе видят просьбу остановиться. */
+    @Volatile private var stopped = false
     /** Версия, с которой не вышло. */
     private var failedVersion: String? = null
 
@@ -322,29 +391,33 @@ object Updater {
         failure = null
         received = 0
         job = scope.launch {
-            var done = false
-            while (!done && UpdateCheck.available != null) {
-                val wanted = UpdateCheck.available ?: break
-                val shared = UpdatePrefs.folder(dataPath)
-                val got = files(shared).obtain(wanted.version, UpdateCheck.msiDigest, onProgress = { received = it }) { file, onBytes ->
-                    download(UpdateCheck.msiUrl, file, onBytes)
+            try {
+                var done = false
+                while (!done && UpdateCheck.available != null) {
+                    val wanted = UpdateCheck.available ?: break
+                    val shared = UpdatePrefs.folder(dataPath)
+                    val got = files(shared).obtain(wanted.version, UpdateCheck.msiDigest, UpdateCheck.msiBytes, onProgress = { received = it }, cancelled = { stopped }) { file, onBytes ->
+                        download(UpdateCheck.msiUrl, file, onBytes)
+                    }
+                    if (!isActive) return@launch
+                    if (got == null) {
+                        failure = "Не удалось скачать установщик Pin ${wanted.version.removePrefix("v")}"
+                        failedAt = System.currentTimeMillis()
+                        failedVersion = wanted.version
+                        log("download failed: ${wanted.version}")
+                        break
+                    }
+                    installer = got
+                    log("installer ${got.file.name}: ${got.source.name.lowercase()}")
+                    // За время загрузки вышла ещё более новая версия — ставим её, а эту убираем.
+                    if (wanted.version == UpdateCheck.available?.version) {
+                        done = true
+                        files(shared).prune(APP_VERSION, keep = got.file.name)
+                    }
                 }
+            } finally {
+                // Сколько скачано — только пока качаем: иначе плашка навсегда остаётся «Скачиваю…», даже после сбоя.
                 received = null
-                if (!isActive) return@launch
-                if (got == null) {
-                    failure = "Не удалось скачать установщик Pin ${wanted.version.removePrefix("v")}"
-                    failedAt = System.currentTimeMillis()
-                    failedVersion = wanted.version
-                    log("download failed: ${wanted.version}")
-                    break
-                }
-                installer = got
-                log("installer ${got.file.name}: ${got.source.name.lowercase()}")
-                // За время загрузки вышла ещё более новая версия — ставим её, а эту убираем.
-                if (wanted.version == UpdateCheck.available?.version) {
-                    done = true
-                    files(shared).prune(APP_VERSION, keep = got.file.name)
-                }
             }
         }
     }
@@ -403,15 +476,17 @@ object Updater {
             val input = response.body()
             downloading = input
             try {
+                // Пока ждали соединения (до 45 секунд), загрузку могли остановить: тогда и качать не начинаем.
+                if (stopped) return false
                 input.use { stream -> FileOutputStream(target).use { out -> copy(stream, out, onBytes) } }
             } finally {
                 downloading = null
             }
-            true
+            !stopped
         }.getOrDefault(false)
     }
 
-    /** Качать с прогрессом; минута без единого байта — связь пропала, обрываем. */
+    /** Качать с прогрессом; минута без единого байта — связь пропала, обрываем; просьба остановиться — тоже. */
     private fun copy(input: InputStream, out: FileOutputStream, onBytes: (Long) -> Unit) {
         var last = System.currentTimeMillis()
         var done = 0L
@@ -431,6 +506,7 @@ object Updater {
         try {
             val buf = ByteArray(1 shl 16)
             while (true) {
+                if (stopped) return
                 val n = input.read(buf)
                 if (n < 0) break
                 out.write(buf, 0, n)
@@ -448,7 +524,7 @@ object Updater {
      * msiexec тихо, записывает код выхода и запускает программу снова — в трее, если окно было скрыто ([inTray]). Напоминания,
      * что были на экране или отложены, сохраняются и вернутся после перезапуска ([takeAlerts]).
      * Возвращает true, когда сценарий запущен и жив: после этого программе осталось только выйти. Чем кончилось, при следующем
-     * запуске расскажет [takeReport].
+     * запуске расскажет [takeReport]. false — ставиться нечем (сценария нет, установщик испортился, Windows не дал запустить).
      */
     suspend fun install(installer: UpdateFiles.Installer, inTray: Boolean): Boolean {
         if (installing) return false
@@ -457,6 +533,18 @@ object Updater {
         // Сценарий не читается из ресурсов программы — обновлять нечем.
         if (script.isBlank()) {
             installFailed = true
+            installing = false
+            return false
+        }
+        // Сумма сверена при получении файла, а с тех пор он лежал без присмотра — дни: пока окно не уйдёт в трей. Файл мог
+        // испортиться или уйти в карантин: сверяем снова, до того как закрывать программу, иначе это выглядело бы
+        // ошибкой установщика уже после выхода.
+        val intact = withContext(Dispatchers.IO) { files(null).isVerified(installer.file, installer.digest) }
+        if (!intact) {
+            log("installer spoiled since download: ${installer.file.name}")
+            this.installer = null
+            failure = "Установщик Pin ${installer.version.removePrefix("v")} испортился после загрузки — скачаю заново"
+            failedVersion = null
             installing = false
             return false
         }
@@ -495,9 +583,10 @@ object Updater {
         File(dir, PENDING).writeText("version=${UpdateFiles(dir, null).digits(installer.version)}\nat=${System.currentTimeMillis()}\n")
         writeAlerts(File(dir, ALERTS), Alerts.pending())
         // RemoteSigned, а не «всё можно»: сценарий свой, местный, без подписи — этого хватает, а политику машины мы не меняем.
+        // Сумму передаём сценарию: он сверяет установщик ещё раз перед msiexec — между двумя проверками не должно быть окна.
         val cmd = listOf(
-            "powershell.exe", "-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-WindowStyle", "Hidden", "-File", file.path,
-            "-AppPid", ProcessHandle.current().pid().toString(), "-Msi", installer.file.path, "-Exe", exe,
+            powershell(), "-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-WindowStyle", "Hidden", "-File", file.path,
+            "-AppPid", ProcessHandle.current().pid().toString(), "-Msi", installer.file.path, "-Digest", installer.digest, "-Exe", exe,
             "-Result", File(dir, RESULT).path, "-Log", File(dir, "update.log").path, "-InTray", if (inTray) "1" else "0",
         )
         ProcessBuilder(cmd)
@@ -506,6 +595,17 @@ object Updater {
             .redirectOutput(ProcessBuilder.Redirect.appendTo(File(dir, "update.log")))
             .start()
     }.getOrNull()
+
+    /** Код, которым сценарий отвечает на несовпавшую сумму установщика. */
+    internal const val SPOILED = -4
+
+    /**
+     * PowerShell полным путём из System32: по короткому имени Windows искала бы его сначала в папке программы и
+     * в текущей папке (а это папка установщиков) и только потом в системе.
+     */
+    internal fun powershell(): String =
+        System.getenv("SystemRoot")?.takeIf { it.isNotBlank() }?.let { File(it, "System32\\WindowsPowerShell\\v1.0\\powershell.exe") }
+            ?.takeIf { it.isFile }?.path ?: "powershell.exe"
 
     /** Установки не вышло — запись о ней убрать, чтобы следующий запуск не рассказывал о неудаче, которой не было. */
     private fun forgetRun(dir: File) {
@@ -527,7 +627,7 @@ object Updater {
         return saved
     }
 
-    /** Карточки — в файл свойствами (заголовок, текст, задача, род, для отложенных — когда вернуть). */
+    /** Карточки — в файл свойствами (заголовок, текст, задача, род, срез записи, для отложенных — когда вернуть). */
     internal fun writeAlerts(file: File, pending: List<Alerts.Pending>) {
         val props = Properties()
         pending.forEachIndexed { i, p ->
@@ -535,6 +635,11 @@ object Updater {
             props.setProperty("$i.text", p.alert.text)
             props.setProperty("$i.kind", p.alert.kind.name)
             p.alert.taskId?.let { props.setProperty("$i.task", it) }
+            p.alert.stamp?.let { s ->
+                props.setProperty("$i.updated", s.updatedAt.toString())
+                s.day?.let { props.setProperty("$i.day", it.toString()) }
+                s.originalDay?.let { props.setProperty("$i.original", it.toString()) }
+            }
             if (p.dueAt != 0L) props.setProperty("$i.due", p.dueAt.toString())
         }
         file.outputStream().use { props.store(it, "Pin: reminders on screen before the update") }
@@ -547,8 +652,12 @@ object Updater {
             .takeWhile { props.getProperty("$it.title") != null }
             .map { i ->
                 val kind = Alert.Kind.entries.firstOrNull { it.name == props.getProperty("$i.kind") } ?: Alert.Kind.INFO
+                // Срез записи — с карточкой: пережив обновление, она так же уступает отметке, поставленной за это время.
+                val stamp = props.getProperty("$i.updated")?.toLongOrNull()?.let { updated ->
+                    Alert.Stamp(updated, props.getProperty("$i.day")?.toLongOrNull(), props.getProperty("$i.original")?.toLongOrNull())
+                }
                 Alerts.Pending(
-                    Alert(props.getProperty("$i.title")!!, props.getProperty("$i.text") ?: "", props.getProperty("$i.task"), kind),
+                    Alert(props.getProperty("$i.title")!!, props.getProperty("$i.text") ?: "", props.getProperty("$i.task"), kind, stamp),
                     props.getProperty("$i.due")?.toLongOrNull() ?: 0L,
                 )
             }
@@ -574,6 +683,8 @@ object Updater {
         val code = result.takeIf { it.isFile }?.readText()?.trim()?.toIntOrNull()
         pending.delete()
         result.delete()
+        // Сценарию установщик не понравился: такого файла больше не должно быть — скачивать заново.
+        if (code == SPOILED) files(null).remove(version)
         files(null).prune(APP_VERSION)
         // Удалось — только если мы и правда работаем в той версии: иначе повторять сами не будем.
         val ok = code in OK_CODES && Updates.parts(version) == Updates.parts(APP_VERSION)
@@ -598,6 +709,12 @@ object Updater {
         code == -3 -> UpdateReport(
             "Обновление отложено",
             "Pin не закрылась за полминуты, и установка отменена. Попробуйте ещё раз кнопкой «Обновить».",
+            false,
+        )
+        code == SPOILED -> UpdateReport(
+            "Установщик не прошёл проверку",
+            "Файл установщика версии $version изменился после загрузки, и Pin его не ставила. Установщик скачается заново — " +
+                "обновите кнопкой «Обновить» вверху окна или скачайте со страницы выпуска.",
             false,
         )
         code !in OK_CODES -> UpdateReport(

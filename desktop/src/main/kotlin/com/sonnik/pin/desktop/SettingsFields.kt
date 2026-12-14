@@ -25,9 +25,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +41,9 @@ import com.sonnik.pin.ui.ThemeMode
 import com.sonnik.pin.ui.ThemePalette
 import com.sonnik.pin.ui.staticColorScheme
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Части панели настроек ([SettingsPane]) — по одной на графу. Какое окно открыто (список, праздники, журнал изменений)
@@ -195,14 +200,47 @@ internal fun ReminderSettings() {
             SwitchLine("Закрывать в трей", "Крестик прячет окно, Pin остаётся в области уведомлений; выйти — правой кнопкой по значку", TrayMode.onClose) {
                 TrayMode.set(it)
             }
-            SwitchLine(
-                "Запускать при входе в Windows",
-                if (Autostart.exe != null) "Сразу в трей, без окна — чтобы напоминания приходили с утра" else "Доступно в установленной программе",
-                Autostart.enabled,
-                enabled = Autostart.exe != null,
-            ) { Autostart.set(it) }
+            AutostartLine()
         }
     }
+}
+
+/** Состояние автозапуска: [installed] — есть установленный Pin.exe (настройка имеет смысл), [enabled] — стоит ли запуск. */
+private data class AutostartState(val installed: Boolean, val enabled: Boolean)
+
+/**
+ * «Запускать при входе в Windows». Реестр читают и меняют команды `reg` — процесс с ожиданием выхода: всё это в фоновой
+ * корутине ([Dispatchers.IO]). Раньше первое чтение шло в композиции (при первом открытии настроек окно ждало `reg query`),
+ * а переключатель запускал два процесса в главном потоке и при отказе системы молча откатывался — теперь об отказе сказано.
+ */
+@Composable
+private fun AutostartLine() {
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf<AutostartState?>(null) }
+    var switching by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    suspend fun read(): AutostartState = withContext(Dispatchers.IO) { AutostartState(Autostart.exe != null, Autostart.enabled) }
+    LaunchedEffect(Unit) { state = read() }
+    val shown = state
+    SwitchLine(
+        "Запускать при входе в Windows",
+        when {
+            shown == null -> "Читаю настройку…"
+            shown.installed -> "Сразу в трей, без окна — чтобы напоминания приходили с утра"
+            else -> "Доступно в установленной программе"
+        },
+        shown?.enabled == true,
+        enabled = shown?.installed == true && !switching,
+    ) { on ->
+        switching = true
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { Autostart.set(on) }
+            state = read()
+            switching = false
+            problem = if (ok) null else "Windows не разрешила ${if (on) "включить" else "убрать"} запуск при входе — реестр не изменился."
+        }
+    }
+    problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 }
 
 /** «Обновления»: проверка, самостоятельная установка и общая папка сети; [store] — открытый файл, рядом с ним предлагают папку. */
@@ -219,12 +257,20 @@ internal fun UpdateSettings(store: PinStore?) {
                     checking = "Проверяю…"
                     scope.launch {
                         val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { UpdateCheck.check(force = true) }
-                        checking = if (found != null) "Есть новая версия ${found.version} — плашка вверху окна" else "У вас последняя версия ($APP_VERSION)"
+                        checking = when {
+                            // Нет сети — не «у вас последняя версия», а правда: GitHub недоступен.
+                            UpdateCheck.failed -> "GitHub недоступен — проверьте сеть и попробуйте ещё раз"
+                            // Ручная проверка показывает и пропущенную версию — но предупреждает, что её уже пропускали.
+                            found != null -> "Есть новая версия ${found.version} — плашка вверху окна" + if (UpdateCheck.skipped == found.version) " (эту версию вы пропускали)" else ""
+                            else -> "У вас последняя версия ($APP_VERSION)"
+                        }
                     }
                 }) { Text("Проверить сейчас") }
                 checking?.let { Hint(it) }
             }
-            if (Updater.canInstall) {
+            // Можно ли ставить самому — тоже читается в фоне: путь программы и реестр автозапуска не ждутся в композиции.
+            val canInstall by produceState(false) { value = withContext(Dispatchers.IO) { Updater.canInstall } }
+            if (canInstall) {
                 SwitchLine(
                     "Ставить обновление самому",
                     "Скачает установщик и перезапустит программу, когда никто не работает в Pin: окно в трее и все правки записаны",

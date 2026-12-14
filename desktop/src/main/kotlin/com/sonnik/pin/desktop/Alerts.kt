@@ -43,26 +43,44 @@ object Alerts {
     const val SHOWN = 3
     const val SNOOZE_MINUTES = 10
 
+    /** Сообщение (сводка, повод) живёт на экране не дольше — как у телефона со сводкой: за дни в трее они копились «ещё N». */
+    const val INFO_TTL_MS = 6 * 60 * 60_000L
+
     val items = mutableStateListOf<Alert>()
     var onDone: ((Alert) -> Unit)? = null
+    /** «Через 10 мин»: окно Pin запоминает у задачи время, до которого о ней не напоминают (id задачи и этот момент). */
+    var onSnooze: ((String, Long) -> Unit)? = null
     private val snoozed = mutableListOf<Pair<Alert, Long>>()
     var onOpen: (() -> Unit)? = null
 
+    /** Карточка встаёт на экран в момент [now]: вернувшаяся из отложенных живёт свой срок заново. */
+    internal fun onScreen(a: Alert, now: Long): Alert = a.also { it.shownAt = now }
+
     fun push(list: List<Alert>) {
+        val now = System.currentTimeMillis()
         val fresh = list.filter { a -> items.none { it.title == a.title && it.text == a.text && it.taskId == a.taskId } }
         if (fresh.isEmpty()) return
-        items.addAll(fresh)
+        items.addAll(fresh.map { onScreen(it, now) })
         java.awt.Toolkit.getDefaultToolkit().beep()
+    }
+
+    /** Убрать с экрана сообщения, которые висят дольше положенного (сколько убрало). Карточки о задачах не трогает — те уступают только отметке. */
+    fun dropStaleInfo(now: Long): Int {
+        val stale = items.filter { it.kind == Alert.Kind.INFO && it.taskId == null && now - it.shownAt >= INFO_TTL_MS }
+        items.removeAll(stale.toSet())
+        return stale.size
     }
 
     fun dismiss(a: Alert) {
         items.remove(a)
     }
 
-    /** Убрать карточку и вернуть её через [SNOOZE_MINUTES] минут. */
+    /** Убрать карточку и вернуть её через [SNOOZE_MINUTES] минут; о задаче до этого времени и не напоминают. */
     fun snooze(a: Alert, now: Long) {
         items.remove(a)
-        synchronized(snoozed) { snoozed += a to now + SNOOZE_MINUTES * 60_000L }
+        val until = now + SNOOZE_MINUTES * 60_000L
+        synchronized(snoozed) { snoozed += a to until }
+        a.taskId?.let { onSnooze?.invoke(it, until) }
     }
 
     /** Отложенные карточки, чьё время пришло; забирает их из очереди. */
@@ -83,7 +101,8 @@ object Alerts {
 
     /** Вернуть карточки после перезапуска: бывшие на экране — снова на экран, отложенные — снова в очередь. */
     fun putBack(list: List<Pending>) {
-        val shown = list.filter { it.dueAt == 0L }.map { it.alert }
+        val now = System.currentTimeMillis()
+        val shown = list.filter { it.dueAt == 0L }.map { onScreen(it.alert, now) }
         if (shown.isNotEmpty()) items.addAll(shown)
         synchronized(snoozed) { snoozed.addAll(list.filter { it.dueAt != 0L }.map { it.alert to it.dueAt }) }
     }
@@ -157,17 +176,25 @@ private fun AlertCard(a: Alert) {
 
 /**
  * Pin запускается один раз: вторая копия (ярлык, автозапуск) не открывает своё окно и трей,
- * а просит уже работающую показать окно — и закрывается.
+ * а просит уже работающую показать окно — и закрывается. Просьбу первая копия забирает (стирает файл): это квитанция.
+ * Не квитанция — значит, замок держит кто-то другой (файл занят другой программой) или первая копия не отвечает,
+ * и тогда молчать вышло бы в «двойной щелчок по ярлыку — ничего не происходит»: вторая копия запускается сама.
  */
 class SingleInstance(private val dir: File = LocalCopy.defaultDir()) {
     private var channel: FileChannel? = null
     private var lock: FileLock? = null
     private val request get() = File(dir, "show.request")
+    private val ping get() = File(dir, "alive.request")
 
     /** true — эта копия первая и держит замок до выхода. */
     fun acquire(): Boolean {
-        dir.mkdirs()
-        val ch = RandomAccessFile(File(dir, "instance.lock"), "rw").channel
+        val ch = try {
+            dir.mkdirs()
+            RandomAccessFile(File(dir, "instance.lock"), "rw").channel
+        } catch (e: java.io.IOException) {
+            // Папка не создаётся или файл не открывается: работаем без замка, а не падаем со стеком.
+            return false
+        }
         val l = try {
             ch.tryLock()
         } catch (e: OverlappingFileLockException) {
@@ -176,7 +203,7 @@ class SingleInstance(private val dir: File = LocalCopy.defaultDir()) {
             null
         }
         if (l == null) {
-            ch.close()
+            runCatching { ch.close() }
             return false
         }
         channel = ch
@@ -189,8 +216,37 @@ class SingleInstance(private val dir: File = LocalCopy.defaultDir()) {
         runCatching { dir.mkdirs(); request.writeText(System.currentTimeMillis().toString()) }
     }
 
-    /** Время последней просьбы показать окно, если она новее [since]. */
-    fun showRequestedAfter(since: Long): Long? = request.takeIf { it.isFile }?.lastModified()?.takeIf { it > since }
+    /** Вторая копия, запущенная в трей: спросить первую, жива ли (окно она не открывает). */
+    fun ping() {
+        runCatching { dir.mkdirs(); ping.writeText(System.currentTimeMillis().toString()) }
+    }
+
+    /**
+     * Ждать [timeoutMs] квитанции — первая забрала просьбу (или вопрос). false — никто не отвечает: замок держит
+     * не Pin, или первая копия повисла.
+     */
+    fun answered(timeoutMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (request.isFile || ping.isFile) {
+            if (System.currentTimeMillis() >= deadline) return false
+            runCatching { Thread.sleep(100) }
+        }
+        return true
+    }
+
+    /**
+     * Просьба показать окно, если она новее [since]; взяв её, первая копия стирает файл — это квитанция второй.
+     */
+    fun takeShowRequest(since: Long): Long? {
+        val at = request.takeIf { it.isFile }?.lastModified()?.takeIf { it > since } ?: return null
+        request.delete()
+        return at
+    }
+
+    /** Вопрос «жива ли» из второй копии в трее: ответ — стереть файл. */
+    fun takePing(since: Long) {
+        ping.takeIf { it.isFile && it.lastModified() > since }?.delete()
+    }
 
     fun release() {
         runCatching { lock?.release() }

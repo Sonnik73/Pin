@@ -18,11 +18,13 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -36,21 +38,23 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.data.Printout
-import com.sonnik.pin.data.revived
 import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Feature
-import com.sonnik.pin.engine.SearchState
 import com.sonnik.pin.engine.Priority
+import com.sonnik.pin.engine.SearchState
 import com.sonnik.pin.ui.PinIcons
 import java.awt.FileDialog
 import java.io.File
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -58,7 +62,7 @@ import kotlinx.coroutines.launch
 /**
  * Главное окно: панели вкладок и всё, что открывается поверх них, — окна правки, список задач человека, разбор перенесённых.
  * Отдельно от служебной части ([App]: значок в трее, напоминания, обновление, уборка мусора в фоне) — так его можно
- * открыть в настоящем окне на пробных данных и пройти как пользователь.
+ * открыть в настоящем окне на пробных данных и пройти как пользователя.
  */
 @Composable
 internal fun PinMainWindow(
@@ -71,6 +75,9 @@ internal fun PinMainWindow(
 ) {
     var tab by remember { mutableStateOf(Tab.TODAY) }
     var today by remember { mutableLongStateOf(currentDay()) }
+    /** Открыт архив ссылкой «Архив выполненных →»: он живёт во вкладке «Поиск», но своим состоянием — как на телефоне это отдельный экран. */
+    var archive by remember { mutableStateOf(false) }
+    var searchKey by remember { mutableIntStateOf(0) }
     // Задачи всех людей — одним проходом по записям на смену данных (сам проход — при первом обращении): счётчики строк
     // «Люди», карточка и окно списка берут из него готовое, а не перечитывают записи каждый сам.
     val assignments = remember(store.loaded?.data, today) {
@@ -80,28 +87,33 @@ internal fun PinMainWindow(
     /** Окна правки, снизу вверх; пусто — закрыты. У каждого своя задача со своим недописанным: второе окно не заменяет первое. */
     var editors by remember { mutableStateOf<List<OpenEditor>>(emptyList()) }
     var editorKey by remember { mutableIntStateOf(0) }
+    /** Окно правки записи, которой в файле уже нет: открыт разговор о нём (запись удалена на другом устройстве). */
+    var goneKey by remember { mutableStateOf<Int?>(null) }
     var reviewing by remember { mutableStateOf(false) }
     /** Человек, чью карточку открывают с другого экрана (метка «👤» у задачи): «Люди» → его окно. */
     var personToOpen by remember { mutableStateOf<String?>(null) }
     /** Какие списки задач открыты окном (TaskListsWindow), снизу вверх: задачи человека из карточки (строка «Задачи»), тег или список
      * из строки задачи; метка человека, тег или список в строке окна ведёт другим списком здесь же; пусто — окно закрыто. */
     var listStack by remember { mutableStateOf(listOf<String>()) }
-    var searchState by remember { mutableStateOf(SearchState.ALL) }
-    var searchKey by remember { mutableIntStateOf(0) }
 
     // Новый логический день — без перезапуска программы.
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(30_000)
-            today = currentDay()
-        }
-    }
+    LaunchedEffect(Unit) { looping(pauseMs = 30_000) { delay(30_000); today = currentDay() } }
     // Сменили границу дня в настройках — «сегодня» пересчитывается сразу.
-    LaunchedEffect(DesktopPrefs.boundaryMinutes) {
-        today = currentDay()
-    }
+    LaunchedEffect(DesktopPrefs.boundaryMinutes) { today = currentDay() }
     // Файл на Google Диске меняется, когда телефон синхронизируется: перечитываем при каждом изменении.
     LaunchedEffect(Unit) { store.watch() }
+    // Открыли другой файл: окна правки и списки прежнего закрываются — «Сохранить» для записи, которой в новом файле нет,
+    // закрывало бы окно молча, а правка терялась.
+    var lastPath by remember { mutableStateOf(store.path) }
+    LaunchedEffect(store.path) {
+        if (lastPath != store.path) {
+            lastPath = store.path
+            editors = emptyList()
+            goneKey = null
+            listStack = emptyList()
+            reviewing = false
+        }
+    }
 
     /** Поставить готовое обновление: напоминания — с собой, программа закроется и откроется уже новой. */
     fun installUpdate(ready: UpdateFiles.Installer, inTray: Boolean) {
@@ -121,7 +133,10 @@ internal fun PinMainWindow(
         /** «Ставить самому» включено, и эту версию ещё не пробовали поставить безуспешно. */
         fun wanted(installer: UpdateFiles.Installer) = UpdatePrefs.auto && !UpdatePrefs.failedFor(installer.version)
         var quietSince = 0L
-        while (true) {
+        var installing = false
+        looping(pauseMs = 1_000) {
+            // Установка запущена: программе осталось только закрыться.
+            if (installing) awaitCancellation()
             // Уже достан той же версии или уже качаем — внутри ничего не делает.
             val release = UpdateCheck.available
             if (release != null) Updater.fetch(store.path)
@@ -132,14 +147,20 @@ internal fun PinMainWindow(
                 if (quietSince == 0L) quietSince = now
                 // Спокойно непрерывно пять секунд: вдруг только что открыли окно.
                 if (now - quietSince >= 5_000) {
+                    installing = true
                     installUpdate(ready, inTray = true)
-                    break
                 }
             } else {
                 quietSince = 0L
             }
             delay(1_000)
         }
+    }
+
+    /** Вкладка из левой колонки: поиск при этом общий — архив живёт своим состоянием и открывается ссылкой на «Сегодня». */
+    fun select(t: Tab) {
+        tab = t
+        archive = false
     }
 
     /** Открыть окно правки поверх остальных. Эта задача уже открыта — ничего не происходит. */
@@ -150,6 +171,11 @@ internal fun PinMainWindow(
 
     /** Лист задачи — на принтер. */
     fun printSheet(draft: Draft, listName: String?, attachments: List<Attachment>) = TaskPrinter.print(Printout.of(draft, listName, attachments, today))
+
+    /** Закрыть окна правки с ключами [keys]. */
+    fun closeEditors(keys: Collection<Int>) {
+        editors = editors.filter { it.key !in keys }
+    }
 
     val actions = remember(store) {
         Actions(
@@ -175,7 +201,7 @@ internal fun PinMainWindow(
             setBody = { e, body -> store.commit { Edits.setBody(it, e.id, body, currentDay(), System.currentTimeMillis()) } },
             toggleHabit = { id, day -> store.commit { Edits.toggleHabit(it, id, day, currentDay(), System.currentTimeMillis()) } },
             review = { reviewing = true },
-            search = { state -> searchState = state; searchKey++; tab = Tab.SEARCH },
+            search = { state -> archive = state == SearchState.DONE; searchKey++; tab = Tab.SEARCH },
             focus = { e -> focusTimer.start(e.id); tab = Tab.FOCUS },
             print = { e ->
                 // Лист — по черновику, с которым открывалась бы правка: отставшая от переноса задача на сегодняшнем повторе.
@@ -196,20 +222,15 @@ internal fun PinMainWindow(
             setImportant = { e, important ->
                 store.commit { Edits.setPriority(it, e.id, if (important) Priority.HIGH else Priority.NORMAL, System.currentTimeMillis()) }
             },
-            printPerson = { id ->
-                // Лист — по данным на момент нажатия: что ушло на принтер, то и на бумаге. Те же задачи, что в списке
-                // и в счётчике карточки, — с переносом отставших от ночного переноса.
-                store.loaded?.data?.let { d ->
-                    d.people.firstOrNull { it.id == id }?.let { p -> TaskPrinter.print(Printout.forPerson(p, Assignments.of(p, d.people, d.entries.map { it.revived(today) }), today)) }
-                }
-            },
+            printPerson = { id -> store.loaded?.data?.let { d -> personSheet(d, id, today)?.let(TaskPrinter::print) } },
         )
     }
 
     Row(Modifier.fillMaxSize()) {
-        MainWindowRail(tab, onTab = { tab = it }, offline = store.offline, unsaved = store.unsaved)
+        MainWindowRail(tab, onTab = { select(it) }, offline = store.offline, unsaved = store.unsaved)
         Column(Modifier.weight(1f).fillMaxHeight()) {
             store.problem?.let { ProblemBanner(it, onRetry = store::reload, onDismiss = store::dismissProblem) }
+            store.copyProblem?.let { ProblemBanner(it, onRetry = store::retryCopy, onDismiss = store::dismissCopyProblem) }
             UpdateCheck.available?.let { release ->
                 UpdateBanner(
                     state = updateBannerState(release),
@@ -231,9 +252,9 @@ internal fun PinMainWindow(
                     data = store.loaded?.data,
                     today = today,
                     tab = tab,
-                    onTab = { tab = it },
-                    searchState = searchState,
+                    archive = archive,
                     searchKey = searchKey,
+                    onTab = { tab = it },
                     actions = actions,
                     assignments = assignments,
                     personToOpen = personToOpen,
@@ -261,6 +282,9 @@ internal fun PinMainWindow(
         editors = editors,
         onEditors = { editors = it },
         printSheet = ::printSheet,
+        goneKey = goneKey,
+        onGone = { goneKey = it },
+        closeEditors = ::closeEditors,
     )
 }
 
@@ -310,9 +334,62 @@ private fun MainWindowRail(tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, uns
 }
 
 /**
+ * Область вкладки: поиск и архив — два разных состояния одной вкладки «Поиск» (на телефоне это два экрана). Из левой
+ * колонки открывают поиск, ссылкой «Архив выполненных →» — архив; вернувшись из другой вкладки, каждое держит свои
+ * запрос и фильтры.
+ */
+internal enum class Pane(val tab: Tab, val archive: Boolean = false) {
+    TODAY(Tab.TODAY), CALENDAR(Tab.CALENDAR), PEOPLE(Tab.PEOPLE), PLANS(Tab.PLANS), MOMENTS(Tab.MOMENTS), HABITS(Tab.HABITS),
+    STATS(Tab.STATS), MATRIX(Tab.MATRIX), SEARCH(Tab.SEARCH), ARCHIVE(Tab.SEARCH, archive = true);
+
+    companion object {
+        /** Что открывает вкладка [tab] из левой колонки; null — у вкладки нет сохраняемого состояния («Фокус»). */
+        fun of(tab: Tab): Pane? = entries.firstOrNull { it.tab == tab && !it.archive }
+    }
+}
+
+/** То, что вкладка получает снаружи. Скрытая вкладка держит те входы, с которыми ушла с экрана, — пока не вернётся. */
+internal class PaneInputs(
+    val data: PinData,
+    val today: Long,
+    val searchKey: Int,
+    val assignments: Assignments.Index,
+    val personToOpen: String?,
+    val actions: Actions,
+    val onPersonOpened: () -> Unit,
+    val onOpenTasks: (String) -> Unit,
+    val onFocus: () -> Unit,
+)
+
+/**
+ * Вкладки помнят состояние, пока открыта другая (как на телефоне): каждая открытая хоть раз остаётся в композиции —
+ * её запрос, фильтры, месяц и свёрнутость разделов никуда не деваются. Чтобы при каждой правке не пересчитывать все
+ * вкладки сразу, скрытая получает те же входы, что были при уходе, и не пересчитывается вовсе; вернувшись на экран,
+ * получает свежие данные.
+ */
+internal class PaneKeeper {
+    private val last = HashMap<Pane, PaneInputs>()
+
+    /** Для вкладки на экране — [fresh], для скрытой — то, что было при уходе с экрана; null — вкладку ещё не открывали. */
+    fun inputs(pane: Pane, selected: Pane?, fresh: () -> PaneInputs): PaneInputs? {
+        if (pane != selected) last[pane]?.let { return it }
+        return fresh().also { last[pane] = it }
+    }
+}
+
+/**
+ * Скрытая вкладка: остаётся в композиции, но её не измеряют и не ставят на место — не рисуется и не ловит щелчки.
+ * Снять с места мало, чтобы отнять фокус: непоставленный узел всё же берёт его по просьбе, поэтому внутри ничего
+ * не должно быть пригодно для фокуса.
+ */
+internal val UNPLACED: Modifier = Modifier
+    .focusProperties { canFocus = false }
+    .layout { _, _ -> layout(0, 0) {} }
+
+/**
  * Содержимое вкладки главного окна — под плашками. Действия с задачами — [actions]; настройки, приветствие и панели вкладок
  * те же, что были в теле окна. [onOpenTasks] — строка «Задачи» карточки человека открывает его список следующим слоем
- * окна списков: тот же человек, что уже верхний слой, вторым не кладётся.
+ * окна списков: тот же человек, что уже верхний слой, вторым не кладётся. [archive] — во вкладке «Поиск» открыт архив.
  */
 @Composable
 private fun MainWindowPane(
@@ -320,9 +397,9 @@ private fun MainWindowPane(
     data: PinData?,
     today: Long,
     tab: Tab,
-    onTab: (Tab) -> Unit,
-    searchState: SearchState,
+    archive: Boolean,
     searchKey: Int,
+    onTab: (Tab) -> Unit,
     actions: Actions,
     assignments: Assignments.Index,
     personToOpen: String?,
@@ -333,32 +410,69 @@ private fun MainWindowPane(
     onCreate: () -> Unit,
 ) {
     CompositionLocalProvider(LocalActions provides actions) {
+        // Вкладки с данными — в композиции, пока открыты «Настройки»: иначе их состояние терялось бы, как раньше при
+        // уходе на любую другую вкладку. Настройки рисуются поверх, все вкладки на это время сняты с места.
+        val shown = data
+        val panes = store.path != null && shown != null
+        if (panes) {
+            // Архив живёт во вкладке «Поиск»; ссылка из другой вкладки (план, привычка, человек) ведёт уже в неё, не в архив.
+            val selected = if (tab == Tab.SEARCH && archive) Pane.ARCHIVE else Pane.of(tab)
+            if (selected == null) {
+                // «Фокус» своего состояния не держит: таймер перерисовывается каждые полсекунды.
+                if (tab == Tab.FOCUS) FocusPane(shown, today, focusTimer)
+            } else {
+                // Другой файл — вкладки с чистого листа: запрос и месяц прежнего файла новому ни к чему.
+                key(store.path) {
+                    val kept = remember { PaneKeeper() }
+                    Pane.entries.forEach { pane ->
+                        val inputs = kept.inputs(pane, selected) {
+                            PaneInputs(shown, today, searchKey, assignments, personToOpen, actions, onPersonOpened, onOpenTasks) { onTab(Tab.FOCUS) }
+                        } ?: return@forEach
+                        key(pane) {
+                            Box(if (pane == selected) Modifier.fillMaxSize() else UNPLACED) { PaneBody(pane, inputs, store) }
+                        }
+                    }
+                }
+            }
+        }
         when {
             tab == Tab.SETTINGS -> SettingsPane(
                 store.path, onChoose = onChoose, onCreate = onCreate, modified = store.loaded?.modified,
                 data = data, store = store, today = today, offlineSince = store.offlineSince,
             )
             store.path == null -> Welcome(onChoose = onChoose, onCreate = onCreate)
-            data == null -> Centered(store.problem ?: "Читаю файл…")
-            tab == Tab.TODAY -> TodayPane(data, today)
-            tab == Tab.CALENDAR -> CalendarPane(data, today)
-            tab == Tab.PLANS -> PlansPane(data, today, store)
-            tab == Tab.MOMENTS -> MomentsPane(data, today, store)
-            tab == Tab.SEARCH -> SearchPane(data, today, searchState, searchKey)
-            tab == Tab.STATS -> StatsPane(data, today, onFocus = { onTab(Tab.FOCUS) })
-            tab == Tab.MATRIX -> MatrixPane(data, today, onImportant = { id, important -> data.byId[id]?.let { actions.setImportant(it, important) } })
-            tab == Tab.FOCUS -> FocusPane(data, today, focusTimer)
-            tab == Tab.HABITS -> HabitsPane(data, today, store)
-            // Карточка уже открыта и просят другого человека — его список ложится следующим слоем того же окна;
-            // этот человек уже верхний слой — ничего не меняется.
-            else -> PeoplePane(data, today, store, openId = personToOpen, onOpened = onPersonOpened, onOpenTasks = onOpenTasks, index = assignments)
+            !panes -> Centered(store.problem ?: "Читаю файл…")
         }
     }
 }
 
+@Composable
+private fun PaneBody(pane: Pane, i: PaneInputs, store: PinStore) {
+    when (pane) {
+        Pane.TODAY -> TodayPane(i.data, i.today)
+        Pane.CALENDAR -> CalendarPane(i.data, i.today)
+        Pane.PEOPLE -> PeoplePane(i.data, i.today, store, openId = i.personToOpen, onOpened = i.onPersonOpened, onOpenTasks = i.onOpenTasks, index = i.assignments)
+        Pane.PLANS -> PlansPane(i.data, i.today, store)
+        Pane.MOMENTS -> MomentsPane(i.data, i.today, store)
+        Pane.STATS -> StatsPane(i.data, i.today, onFocus = i.onFocus)
+        Pane.MATRIX -> MatrixPane(i.data, i.today, onImportant = { id, important -> i.data.byId[id]?.let { i.actions.setImportant(it, important) } })
+        // Поиск из левой колонки — общий; архив — только выполненные и с фильтром по дате.
+        Pane.SEARCH -> SearchPane(i.data, i.today, SearchState.ALL, 0)
+        Pane.ARCHIVE -> SearchPane(i.data, i.today, SearchState.DONE, i.searchKey)
+        Pane.HABITS -> HabitsPane(i.data, i.today, store)
+    }
+}
+
+/** Лист человека: те же задачи, что в списке и в счётчике карточки, — досчитанные до сегодня: отставшая от переноса задача на листе с чистым списком своего повтора и сегодняшней датой. */
+internal fun personSheet(data: PinData, personId: String, today: Long): Printout.Sheet? {
+    val person = data.people.firstOrNull { it.id == personId } ?: return null
+    return Printout.forPerson(person, Assignments.of(person, data.people, data.entries.map { Edits.rolled(it, today) }), today)
+}
+
 /**
  * Окна поверх главного окна: разбор перенесённых, окно списков задач и окна правки — у каждого окна правки своя задача
- * со своим недописанным. Окна правки пишут в файл через [store] и закрываются сами ([onEditors] — новый список открытых).
+ * со своим недописанным. Окна правки пишут в файл через [store] и закрываются сами ([onEditors] — новый список открытых);
+ * записи, которой в файле уже нет, — окно остаётся с разговором ([goneKey], [onGone]).
  */
 @Composable
 private fun MainWindowWindows(
@@ -374,6 +488,9 @@ private fun MainWindowWindows(
     editors: List<OpenEditor>,
     onEditors: (List<OpenEditor>) -> Unit,
     printSheet: (Draft, String?, List<Attachment>) -> Unit,
+    goneKey: Int?,
+    onGone: (Int?) -> Unit,
+    closeEditors: (Collection<Int>) -> Unit,
 ) {
     if (reviewing && data != null) {
         CompositionLocalProvider(LocalActions provides actions) {
@@ -405,19 +522,20 @@ private fun MainWindowWindows(
                         onClose = { onEditors(editors - open) },
                         onSave = { draft ->
                             val now = System.currentTimeMillis()
-                            store.commit {
+                            // Записи уже нет (удалена на другом устройстве) — окно не закрывают: набранное ещё можно забрать.
+                            val saved = store.commitEdit(target.id) {
                                 if (target.id == null) Edits.create(it, draft, now).first else Edits.update(it, target.id, draft, currentDay(), now)
                             }
-                            onEditors(editors - open)
+                            if (saved) onEditors(editors - open) else onGone(open.key)
                         },
                         onSaveAndToggle = { draft, done ->
                             val now = System.currentTimeMillis()
                             val day = currentDay()
-                            store.commit { current ->
-                                val id = target.id ?: return@commit current
+                            val saved = store.commitEdit(target.id) { current ->
+                                val id = target.id ?: return@commitEdit current
                                 Edits.saveAndToggle(current, id, draft, done, day, now)
                             }
-                            onEditors(editors - open)
+                            if (saved) onEditors(editors - open) else onGone(open.key)
                         },
                         onDelete = { id -> store.commit { Edits.delete(it, id, System.currentTimeMillis()) }; onEditors(editors - open) },
                         onAttach = { id, name, bytes -> store.commit { Edits.addAttachment(it, id, name, bytes, System.currentTimeMillis()) } },
@@ -427,6 +545,19 @@ private fun MainWindowWindows(
                         onOpenPerson = { actions.openPerson(it) },
                     )
                 }
+            }
+        }
+    }
+    // «Сохранить» по записи, которой в файле уже нет: правка не применена, окно остаётся открытым — текст можно скопировать.
+    if (goneKey != null) {
+        EditDialog("Записи больше нет", 230, onClose = { onGone(null) }) {
+            DialogBody(
+                buttons = {
+                    TextButton(onClick = { onGone(null) }) { Text("Оставить окно") }
+                    Button(onClick = { closeEditors(listOfNotNull(goneKey)); onGone(null) }) { Text("Закрыть окно") }
+                },
+            ) {
+                Hint("Этой записи нет в файле — её удалили на другом устройстве или она из прежнего файла. Изменения не сохранены. Скопируйте нужный текст, прежде чем закрыть окно.")
             }
         }
     }
@@ -456,7 +587,13 @@ private fun createNewFile(window: ComposeWindow, store: PinStore) {
     }
     var name = dialog.file ?: return
     if (!name.endsWith(".zip", ignoreCase = true)) name += ".zip"
-    store.create(File(dialog.directory, name).path)
+    val target = File(dialog.directory, name)
+    // Windows у файла с таким именем спрашивает «Заменить?», но программа ничего не заменяет: файл с данными открывается,
+    // каким он есть. Чтобы ответ «Заменить» не остался недоразумением, говорим прямо, что произошло.
+    if (target.isFile && target.length() > 0L) {
+        Notifier.show("Файл уже существует", "«$name» уже есть — открываю его, ничего не стираю. Для нового файла выберите другое имя.")
+    }
+    store.create(target.path)
 }
 
 /** Открытое окно правки: [key] отличает друг от друга два окна новой задачи, [target] — что в нём правят. */

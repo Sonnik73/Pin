@@ -28,6 +28,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +46,9 @@ import com.sonnik.pin.engine.RuText
 import java.io.File
 import java.util.Locale
 import javax.swing.JFileChooser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private val RU = Locale.forLanguageTag("ru")
 // ---------- Настройки ----------
@@ -91,7 +95,10 @@ internal fun SettingsPane(
             EditDialog(if (lid.isEmpty()) "Новый список" else "Список", 420, onClose = { listEditing = null }) {
                 ListContent(
                     data, lid.ifEmpty { null },
-                    onSave = { name, color -> store.commit { Edits.saveList(it, lid.ifEmpty { null }, name, color, System.currentTimeMillis()).first }; listEditing = null },
+                    // Записи уже нет (список удалили на другом устройстве) — окно не закрывают: набранное ещё можно забрать.
+                    onSave = { name, color ->
+                        if (store.commitEditOrNotice(lid.ifEmpty { null }) { Edits.saveList(it, lid.ifEmpty { null }, name, color, System.currentTimeMillis()).first }) listEditing = null
+                    },
                     onDelete = { store.commit { Edits.deleteList(it, lid, System.currentTimeMillis()) }; listEditing = null },
                     onClose = { listEditing = null },
                 )
@@ -117,21 +124,55 @@ internal fun SwitchLine(title: String, subtitle: String, checked: Boolean, enabl
     }
 }
 
+/** Пауза после знака в пути, прежде чем проверять папку ([FolderCheck]). */
+internal const val FOLDER_CHECK_DELAY_MS = 400L
+
+/** Состояние проверки пути общей папки: [Checking] — ещё проверяется (в фоне), [Problem] — что не так, [Ok] — папка на месте. */
+internal sealed interface FolderCheck {
+    data object Checking : FolderCheck
+    data object Ok : FolderCheck
+    data class Problem(val text: String) : FolderCheck
+}
+
+/** Путь, как его пишут в поле: без пробелов и кавычек по краям («Копировать как путь» в проводнике даёт путь в кавычках). */
+internal fun cleanFolderPath(raw: String): String = raw.trim().trim('"', '“', '”').trim()
+
+/** Что не так с путём общей папки ([exists] — есть ли такая папка; для сети это обращение к сети, зовут не из главного потока). */
+internal fun folderPathProblem(raw: String, exists: (String) -> Boolean): String? {
+    val path = cleanFolderPath(raw)
+    return when {
+        path.isBlank() -> "Укажите папку"
+        !exists(path) -> "Такой папки нет — проверьте путь, имя компьютера и доступ к папке"
+        else -> null
+    }
+}
+
 /** Общая папка обновлений: путь вписывают (сетевой — как «\\Компьютер\Папка») или выбирают папку на диске. */
 @Composable
 internal fun SharedFolderContent(current: File?, suggested: File?, onClose: () -> Unit, onSave: (String) -> Unit) {
     // Сетевую папку Pin.zip подставляем: чаще всего общая папка для обновлений — та же. Локальную не подставляем.
     var path by remember { mutableStateOf(current?.path ?: suggested?.takeIf { UpdatePrefs.isNetwork(it.path) }?.path ?: "") }
-    val error = when {
-        path.isBlank() -> "Укажите папку"
-        !File(path).isDirectory -> "Такой папки нет — проверьте путь, имя компьютера и доступ к папке"
-        else -> null
+    // Папку проверяют в фоне и с паузой после знака: для сетевого пути это обращение к сети, а выполнялось оно в композиции —
+    // на каждое нажатие клавиши, и окно замирало, пока Windows разыскивает хост «\\Д», «\\До» и так далее.
+    var check by remember { mutableStateOf<FolderCheck>(FolderCheck.Checking) }
+    LaunchedEffect(path) {
+        val typed = path
+        if (cleanFolderPath(typed).isBlank()) {
+            check = FolderCheck.Problem("Укажите папку")
+        } else {
+            check = FolderCheck.Checking
+            delay(FOLDER_CHECK_DELAY_MS)
+            check = withContext(Dispatchers.IO) { folderPathProblem(typed) { File(it).isDirectory } }
+                ?.let { FolderCheck.Problem(it) } ?: FolderCheck.Ok
+        }
     }
+    val problem = (check as? FolderCheck.Problem)?.text
     DialogBody(
         buttons = {
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = onClose) { Text("Отмена") }
-            Button(enabled = error == null, onClick = { onSave(File(path).path) }) { Text("Готово") }
+            // Готово — только для папки, которая на месте; сохраняют абсолютный путь (относительный жил бы от текущей папки программы).
+            Button(enabled = check == FolderCheck.Ok, onClick = { onSave(File(cleanFolderPath(path)).absolutePath) }) { Text("Готово") }
         },
     ) {
         Hint(
@@ -145,12 +186,16 @@ internal fun SharedFolderContent(current: File?, suggested: File?, onClose: () -
                 label = { Text("Путь к папке") },
                 textStyle = fieldTextStyle,
                 singleLine = true,
-                isError = error != null,
+                isError = problem != null,
                 modifier = Modifier.weight(1f),
             )
             OutlinedButton(onClick = { chooseFolder(path)?.let { path = it.path } }) { Text("Выбрать…") }
         }
-        error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        Text(
+            problem ?: if (check == FolderCheck.Checking) "Проверяю папку…" else "",
+            style = MaterialTheme.typography.bodySmall,
+            color = if (problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -177,12 +222,15 @@ internal fun ListContent(data: PinData, id: String?, onSave: (String, ListColor)
     val list = id?.let { lid -> data.lists.firstOrNull { it.id == lid } }
     var name by remember(id) { mutableStateOf(list?.name ?: "") }
     var color by remember(id) { mutableStateOf(list?.let { ListColor.parse(it.color) } ?: ListColor.next(data.lists.filter { !it.deleted }.map { it.color })) }
+    // «Сохранить» недоступен, пока ничего не менялось; удаление списка — в два шага.
+    val unchanged = list != null && list.name == name.trim() && list.color == color.name
+    val askDelete = rememberAsk(id) { onDelete() }
     DialogBody(
         buttons = {
-            if (list != null) TextButton(onClick = onDelete) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            if (list != null) TwoStepButton(askDelete, "Удалить", "Удалить список?")
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = onClose) { Text("Отмена") }
-            Button(enabled = name.isNotBlank(), onClick = { onSave(name, color) }) { Text("Сохранить") }
+            Button(enabled = name.isNotBlank() && !unchanged, onClick = { onSave(name, color) }) { Text("Сохранить") }
         },
     ) {
         OutlinedTextField(name, { name = it }, label = { Text("Название") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -233,6 +281,8 @@ internal fun HolidaysContent(data: PinData, today: Long, store: PinStore?) {
             items(all, key = { it.id }) { h ->
                 val builtIn = Holidays.byEntryId(h.id)
                 val rule = h.rule as? RepeatRule.Yearly
+                // Свой праздник удаляют в два шага: отмены нет.
+                val askDelete = rememberAsk(h.id) { store?.commit { Edits.delete(it, h.id, System.currentTimeMillis()) } }
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(h.title)
@@ -243,7 +293,11 @@ internal fun HolidaysContent(data: PinData, today: Long, store: PinStore?) {
                         )
                     }
                     if (builtIn == null) {
-                        TextButton(onClick = { store?.commit { Edits.delete(it, h.id, System.currentTimeMillis()) } }) { Text("Удалить") }
+                        TextButton(onClick = askDelete::ask, enabled = !askDelete.open) { Text(if (askDelete.open) "Удалить праздник?" else "Удалить") }
+                        if (askDelete.open) {
+                            TextButton(onClick = askDelete::yes) { Text("Да", color = MaterialTheme.colorScheme.error) }
+                            TextButton(onClick = askDelete::no) { Text("Нет") }
+                        }
                     }
                     Switch(checked = !h.disabled, onCheckedChange = { on -> store?.commit { Edits.setDisabled(it, h.id, !on, System.currentTimeMillis()) } })
                 }

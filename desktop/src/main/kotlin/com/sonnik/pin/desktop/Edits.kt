@@ -12,6 +12,7 @@ import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.data.TaskEdits
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.data.settledToday
+import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.GiftStatus
 import com.sonnik.pin.engine.PeopleImport
@@ -41,17 +42,34 @@ object Edits {
         blobs: Map<String, ByteArray> = this.blobs,
     ) = PinData(entries, people, lists, journal, blobs)
 
-    /** Применить общее правило: записи, люди и списки, снятые события журнала с «надгробиями», новые события. */
+    /**
+     * Применить общее правило: записи, люди и списки, снятые события журнала с «надгробиями», новые события.
+     * Пустое изменение — те же данные: время записи не двигается, файл не переписывается, «не сохранено» не загорается.
+     */
     private fun PinData.withChange(c: Change): PinData {
+        if (c.isEmpty) return this
         // Новое встаёт на место прежнего с тем же id или в конец; нетронутое не копируется.
         fun <T> List<T>.replaced(fresh: Map<String, T>, id: (T) -> String): List<T> {
             if (fresh.isEmpty()) return this
             val known = mapTo(HashSet(), id)
             return map { fresh[id(it)] ?: it } + fresh.values.filter { id(it) !in known }
         }
-        val journal = if (c.removed.isEmpty() && c.added.isEmpty()) this.journal else c.removed.fold(this.journal) { acc, e -> acc.withRemoved(e) } + c.added
+        // Запись, удалённую на другом устройстве, не правят: правило держит её удалённой, и правка ушла бы молча в надгробие.
+        // Воскресить запись правило может (тот же id у человека или дня рождения) — такая не удалена.
+        val live = c.entries.filter { (id, e) -> !(e.deleted && byId[id]?.deleted == true) }
+        if (live.isEmpty() && c.people.isEmpty() && c.lists.isEmpty() && c.removed.isEmpty() && c.added.isEmpty()) return this
+        // Снятые события уходят, вместо каждого — «надгробие». Его кладёт само правило (Change.removeEvent — снятие
+        // и надгробие в одном изменении): своего поверх него не добавляем — иначе в журнале лежали бы две строки.
+        val buried = c.added.filter { JournalEvent.isRemoved(it.event) }.mapTo(HashSet(), MdFiles::removedKey)
+        val journal = if (c.removed.isEmpty() && c.added.isEmpty()) {
+            this.journal
+        } else {
+            this.journal.filter { it !in c.removed } +
+                c.removed.filter { MdFiles.journalKey(it.entryId, it.event, it.day, it.at) !in buried }.map { it.copy(event = JournalEvent.removed(it.event), onTime = false) } +
+                c.added
+        }
         return with(
-            entries = entries.replaced(c.entries) { it.id },
+            entries = entries.replaced(live) { it.id },
             people = people.replaced(c.people) { it.id },
             lists = lists.replaced(c.lists) { it.id },
             journal = journal,
@@ -102,13 +120,28 @@ object Edits {
 
     fun delete(data: PinData, id: String, now: Long): PinData {
         val old = data.byId[id] ?: return data
-        return data.withChange(TaskEdits.delete(old, now))
+        val deleted = data.withChange(TaskEdits.delete(old, now))
+        // Вложения удалённой записи больше никому не нужны: в архив они всё равно не попадают, а в памяти держали бы
+        // десятки мегабайт и съедали лимит.
+        val gone = Attachments.parse(old.attachments).map { it.path }.filter { it in data.blobs }
+        return if (gone.isEmpty()) deleted else deleted.with(blobs = deleted.blobs - gone)
     }
+
+    /** Второе «Выполнено» по той же записи раньше этого срока после предыдущего — двойной щелчок по галочке, а не новое выполнение (то же правило, что в ядре — `TaskEdits.isDoubleDone`). */
+    internal const val DONE_REPEAT_GUARD_MS = 1_500L
+
+    internal fun doubleDone(lastDone: JournalEntity?, now: Long): Boolean =
+        lastDone != null && now - lastDone.at in 0..DONE_REPEAT_GUARD_MS
 
     /** Отметить выполнение или снять отметку (как setDone на телефоне). */
     fun setDone(data: PinData, id: String, done: Boolean, today: Long, now: Long): PinData {
         val old = rolled(data.byId[id] ?: return data, today)
-        val c = TaskEdits.setDone(old, done, today, now, if (done) null else lastDone(data, id)) ?: return data
+        val last = lastDone(data, id)
+        // Второй щелчок по галочке у периодической закрывал бы уже следующий повтор: правка применяется в ту же секунду,
+        // и выполнение только что записано в журнале.
+        if (done && doubleDone(last, now)) return data
+        // Последнее выполнение правилу нужно и при «Выполнено»: по нему ядро узнаёт двойное нажатие.
+        val c = TaskEdits.setDone(old, done, today, now, last) ?: return data
         // Повтор, который уже закрыт следующим, остаётся в прошлом: телефон, приняв запись, закроет его
         // пропуском в журнале и досчитает перенос — как после снятия отметки у себя.
         return data.withChange(c)
@@ -153,6 +186,12 @@ object Edits {
         return data.withChange(TaskEdits.setPriority(old, priority, now))
     }
 
+    /** «Через 10 мин» в окне напоминаний: у задачи — время, до которого о ней не напоминают (как «+15 мин» на телефоне). */
+    fun snooze(data: PinData, id: String, until: Long): PinData {
+        val old = data.byId[id] ?: return data
+        return data.withChange(TaskEdits.snooze(old, until))
+    }
+
     /** Записать минуты фокус-таймера в журнал (как на телефоне: событие FOCUS, минуты — в rollovers). */
     fun logFocus(data: PinData, taskId: String?, minutes: Int, startedAt: Long, day: Long): PinData {
         val c = RecordEdits.logFocus(taskId?.let(data.byId::get), taskId, minutes, startedAt, day) ?: return data
@@ -164,7 +203,8 @@ object Edits {
 
     fun addAttachment(data: PinData, id: String, name: String, bytes: ByteArray, now: Long): PinData {
         val old = data.byId[id] ?: return data
-        val used = data.blobs.values.sumOf { it.size.toLong() }
+        // Лимит — по тому, что реально лежит в архиве: вложения неудалённых записей. Удалённые туда не пишутся.
+        val used = wantedAttachments(data.entries).sumOf { data.blob(it)?.size?.toLong() ?: 0L }
         val (c, a) = RecordEdits.addAttachment(old, name, bytes.size, used, UUID.randomUUID().toString().take(8), now)
         return data.withChange(c).with(blobs = data.blobs + (a.path to bytes))
     }
@@ -305,7 +345,7 @@ object Edits {
 
     /**
      * Слияние с тем, что сейчас лежит в файле (телефон мог успеть записать своё): запись, человек и список —
-     * у кого `updated` новее; журнал — без дублей; вложения — все.
+     * у кого `updated` новее; журнал — без дублей и с одним выполнением на повтор; вложения — все нужные живым записям.
      */
     fun merge(local: PinData, file: PinData): PinData {
         fun <T> pick(a: List<T>, b: List<T>, id: (T) -> String, updated: (T) -> Long): List<T> {
@@ -316,25 +356,40 @@ object Edits {
             }
             return result.values.toList()
         }
-        // Снятые отметки («надгробия») убирают свои события, откуда бы те ни пришли.
-        val journal = MdFiles.purgeRemoved(local.journal + file.journal)
+        val entries = pick(local.entries, file.entries, { it.id }, { it.updatedAt })
+        // Вложения удалённых записей в архиве не лежат — здесь они тоже не держатся (до перезапуска они съедали лимит).
+        val wanted = wantedAttachments(entries).mapTo(HashSet()) { it.path }
         return PinData(
-            entries = pick(local.entries, file.entries, { it.id }, { it.updatedAt }),
+            entries = entries,
             people = pick(local.people, file.people, { it.id }, { it.updatedAt }),
             lists = pick(local.lists, file.lists, { it.id }, { it.updatedAt }),
-            journal = journal,
-            blobs = file.blobs + local.blobs,
+            journal = onePerOccurrence(MdFiles.purgeRemoved(local.journal + file.journal)),
+            blobs = (file.blobs + local.blobs).filterKeys { it in wanted },
         )
     }
 
-    /** Снять событие: оно уходит, вместо него — «надгробие», чтобы снятие доехало до других устройств. */
-    private fun List<JournalEntity>.withRemoved(e: JournalEntity): List<JournalEntity> =
-        (this - e) + e.copy(event = JournalEvent.removed(e.event), onTime = false)
+    /** Вложения неудалённых записей — то, что попадает в архив ([toBytes]) и занимает его лимит. */
+    private fun wantedAttachments(entries: List<EntryEntity>): List<Attachment> =
+        entries.filter { !it.deleted }.flatMap { Attachments.parse(it.attachments) }.distinctBy { it.path }
+
+    /**
+     * Одно выполнение (и одно «не получилось») на запись и повтор: одно и то же с двух устройств до синхронизации
+     * приходит двумя событиями с разными моментами, и «Итоги» считали бы день дважды. Остаётся раннее — на всех
+     * устройствах одинаково, каким бы из двух списков ни шло слияние.
+     */
+    internal fun onePerOccurrence(events: List<JournalEntity>): List<JournalEntity> {
+        val first = events.filter { it.event == JournalEvent.DONE || it.event == JournalEvent.FAILED }
+            .groupBy { Triple(it.entryId, it.event, it.occurrenceDay ?: it.day) }
+        return events.filter { e ->
+            val key = Triple(e.entryId, e.event, e.occurrenceDay ?: e.day)
+            first[key]?.minByOrNull { it.at }?.let { it === e } != false
+        }
+    }
 
     /** Архив Pin.zip: те же файлы и порядок, что пишет телефон, и вложения неудалённых записей. */
     fun toBytes(data: PinData, zone: ZoneId): ByteArray {
         val files = MdFiles.export(data.entries, data.people, data.journal, zone, includeDeleted = true, lists = data.lists)
-        val wanted = data.entries.filter { !it.deleted }.flatMap { Attachments.parse(it.attachments) }.mapTo(HashSet()) { it.path }
+        val wanted = wantedAttachments(data.entries).mapTo(HashSet()) { it.path }
         return Archive.toBytes(files, data.blobs.filterKeys { it in wanted }.toList())
     }
 }

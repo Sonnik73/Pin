@@ -100,7 +100,7 @@ class ScreenshotTest {
             MomentContent(withMoments, "m1", today, groups = listOf("Отпуска", "Награды"), onSave = { _, _, _, _, _, _, _, _ -> }, onDelete = {}, onClose = {})
         }
         shot("search") { SearchPane(data, today, com.sonnik.pin.engine.SearchState.ALL, 0) }
-        shot("review", width = 560, height = 620) { ReviewContent(data, today, Actions()) {} }
+        shot("review", width = 560, height = 620) { ReviewContent(data, today, Actions(), onClose = {}) }
         shot("stats") { StatsPane(data, today) }
         shot("matrix") { MatrixPane(data, today) { _, _ -> } }
         shot("focus") { FocusPane(data, today, null) }

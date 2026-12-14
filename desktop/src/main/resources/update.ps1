@@ -1,4 +1,4 @@
-param([int]$AppPid, [string]$Msi, [string]$Exe, [string]$Result, [string]$Log, [int]$InTray)
+param([int]$AppPid, [string]$Msi, [string]$Exe, [string]$Result, [string]$Log, [int]$InTray, [string]$Digest)
 # Pin update helper. Pin starts it just before it closes: wait until the old copy is gone,
 # install the new version quietly, save the msiexec exit code, then start Pin again.
 # ASCII only: Windows PowerShell reads a script in the system code page.
@@ -21,6 +21,22 @@ if ($mine -or $others.Count -gt 0) {
     Note "Pin is still running ($(@($mine).Count) + $($others.Count)), update cancelled"
     Set-Content -Path $Result -Value -3 -Encoding ASCII
     exit
+}
+
+# The installer was verified against the GitHub digest when it was downloaded. Verify it once more right before
+# msiexec: nothing may change the file between the two checks (corruption, quarantine, another program).
+# $Digest is the lowercase sha256 from GitHub; PowerShell compares text without regard to case.
+if ($Digest) {
+    $actual = "none"
+    try { $actual = (Get-FileHash -LiteralPath $Msi -Algorithm SHA256).Hash } catch { $actual = "none" }
+    if ($actual -ne $Digest) {
+        Note "installer digest mismatch (expected $Digest, got $actual), update cancelled"
+        Set-Content -Path $Result -Value -4 -Encoding ASCII
+        if (Test-Path -Path $Exe) { Start-Process -FilePath $Exe }
+        Remove-Item -LiteralPath $PSCommandPath -ErrorAction SilentlyContinue
+        exit
+    }
+    Note "installer digest ok"
 }
 
 $code = -2

@@ -40,6 +40,14 @@ object DesktopPrefs {
 
     /** Логический день по текущей границе. */
     fun logicalDay(): LogicalDay = LogicalDay(Clock.systemDefaultZone(), boundaryMinutes)
+
+    /** Главное окно: где, каким размером и «на весь экран» его оставили в прошлый раз; null — ещё не запоминали. */
+    internal var window: WindowPlace?
+        get() = WindowPlace.parse(prefs.get("window", null))
+        set(value) {
+            if (value == null) prefs.remove("window") else prefs.put("window", value.format())
+            prefs.flush()
+        }
 }
 
 /** Оформление на этом компьютере — как «Оформление» в настройках телефона. */

@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -21,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +42,9 @@ import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.TaskStatus
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Части окна правки ([EditorContent]) — по одной на графу формы. Набранное и его проверки держит само окно, сюда
@@ -47,7 +53,11 @@ import java.io.File
  * состояния и читает заново в момент события — как раньше читал само окно.
  */
 
-/** «Когда»: дата и время текстом; под датой — какой это день или пример, под ними три быстрых выбора дня. */
+/**
+ * «Когда»: дата и время текстом; под датой — какой это день или пример, под ними три быстрых выбора дня. Поле краснеет, когда
+ * из него ушли с неверной записью или после неудачного «Сохранить» ([showError]) — а не с первого знака правки: пока печатают
+ * «4.1», это ещё не ошибка.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WhenFields(
@@ -58,18 +68,24 @@ internal fun WhenFields(
     timeText: String,
     onTimeText: (String) -> Unit,
     time: Int?,
-    /** Быстрый выбор дня меняет только дату: строка ошибки внизу окна, как и раньше, остаётся. */
+    /** Быстрый выбор дня меняет только дату и снимает строку ошибки окна. */
     onPickDay: (Long) -> Unit,
+    showError: Boolean = true,
 ) {
     Label("Когда")
+    val dateFocus = remember { MutableInteractionSource() }
+    val timeFocus = remember { MutableInteractionSource() }
+    val dateActive by dateFocus.collectIsFocusedAsState()
+    val timeActive by timeFocus.collectIsFocusedAsState()
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
         OutlinedTextField(
             dateText, onDateText,
             label = { Text("Дата") },
             textStyle = fieldTextStyle,
             singleLine = true,
-            isError = day == null,
+            isError = day == null && (showError || !dateActive),
             supportingText = { Text(day?.let { RuText.relativeDayWithDate(it, today) } ?: "например, 4.11.2026") },
+            interactionSource = dateFocus,
             modifier = Modifier.width(200.dp),
         )
         OutlinedTextField(
@@ -77,8 +93,9 @@ internal fun WhenFields(
             label = { Text("Время") },
             textStyle = fieldTextStyle,
             singleLine = true,
-            isError = timeText.isNotBlank() && time == null,
-            supportingText = { Text("можно пусто") },
+            isError = timeText.isNotBlank() && time == null && (showError || !timeActive),
+            supportingText = { Text(if (timeText.isNotBlank() && time == null) "например, 18:30" else "можно пусто") },
+            interactionSource = timeFocus,
             modifier = Modifier.width(150.dp),
         )
     }
@@ -89,7 +106,10 @@ internal fun WhenFields(
     }
 }
 
-/** «Напоминания»: по строке на каждое («за сколько» и снять), пока есть место — добавить; без времени задачи — пояснение. */
+/**
+ * «Напоминания»: по строке на каждое («за сколько» и снять), пока есть место — добавить; без времени задачи ([timeKnown] = false)
+ * — пояснение, и менять нечего: напоминания считаются от времени задачи и без него никогда не срабатывают, а сохранялись.
+ */
 @Composable
 internal fun ReminderFields(reminders: () -> List<Int>, onChange: (List<Int>) -> Unit, timeKnown: Boolean) {
     Label("Напоминания")
@@ -103,17 +123,21 @@ internal fun ReminderFields(reminders: () -> List<Int>, onChange: (List<Int>) ->
             val presets = (REMINDER_PRESETS + minutes).distinct().sorted()
             Choice(
                 current = Reminders.describeAdvance(minutes),
+                enabled = timeKnown,
                 options = presets.map { m -> Reminders.describeAdvance(m) to { onChange(reminders().mapIndexed { j, v -> if (j == i) m else v }.distinct()) } },
             )
             TextButton(onClick = { onChange(reminders().filterIndexed { j, _ -> j != i }) }) { Text("✕") }
         }
     }
     if (shown.size < Reminders.MAX_REMINDERS) {
-        TextButton(onClick = { onChange(reminders() + Reminders.suggestNext(reminders())) }) { Text("+ Добавить напоминание") }
+        TextButton(onClick = { onChange(reminders() + Reminders.suggestNext(reminders())) }, enabled = timeKnown) { Text("+ Добавить напоминание") }
     }
 }
 
-/** «Повтор», «Приоритет» и «Список» — где задача живёт; новый список создаётся тут же и выбирается сам. */
+/**
+ * «Повтор», «Приоритет» и «Список» — где задача живёт; новый список создаётся тут же, а выбирается сам окном, как только
+ * появится в данных (до тех пор окно не сохраняет задачу). [onCreateList] получает имя; [target] — что правят (память поля).
+ */
 @Composable
 internal fun OrganizeFields(
     day: Long,
@@ -143,9 +167,6 @@ internal fun OrganizeFields(
 
     Label("Список")
     var newList by remember(target) { mutableStateOf("") }
-    // Только что созданный список выбирается сам, как только появится в данных.
-    var pending by remember(target) { mutableStateOf<String?>(null) }
-    pending?.let { name -> createdList(lists, name)?.let { onListId(it.id); pending = null } }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Choice(
             current = lists.firstOrNull { it.id == listId }?.name ?: "Без списка",
@@ -156,7 +177,6 @@ internal fun OrganizeFields(
             val name = newList.trim()
             if (name.isNotEmpty()) {
                 onCreateList(name)
-                pending = name
                 newList = ""
             }
         }) { Text("Создать") }
@@ -216,7 +236,11 @@ internal fun BodyField(
     }
 }
 
-/** «Вложения»: файлы записи (открыть, убрать) и кнопка приложить ещё; у новой задачи — только после сохранения. */
+/**
+ * «Вложения»: файлы записи (открыть, убрать) и кнопка приложить ещё; у новой задачи — только после сохранения. Выбранный
+ * файл читается в фоне ([rememberCoroutineScope]): до 10 МБ читались в главном потоке, и окно замирало. «Убрать» — в два шага:
+ * файла после этого в Pin.zip нет, вернуть нечем.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AttachmentsFields(
@@ -231,25 +255,38 @@ internal fun AttachmentsFields(
     if (entry == null) {
         Text("Файлы можно приложить после сохранения задачи.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     } else {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Attachments.parse(entry.attachments).forEach { a ->
-                InputChip(
-                    selected = false,
-                    onClick = { openAttachment(data, a) },
-                    label = { Text("📎 " + a.name) },
-                )
-                TextButton(onClick = { onRemoveAttachment(entry.id, a.id) }) { Text("убрать") }
+        val scope = rememberCoroutineScope()
+        // «Убрать» — в два шага: какого файла спросили (id вложения).
+        var gone by remember(entry.id) { mutableStateOf<String?>(null) }
+        val files = Attachments.parse(entry.attachments)
+        if (files.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                files.forEach { a ->
+                    // Чип и его «убрать» — одной строкой: не расходятся по разным рядам потока.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        InputChip(
+                            selected = false,
+                            onClick = { openAttachment(scope, data, a, onError = onError) },
+                            label = { Text("📎 " + a.name) },
+                        )
+                        if (gone == a.id) {
+                            Text("Убрать файл из задачи?")
+                            TextButton(onClick = { gone = null; onRemoveAttachment(entry.id, a.id) }) { Text("Да, убрать", color = MaterialTheme.colorScheme.error) }
+                            TextButton(onClick = { gone = null }) { Text("Нет") }
+                        } else {
+                            TextButton(onClick = { gone = a.id }) { Text("убрать") }
+                        }
+                    }
+                }
             }
         }
         OutlinedButton(onClick = {
             val file = pickFile() ?: return@OutlinedButton
+            // Файл читается в фоне, пределы проверяются по прочитанному ([readAttachment]).
             val used = data.blobs.values.sumOf { it.size.toLong() }
-            if (file.length() > Attachments.MAX_BYTES) {
-                onError("Файл больше 10 МБ")
-            } else if (used + file.length() > Attachments.MAX_TOTAL_BYTES) {
-                onError("Вложения уже занимают ${Attachments.megabytes(used)} МБ, а всего в Pin.zip помещается 50 МБ")
-            } else {
-                onAttach(entry.id, file.name, file.readBytes())
+            scope.launch {
+                val (bytes, problem) = withContext(Dispatchers.IO) { readAttachment(file, used) }
+                if (bytes != null) onAttach(entry.id, file.name, bytes) else onError(problem ?: "Не удалось прочитать файл")
             }
         }) { Text("📎 Приложить файл") }
         Text(
@@ -260,39 +297,73 @@ internal fun AttachmentsFields(
     }
 }
 
-/** Нижний ряд окна: печать, удаление (в два шага), «Выполнено» / «Вернуть в работу», отмена и сохранение. */
+/**
+ * Прочитать файл, чтобы приложить: [used] — сколько уже занимают вложения; [limit] и [total] — пределы файла и всех вложений
+ * (как у правила [com.sonnik.pin.data.RecordEdits.addAttachment]; в тестах их подменяют, чтобы не писать десятимегабайтный файл).
+ * Слишком большой, сверх общего предела или не читается — текст ошибки (байтов нет). Читает диск — не в главном потоке интерфейса.
+ */
+internal fun readAttachment(
+    file: File,
+    used: Long,
+    limit: Int = Attachments.MAX_BYTES,
+    total: Long = Attachments.MAX_TOTAL_BYTES,
+): Pair<ByteArray?, String?> {
+    val bytes = try {
+        file.readBytes()
+    } catch (e: java.io.IOException) {
+        return null to "Не удалось прочитать файл «${file.name}»: ${e.message ?: "нет доступа к файлу"}"
+    }
+    return when {
+        bytes.size > limit -> null to "Файл больше 10 МБ"
+        used + bytes.size > total ->
+            null to "Вложения уже занимают ${Attachments.megabytes(used)} МБ, а всего в Pin.zip помещается 50 МБ"
+        else -> bytes to null
+    }
+}
+
+/**
+ * Нижний ряд окна: печать, удаление (в два шага), «Выполнено» / «Вернуть в работу», отмена и сохранение. [canSave] — можно ли
+ * сохранить: задача такого типа правится, не удалена на другом устройстве, и в окне что-то изменилось. [markEnabled] — можно ли
+ * отметить: у дня рождения, праздника и плана в этом окне «Выполнено» гаснет вместе с «Сохранить». [askOverwrite] — спрашивают,
+ * записать ли набранное поверх изменившейся на другом устройстве записи («Да, записать» / «Нет»).
+ */
 @Composable
 internal fun EditorFooter(
     target: EditTarget,
     entry: EntryEntity?,
     today: Long,
-    editable: Boolean,
+    canSave: Boolean,
+    markEnabled: Boolean,
     onPrint: () -> Unit,
     onMark: (Boolean) -> Unit,
     onDelete: (String) -> Unit,
     onClose: () -> Unit,
     onSave: () -> Unit,
+    askOverwrite: Boolean = false,
+    onOverwrite: () -> Unit = {},
+    onKeepTheirs: () -> Unit = {},
 ) {
+    // «Удалить» — в два шага, как у важных дат: первым нажатием спрашиваем.
+    val askDelete = rememberAsk(target) { entry?.let { onDelete(it.id) } }
     Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        // «Удалить» — в два шага, как у важных дат: первым нажатием спрашиваем.
-        var confirmDelete by remember(target) { mutableStateOf(false) }
-        // Пока спрашивают об удалении, «Печать…» и «Выполнено» уступают место вопросу — иначе ряд не помещается по ширине.
-        if (!confirmDelete) {
-            TextButton(onClick = onPrint) { Text("Печать…") }
-        }
+        TextButton(onClick = onPrint) { Text("Печать…") }
         if (entry != null) {
-            if (confirmDelete) {
-                Text("Удалить?", modifier = Modifier.align(Alignment.CenterVertically))
-                TextButton(onClick = { onDelete(entry.id) }) { Text("Да, удалить", color = MaterialTheme.colorScheme.error) }
-                TextButton(onClick = { confirmDelete = false }) { Text("Нет") }
+            if (askOverwrite) {
+                TextButton(onClick = onOverwrite) { Text("Да, записать") }
+                TextButton(onClick = onKeepTheirs) { Text("Нет") }
             } else {
-                TextButton(onClick = { confirmDelete = true }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
-                val done = entry.entryStatus == TaskStatus.DONE || (entry.schedule != null && entry.completedDay == today)
-                TextButton(onClick = { onMark(!done) }) { Text(if (done) "Вернуть в работу" else "Выполнено") }
+                TwoStepButton(askDelete, "Удалить", "Удалить задачу?")
+                // Пока спрашивают об удалении, «Выполнено» уступает место вопросу (с ним ряд не помещается по ширине), а «Печать…»
+                // остаётся: вопрос начинается там, где стояла «Удалить», и «Да, удалить» встаёт правее её — второй щелчок двойного
+                // попадает в текст вопроса, а не в подтверждение.
+                if (!askDelete.open) {
+                    val done = entry.entryStatus == TaskStatus.DONE || (entry.schedule != null && entry.completedDay == today)
+                    TextButton(onClick = { onMark(!done) }, enabled = markEnabled) { Text(if (done) "Вернуть в работу" else "Выполнено") }
+                }
             }
         }
         Spacer(Modifier.weight(1f))
         OutlinedButton(onClick = onClose) { Text("Отмена") }
-        Button(onClick = onSave, enabled = editable) { Text("Сохранить") }
+        Button(onClick = onSave, enabled = canSave) { Text("Сохранить") }
     }
 }

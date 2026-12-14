@@ -92,6 +92,17 @@ internal fun TodayPane(data: PinData, today: Long) {
     val inList: (List<TaskSnapshot>) -> List<TaskSnapshot> = { tasks -> if (active == null) tasks else tasks.filter { data.byId[it.id]?.listId == active } }
     var collapsed by remember { mutableStateOf(setOf<String>()) }
     val toggleSection: (String) -> Unit = { t -> collapsed = if (t in collapsed) collapsed - t else collapsed + t }
+    // Набранная строка быстрого добавления живёт здесь, а не в самом поле: шапка «Сегодня» — первый элемент списка, и далеко
+    // за экраном он уходит из композиции вместе со своим состоянием — вернувшись, поле оказывалось пустым.
+    var quickText by remember { mutableStateOf("") }
+    // С вкладки ушли — строка не висит начатой работой для автообновления (как и раньше).
+    DisposableEffect(Unit) { onDispose { QuickAddLine.text.value = "" } }
+    // Пустая страница — по разделам после фильтра списком и только из включённых: раньше считалась нефильтрованная доска,
+    // и при фильтре пустого списка или выключенных «Скоро»/«Привычках» страница была пустой без «На сегодня задач нет».
+    val habitsShown = Feature.HABITS.on() && habits.isNotEmpty()
+    val nothing = inList(board.rolledOver).isEmpty() && inList(board.today).isEmpty() && inList(board.done).isEmpty() &&
+        (!Feature.UPCOMING.on() || inList(board.upcoming).isEmpty()) && !habitsShown
+    val nothingText = active?.let { data.listsById[it]?.name }?.let { "В списке «$it» на сегодня задач нет" } ?: "На сегодня задач нет"
     LazyColumn(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         item {
             Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
@@ -108,7 +119,7 @@ internal fun TodayPane(data: PinData, today: Long) {
                 }
                 Spacer(Modifier.height(16.dp))
                 if (Feature.QUICK_ADD.on()) {
-                    QuickAddField(today)
+                    QuickAddField(today, quickText, { quickText = it })
                     Spacer(Modifier.height(12.dp))
                 }
                 if (board.progress.total > 0) ProgressCard(board.progress.done, board.progress.total, board.progress.rolled, board.progress.important)
@@ -154,7 +165,9 @@ internal fun TodayPane(data: PinData, today: Long) {
             }
             items(habits, key = { "habit:${it.first.id}" }) { (entry, info) ->
                 Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp)) {
-                    HabitTodayRow(entry, today in info.doneDays, Habits.stats(info, today).current) { actions.toggleHabit(entry.id, today) }
+                    // Серия — на смену данных или дня, а не на каждую перерисовку строки (расчёт идёт по всей истории привычки).
+                    val streak = remember(info, today) { Habits.stats(info, today).current }
+                    HabitTodayRow(entry, today in info.doneDays, streak) { actions.toggleHabit(entry.id, today) }
                 }
             }
         }
@@ -169,8 +182,8 @@ internal fun TodayPane(data: PinData, today: Long) {
         if (Feature.UPCOMING.on()) {
             section("Скоро", inList(board.upcoming), data, today, showDay = true, collapsed = "Скоро" in collapsed, onCollapse = toggleSection)
         }
-        if (board.openCount == 0 && board.done.isEmpty() && board.upcoming.isEmpty() && habits.isEmpty()) {
-            item { Box(Modifier.height(240.dp)) { Centered("На сегодня задач нет") } }
+        if (nothing) {
+            item(key = "empty") { Box(Modifier.height(240.dp)) { Centered(nothingText) } }
         }
         item { Spacer(Modifier.height(32.dp)) }
     }
@@ -271,7 +284,8 @@ internal fun ProgressCard(done: Int, total: Int, rolled: Int, important: Int) {
                 val parts = buildList {
                     if (total > done) add("осталось ${total - done}")
                     if (rolled > 0) add("перенесено $rolled")
-                    if (important > 0) add("$important важн" + if (important == 1) "ая" else "ых")
+                    // «21 важная», «22 важные» — по числу (было «21 важных»).
+                    if (important > 0) add("$important ${RuText.plural(important, "важная", "важные", "важных")}")
                 }
                 if (parts.isNotEmpty()) {
                     Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -305,15 +319,23 @@ internal object QuickAddLine {
     val text = mutableStateOf("")
 }
 
-/** Быстрое добавление строкой: «завтра в 18 позвонить маме !», «12 ноября отчёт #работа @дом».
- *  Как на телефоне (0.89): распознанное подсвечивается, атрибуты — чипами; поправка — выпадающим списком. */
+/** Поле в одну строку: вставленный многострочный текст склеивается в одну строку — через пробел, а не слитно («молоко» + новая строка + «хлеб» давало «молокохлеб»). Одни переводы строки — пустая строка. */
+internal fun singleLineText(text: String): String {
+    val line = text.replace(Regex("""\s*[\r\n]+\s*"""), " ")
+    return if (line.isBlank()) "" else line
+}
+
+/**
+ * Быстрое добавление строкой: «завтра в 18 позвонить маме !», «12 ноября отчёт #работа @дом».
+ * Как на телефоне (0.89): распознанное подсвечивается, атрибуты — чипами; поправка — выпадающим списком.
+ * [text] и [onText] — набранная строка; её держит вкладка («Сегодня»), а не само поле: шапка — первый элемент списка,
+ * и далеко за экраном она уходит из композиции вместе со всем, что помнила.
+ */
 @Composable
-internal fun QuickAddField(today: Long) {
+internal fun QuickAddField(today: Long, text: String, onText: (String) -> Unit) {
     val actions = LocalActions.current
-    var text by remember { mutableStateOf("") }
-    // Строка и её поправки живут вместе и пропадают вместе; автообновлению нужно только знать, что строка набрана.
+    // Автообновлению нужно только знать, набрана ли строка; сам текст живёт во вкладке и пропадает вместе с ней.
     SideEffect { QuickAddLine.text.value = text }
-    DisposableEffect(Unit) { onDispose { QuickAddLine.text.value = "" } }
     val parsed = remember(text, today) { if (text.isBlank()) null else com.sonnik.pin.engine.QuickAdd.parse(text, today) }
     // Правки чипами живут, пока текст не поправили: изменил строку — разбор заново.
     var dayOverride by remember(text, today) { mutableStateOf<Long?>(null) }
@@ -331,24 +353,31 @@ internal fun QuickAddField(today: Long) {
         val d = draft ?: return
         if (d.title.isBlank()) return
         actions.quickAdd(d)
-        text = ""
+        onText("")
     }
-    // Подсветка распознанного: дата/время/«!» — акцентом, теги и список — вторым акцентом.
+    // Подсветка распознанного: дата/время/«!» — акцентом, теги и список — вторым акцентом. Метки считаются по тому же тексту,
+    // что в поле (ключ — [text]): раньше позиции запоминались по разбору, и правка, разбор не меняющая (лишний пробел, регистр),
+    // оставляла метки на старых местах — подсвечен пробел и половина тега.
     val colors = MaterialTheme.colorScheme
-    val highlight = remember(parsed, colors.primary, colors.tertiary) {
+    val highlight = remember(text, today, colors.primary, colors.tertiary) {
         parsed?.let { p ->
             object : androidx.compose.ui.text.input.VisualTransformation {
                 private val marks = com.sonnik.pin.engine.QuickAdd.marks(text, p)
-                override fun filter(text: AnnotatedString) = androidx.compose.ui.text.input.TransformedText(
+                override fun filter(field: AnnotatedString) = androidx.compose.ui.text.input.TransformedText(
                     buildAnnotatedString {
-                        append(text.text)
+                        append(field.text)
                         marks.forEach { m ->
-                            val style = when (m.kind) {
-                                com.sonnik.pin.engine.QuickAdd.QuickMarkKind.TAG, com.sonnik.pin.engine.QuickAdd.QuickMarkKind.LIST ->
-                                    SpanStyle(color = colors.tertiary)
-                                else -> SpanStyle(color = colors.primary)
+                            // Метка, вышедшая за текст поля (вставка, правка на границе), пропускается: пустой диапазон ронял разметку.
+                            val start = m.start.coerceAtMost(field.length)
+                            val end = m.end.coerceAtMost(field.length)
+                            if (start < end) {
+                                val style = when (m.kind) {
+                                    com.sonnik.pin.engine.QuickAdd.QuickMarkKind.TAG, com.sonnik.pin.engine.QuickAdd.QuickMarkKind.LIST ->
+                                        SpanStyle(color = colors.tertiary)
+                                    else -> SpanStyle(color = colors.primary)
+                                }
+                                addStyle(style, start, end)
                             }
-                            addStyle(style, m.start, m.end.coerceAtMost(text.length))
                         }
                     },
                     androidx.compose.ui.text.input.OffsetMapping.Identity,
@@ -359,7 +388,7 @@ internal fun QuickAddField(today: Long) {
     Column {
         OutlinedTextField(
             value = text,
-            onValueChange = { text = it.replace("\n", "") },
+            onValueChange = { onText(singleLineText(it)) },
             placeholder = { Text("Быстро: «завтра в 18 позвонить» — Enter добавит") },
             textStyle = fieldTextStyle,
             singleLine = true,
@@ -372,7 +401,7 @@ internal fun QuickAddField(today: Long) {
         when {
             draft == null -> Row(Modifier.padding(start = 6.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("завтра в 9 тренировка", "в пятницу отчёт #работа", "! срочно позвонить").forEach { ex ->
-                    QuickChip(ex, onClick = { text = ex })
+                    QuickChip(ex, onClick = { onText(ex) })
                 }
             }
             draft.title.isBlank() -> Text(

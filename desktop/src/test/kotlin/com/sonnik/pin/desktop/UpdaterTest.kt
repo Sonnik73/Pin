@@ -6,7 +6,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -257,10 +259,13 @@ class UpdaterTest {
         val onScreen = Alert("Pin — пора", "Позвонить врачу", "t1", Alert.Kind.TASK)
         val info = Alert("Pin — сводка", "Сегодня 3 задачи")
         val snoozed = Alert("Pin — привычка", "Зарядка", "h1", Alert.Kind.HABIT)
-        Updater.writeAlerts(file, listOf(Alerts.Pending(onScreen, 0L), Alerts.Pending(info, 0L), Alerts.Pending(snoozed, 1_790_000_000_000)))
+        // Со срезом записи: пережив обновление, карточка так же уступает отметке, поставленной за это время.
+        val stamped = Alert("Pin — пора", "Отчёт", "t2", Alert.Kind.TASK, Alert.Stamp(1_780_000_000_000, 20_000, 19_998))
+        val habit = Alert("Pin — привычка", "Зарядка", "h2", Alert.Kind.HABIT, Alert.Stamp(1_780_000_000_001, 20_000, null))
+        Updater.writeAlerts(file, listOf(Alerts.Pending(onScreen, 0L), Alerts.Pending(info, 0L), Alerts.Pending(snoozed, 1_790_000_000_000), Alerts.Pending(stamped, 0L), Alerts.Pending(habit, 5L)))
         val back = Updater.readAlerts(file)
-        assertEquals(listOf(onScreen, info, snoozed), back.map { it.alert })
-        assertEquals(listOf(0L, 0L, 1_790_000_000_000), back.map { it.dueAt })
+        assertEquals(listOf(onScreen, info, snoozed, stamped, habit), back.map { it.alert })
+        assertEquals(listOf(0L, 0L, 1_790_000_000_000, 0L, 5L), back.map { it.dueAt })
         // Карточка «в кавычках», с переводами строк и знаком = — свойства всё это переносят как есть.
         val tricky = Alert("Pin = \"итог\"\nвторая строка", "текст\nс = знаком", null, Alert.Kind.TASK)
         Updater.writeAlerts(file, listOf(Alerts.Pending(tricky, 5L)))
@@ -328,10 +333,201 @@ class UpdaterTest {
             assertFalse(it.ok)
             assertEquals("Обновление отложено", it.title)
         }
+        r("1.06", code = Updater.SPOILED).also {
+            assertFalse(it.ok)
+            assertEquals("Установщик не прошёл проверку", it.title)
+            assertTrue("что делать: установщик скачается заново", it.text.contains("скачается заново"))
+        }
         r("1.06", current = "1.05", code = 0).also {
             assertFalse("код хороший, а версия не поменялась — удачей не считать", it.ok)
             assertTrue(it.text.contains("1.05"))
         }
+    }
+
+    @Test
+    fun `ссылка, сумма и размер установщика — только пока тот же выпуск`() {
+        val link = InstallerLink("v1.16", "https://github.com/x.msi", "abc", 10L)
+        assertSame(link, link.ofRelease("v1.16"))
+        assertNull("выпуск сменился — с прежним установщиком его не смешивают", link.ofRelease("v1.15"))
+        assertNull(link.ofRelease(null))
+    }
+
+    @Test
+    fun `адрес из чужого ответа — только https и на своих доменах`() {
+        assertEquals("https://github.com/Sonnik73/Pin/releases/latest", safeLink("https://github.com/Sonnik73/Pin/releases/latest"))
+        assertEquals("https://github.com/x.msi", safeLink("  https://github.com/x.msi  "))
+        assertNull("открытая схема", safeLink("http://github.com/x"))
+        assertNull("файловая схема", safeLink("file:///C:/Pin/Pin.exe"))
+        assertNull("без схемы", safeLink("github.com/x"))
+        assertNull("пусто", safeLink("  "))
+        assertNull("не адрес", safeLink("https://"))
+        assertNull(safeLink(null))
+        val hosts = setOf("github.com", "githubusercontent.com")
+        assertEquals("https://github.com/x.msi", safeLink("https://github.com/x.msi", hosts))
+        assertEquals("https://objects.githubusercontent.com/x", safeLink("https://objects.githubusercontent.com/x", hosts))
+        assertNotNull("регистр домена не мешает", safeLink("https://GITHUB.COM/x", hosts))
+        assertNull("чужой домен", safeLink("https://evil.example/x", hosts))
+        assertNull("наш домен — только часть чужого", safeLink("https://github.com.evil.example/x", hosts))
+        assertNull("наш домен — только в пути", safeLink("https://evil.example/github.com/x", hosts))
+        assertNull("без хоста", safeLink("https:///x", hosts))
+    }
+
+    @Test
+    fun `сосед принёс установщик — весть о нём одна, пока файл тот же`() {
+        val files = UpdateFiles(local, shared)
+        assertNull("папка пуста", files.sharedNews("1.05", null))
+        val theirs = File(shared, "Pin-1.06.msi").apply { writeText("newer") }
+        val news = files.sharedNews("1.05", null)!!
+        assertTrue(news, news.startsWith("Pin-1.06.msi|"))
+        assertNull("тот же файл уже видели — GitHub о нём не спрашивают каждую минуту", files.sharedNews("1.05", news))
+        theirs.writeText("newer and longer")
+        theirs.setLastModified(theirs.lastModified() + 5_000)
+        assertTrue("файл изменился — снова весть", files.sharedNews("1.05", news) != null)
+        assertNull("та же версия и старше — не весть", files.sharedNews("1.06", null))
+        File(shared, "Pin-1.07.msi").writeText("the newest")
+        assertTrue("из двух — весть о новейшем", files.sharedNews("1.05", null)!!.startsWith("Pin-1.07.msi|"))
+        assertFalse("общая папка — не папка: беды нет", UpdateFiles(local, File(root, "file.txt").apply { writeText("x") }).sharedHasNewer("1.05"))
+    }
+
+    @Test
+    fun `имя с числом больше Int — не версия, и проверка от него не падает`() {
+        val files = UpdateFiles(local, shared)
+        File(shared, "Pin-2147483648.msi").writeText("x")
+        File(shared, "Pin-1.99999999999.msi").writeText("x")
+        assertFalse("не версия — не новее", files.sharedHasNewer("1.05"))
+        assertNull(files.sharedNews("1.05", null))
+        assertFalse(files.isNewer("99999999999", "1.15"))
+        assertFalse(files.isNewer("1.15", "99999999999"))
+        assertTrue(files.isNewer("1.16", "1.15"))
+        assertFalse("числа сравниваются по значению: 1.9 старее 1.10", files.isNewer("1.9", "1.10"))
+        assertTrue(files.isNewer("1.10", "1.9"))
+        // Наведение порядка в своей папке с таким файлом тоже не падает и не путается: это не установщик, который ждёт.
+        val junk = File(local, "Pin-2147483648.msi").apply { writeText("x") }
+        val waiting = File(local, "Pin-1.07.msi").apply { writeText("ждёт установки") }
+        files.prune("1.06")
+        assertFalse(junk.exists())
+        assertTrue(waiting.exists())
+    }
+
+    @Test
+    fun `файл из общей папки другого размера не берут — качают сами`() = runBlocking {
+        File(shared, "Pin-1.06.msi").writeBytes(ByteArray(1_000_000))
+        val download = FakeDownload(body)
+        val got = UpdateFiles(local, shared).obtain("v1.06", digest, bytes = body.size.toLong()) { target, onBytes -> download.go(target, onBytes) }!!
+        assertEquals(UpdateSource.INTERNET, got.source)
+        assertEquals(1, download.asked)
+        assertTrue("соседам оставлен целый файл", File(shared, "Pin-1.06.msi").readBytes().contentEquals(body))
+    }
+
+    @Test
+    fun `файл другого размера не читают, остановленную сверку не доводят`() {
+        assumeTrue("нужны блокировки файлов, как в Windows", System.getProperty("os.name").startsWith("Windows"))
+        val files = UpdateFiles(local, null)
+        val sum = files.digestOf(digest)!!
+        val real = File(root, "theirs.msi").apply { writeBytes(body) }
+        /** Файл, размер которого «не тот»: на диске он как прислал GitHub, а длину выдаёт чужую. */
+        val other = object : File(real.path) {
+            override fun length() = body.size * 3L
+        }
+        java.nio.channels.FileChannel.open(real.toPath(), java.nio.file.StandardOpenOption.READ, java.nio.file.StandardOpenOption.WRITE).use { channel ->
+            channel.lock().use {
+                // Файл под замком: прочитать его нельзя, значит и сумму не сверить — читающих это выдаёт.
+                assertTrue("без ожидаемого размера файл читают", runCatching { files.isVerified(real, sum) }.isFailure)
+                assertFalse("размер GitHub назван и не тот — не верен, и его не читают", files.isVerified(other, sum, bytes = body.size.toLong()))
+            }
+        }
+        assertTrue(files.isVerified(real, sum))
+        assertFalse("сумма от другого файла", files.isVerified(File(root, "other.msi").apply { writeText("другой файл") }, sum))
+        assertFalse("остановленную сверку не доводят", files.isVerified(real, sum, cancelled = { true }))
+        assertFalse("больше потолка — не наш", files.isVerified(object : File(real.path) {
+            override fun length() = 600L * 1024 * 1024
+        }, sum))
+    }
+
+    @Test
+    fun `сбой при перекладывании — та же неудача, что обрыв загрузки, а не упавшая задача`() = runBlocking {
+        // «Установщик» у себя — папка с таким именем: переложить скачанное некуда.
+        File(local, "Pin-1.06.msi").apply { mkdirs() }.resolve("x").writeText("занято")
+        val download = FakeDownload(body)
+        val got = UpdateFiles(local, shared).obtain("v1.06", digest) { target, onBytes -> download.go(target, onBytes) }
+        assertNull("неудача — null, а не исключение из задачи", got)
+        assertEquals("скачанное убрано", setOf("Pin-1.06.msi"), names(local))
+        assertEquals("неудача у себя — соседям ничего не отдаём", emptySet<String>(), names(shared))
+    }
+
+    @Test
+    fun `более новая версия в общей папке не убирается опоздавшим`() = runBlocking {
+        // Вышли 1.06 и следом 1.07: сосед уже принёс 1.07, а этот компьютер только теперь скачал 1.06.
+        val newer = File(shared, "Pin-1.07.msi").apply { writeText("сосед уже принёс") }
+        val download = FakeDownload(body)
+        UpdateFiles(local, shared).obtain("v1.06", digest) { target, onBytes -> download.go(target, onBytes) }
+        assertTrue("1.07 на месте — остальным не качать её заново", newer.exists())
+        assertTrue(File(shared, "Pin-1.06.msi").isFile)
+    }
+
+    @Test
+    fun `установщик сверяется заново перед установкой — испорченный не запускают и качают заново`() = runBlocking {
+        val dir = File(root, "updates").apply { mkdirs() }
+        val before = Updater.folderOverride
+        Updater.folderOverride = dir
+        try {
+            // Файл лежал без присмотра дни, пока окно не ушло в трей, и испортился (или ушёл в карантин).
+            val spoiled = File(dir, "Pin-1.06.msi").apply { writeBytes("bit rot since download".toByteArray()) }
+            assertFalse(Updater.install(UpdateFiles.Installer("v1.06", spoiled, UpdateFiles(local, null).digestOf(digest)!!, UpdateSource.THIS_PC), inTray = false))
+            assertNull("испорченный установщик больше не считается готовым", Updater.installer)
+            assertTrue(Updater.failure.orEmpty(), Updater.failure.orEmpty().contains("испортился после загрузки"))
+            assertFalse("это не отказ сценария — качать можно сразу", Updater.installFailed)
+            assertFalse("программа не закрывается", Updater.installing)
+            assertFalse("сценарий не писали и не запускали", File(dir, "update.ps1").exists() || File(dir, "pending.properties").exists())
+        } finally {
+            Updater.folderOverride = before
+            Updater.retry(null)
+        }
+    }
+
+    @Test
+    fun `PowerShell — полным путём из System32`() {
+        val exe = Updater.powershell()
+        if (System.getProperty("os.name").startsWith("Windows") && System.getenv("SystemRoot") != null) {
+            assertEquals(File(System.getenv("SystemRoot"), "System32\\WindowsPowerShell\\v1.0\\powershell.exe").path, exe)
+            assertTrue(exe, File(exe).isFile)
+        } else {
+            assertTrue(exe.endsWith("powershell.exe"))
+        }
+    }
+
+    @Test
+    fun `сценарий сверяет установщик по сумме перед msiexec`() {
+        assumeTrue("только Windows", System.getProperty("os.name").startsWith("Windows"))
+        val msi = File(root, "fake.msi").apply { writeBytes(body) }
+        val sum = UpdateFiles(local, null).digestOf(digest)!!
+        /** Сценарий убирает себя по окончании, результат и журнал — каждый раз новые. */
+        fun perform(digest: String): Pair<Int, String> {
+            val script = File(root, "update.ps1").apply { writeText(script()) }
+            val result = File(root, "result.txt")
+            val log = File(root, "update.log")
+            val helper = ProcessBuilder(
+                Updater.powershell(), "-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File", script.path,
+                "-AppPid", "999999", "-Msi", msi.path, "-Digest", digest, "-Exe", File(root, "no-pin.exe").path,
+                "-Result", result.path, "-Log", log.path, "-InTray", "0",
+            ).redirectErrorStream(true).start()
+            val finished = helper.waitFor(90, java.util.concurrent.TimeUnit.SECONDS)
+            if (!finished) helper.destroyForcibly()
+            assertTrue("сценарий не завис", finished)
+            assertTrue("вывод PowerShell: " + helper.inputStream.bufferedReader().readText(), helper.exitValue() == 0)
+            return result.readText().trim().toInt() to log.readText()
+        }
+
+        // Сумма не та: до установщика не доходит, код -4.
+        val (spoiled, refused) = perform("0".repeat(64))
+        assertEquals(Updater.SPOILED, spoiled)
+        assertTrue(refused, refused.contains("installer digest mismatch"))
+        assertFalse("пакет не ставили", refused.contains("msiexec exit code"))
+
+        // Сумма та: сверка пройдена, сценарий дошёл до установщика (файл — не пакет, и msiexec честно отказывает).
+        val (code, passed) = perform(sum)
+        assertTrue("до установщика дошли, а не отказали по сумме: $code", code != Updater.SPOILED && code != -3)
+        assertTrue(passed, passed.contains("installer digest ok") && passed.contains("msiexec exit code"))
     }
 
     @Test

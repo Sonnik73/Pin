@@ -81,5 +81,15 @@ class MemoryTrimTest {
         assertEquals(Away.UNFOCUSED, awayOf(hidden = true, cards = true, focused = false))
         assertEquals(Away.UNFOCUSED, awayOf(hidden = false, cards = false, focused = false))
         assertEquals(Away.WORKING, awayOf(hidden = false, cards = false, focused = true))
+        // В окне работают (оно в фокусе), а карточка висит в углу: это работа, а не «десять минут без участия» — иначе
+        // посреди набора текста могла пойти уборка мусора.
+        assertEquals(Away.WORKING, awayOf(hidden = false, cards = true, focused = true))
+    }
+
+    @Test
+    fun `с карточками и окном в фокусе мусор не убирают, каким бы долгим ни был сеанс`() {
+        assertEquals(emptyList<Int>(), trims(Away.WORKING to 3_600))
+        // Карточку закрыли, окно ушло в трей: двадцать секунд — и уборка.
+        assertEquals(listOf(3_621), trims(Away.WORKING to 3_600, Away.HIDDEN to 30))
     }
 }

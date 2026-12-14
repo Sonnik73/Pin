@@ -115,14 +115,45 @@ internal fun MomentsPane(data: PinData, today: Long, store: PinStore?, initialGr
                 groups = groups,
                 newGroup = group,
                 onSave = { title, body, day, end, tags, g, ongoing, remind ->
-                    store.commit { Edits.saveMoment(it, id, title, body, day, end, tags, System.currentTimeMillis(), g, ongoing, remind).first }
-                    creating = false
+                    // Записи уже нет (удалили на другом устройстве) — окно не закрывают: набранное ещё можно забрать.
+                    if (store.commitEditOrNotice(id) { Edits.saveMoment(it, id, title, body, day, end, tags, System.currentTimeMillis(), g, ongoing, remind).first }) {
+                        creating = false
+                        editing = null
+                    }
+                },
+                onDelete = {
+                    id?.let { mid -> store.commit { Edits.delete(it, mid, System.currentTimeMillis()) } }
                     editing = null
                 },
-                onDelete = { mid -> store.commit { Edits.delete(it, mid, System.currentTimeMillis()) }; editing = null },
                 onClose = { creating = false; editing = null },
             )
         }
+    }
+}
+
+/** Набранное в окне важной даты — та же запись, что сохранена ([m]): сохранять нечего, «Сохранить» не нужен. */
+internal fun momentUnchanged(
+    m: EntryEntity?, title: String, body: String, day: Long?, end: Long?, tags: List<String>, group: String, ongoing: Boolean, remind: Moments.Remind?,
+): Boolean {
+    if (m == null || m.momentDay == null || day == null) return false
+    return m.title == title.trim() && m.body == body && m.momentDay == day && m.momentEnd == end && m.tags == Tags.normalize(tags) &&
+        m.momentGroup == Moments.groupName(group) && m.momentOngoing == ongoing && m.momentRemind == remind?.let(Moments::format)
+}
+
+/**
+ * Проверка полей важной даты: null — всё верно, иначе текст ошибки. [endText] — поле «По»: конец периода считается по полю
+ * «Дней», поэтому заполненное, но неверное «По» (опечатка, дата раньше начала) раньше только краснело, а сохраняли период
+ * со старым концом. Теперь это ошибка — окно не закрывается.
+ */
+internal fun momentProblem(title: String, day: Long?, isPeriod: Boolean, ongoing: Boolean, days: Int?, endText: String, today: Long): String? {
+    val end = DateText.parse(endText, today)
+    return when {
+        title.isBlank() -> "Напишите, что произошло"
+        day == null -> "Проверьте дату: например, 10.11.2026"
+        isPeriod && !ongoing && endText.isNotBlank() && end == null -> "Дата окончания — в виде ${DateText.format(today)}"
+        isPeriod && !ongoing && end != null && end < day -> "Дата окончания раньше начала периода"
+        isPeriod && !ongoing && days == null -> "Укажите, сколько дней длится период или по какое число"
+        else -> null
     }
 }
 
@@ -135,7 +166,7 @@ internal fun MomentContent(
     groups: List<String> = emptyList(),
     newGroup: String? = null,
     onSave: (String, String, Long, Long?, List<String>, String?, Boolean, Moments.Remind?) -> Unit,
-    onDelete: (String) -> Unit,
+    onDelete: () -> Unit,
     onClose: () -> Unit,
 ) {
     val m = id?.let(data.byId::get)
@@ -149,47 +180,41 @@ internal fun MomentContent(
     var tags by remember(id) { mutableStateOf(m?.tagList?.joinToString(", ") ?: "") }
     var group by remember(id) { mutableStateOf(if (m == null) newGroup.orEmpty() else m.momentGroup.orEmpty()) }
     var body by remember(id) { mutableStateOf(m?.body ?: "") }
-    var confirmDelete by remember(id) { mutableStateOf(false) }
     var remind by remember(id) { mutableStateOf(Moments.parseRemind(m?.momentRemind)) }
     var error by remember(id) { mutableStateOf<String?>(null) }
     val day = DateText.parse(dateText, today)
     val days = daysText.toIntOrNull()?.takeIf { it in 1..Moments.MAX_PERIOD_DAYS }
     val running = isPeriod && ongoing
     val end = if (isPeriod && !ongoing && day != null && days != null) Moments.endOf(day, days) else null
+    val parsedTags = Tags.parse(tags)
+    // «Сохранить» недоступен, пока ничего не менялось: пустое сохранение переписывало запись и весь файл.
+    val unchanged = momentUnchanged(m, title, body, day, end, parsedTags, group, running, remind)
+    val askDelete = rememberAsk(id) { m?.let { onDelete() } }
 
     DialogBody(
         buttons = {
-            if (m != null) {
-                if (confirmDelete) {
-                    Text("Удалить?", modifier = Modifier.align(Alignment.CenterVertically))
-                    TextButton(onClick = { onDelete(m.id) }) { Text("Да, удалить", color = MaterialTheme.colorScheme.error) }
-                    TextButton(onClick = { confirmDelete = false }) { Text("Нет") }
-                } else {
-                    TextButton(onClick = { confirmDelete = true }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
-                }
-            }
+            if (m != null) TwoStepButton(askDelete, "Удалить", "Удалить важную дату?")
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = onClose) { Text("Отмена") }
-            Button(onClick = {
-                error = when {
-                    title.isBlank() -> "Напишите, что произошло"
-                    day == null -> "Проверьте дату: например, 10.11.2026"
-                    isPeriod && !ongoing && days == null -> "Укажите, сколько дней длится период или по какое число"
-                    else -> null
-                }
-                if (error == null && day != null) {
-                    onSave(
-                        title, body, day, end,
-                        Tags.parse(tags),
-                        Moments.groupName(group),
-                        running,
-                        remind,
-                    )
-                }
-            }) { Text("Сохранить") }
+            // Ошибка проверки показывается по нажатию — строкой над кнопками, всегда на виду (раньше она была в конце полей,
+            // за нижней кромкой окна, и «Сохранить» с пустым названием будто ничего не делал).
+            Button(
+                enabled = !unchanged,
+                onClick = {
+                    val problem = momentProblem(title, day, isPeriod, ongoing, days, endText, today)
+                    if (problem != null) error = problem
+                    else if (day != null) onSave(title, body, day, end, parsedTags, group, running, remind)
+                },
+            ) { Text("Сохранить") }
         },
+        error = error,
     ) {
-        OutlinedTextField(title, { title = it; error = null }, label = { Text("Что произошло") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            title, { title = it; error = null },
+            label = { Text("Что произошло") }, textStyle = fieldTextStyle, singleLine = true,
+            isError = error != null && title.isBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 dateText,
@@ -296,6 +321,5 @@ internal fun MomentContent(
         }
         OutlinedTextField(tags, { tags = it }, label = { Text("Теги через запятую") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(body, { body = it }, label = { Text("Заметка (markdown)") }, minLines = 4, modifier = Modifier.fillMaxWidth())
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
 }

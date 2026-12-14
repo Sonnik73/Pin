@@ -68,11 +68,13 @@ internal class IdleTrim(
  * [focused] — какое-нибудь окно Pin в фокусе (окно правки и диалоги — тоже окна Pin).
  */
 internal fun awayOf(hidden: Boolean, cards: Boolean, focused: Boolean): Away = when {
+    // В окне работают: focused проверяется первым — иначе окно правки или главное окно в фокусе с висящей карточкой
+    // в углу считалось бездействием, и через десять минут посреди набора текста могла пойти уборка мусора.
+    focused -> Away.WORKING
     // Карточки напоминаний фокуса не получают, но по ним щёлкают: пока они на экране, к программе могут обратиться —
     // и это не «двадцать секунд в трее», а те же десять минут без участия.
     cards -> Away.UNFOCUSED
     hidden -> Away.HIDDEN
-    focused -> Away.WORKING
     else -> Away.UNFOCUSED
 }
 

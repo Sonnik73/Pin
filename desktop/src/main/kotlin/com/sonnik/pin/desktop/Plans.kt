@@ -77,13 +77,20 @@ internal fun PlansPane(data: PinData, today: Long, store: PinStore?) {
             PlanContent(
                 data, id, today,
                 onSave = { title, body, scope, tags ->
-                    store.commit { Edits.savePlan(it, id, title, body, scope, tags, System.currentTimeMillis()).first }
-                    creating = false
-                    editing = null
+                    // Записи уже нет (удалили на другом устройстве) — окно не закрывают: набранное ещё можно забрать.
+                    if (store.commitEditOrNotice(id) { Edits.savePlan(it, id, title, body, scope, tags, System.currentTimeMillis()).first }) {
+                        creating = false
+                        editing = null
+                    }
                 },
-                onToTask = { pid, day, time ->
-                    store.commit { Edits.planToTask(it, pid, day, time, System.currentTimeMillis()) }
-                    editing = null
+                // Сначала — набранное в окне (как «Сохранить»), затем план → задача, одной записью и на одних данных.
+                // Раньше задача собиралась из сохранённого плана: дописанное в окне пропадало, а окно закрывалось.
+                onToTask = { pid, day, time, draft ->
+                    val now = System.currentTimeMillis()
+                    if (store.commitEditOrNotice(pid) { Edits.planToTask(Edits.savePlan(it, pid, draft.title, draft.body, draft.scope, draft.tags, now).first, pid, day, time, now) }) {
+                        creating = false
+                        editing = null
+                    }
                 },
                 onDelete = { pid -> store.commit { Edits.delete(it, pid, System.currentTimeMillis()) }; editing = null },
                 onClose = { creating = false; editing = null },
@@ -91,6 +98,9 @@ internal fun PlansPane(data: PinData, today: Long, store: PinStore?) {
         }
     }
 }
+
+/** Что набрано в окне плана: название, описание, горизонт и теги — их забирают и «Сохранить», и «В задачи». */
+internal data class PlanDraft(val title: String, val body: String, val scope: PlanScope, val tags: List<String>)
 
 @Composable
 internal fun PlanCard(plan: EntryEntity, onClick: () -> Unit) {
@@ -125,7 +135,8 @@ internal fun PlanContent(
     id: String?,
     today: Long,
     onSave: (String, String, PlanScope, List<String>) -> Unit,
-    onToTask: (String, Long, Int?) -> Unit,
+    /** План → задача на день и время; [PlanDraft] — что набрано в окне, оно уходит в задачу вместе с планом. */
+    onToTask: (String, Long, Int?, PlanDraft) -> Unit,
     onDelete: (String) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -138,17 +149,23 @@ internal fun PlanContent(
     var taskTime by remember(id) { mutableStateOf("") }
     var error by remember(id) { mutableStateOf<String?>(null) }
     val d = LocalDate.ofEpochDay(today)
+    // Сравнение с сохранённым — по тем же правилам, какими запись пишет «Сохранить» (название без краевых пробелов).
+    val draft = PlanDraft(title.trim(), body.text, scope, Tags.parse(tags))
+    val initial = plan?.let { PlanDraft(it.title, it.body, PlanScope.parse(it.planScope), it.tagList) }
+    // Удаление плана — в два шага: отмены в Windows-версии нет.
+    val askDelete = rememberAsk(id) { plan?.let { onDelete(it.id) } }
 
     DialogBody(
         buttons = {
-            if (plan != null) TextButton(onClick = { onDelete(plan.id) }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            if (plan != null) TwoStepButton(askDelete, "Удалить", "Удалить план?")
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = onClose) { Text("Отмена") }
-            Button(onClick = {
-                if (title.isBlank()) error = "Напишите, что запланировано"
-                else onSave(title, body.text, scope, Tags.parse(tags))
+            // «Сохранить» недоступен, пока ничего не менялось: пустое сохранение переписывало запись и весь файл.
+            Button(enabled = title.isNotBlank() && (plan == null || draft != initial), onClick = {
+                if (draft.title.isBlank()) error = "Напишите, что запланировано" else onSave(draft.title, draft.body, draft.scope, draft.tags)
             }) { Text("Сохранить") }
         },
+        error = error,
     ) {
         OutlinedTextField(title, { title = it; error = null }, label = { Text("Что запланировано") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         FieldLabel("Когда")
@@ -183,11 +200,16 @@ internal fun PlanContent(
                 OutlinedTextField(taskDate, { taskDate = it }, label = { Text("Дата") }, textStyle = fieldTextStyle, singleLine = true, isError = day == null, modifier = Modifier.width(160.dp))
                 OutlinedTextField(taskTime, { taskTime = it }, label = { Text("Время") }, textStyle = fieldTextStyle, singleLine = true, isError = taskTime.isNotBlank() && time == null, modifier = Modifier.width(120.dp))
                 OutlinedButton(
-                    onClick = { if (day != null && (taskTime.isBlank() || time != null)) onToTask(plan.id, day, time) else error = "Проверьте дату и время" },
+                    onClick = {
+                        when {
+                            draft.title.isBlank() -> error = "Напишите, что запланировано"
+                            day != null && (taskTime.isBlank() || time != null) -> onToTask(plan.id, day, time, draft)
+                            else -> error = "Проверьте дату и время"
+                        }
+                    },
                     modifier = Modifier.padding(top = 8.dp),
                 ) { Text("В задачи") }
             }
         }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
 }

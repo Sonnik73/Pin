@@ -81,9 +81,11 @@ internal fun HabitsPane(data: PinData, today: Long, store: PinStore?) {
             HabitContent(
                 data, id,
                 onSave = { title, rule, remind ->
-                    store.commit { Edits.saveHabit(it, id, title, rule, remind, today, System.currentTimeMillis()).first }
-                    creating = false
-                    editing = null
+                    // Записи уже нет (удалили на другом устройстве) — окно не закрывают: набранное ещё можно забрать.
+                    if (store.commitEditOrNotice(id) { Edits.saveHabit(it, id, title, rule, remind, today, System.currentTimeMillis()).first }) {
+                        creating = false
+                        editing = null
+                    }
                 },
                 onDelete = { hid -> store.commit { Edits.delete(it, hid, System.currentTimeMillis()) }; editing = null },
                 onClose = { creating = false; editing = null },
@@ -153,25 +155,28 @@ internal fun HabitContent(
     var remind by remember(id) { mutableStateOf(habit?.timeMinutes?.let(RuText::time) ?: "") }
     var error by remember(id) { mutableStateOf<String?>(null) }
     val time = if (remind.isBlank()) null else DateText.parseTime(remind)
+    val rule = if (days.size == 7) null else RepeatRule.parse("weekly " + DayOfWeek.entries.filter { it in days }.joinToString(",") { codes[it.value - 1] })
+    // «Сохранить» недоступен, пока ничего не менялось; удаление привычки с её историей — в два шага.
+    val unchanged = habit != null && habit.title == title.trim() && habit.repeatRule == rule?.let { RepeatRule.format(it) } && habit.timeMinutes == time
+    val askDelete = rememberAsk(id) { habit?.let { onDelete(it.id) } }
     DialogBody(
         buttons = {
-            if (habit != null) TextButton(onClick = { onDelete(habit.id) }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            if (habit != null) TwoStepButton(askDelete, "Удалить", "Удалить привычку?")
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = onClose) { Text("Отмена") }
-            Button(onClick = {
+            // Ошибка проверки показывается по нажатию — строкой над кнопками, всегда на виду.
+            Button(enabled = !unchanged, onClick = {
                 when {
                     title.isBlank() -> error = "Напишите привычку"
                     days.isEmpty() -> error = "Выберите хотя бы один день"
                     remind.isNotBlank() && time == null -> error = "Время — в виде 8:30"
-                    else -> {
-                        val rule = if (days.size == 7) null else RepeatRule.parse("weekly " + DayOfWeek.entries.filter { it in days }.joinToString(",") { codes[it.value - 1] })
-                        onSave(title, rule, time)
-                    }
+                    else -> onSave(title, rule, time)
                 }
             }) { Text("Сохранить") }
         },
+        error = error,
     ) {
-        OutlinedTextField(title, { title = it; error = null }, label = { Text("Привычка") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(title, { title = it; error = null }, label = { Text("Привычка") }, textStyle = fieldTextStyle, singleLine = true, isError = error != null && title.isBlank(), modifier = Modifier.fillMaxWidth())
         FieldLabel("По каким дням")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DayOfWeek.entries.forEach { dow ->
@@ -187,9 +192,9 @@ internal fun HabitContent(
             label = { Text("Напомнить в") },
             textStyle = fieldTextStyle,
             singleLine = true,
-            supportingText = { Text("напоминает телефон; пусто — без напоминания") },
+            isError = remind.isNotBlank() && time == null,
+            supportingText = { Text(if (remind.isNotBlank() && time == null) "например, 8:30" else "напоминание придёт в это время; пусто — без напоминания") },
             modifier = Modifier.width(260.dp),
         )
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
 }

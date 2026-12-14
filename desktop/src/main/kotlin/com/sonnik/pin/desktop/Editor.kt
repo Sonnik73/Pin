@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
+import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.ListEntity
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.engine.Attachment
@@ -113,6 +115,32 @@ internal fun EditorWindow(
     }
 }
 
+/**
+ * Запись [current] изменилась с момента открытия окна ([opened]) не самим окном — на другом устройстве, пока окно открыто
+ * (хранилище перечитывает файл каждые три секунды). Время изменения не в счёт — его двигает любое действие; вложения окно
+ * меняет само («Приложить файл», «убрать»). «Сохранить» с прежними полями перезаписал бы чужую правку старым значением.
+ */
+internal fun changedOutside(opened: EntryEntity?, current: EntryEntity?): Boolean {
+    if (opened == null || current == null) return false
+    val same = { e: EntryEntity -> e.copy(updatedAt = 0, attachments = null) }
+    return same(opened) != same(current)
+}
+
+/**
+ * Окно правки простояло открытым через ночь. Запись за это время перенесена ([settledToday]): невыполненная — на сегодня (исходный
+ * день и счётчик переносов — у записи), периодическая — на новый повтор с чистым списком. Окно же помнит поля с открытия —
+ * [initial] (запись с открытия — [opened]; у новой задачи её нет). База черновика на сегодня — запись на нынешнем дне. Новая задача,
+ * открытая на «сегодня» ([openedToday]), и наутро относится к «сегодня»; открытая на другой день (из календаря) — к нему.
+ * Раньше датой черновика был текст поля с открытия: сохранение наутро уводило разовую задачу на вчерашний день («перенесено
+ * 1 раз», событие ROLLED за вчера), а периодической возвращало галочки прошлого повтора.
+ */
+internal fun settledBase(opened: EntryEntity?, initial: Draft, openedToday: Long, today: Long): Draft =
+    opened?.let { Edits.draftOf(it, today) } ?: initial.copy(day = if (initial.day == openedToday) today else initial.day)
+
+/** День черновика: поле даты меняли — как записано (null — запись неверна); не меняли — как в записи на сегодня ([settledBase]). */
+internal fun draftDay(edited: Boolean, dateText: String, settled: Draft, today: Long): Long? =
+    if (edited) DateText.parse(dateText, today) else settled.day
+
 /** Содержимое окна правки (отдельно от окна — для снимков экрана); части формы — в EditorFields.kt. */
 @Composable
 internal fun EditorContent(
@@ -134,10 +162,18 @@ internal fun EditorContent(
 ) {
     // Правка начинается с записи на сегодня: отставшая от переноса задача не утащит галочки пропущенного повтора в новый.
     val entry = target.id?.let { data.byId[it]?.let { e -> Edits.rolled(e, today) } }
+    // Запись на момент открытия окна: с ней сверяется, не изменили ли задачу на другом устройстве, пока окно открыто.
+    val opened = remember(target) { entry }
+    // Задачу удалили на другом устройстве, пока окно открыто: править нечего, а молча закрыть окно — потерять набранное.
+    val gone = target.id != null && entry?.deleted == true
     // Задача без дня открывается на сегодня — как на телефоне.
     val initial = remember(target) { entry?.let { Edits.draftOf(it, today) } ?: Draft(title = "", day = target.day) }
+    // День, когда окно открыли: новая задача, открытая на «сегодня», и наутро относится к «сегодня».
+    val openedToday = remember(target) { today }
     var title by remember(target) { mutableStateOf(initial.title) }
     var dateText by remember(target) { mutableStateOf(DateText.format(initial.day)) }
+    // Поле даты правили — сохраняют как записано; нетронутое следует записи (окно простояло ночь — задача перенесена на сегодня).
+    var dateEdited by remember(target) { mutableStateOf(false) }
     var timeText by remember(target) { mutableStateOf(initial.timeMinutes?.let(RuText::time) ?: "") }
     var priority by remember(target) { mutableStateOf(initial.priority) }
     var repeat by remember(target) { mutableStateOf(initial.repeat) }
@@ -147,33 +183,58 @@ internal fun EditorContent(
     // Новая задача — одно напоминание «в срок», как на телефоне.
     var reminders by remember(target) { mutableStateOf(if (entry == null) listOf(0) else initial.reminders) }
     var body by remember(target) { mutableStateOf(TextFieldValue(initial.body)) }
+    // Описание не правили — как в записи на сегодня (ночной перенос начинает новый повтор с чистым списком).
+    var bodyEdited by remember(target) { mutableStateOf(false) }
     var error by remember(target) { mutableStateOf<String?>(null) }
+    // Окно простояло открытым через ночь: запись перенесена на сегодня, а окно помнит поля с открытия. Запись с открытия на сегодняшнем
+    // дне — с ней сверяются, не изменили ли задачу на другом устройстве: ночной перенос — не чужая правка. Нетронутые дату и описание
+    // берутся из записи на сегодня ([settledBase]) и показываются в полях: что в окне, то и сохранится.
+    val settledEntry = opened?.let { Edits.rolled(it, today) }
+    val settled = settledBase(opened, initial, openedToday, today)
+    LaunchedEffect(settled) {
+        if (!dateEdited) dateText = DateText.format(settled.day)
+        if (!bodyEdited && body.text != settled.body) body = TextFieldValue(settled.body)
+    }
+    // Запись изменилась на другом устройстве, пока окно открыто: «Сохранить» сначала спрашивает ([pendingSave] — что сохранить).
+    val changedElsewhere = !gone && changedOutside(settledEntry, entry)
+    var pendingSave by remember(target) { mutableStateOf<(() -> Unit)?>(null) }
     // Кому можно поручить — пока включены «Люди».
     val who: List<PersonEntity> = if (Feature.PEOPLE.on()) data.people.filter { !it.deleted } else emptyList()
     // «Поручить…» из правого щелчка по строке описания (людей много): строка, которой поручают.
     var pickLine by remember(target) { mutableStateOf<Int?>(null) }
+    // Только что созданный список выбирается сам, как только появится в данных. Пока он не пришёл, «Сохранить» ждёт: иначе
+    // «Создать» и сразу «Сохранить» уходили задачей без списка, а список оставался пустым.
+    var pendingList by remember(target) { mutableStateOf<String?>(null) }
+    val lists = data.lists.filter { !it.deleted }.sortedBy { it.sortOrder }
+    pendingList?.let { name -> createdList(lists, name)?.let { listId = it.id; pendingList = null } }
+
+    /** Описание изменили в окне (набрали, поручили строку): с этого момента сохраняется то, что в окне. */
+    fun editBody(value: TextFieldValue) {
+        body = value
+        bodyEdited = true
+    }
 
     /** Поручить строку под курсором: она станет пунктом «- [ ]», в конец встанет «[[Имя]]»; курсор — сразу после имени. */
     fun assignAtCursor(name: String) {
         val (text, cursor) = Markdown.insertMention(body.text, body.selection.end, name) ?: return
-        body = TextFieldValue(text, TextRange(cursor))
+        editBody(TextFieldValue(text, TextRange(cursor)))
     }
 
     /** Поручить строку предпросмотра [line]; имени нет — снять человека со строки. */
     fun assignLine(line: Int, name: String?) {
         val text = Markdown.setMention(body.text, line, name)
-        body = TextFieldValue(text, TextRange(text.length))
+        editBody(TextFieldValue(text, TextRange(text.length)))
     }
 
-    val day = DateText.parse(dateText, today)
+    val day = draftDay(dateEdited, dateText, settled, today)
     val time = if (timeText.isBlank()) null else DateText.parseTime(timeText)
     val editable = entry == null || entry.entryType == EntryType.ONE_TIME || entry.entryType == EntryType.RECURRING
 
-    /** Всё, что сейчас в окне, одним черновиком — его сохраняют и печатают. */
-    fun draft() = initial.copy(
+    /** Всё, что сейчас в окне, одним черновиком — его сохраняют и печатают. Нетронутые дату и описание — из записи на сегодня: их за ночь мог перенести ночной перенос. */
+    fun draft() = settled.copy(
         title = title,
-        body = body.text,
-        day = day ?: initial.day,
+        body = if (bodyEdited) body.text else settled.body,
+        day = day ?: settled.day,
         timeMinutes = time,
         priority = priority,
         tags = Tags.parse(tags),
@@ -191,9 +252,15 @@ internal fun EditorContent(
         else -> null
     }
 
+    /** Сохранить набранное: запись с открытия окна менялась на другом устройстве — сначала спросят, записывать ли поверх. */
+    fun run(action: () -> Unit) {
+        if (changedElsewhere) pendingSave = action else action()
+    }
+
     fun save() {
         val p = problem()
-        if (p != null) error = p else onSave(draft())
+        // Не изменилось — и сохранять нечего: «Сохранить» для этого недоступен, окно закрывают «Отменой».
+        if (p != null) error = p else if (draft() != settled) run { onSave(draft()) }
     }
 
     /**
@@ -204,31 +271,47 @@ internal fun EditorContent(
         val p = problem()
         if (p == null) {
             val d = draft()
-            onSaveAndToggle(if (d == initial) null else d, done)
+            // Поля не трогали — перезаписывать нечего, и спрашивать не о чем.
+            val action: () -> Unit = { onSaveAndToggle(if (d == settled) null else d, done) }
+            if (d == settled) action() else run(action)
         } else {
             error = p
         }
+    }
+
+    val notice = when {
+        error != null -> error
+        gone -> "Задача удалена на другом устройстве — сохранить правку некуда. Набранное можно перенести в другую задачу."
+        pendingSave != null -> "Задача изменилась на другом устройстве, пока окно открыто. Записать вместо неё то, что в окне?"
+        else -> null
     }
 
     pickLine?.let { line -> PersonPickerDialog(who, onClose = { pickLine = null }) { name -> assignLine(line, name) } }
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (!editable) {
+            if (!editable && !gone) {
                 Text(
                     "Дни рождения, праздники и планы пока меняются только на телефоне.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.tertiary,
                 )
             }
-            OutlinedTextField(title, { title = it; error = null }, label = { Text("Что сделать") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                title, { title = it; error = null },
+                label = { Text("Что сделать") }, textStyle = fieldTextStyle, singleLine = true,
+                isError = error != null && title.isBlank(),
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             WhenFields(
-                dateText, { dateText = it; error = null },
+                dateText, { dateText = it; dateEdited = true; error = null },
                 day, today,
                 timeText, { timeText = it; error = null },
                 time,
-                onPickDay = { dateText = DateText.format(it) },
+                showError = error != null,
+                // Быстрый выбор дня — тоже правка поля: исправляет дату, строка ошибки о ней больше не верна.
+                onPickDay = { dateText = DateText.format(it); dateEdited = true; error = null },
             )
 
             ReminderFields({ reminders }, onChange = { reminders = it }, timeKnown = time != null)
@@ -236,9 +319,10 @@ internal fun EditorContent(
             OrganizeFields(
                 day = day ?: today, repeat = repeat, onRepeat = { repeat = it },
                 priority = priority, onPriority = { priority = it },
-                lists = data.lists.filter { !it.deleted }.sortedBy { it.sortOrder },
-                listId = listId, onListId = { listId = it },
-                onCreateList = onCreateList, target = target,
+                lists = lists,
+                // Список выбрали руками — ожидание созданного снимается.
+                listId = listId, onListId = { listId = it; pendingList = null },
+                onCreateList = { name -> onCreateList(name); pendingList = name }, target = target,
             )
 
             if (who.isNotEmpty()) {
@@ -250,16 +334,16 @@ internal fun EditorContent(
                 )
             }
 
-            OutlinedTextField(tags, { tags = it }, label = { Text("Теги через запятую") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(tags, { tags = it; error = null }, label = { Text("Теги через запятую") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
 
             BodyField(
-                { body }, { body = it }, who,
+                { body }, ::editBody, who,
                 onAssignAtCursor = ::assignAtCursor, onAssignLine = ::assignLine,
                 onPickLine = { pickLine = it }, onOpenPerson = onOpenPerson,
             )
 
             AttachmentsFields(
-                entry, data, pickFile,
+                entry?.takeIf { !it.deleted }, data, pickFile,
                 onAttach, onRemoveAttachment, onError = { error = it },
             )
 
@@ -279,13 +363,23 @@ internal fun EditorContent(
                 entry?.takeIf { it.schedule != null }?.let { e -> History.build(data.statEvents().filter { ev -> ev.entryId == e.id }) }
             }
             if (history != null) HistoryBlock(history, today)
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
+        FormNotice(notice)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         EditorFooter(
-            target, entry, today, editable,
+            target, entry, today,
+            canSave = editable && !gone && pendingList == null && draft() != settled,
+            markEnabled = editable && !gone,
             onPrint = { onPrint(draft(), data.listsById[listId]?.name, entry?.let { Attachments.parse(it.attachments) } ?: emptyList()) },
             onMark = ::mark, onDelete, onClose, onSave = ::save,
+            askOverwrite = pendingSave != null,
+            // «Да, записать»: набранное в окне становится записью; «Нет» — вопрос закрывается, окно остаётся открытым.
+            onOverwrite = {
+                val action = pendingSave
+                pendingSave = null
+                action?.invoke()
+            },
+            onKeepTheirs = { pendingSave = null },
         )
     }
 }
@@ -295,12 +389,12 @@ internal fun Label(text: String) {
     Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** Кнопка с выпадающим списком вариантов. */
+/** Кнопка с выпадающим списком вариантов; [enabled] = false — не нажимается (напоминание без времени задачи). */
 @Composable
-internal fun Choice(current: String, options: List<Pair<String, () -> Unit>>) {
+internal fun Choice(current: String, options: List<Pair<String, () -> Unit>>, enabled: Boolean = true) {
     var open by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { open = true }) { Text("$current  ▾") }
+        OutlinedButton(onClick = { open = true }, enabled = enabled) { Text("$current  ▾") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { (label, pick) ->
                 DropdownMenuItem(text = { Text(label) }, onClick = { pick(); open = false })

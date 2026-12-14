@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +35,12 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.engine.Markdown
+import java.awt.Desktop
+import java.io.File
+import java.net.URI
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // ---------- Описание в markdown ----------
 
@@ -54,6 +61,16 @@ internal fun MarkdownText(
     val blocks = remember(text) { Markdown.parse(text) }
     val link = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline))
     val personStyle = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold))
+    // Щелчок по ссылке открывает её в фоне, а неудачу объясняет сообщением. Раньше ссылка уходила системному обработчику
+    // как есть: `file://`, `javascript:` и прочие схемы — тоже, а путь с обратной косой чертой («C:\Docs\a.pdf») ронял
+    // обработчик — щелчок просто ничего не делал.
+    val scope = rememberCoroutineScope()
+    val open: (String) -> Unit = { url ->
+        scope.launch {
+            val problem = withContext(Dispatchers.IO) { openLink(url) }
+            if (problem != null) Notifier.show("Ссылка не открылась", problem)
+        }
+    }
     /** Метка человека в строке чекбокса [line]; null — показать текст как набран. */
     fun personLink(line: Int?): (String) -> LinkAnnotation? = { name ->
         val id = Assignments.personIdFor(name, people)
@@ -62,14 +79,14 @@ internal fun MarkdownText(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (b in blocks) {
             when (b) {
-                is Markdown.Block.Heading -> Text(inlines(b.inlines, link), style = if (b.level <= 2) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall)
-                is Markdown.Block.Paragraph -> Text(inlines(b.inlines, link), style = MaterialTheme.typography.bodyMedium)
+                is Markdown.Block.Heading -> Text(inlines(b.inlines, link, open = open), style = if (b.level <= 2) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall)
+                is Markdown.Block.Paragraph -> Text(inlines(b.inlines, link, open = open), style = MaterialTheme.typography.bodyMedium)
                 is Markdown.Block.Item -> Row(Modifier.padding(start = (b.indent * 16).dp)) {
                     Text(b.marker + " ", style = MaterialTheme.typography.bodyMedium)
-                    Text(inlines(b.inlines, link), style = MaterialTheme.typography.bodyMedium)
+                    Text(inlines(b.inlines, link, open = open), style = MaterialTheme.typography.bodyMedium)
                 }
                 is Markdown.Block.Task -> {
-                    val line = inlines(b.inlines, link, personLink(b.line))
+                    val line = inlines(b.inlines, link, personLink(b.line), open)
                     val row: @Composable () -> Unit = {
                         Row(
                             Modifier.padding(start = (b.indent * 16).dp)
@@ -91,7 +108,7 @@ internal fun MarkdownText(
                     ) { row() }
                 }
                 is Markdown.Block.Quote -> Text(
-                    inlines(b.inlines, link),
+                    inlines(b.inlines, link, open = open),
                     style = MaterialTheme.typography.bodyMedium,
                     fontStyle = FontStyle.Italic,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -109,8 +126,13 @@ internal fun MarkdownText(
     }
 }
 
-/** [person] — метка человека по имени из «[[Имя]]»: null — показать текст как набран. */
-internal fun inlines(list: List<Markdown.Inline>, link: TextLinkStyles, person: (String) -> LinkAnnotation? = { null }): AnnotatedString =
+/** [person] — метка человека по имени из «[[Имя]]»: null — показать текст как набран. [open] — щелчок по ссылке (адрес). */
+internal fun inlines(
+    list: List<Markdown.Inline>,
+    link: TextLinkStyles,
+    person: (String) -> LinkAnnotation? = { null },
+    open: (String) -> Unit = {},
+): AnnotatedString =
     buildAnnotatedString {
         for (i in list) {
             when (i) {
@@ -120,8 +142,84 @@ internal fun inlines(list: List<Markdown.Inline>, link: TextLinkStyles, person: 
                 is Markdown.Inline.BoldItalic -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic)) { append(i.text) }
                 is Markdown.Inline.Strike -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { append(i.text) }
                 is Markdown.Inline.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(i.text) }
-                is Markdown.Inline.Link -> withLink(LinkAnnotation.Url(i.url, link)) { append(i.text) }
+                // Ссылка — своя кнопка со своим обработчиком ([openLink]), а не системная: схему проверяем сами.
+                is Markdown.Inline.Link -> withLink(LinkAnnotation.Clickable("link:${i.url}", link) { open(i.url) }) { append(i.text) }
                 is Markdown.Inline.Mention -> person(i.text)?.let { withLink(it) { append("👤 " + i.text) } } ?: append("[[${i.text}]]")
             }
         }
     }
+
+/** Чем открывать ссылку из описания. */
+internal enum class LinkKind { WEB, MAIL, CALL, LOCAL, OTHER }
+
+private val DRIVE_PATH = Regex("""^[a-zA-Z]:[\\/].*""", RegexOption.DOT_MATCHES_ALL)
+
+/** Локальный путь без схемы — диск («C:\Docs\a.pdf») или сетевой («\\server\share»). */
+internal fun isLocalPath(url: String): Boolean = DRIVE_PATH.matches(url) || url.startsWith("\\\\") || url.startsWith("//")
+
+/**
+ * Какая это ссылка. Система получает только `http(s):`, `mailto:` и `tel:`; локальный файл — диск без схемы, UNC-путь или
+ * `file:///` — открывается как файл ([LinkKind.LOCAL]). `file://сервер/…` (сетевой хост — Windows пошла бы туда со своими
+ * удостоверениями), `javascript:` и прочее не открывается ([LinkKind.OTHER]).
+ */
+internal fun linkKind(url: String): LinkKind {
+    val text = url.trim()
+    // Буква диска («C:») — не схема: путь диска проверяют первым.
+    val scheme = if (DRIVE_PATH.matches(text)) "" else text.substringBefore(':', "").lowercase()
+    return when {
+        scheme == "http" || scheme == "https" -> LinkKind.WEB
+        scheme == "mailto" -> LinkKind.MAIL
+        scheme == "tel" -> LinkKind.CALL
+        scheme.isEmpty() && isLocalPath(text) -> LinkKind.LOCAL
+        scheme == "file" && text.startsWith("file:///", ignoreCase = true) -> LinkKind.LOCAL
+        else -> LinkKind.OTHER
+    }
+}
+
+/** Файл локальной ссылки ([LinkKind.LOCAL]); null — путь не разобрать (например, обратная косая черта в `file:`-адресе). */
+internal fun localLinkFile(url: String): File? = try {
+    val text = url.trim()
+    if (text.startsWith("file:", ignoreCase = true)) File(URI(text)) else File(text)
+} catch (e: Exception) {
+    null
+}
+
+/**
+ * Открыть ссылку описания программами Windows; null — открыто, иначе текст для пользователя (в том числе когда файла нет
+ * на этом компьютере — раньше такой щелчок молча ничего не делал). Запускает программу и ждёт её — не в главном потоке интерфейса.
+ */
+internal fun openLink(url: String): String? {
+    val text = url.trim()
+    // Что попросить у системы; ответ без системы (не та схема, файла нет) — сразу текстом.
+    val ask: (Desktop) -> Unit = when (linkKind(text)) {
+        LinkKind.WEB -> { d -> d.browse(URI(text)) }
+        LinkKind.MAIL -> { d -> d.mail(URI(text)) }
+        LinkKind.CALL -> { d -> d.browse(URI(text)) }
+        LinkKind.LOCAL -> {
+            val file = localLinkFile(text) ?: return "Ссылка на файл написана непонятно: $text"
+            if (!file.isFile) return "Файла нет на этом компьютере: ${file.path}"
+            { d -> d.open(file) }
+        }
+        LinkKind.OTHER ->
+            return if (text.startsWith("file:", ignoreCase = true)) {
+                "Сетевые ссылки «file://» Pin не открывает — откройте папку в проводнике."
+            } else {
+                "Такую ссылку Pin не открывает: подходят сайты, почта, телефон и файлы на этом компьютере."
+            }
+    }
+    val desktop = try {
+        Desktop.getDesktop()
+    } catch (e: Exception) {
+        return "Windows не даёт открывать ссылки из программы."
+    }
+    return try {
+        ask(desktop)
+        null
+    } catch (e: Exception) {
+        when {
+            linkKind(text) == LinkKind.CALL -> "Набрать номер с компьютера не вышло — Windows не знает, какой программой звонить: ${text.removePrefix("tel:")}"
+            linkKind(text) == LinkKind.LOCAL -> "Windows не удалось открыть файл: ${localLinkFile(text)?.path ?: text}"
+            else -> "Не удалось открыть ссылку — Windows не нашла подходящей программы. Скопируйте адрес в браузер: $text"
+        }
+    }
+}

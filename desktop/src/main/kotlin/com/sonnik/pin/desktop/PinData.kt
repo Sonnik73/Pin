@@ -164,11 +164,52 @@ class PinData(
 
         /** Прочитать Pin.zip. Неизвестные поля и файлы пропускаются; при повторах одной записи побеждает более новая. */
         fun read(bytes: ByteArray, zone: ZoneId, now: Long = System.currentTimeMillis()): PinData {
+            // Пустой файл — не пустой Pin, а испорченный: свой пустой архив Pin пишет 22 байтами (одна запись «конец каталога»).
+            if (bytes.isEmpty()) throw java.util.zip.ZipException("файл пуст — в нём нет архива")
             // Оборванный архив может молча прочитаться наполовину — такой считаем испорченным.
-            if (bytes.isEmpty()) return EMPTY
             if (!Archive.isComplete(bytes)) throw java.util.zip.ZipException("архив оборван")
             val content = Archive.readContent(ByteArrayInputStream(bytes))
             return fromFiles(content.files, content.blobs, zone, now)
+        }
+
+        /** Элемент архива больше этих пределов не читается — как в [Archive.readContent]. */
+        private const val MAX_FILE_BYTES = 2 * 1024 * 1024
+
+        /**
+         * Что удалось прочитать из испорченного Pin.zip: элементы архива до первого повреждённого — целые записи, людей,
+         * списки, журнал и вложения. Запись в файл идёт по порядку, и при оборванной записи почти всё в нём цело, только
+         * конец оборван. Элемент, на котором архив сломался, отбрасывается: он неполный. null — не читается вовсе.
+         */
+        fun salvage(bytes: ByteArray, zone: ZoneId, now: Long = System.currentTimeMillis()): PinData? {
+            if (bytes.isEmpty()) return null
+            val md = ArrayList<Pair<String, String>>()
+            val blobs = ArrayList<Pair<String, ByteArray>>()
+            val blobLimit = com.sonnik.pin.engine.Attachments.MAX_BYTES
+            try {
+                java.util.zip.ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        val name = entry.name.replace('\\', '/')
+                        if (entry.isDirectory || name.contains("../")) continue
+                        // «Pin/attachments/<id>/<имя>» или «attachments/<id>/<имя>» — вложение.
+                        val at = name.indexOf("attachments/")
+                        val attachment = if (at == 0 || (at > 0 && name[at - 1] == '/')) {
+                            com.sonnik.pin.engine.Attachments.fromPath(name.substring(at))
+                        } else {
+                            null
+                        }
+                        when {
+                            attachment != null -> zip.readNBytes(blobLimit + 1).takeIf { it.size <= blobLimit }?.let { blobs += attachment.path to it }
+                            name.endsWith(".md", ignoreCase = true) ->
+                                zip.readNBytes(MAX_FILE_BYTES + 1).takeIf { it.size <= MAX_FILE_BYTES }?.let { md += name to it.toString(Charsets.UTF_8) }
+                        }
+                    }
+                }
+            } catch (e: java.io.IOException) {
+                // Дальше архив не читается: берём то, что прочиталось целым.
+            }
+            if (md.isEmpty() && blobs.isEmpty()) return null
+            return fromFiles(Archive.stripCommonRoot(md), blobs, zone, now)
         }
 
         fun fromFiles(files: List<Pair<String, String>>, blobs: List<Pair<String, ByteArray>>, zone: ZoneId, now: Long): PinData {
