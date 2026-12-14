@@ -72,8 +72,11 @@ object Strings {
         return out
     }
 
-    /** Язык чисел и дат в текстах: английский — с английскими именами, иначе — как в системе. */
-    fun locale(): Locale = if (lang == Lang.EN) Locale.ENGLISH else Locale.getDefault()
+    /**
+     * Язык чисел и дат в текстах — язык интерфейса, а не системы: по-английски английская локаль, по-русски русская
+     * (разделитель дроби, имена месяцев). Русский интерфейс на системе с другим языком остаётся русским и в числах.
+     */
+    fun locale(): Locale = if (lang == Lang.EN) Locale.ENGLISH else Locale.forLanguageTag("ru")
 
     /** Словарь «русская строка → английская» — все части сразу ([enParts]). */
     val english: Map<String, String> by lazy {

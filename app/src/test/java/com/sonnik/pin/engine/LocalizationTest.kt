@@ -46,6 +46,21 @@ class LocalizationTest {
     }
 
     @Test
+    fun `числа печатаются с разделителем языка интерфейса, каким бы ни был язык системы`() {
+        val was = Strings.lang
+        try {
+            Strings.setLang(Lang.RU)
+            assertEquals("ru", Strings.locale().language)
+            assertEquals(',', java.text.DecimalFormatSymbols.getInstance(Strings.locale()).decimalSeparator)
+            Strings.setLang(Lang.EN)
+            assertEquals(java.util.Locale.ENGLISH, Strings.locale())
+            assertEquals('.', java.text.DecimalFormatSymbols.getInstance(Strings.locale()).decimalSeparator)
+        } finally {
+            Strings.setLang(was)
+        }
+    }
+
+    @Test
     fun `язык системы превращается в конкретный, незнакомое имя — как в системе`() {
         assertEquals(Lang.RU, Lang.SYSTEM.resolve("ru"))
         assertEquals(Lang.EN, Lang.SYSTEM.resolve("en"))
@@ -332,7 +347,7 @@ internal object Allowed {
 
 /** Русские строки в исходниках программы (без тестов). */
 internal object Source {
-    val root: File = generateSequence(File(System.getProperty("user.dir")).absoluteFile) { it.parentFile }
+    val root: File = generateSequence(File(System.getProperty("user.dir") ?: ".").absoluteFile) { it.parentFile }
         .firstOrNull { File(it, "settings.gradle.kts").isFile && File(it, "desktop/build.gradle.kts").isFile }
         ?: error("не нашёл корень репозитория — запущено из ${System.getProperty("user.dir")}")
 
