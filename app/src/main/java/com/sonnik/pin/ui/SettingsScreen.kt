@@ -595,7 +595,11 @@ private fun SecuritySection(onMessage: (String) -> Unit) {
         else com.sonnik.pin.engine.tr("Пароль не задан: Pin.zip лежит открытым"),
         onClick = { passwordDialog = true },
     )
-    if (passwordDialog) SharedFilePasswordDialog(hasPassword, onMessage) { passwordDialog = false }
+    // Пароль сохранили: общий файл перечитывают и записывают заново — закрытым или открытым.
+    if (passwordDialog) SharedFilePasswordDialog(hasPassword, onMessage, onClose = { passwordDialog = false }, onSaved = {
+        passwordDialog = false
+        if (app.fileSync.state.value.enabled) com.sonnik.pin.sync.FileSyncWorker.passwordChanged(context)
+    })
 }
 
 @Composable

@@ -241,19 +241,31 @@ class MemorySharedFileSecret : SharedFileSecret {
  *   архиву: закрытые байты каждый раз новые (случайная соль).
  */
 object SharedFile {
+    /** Почему закрытый файл не раскрыть: на устройстве нет пароля. */
+    private fun noPassword() = SecretArchive.Problem(
+        SecretArchive.Problem.Reason.PASSWORD,
+        tr("Общий файл защищён паролем — введите его в настройках, в разделе «Защита»"),
+    )
+
     /** Байты общего файла → байты открытого `Pin.zip`. */
     fun open(bytes: ByteArray, secret: SharedFileSecret): ByteArray {
         if (!SecretArchive.isEncrypted(bytes)) {
             secret.forget()
             return bytes
         }
-        val password = secret.password()
-            ?: throw SecretArchive.Problem(
-                SecretArchive.Problem.Reason.PASSWORD,
-                tr("Общий файл защищён паролем — введите его в настройках, в разделе «Защита»"),
-            )
+        val password = secret.password() ?: throw noPassword()
         return try {
             SecretArchive.decrypt(bytes, password.toCharArray())
+        } catch (e: SecretArchive.Problem) {
+            throw SecretArchive.Problem(e.reason, SecretArchive.lockedMessage(e, hasPassword = true))
+        }
+    }
+
+    /** Закрытый общий файл [file] — открытым архивом в [into]; не раскрылся — [SecretArchive.Problem] с объяснением. */
+    fun decrypt(file: File, secret: SharedFileSecret, into: File) {
+        val password = secret.password()?.toCharArray() ?: throw noPassword()
+        try {
+            SecretArchive.decrypt(file, password, into)
         } catch (e: SecretArchive.Problem) {
             throw SecretArchive.Problem(e.reason, SecretArchive.lockedMessage(e, hasPassword = true))
         }

@@ -62,10 +62,10 @@ internal class PasswordForm(
 
 /** Окно пароля на общий файл: задать, сменить или убрать (пустое поле, когда пароль уже задан). */
 @Composable
-internal fun SharedFilePasswordDialog(hasPassword: Boolean, onMessage: (String) -> Unit, onClose: () -> Unit) {
+internal fun SharedFilePasswordDialog(hasPassword: Boolean, onMessage: (String) -> Unit, onClose: () -> Unit, onSaved: () -> Unit = onClose) {
     val app = LocalContext.current.applicationContext as? PinApp
     val form = remember(hasPassword) {
-        PasswordForm(hasPassword, app?.sharedFilePassword, onSaved = onClose, onFailure = onMessage)
+        PasswordForm(hasPassword, app?.sharedFilePassword, onSaved = onSaved, onFailure = onMessage)
     }
     AlertDialog(
         onDismissRequest = onClose,

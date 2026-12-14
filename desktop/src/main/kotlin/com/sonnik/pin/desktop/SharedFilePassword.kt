@@ -127,8 +127,8 @@ internal fun PasswordFields(store: PinStore? = null) {
             SharedPasswordContent(hasPassword == true, onClose = { editing = false })
         }
     }
-    // Пароль задали, сменили или убрали: закрытый файл нужно прочитать заново — или, наоборот, перестать ждать пароля.
-    if (revision > 0) LaunchedEffect(revision) { store?.reload() }
+    // Пароль задали, сменили или убрали: файл перечитывают и записывают заново — закрытым или открытым.
+    if (revision > 0) LaunchedEffect(revision) { store?.rewrite() }
 }
 
 /** Поля пароля и повтор, показ по флажку; пустой пароль при заданном — убрать пароль. */

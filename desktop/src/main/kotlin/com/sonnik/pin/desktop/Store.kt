@@ -382,7 +382,7 @@ class PinStore(
         }
     }
 
-    /** Перечитать файл заново (кнопка «Повторить» или новый пароль общего файла): прочтённое и записанное до этого не принимается. */
+    /** Перечитать файл заново (кнопка «Повторить»): прочтённое и записанное до этого не принимается. */
     fun reload() {
         locked {
             nextGeneration()
@@ -394,6 +394,28 @@ class PinStore(
             writeFailures = 0
             fileLockedOut = false
             packed = null
+        }
+        poke()
+    }
+
+    /**
+     * Записать общий файл заново данными на экране — после смены пароля: с заданным паролем файл сразу закрывается шифром,
+     * с убранным — становится открытым, не дожидаясь первой правки. Файл перед этим перечитывают и сливают, как при любой записи.
+     */
+    fun rewrite() {
+        locked {
+            nextGeneration()
+            knownStamp = FileStamp.UNKNOWN
+            lastFile = null
+            problem = null
+            readFailure = null
+            readFailures = 0
+            writeFailures = 0
+            fileLockedOut = false
+            packed = null
+            val data = pending ?: loaded?.data ?: return
+            pending = data
+            unsaved = true
         }
         poke()
     }

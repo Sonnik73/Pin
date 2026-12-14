@@ -15,6 +15,9 @@ import androidx.work.WorkerParameters
 import com.sonnik.pin.PinApp
 import com.sonnik.pin.data.Archive
 import com.sonnik.pin.data.PinRepository
+import com.sonnik.pin.data.SecretArchive
+import com.sonnik.pin.data.SharedFile
+import com.sonnik.pin.data.SharedFileSecret
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -123,6 +126,7 @@ object FileSyncEngine {
         write: suspend (ByteArray) -> Unit,
         repairDelayMs: Long = REPAIR_DELAY_MS,
         brokenDir: File? = null,
+        secret: SharedFileSecret? = null,
     ): FileSyncReport {
         val tmp = java.nio.file.Files.createTempDirectory("pin-sync").toFile()
         try {
@@ -133,6 +137,7 @@ object FileSyncEngine {
                 readBack = { read()?.let(::md5) },
                 repairDelayMs = repairDelayMs,
                 brokenDir = brokenDir,
+                secret = secret,
             )
         } finally {
             tmp.deleteRecursively()
@@ -157,7 +162,10 @@ object FileSyncEngine {
      *   копией в [brokenDir] (null — копию не хранить).
      * - После записи [readBack] (если задан) сверяет файл с записанным; не совпало — в файл успело записаться другое
      *   устройство: оно перечитывается и сливается, объединение записывается ещё раз.
-     * - Отпечаток базы берётся до выгрузки: правка, сделанная пока собирался архив, останется «не отправленной» и уедет в следующий раз.
+     * - Отпечаток базы берётся до выгрузки: правка, сделанная пока собирался архив, останется «неотправленной» и уедет в следующий раз.
+     * - Пароль общего файла ([secret]): закрытый файл раскрывается паролем телефона, все сверки идут по открытому архиву,
+     *   а телефон с паролем пишет файл закрытым ([SharedFile]). Файл закрыт, а раскрыть нечем, — [SecretArchive.Problem],
+     *   ничего не записывается. Закрытый, но оборванный файл раскрыть нельзя — его чинит общий путь.
      */
     suspend fun syncFiles(
         repo: PinRepository,
@@ -168,10 +176,14 @@ object FileSyncEngine {
         stat: (suspend () -> FileSyncStat?)? = null,
         repairDelayMs: Long = REPAIR_DELAY_MS,
         brokenDir: File? = null,
+        /** Пароль общего файла на этом телефоне; null — без шифрования. */
+        secret: SharedFileSecret? = null,
     ): FileSyncReport = SyncLock.mutex.withLock {
         tmpDir.mkdirs()
         val current = File(tmpDir, "pin-current.zip")
+        val opened = File(tmpDir, "pin-opened.zip")
         val fresh = File(tmpDir, "pin-fresh.zip")
+        val sealed = File(tmpDir, "pin-sealed.zip")
         var imported: PinRepository.ImportReport? = null
         var repaired = false
         var brokenAt: String? = null
@@ -181,6 +193,28 @@ object FileSyncEngine {
         var freshHash = ""
         var fingerprint = ""
         var docStat: FileSyncStat? = null
+        // Документ на «Диске» закрыт паролем (последний раз, когда его читали).
+        var docSealed = false
+        /** Прочитать общий файл так, чтобы в [current] остался открытый архив; false — файла нет. */
+        suspend fun readDocument(): Boolean {
+            if (!readInto(current) || current.length() == 0L) return false
+            if (secret == null || !SecretArchive.isEncrypted(current)) {
+                docSealed = false
+                return true
+            }
+            docSealed = true
+            try {
+                SharedFile.decrypt(current, secret, opened)
+            } catch (e: SecretArchive.Problem) {
+                // Пароля нет или он не тот: остановиться, ничего не записывая. Оборванный закрытый файл раскрыть нельзя —
+                // он останется как есть, и его чинит общий путь: перечитать, слить целое, заменить данными телефона.
+                if (e.reason == SecretArchive.Problem.Reason.PASSWORD) throw e
+                return true
+            }
+            opened.copyTo(current, overwrite = true)
+            opened.delete()
+            return true
+        }
         try {
             val saved = repo.settings()
             // Документ не менялся с прошлой синхронизации — его MD5 можно взять из настроек, не читая файл.
@@ -193,7 +227,7 @@ object FileSyncEngine {
                 has = true
                 currentHash = savedHash
             } else {
-                has = readInto(current) && current.length() > 0
+                has = readDocument()
                 if (has) currentHash = md5(current)
             }
             // Файл тот же, что после прошлой синхронизации, и в базе ничего не менялось — делать нечего.
@@ -220,20 +254,27 @@ object FileSyncEngine {
                     Archive.writeSources(out, repo.exportFiles(includeDeleted = true), repo.blobFiles().map { (path, f) -> path to { f.inputStream() } })
                 }
                 freshHash = md5(fresh)
+                // Телефон с паролем закрывает общий файл шифром. Только что заданный пароль закрывает и открытый файл,
+                // хотя данные те же, — иначе файл лежал бы открытым, пока не поменяются данные.
+                val sealing = secret != null && secret.encrypt() && secret.password() != null
                 // Записывать нечего: файл уже такой.
-                if (has && currentHash == freshHash) {
+                if (has && currentHash == freshHash && !(sealing && !docSealed)) {
                     settled = true
                     return FileSyncReport(imported, written, repaired, brokenCopy, brokenAt)
                 }
-                write(fresh)
+                val outgoing = if (sealing) closeWithPassword(fresh, sealed, secret!!) else fresh
+                write(outgoing)
                 written = true
-                if (readBack == null || readBack() == freshHash) {
+                // Сверка — с тем, что записали: закрытые байты каждый раз новые (случайная соль).
+                if (readBack == null || readBack() == md5(outgoing)) {
                     settled = true
+                    // Файл записан открытым: убранный пароль больше не нужен — раскрывать им уже нечего.
+                    if (!sealing) secret?.forget()
                     return FileSyncReport(imported, written, repaired, brokenCopy, brokenAt)
                 }
                 check(pass == 0) { "файл после записи не совпадает с записанным" }
                 // Пишет кто-то ещё: читаем, что там теперь, сливаем — и записываем объединение.
-                has = readInto(current) && current.length() > 0
+                has = readDocument()
                 currentHash = if (has) md5(current) else null
             }
             error("недостижимо")
@@ -251,8 +292,19 @@ object FileSyncEngine {
                 }
             }
             current.delete()
+            opened.delete()
             fresh.delete()
+            sealed.delete()
         }
+    }
+
+    /** Открытый архив [plain] — закрытым общим файлом [into] (паролем телефона); не вышло закрыть — сам [plain]. */
+    private fun closeWithPassword(plain: File, into: File, secret: SharedFileSecret): File {
+        val password = secret.password()?.toCharArray() ?: return plain
+        into.outputStream().buffered().use { out ->
+            SecretArchive.write(out, password) { s -> plain.inputStream().buffered().use { it.copyTo(s) } }
+        }
+        return into
     }
 
     /** Итог чтения общего файла: отчёт импорта и — если файл так и остался испорченным — где остановилось чтение и куда взята копия. */
@@ -356,6 +408,9 @@ class FileSyncWorker(context: Context, params: WorkerParameters) : CoroutineWork
         // Своя временная папка на запуск: вторая работа, дождавшись первой ([SyncLock]), не найдёт здесь полуфайлов.
         val tmp = java.nio.file.Files.createTempDirectory(File(applicationContext.cacheDir, "file-sync").apply { mkdirs() }.toPath(), "run-").toFile()
         return try {
+            // Пароль общего файла сменили: считать, что файл не сверялся — его перечитывают и записывают заново,
+            // закрытым или открытым ([passwordChanged]).
+            if (inputData.getBoolean(KEY_FORCE, false)) app.repository.updateSettingsQuietly { it.copy(fileSyncHash = null, fileSyncStat = null) }
             val report = FileSyncEngine.syncFiles(
                 app.repository,
                 tmp,
@@ -387,6 +442,8 @@ class FileSyncWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     }
                 },
                 brokenDir = brokenDir(applicationContext),
+                // Общий файл с паролем: раскрыть при чтении паролем телефона, записать закрытым.
+                secret = app.sharedFilePassword,
             )
             // «Починено» не снимается само: пользователь должен узнать, что общий файл был испорчен ([acknowledgeRepair]);
             // копия испорченного файла — в папке приложения, пока пользователь её не удалит ([deleteBrokenCopy]).
@@ -405,6 +462,11 @@ class FileSyncWorker(context: Context, params: WorkerParameters) : CoroutineWork
             throw e
         } catch (e: SecurityException) {
             settings.update { it.copy(error = "Нет доступа к файлу — выберите его заново") }
+            Result.success()
+        } catch (e: SecretArchive.Problem) {
+            // Файл закрыт паролем, которого на этом телефоне нет или который не тот: он не тронут. Повторять бессмысленно —
+            // в сообщении сказано, что сделать; пароль зададут — синхронизация пойдёт сама ([passwordChanged]).
+            settings.update { it.copy(error = e.message) }
             Result.success()
         } catch (e: java.io.FileNotFoundException) {
             settings.update { it.copy(error = "Файл не найден — возможно, его удалили или нет связи") }
@@ -431,6 +493,19 @@ class FileSyncWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
         fun requestSoon(context: Context, delaySeconds: Long = 20) {
             val request = OneTimeWorkRequestBuilder<FileSyncWorker>().setInitialDelay(delaySeconds, TimeUnit.SECONDS).build()
+            WorkManager.getInstance(context).enqueueUniqueWork(SOON, ExistingWorkPolicy.REPLACE, request)
+        }
+
+        private const val KEY_FORCE = "force"
+
+        /**
+         * Пароль общего файла задали, сменили или убрали: синхронизировать сразу и «заново» — файл перечитывают (старый
+         * закрытый раскрывается новым или убранным паролем) и записывают: закрытым, если пароль задан, открытым — если убрали.
+         */
+        fun passwordChanged(context: Context) {
+            val request = OneTimeWorkRequestBuilder<FileSyncWorker>()
+                .setInputData(androidx.work.workDataOf(KEY_FORCE to true))
+                .build()
             WorkManager.getInstance(context).enqueueUniqueWork(SOON, ExistingWorkPolicy.REPLACE, request)
         }
 
