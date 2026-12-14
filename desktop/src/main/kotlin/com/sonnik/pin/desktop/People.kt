@@ -53,6 +53,7 @@ import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.tr
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -123,7 +124,7 @@ internal fun PeoplePane(
     val shown = remember(rows, query) { rows.filter { query.isBlank() || it.person.name.contains(query.trim(), ignoreCase = true) } }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
-            PaneHeader("Люди", "Дни рождения — ближайшие сверху", "Человек") { creating = true }
+            PaneHeader(tr("Люди"), tr("Дни рождения — ближайшие сверху"), tr("Человек")) { creating = true }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
                 val scope = rememberCoroutineScope()
                 // Файл читается и разбирается в фоне: раньше выбранный файл целиком читался в обработчике щелчка, и большое
@@ -132,7 +133,7 @@ internal fun PeoplePane(
                 OutlinedButton(
                     enabled = !reading,
                     onClick = {
-                        val file = pickFile("Добавить людей из файла (.zip, .vcf, .txt)") ?: return@OutlinedButton
+                        val file = pickFile(tr("Добавить людей из файла (.zip, .vcf, .txt)")) ?: return@OutlinedButton
                         reading = true
                         scope.launch {
                             val read = withContext(Dispatchers.IO) { readPeopleFile(file, LocalDate.ofEpochDay(today).year) }
@@ -144,20 +145,20 @@ internal fun PeoplePane(
                                     notice = null
                                     importing = read.result
                                 }
-                                PeopleFileRead.TooBig -> notice = "Файл больше ${MAX_PEOPLE_FILE_MB} МБ — в нём точно не только люди. Подойдёт .zip или .vcf из «Поделиться людьми»."
-                                PeopleFileRead.Failed -> notice = "Не удалось прочитать файл «${file.name}». Подойдёт .zip или .vcf из «Поделиться людьми», .vcf из контактов или .txt с именем и датой в строке."
+                                PeopleFileRead.TooBig -> notice = tr("Файл больше {0} МБ — в нём точно не только люди. Подойдёт .zip или .vcf из «Поделиться людьми».", MAX_PEOPLE_FILE_MB)
+                                PeopleFileRead.Failed -> notice = tr("Не удалось прочитать файл «{0}». Подойдёт .zip или .vcf из «Поделиться людьми», .vcf из контактов или .txt с именем и датой в строке.", file.name)
                             }
                         }
                     },
-                ) { Text(if (reading) "Читаю файл…" else "Импорт из файла…") }
-                if (rows.isNotEmpty()) OutlinedButton(onClick = { sharing = true }) { Text("Поделиться…") }
+                ) { Text(if (reading) tr("Читаю файл…") else tr("Импорт из файла…")) }
+                if (rows.isNotEmpty()) OutlinedButton(onClick = { sharing = true }) { Text(tr("Поделиться…")) }
             }
             notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(bottom = 8.dp)) }
-            OutlinedTextField(query, { query = it }, placeholder = { Text("Поиск по имени") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(query, { query = it }, placeholder = { Text(tr("Поиск по имени")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(12.dp))
         }
         LazyColumn(Modifier.widthIn(max = 820.dp).fillMaxWidth().weight(1f).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (shown.isEmpty()) item { Hint(if (rows.isEmpty()) "Пока никого нет. Добавьте человека и его день рождения." else "Никого не нашлось") }
+            if (shown.isEmpty()) item { Hint(if (rows.isEmpty()) tr("Пока никого нет. Добавьте человека и его день рождения.") else tr("Никого не нашлось")) }
             items(shown, key = { it.person.id }) { row ->
                 Card(onClick = { editing = row.person.id }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -173,9 +174,9 @@ internal fun PeoplePane(
                             val parts = buildList {
                                 add(Relation.title(row.person.relation))
                                 row.birthday?.let { b -> add("🎂 " + Occasions.nextBirthdayText(b.month, b.day, b.year, today)) }
-                                if (row.ideas > 0) add("🎁 идей: ${row.ideas}")
-                                if (row.bought > 0) add("куплено: ${row.bought}")
-                                taskCounts[row.person.id]?.let { add("👤 задач: $it") }
+                                if (row.ideas > 0) add(tr("🎁 идей: {0}", row.ideas))
+                                if (row.bought > 0) add(tr("куплено: {0}", row.bought))
+                                taskCounts[row.person.id]?.let { add(tr("👤 задач: {0}", it)) }
                             }
                             Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (row.person.note.isNotBlank()) {
@@ -186,7 +187,7 @@ internal fun PeoplePane(
                             val left = d - today
                             if (left <= 7) {
                                 Text(
-                                    if (left == 0L) "сегодня" else "через $left ${RuText.plural(left, "день", "дня", "дней")}",
+                                    if (left == 0L) tr("сегодня") else tr("через {0}", "$left ${RuText.plural(left, "день", "дня", "дней")}"),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -200,24 +201,24 @@ internal fun PeoplePane(
     }
     val incoming = importing
     if (store != null && incoming != null) {
-        EditDialog("Импорт людей", 680, onClose = { importing = null }) {
+        EditDialog(tr("Импорт людей"), 680, onClose = { importing = null }) {
             ImportPeopleContent(data, incoming, onImport = { chosen ->
                 store.commit { Edits.importPeople(it, chosen, today, System.currentTimeMillis()).first }
                 val n = com.sonnik.pin.engine.PeopleImport.plan(Edits.peopleBirthdays(data), chosen).count { it.second != com.sonnik.pin.engine.ImportAction.SKIP }
-                notice = "Добавлено или дополнено: $n" + (incoming.skipped.takeIf { it.isNotEmpty() }?.let { " · строки без даты пропущены: ${it.joinToString(", ")}" } ?: "")
+                notice = tr("Добавлено или дополнено: {0}", n) + (incoming.skipped.takeIf { it.isNotEmpty() }?.let { tr(" · строки без даты пропущены: {0}", it.joinToString(", ")) } ?: "")
                 importing = null
             }, onClose = { importing = null })
         }
     }
     if (sharing) {
-        EditDialog("Поделиться людьми", 680, onClose = { sharing = false }) {
+        EditDialog(tr("Поделиться людьми"), 680, onClose = { sharing = false }) {
             SharePeopleContent(data, onSave = { ids ->
                 val people = Edits.sharedPeople(data, ids)
-                val target = saveFile("Сохранить людей", com.sonnik.pin.engine.PeopleFile.fileName(people))
+                val target = saveFile(tr("Сохранить людей"), com.sonnik.pin.engine.PeopleFile.fileName(people))
                 if (target != null) {
                     runCatching { target.writeBytes(com.sonnik.pin.engine.PeopleFile.zip(people)) }
-                        .onSuccess { notice = "Сохранено: ${target.path}. Этот .zip можно переслать в Telegram — на телефоне откройте его в Pin." }
-                        .onFailure { notice = "Не удалось сохранить: ${it.message}" }
+                        .onSuccess { notice = tr("Сохранено: {0}. Этот .zip можно переслать в Telegram — на телефоне откройте его в Pin.", target.path) }
+                        .onFailure { notice = tr("Не удалось сохранить: {0}", it.message) }
                     sharing = false
                 }
             }, onClose = { sharing = false })
@@ -226,7 +227,7 @@ internal fun PeoplePane(
     if (store != null && (creating || editing != null)) {
         val id = editing
         // 720, а не 640: строка «Задачи» помещается без прокрутки.
-        EditDialog(if (id == null) "Новый человек" else "Человек", 720, onClose = { creating = false; editing = null }) {
+        EditDialog(if (id == null) tr("Новый человек") else tr("Человек"), 720, onClose = { creating = false; editing = null }) {
             PersonContent(
                 data, id, today,
                 onSave = { name, relation, note, birthday, remind ->
@@ -249,10 +250,9 @@ internal fun PeoplePane(
     }
 }
 
-/** Что сказано, когда в выбранном файле не нашлось людей. */
-internal const val NO_PEOPLE_IN_FILE =
-    "В файле не нашлось людей. Подойдёт .zip или .vcf из «Поделиться людьми», .vcf из контактов " +
-        "или .txt, где на каждой строке имя и дата: «Аня 10.11.1997»."
+/** Что сказано, когда в выбранном файле не нашлось людей. Геттер, а не const: текст зависит от языка, который меняется при работающей программе. */
+internal val NO_PEOPLE_IN_FILE: String
+    get() = tr("В файле не нашлось людей. Подойдёт .zip или .vcf из «Поделиться людьми», .vcf из контактов или .txt, где на каждой строке имя и дата: «Аня 10.11.1997».")
 
 /** Файл людей больше этого не читается: людям столько не нужно, а память и время — общие. */
 internal const val MAX_PEOPLE_FILE_BYTES = 64L * 1024 * 1024
@@ -298,7 +298,7 @@ internal fun parseBirthday(text: String): RecordEdits.Birthday? {
 internal fun remindDaysProblem(text: String): String? {
     val parts = text.split(',', ' ', ';').map(String::trim).filter(String::isNotEmpty)
     val bad = parts.any { it.toIntOrNull()?.let { n -> n in 1..60 } != true }
-    return if (bad) "Напомнить за — числа от 1 до 60 через запятую, например 7, 1" else null
+    return if (bad) tr("Напомнить за — числа от 1 до 60 через запятую, например 7, 1") else null
 }
 
 /** «Человек» карточка: проверка полей — null — всё верно, иначе текст ошибки. */
@@ -311,8 +311,8 @@ internal fun personProblem(
     year: Int,
 ): String? = when {
     Markdown.nameProblem(name) != null -> Markdown.nameProblem(name)
-    dateText.isNotBlank() && birthday == null -> "День рождения — в виде 29.11.1975 или 29.11"
-    birthday?.year?.let { it > year } == true -> "Год рождения позже нынешнего — проверьте дату"
+    dateText.isNotBlank() && birthday == null -> tr("День рождения — в виде 29.11.1975 или 29.11")
+    birthday?.year?.let { it > year } == true -> tr("Год рождения позже нынешнего — проверьте дату")
     else -> remindDaysProblem(remindText)
 }
 
@@ -365,27 +365,27 @@ internal fun PersonContent(
 
     DialogBody(
         buttons = {
-            if (person != null) TwoStepButton(askDelete, "Удалить", "Удалить человека?")
+            if (person != null) TwoStepButton(askDelete, tr("Удалить"), tr("Удалить человека?"))
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text("Отмена") }
+            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
             // Ошибка проверки показывается по нажатию — строкой над кнопками, всегда на виду (раньше она была в конце полей,
             // за нижней кромкой окна).
             Button(enabled = !unchanged, onClick = {
                 val problem = personProblem(name, date, parsed, remind, year)
                 if (problem != null) error = problem else onSave(name, relation, note, parsed, remindDays)
-            }) { Text("Сохранить") }
+            }) { Text(tr("Сохранить")) }
         },
         error = error,
     ) {
         OutlinedTextField(
             name, { name = it; error = null },
-            label = { Text("Имя") }, textStyle = fieldTextStyle, singleLine = true,
+            label = { Text(tr("Имя")) }, textStyle = fieldTextStyle, singleLine = true,
             // Имя со знаками «[ ] |» — ошибка сразу: из него не собрать упоминание «[[Имя]]», и поручения молча не работали.
             // Пустое — после неудачного «Сохранить».
             isError = nameProblem != null && (error != null || name.isNotBlank()),
             modifier = Modifier.fillMaxWidth(),
         )
-        FieldLabel("Кто это")
+        FieldLabel(tr("Кто это"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             (Relation.entries.map { it.name to it.title } + Relation.customOf(data.people.map { it.relation }).map { it to it }).forEach { (key, title) ->
                 FilterChip(selected = Relation.key(relation) == Relation.key(key), onClick = { relation = key }, label = { Text(title) })
@@ -394,30 +394,30 @@ internal fun PersonContent(
         OutlinedTextField(
             if (Relation.known(relation) == null) relation else "",
             { relation = it },
-            label = { Text("Или своя категория") },
+            label = { Text(tr("Или своя категория")) },
             textStyle = fieldTextStyle,
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
             date, { date = it; error = null },
-            label = { Text("День рождения") },
+            label = { Text(tr("День рождения")) },
             textStyle = fieldTextStyle,
             singleLine = true,
             isError = date.isNotBlank() && (parsed == null || parsed.year?.let { it > year } == true),
             supportingText = {
-                Text(parsed?.let { Occasions.nextBirthdayText(it.month, it.day, it.year, today) } ?: "29.11.1975, год можно не писать")
+                Text(parsed?.let { Occasions.nextBirthdayText(it.month, it.day, it.year, today) } ?: tr("29.11.1975, год можно не писать"))
             },
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
             remind, { remind = it; error = null },
-            label = { Text("Напомнить за, дней") },
+            label = { Text(tr("Напомнить за, дней")) },
             textStyle = fieldTextStyle,
             singleLine = true,
             // «за неделю» и «100» раньше отбрасывались молча — напоминаний не было вовсе.
             isError = remindDaysProblem(remind) != null,
-            supportingText = { Text("числа от 1 до 60 через запятую, например 7, 1; пусто — не напоминать") },
+            supportingText = { Text(tr("числа от 1 до 60 через запятую, например 7, 1; пусто — не напоминать")) },
             modifier = Modifier.fillMaxWidth(),
         )
         // Задачи — над заметкой: вход в список виден, как только открылась карточка, каким бы длинным ни был текст заметки.
@@ -426,22 +426,22 @@ internal fun PersonContent(
             val tasks = remember(index, person.id) { index.sections(person).size }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onOpenTasks) { Text("Задачи · $tasks →") }
+                TextButton(onClick = onOpenTasks) { Text(tr("Задачи · {0} →", tasks)) }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { onPrintTasks(person.id) }, enabled = tasks > 0) { Text("Печать задач…") }
+                TextButton(onClick = { onPrintTasks(person.id) }, enabled = tasks > 0) { Text(tr("Печать задач…")) }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
-        OutlinedTextField(note, { note = it }, label = { Text("Заметка: что любит, размеры…") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(note, { note = it }, label = { Text(tr("Заметка: что любит, размеры…")) }, minLines = 3, modifier = Modifier.fillMaxWidth())
         if (person != null) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                FieldLabel("Подарки")
+                FieldLabel(tr("Подарки"))
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { giftEditing = "" }) { Text("+ Идея") }
+                TextButton(onClick = { giftEditing = "" }) { Text(tr("+ Идея")) }
             }
             val gifts = remember(data, person.id) { data.giftsOf(person.id) }
-            if (gifts.isEmpty()) Hint("Идеи подарков: что подарить, цена, ссылка. Щелчок по статусу: идея → куплен → подарен.")
+            if (gifts.isEmpty()) Hint(tr("Идеи подарков: что подарить, цена, ссылка. Щелчок по статусу: идея → куплен → подарен."))
             gifts.forEach { g ->
                 val status = GiftStatus.parse(g.giftStatus)
                 Row(
@@ -450,7 +450,7 @@ internal fun PersonContent(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(g.title, textDecoration = if (status == GiftStatus.GIVEN) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
-                        val meta = listOfNotNull(g.price, occasionTitle(data, g.occasionId)?.let { "к: $it" }, g.link)
+                        val meta = listOfNotNull(g.price, occasionTitle(data, g.occasionId)?.let { tr("к: {0}", it) }, g.link)
                         if (meta.isNotEmpty()) Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     FilterChip(
@@ -464,7 +464,7 @@ internal fun PersonContent(
     }
     val giftId = giftEditing
     if (person != null && giftId != null) {
-        EditDialog(if (giftId.isEmpty()) "Идея подарка" else "Подарок", 560, onClose = { giftEditing = null }) {
+        EditDialog(if (giftId.isEmpty()) tr("Идея подарка") else tr("Подарок"), 560, onClose = { giftEditing = null }) {
             GiftContent(
                 data, person, giftId.ifEmpty { null },
                 onSave = { gift -> onSaveGift(giftId.ifEmpty { null }, gift); giftEditing = null },
@@ -480,7 +480,7 @@ internal fun PinData.giftsOf(personId: String): List<EntryEntity> =
 
 internal fun occasionTitle(data: PinData, occasionId: String?): String? {
     val e = occasionId?.let(data.byId::get) ?: return null
-    return if (e.entryType == EntryType.BIRTHDAY) "день рождения" else e.title
+    return if (e.entryType == EntryType.BIRTHDAY) tr("день рождения") else e.title
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -501,27 +501,27 @@ internal fun GiftContent(data: PinData, person: PersonEntity, id: String?, onSav
     DisposableEffect(draftKey) { onDispose { Drafts.forget(draftKey) } }
     SideEffect { if (title.isNotBlank() && !unchanged) Drafts.set(draftKey) else Drafts.forget(draftKey) }
     val occasions = buildList {
-        birthday?.let { add(it.id to "День рождения") }
+        birthday?.let { add(it.id to tr("День рождения")) }
         data.entries.filter { it.entryType == EntryType.HOLIDAY && !it.disabled && !it.deleted }.sortedBy { it.dueDay }.forEach { add(it.id to it.title) }
     }
     DialogBody(
         buttons = {
-            if (gift != null) TwoStepButton(askDelete, "Удалить", "Удалить подарок?")
+            if (gift != null) TwoStepButton(askDelete, tr("Удалить"), tr("Удалить подарок?"))
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text("Отмена") }
+            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
             Button(
                 enabled = title.isNotBlank() && !unchanged,
                 onClick = { onSave(RecordEdits.GiftDraft(title, person.id, occasion, price, link, GiftStatus.parse(gift?.giftStatus), gift?.body ?: "")) },
-            ) { Text("Сохранить") }
+            ) { Text(tr("Сохранить")) }
         },
     ) {
-        Hint("Для: ${person.name}")
-        OutlinedTextField(title, { title = it }, label = { Text("Что подарить") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(price, { price = it }, label = { Text("Цена") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(link, { link = it }, label = { Text("Ссылка") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
-        FieldLabel("Повод")
+        Hint(tr("Для: {0}", person.name))
+        OutlinedTextField(title, { title = it }, label = { Text(tr("Что подарить")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(price, { price = it }, label = { Text(tr("Цена")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(link, { link = it }, label = { Text(tr("Ссылка")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+        FieldLabel(tr("Повод"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FilterChip(selected = occasion == null, onClick = { occasion = null }, label = { Text("Без повода") })
+            FilterChip(selected = occasion == null, onClick = { occasion = null }, label = { Text(tr("Без повода")) })
             occasions.forEach { (oid, label) -> FilterChip(selected = occasion == oid, onClick = { occasion = oid }, label = { Text(label) }) }
         }
     }

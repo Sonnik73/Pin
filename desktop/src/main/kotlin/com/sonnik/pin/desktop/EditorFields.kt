@@ -41,6 +41,7 @@ import com.sonnik.pin.engine.Reminders
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.tr
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,7 +73,7 @@ internal fun WhenFields(
     onPickDay: (Long) -> Unit,
     showError: Boolean = true,
 ) {
-    Label("Когда")
+    Label(tr("Когда"))
     val dateFocus = remember { MutableInteractionSource() }
     val timeFocus = remember { MutableInteractionSource() }
     val dateActive by dateFocus.collectIsFocusedAsState()
@@ -80,27 +81,27 @@ internal fun WhenFields(
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
         OutlinedTextField(
             dateText, onDateText,
-            label = { Text("Дата") },
+            label = { Text(tr("Дата")) },
             textStyle = fieldTextStyle,
             singleLine = true,
             isError = day == null && (showError || !dateActive),
-            supportingText = { Text(day?.let { RuText.relativeDayWithDate(it, today) } ?: "например, 4.11.2026") },
+            supportingText = { Text(day?.let { RuText.relativeDayWithDate(it, today) } ?: tr("например, 4.11.2026")) },
             interactionSource = dateFocus,
             modifier = Modifier.width(200.dp),
         )
         OutlinedTextField(
             timeText, onTimeText,
-            label = { Text("Время") },
+            label = { Text(tr("Время")) },
             textStyle = fieldTextStyle,
             singleLine = true,
             isError = timeText.isNotBlank() && time == null && (showError || !timeActive),
-            supportingText = { Text(if (timeText.isNotBlank() && time == null) "например, 18:30" else "можно пусто") },
+            supportingText = { Text(if (timeText.isNotBlank() && time == null) tr("например, 18:30") else tr("можно пусто")) },
             interactionSource = timeFocus,
             modifier = Modifier.width(150.dp),
         )
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("Сегодня" to today, "Завтра" to today + 1, "Через неделю" to today + 7).forEach { (label, d) ->
+        listOf(tr("Сегодня") to today, tr("Завтра") to today + 1, tr("Через неделю") to today + 7).forEach { (label, d) ->
             FilterChip(selected = day == d, onClick = { onPickDay(d) }, label = { Text(label) })
         }
     }
@@ -112,14 +113,14 @@ internal fun WhenFields(
  */
 @Composable
 internal fun ReminderFields(reminders: () -> List<Int>, onChange: (List<Int>) -> Unit, timeKnown: Boolean) {
-    Label("Напоминания")
+    Label(tr("Напоминания"))
     if (!timeKnown) {
-        Text("Укажите время задачи — напоминания считаются от него.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tr("Укажите время задачи — напоминания считаются от него."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     val shown = reminders()
     shown.forEachIndexed { i, minutes ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("🔔 Напомнить")
+            Text(tr("🔔 Напомнить"))
             val presets = (REMINDER_PRESETS + minutes).distinct().sorted()
             Choice(
                 current = Reminders.describeAdvance(minutes),
@@ -130,7 +131,7 @@ internal fun ReminderFields(reminders: () -> List<Int>, onChange: (List<Int>) ->
         }
     }
     if (shown.size < Reminders.MAX_REMINDERS) {
-        TextButton(onClick = { onChange(reminders() + Reminders.suggestNext(reminders())) }, enabled = timeKnown) { Text("+ Добавить напоминание") }
+        TextButton(onClick = { onChange(reminders() + Reminders.suggestNext(reminders())) }, enabled = timeKnown) { Text(tr("+ Добавить напоминание")) }
     }
 }
 
@@ -151,35 +152,35 @@ internal fun OrganizeFields(
     onCreateList: (String) -> Unit,
     target: EditTarget,
 ) {
-    Label("Повтор")
+    Label(tr("Повтор"))
     val choices = repeatChoices(day, repeat)
     Choice(
-        current = choices.firstOrNull { it.second == repeat }?.first ?: "Не повторять",
+        current = choices.firstOrNull { it.second == repeat }?.first ?: tr("Не повторять"),
         options = choices.map { it.first to { onRepeat(it.second) } },
     )
 
-    Label("Приоритет")
+    Label(tr("Приоритет"))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(Priority.LOW to "Низкий", Priority.NORMAL to "Обычный", Priority.HIGH to "Важный").forEach { (p, label) ->
+        listOf(Priority.LOW to tr("Низкий"), Priority.NORMAL to tr("Обычный"), Priority.HIGH to tr("Важный")).forEach { (p, label) ->
             FilterChip(selected = priority == p, onClick = { onPriority(p) }, label = { Text(label) })
         }
     }
 
-    Label("Список")
+    Label(tr("Список"))
     var newList by remember(target) { mutableStateOf("") }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Choice(
-            current = lists.firstOrNull { it.id == listId }?.name ?: "Без списка",
-            options = listOf("Без списка" to { onListId(null) }) + lists.map { l -> l.name to { onListId(l.id) } },
+            current = lists.firstOrNull { it.id == listId }?.name ?: tr("Без списка"),
+            options = listOf(tr("Без списка") to { onListId(null) }) + lists.map { l -> l.name to { onListId(l.id) } },
         )
-        OutlinedTextField(newList, { newList = it }, placeholder = { Text("Новый список") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.width(180.dp))
+        OutlinedTextField(newList, { newList = it }, placeholder = { Text(tr("Новый список")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.width(180.dp))
         TextButton(onClick = {
             val name = newList.trim()
             if (name.isNotEmpty()) {
                 onCreateList(name)
                 newList = ""
             }
-        }) { Text("Создать") }
+        }) { Text(tr("Создать")) }
     }
 }
 
@@ -200,11 +201,11 @@ internal fun BodyField(
 ) {
     val shown = body()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Label("Описание (markdown: «- [ ] пункт», **жирный**, ссылки)")
+        Label(tr("Описание (markdown: «- [ ] пункт», **жирный**, ссылки)"))
         Spacer(Modifier.weight(1f))
         if (who.isNotEmpty()) {
             // Строка под курсором: не чекбокс — станет им; в текст пишется «[[Имя]]».
-            PeopleChoice("👤 кому", who, onPick = { onAssignAtCursor(it.name) })
+            PeopleChoice(tr("👤 кому"), who, onPick = { onAssignAtCursor(it.name) })
         }
     }
     OutlinedTextField(
@@ -224,9 +225,9 @@ internal fun BodyField(
                 // открывает выбор с поиском.
                 assignMenu = if (who.isEmpty()) null else ({ line ->
                     if (who.size > Assignments.MANY_PEOPLE) {
-                        listOf("Снять" to { onAssignLine(line, null) }, "Поручить…" to { onPickLine(line) })
+                        listOf(tr("Снять") to { onAssignLine(line, null) }, tr("Поручить…") to { onPickLine(line) })
                     } else {
-                        listOf("Снять" to { onAssignLine(line, null) }) + who.map { p -> p.name to { onAssignLine(line, p.name) } }
+                        listOf(tr("Снять") to { onAssignLine(line, null) }) + who.map { p -> p.name to { onAssignLine(line, p.name) } }
                     }
                 }),
                 people = who,
@@ -251,9 +252,9 @@ internal fun AttachmentsFields(
     onRemoveAttachment: (String, String) -> Unit,
     onError: (String) -> Unit,
 ) {
-    Label("Вложения")
+    Label(tr("Вложения"))
     if (entry == null) {
-        Text("Файлы можно приложить после сохранения задачи.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tr("Файлы можно приложить после сохранения задачи."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     } else {
         val scope = rememberCoroutineScope()
         // «Убрать» — в два шага: какого файла спросили (id вложения).
@@ -270,11 +271,11 @@ internal fun AttachmentsFields(
                             label = { Text("📎 " + a.name) },
                         )
                         if (gone == a.id) {
-                            Text("Убрать файл из задачи?")
-                            TextButton(onClick = { gone = null; onRemoveAttachment(entry.id, a.id) }) { Text("Да, убрать", color = MaterialTheme.colorScheme.error) }
-                            TextButton(onClick = { gone = null }) { Text("Нет") }
+                            Text(tr("Убрать файл из задачи?"))
+                            TextButton(onClick = { gone = null; onRemoveAttachment(entry.id, a.id) }) { Text(tr("Да, убрать"), color = MaterialTheme.colorScheme.error) }
+                            TextButton(onClick = { gone = null }) { Text(tr("Нет")) }
                         } else {
-                            TextButton(onClick = { gone = a.id }) { Text("убрать") }
+                            TextButton(onClick = { gone = a.id }) { Text(tr("убрать")) }
                         }
                     }
                 }
@@ -286,11 +287,11 @@ internal fun AttachmentsFields(
             val used = data.blobs.values.sumOf { it.size.toLong() }
             scope.launch {
                 val (bytes, problem) = withContext(Dispatchers.IO) { readAttachment(file, used) }
-                if (bytes != null) onAttach(entry.id, file.name, bytes) else onError(problem ?: "Не удалось прочитать файл")
+                if (bytes != null) onAttach(entry.id, file.name, bytes) else onError(problem ?: tr("Не удалось прочитать файл"))
             }
-        }) { Text("📎 Приложить файл") }
+        }) { Text(tr("📎 Приложить файл")) }
         Text(
-            "До 10 МБ. Файлы едут на телефон в Pin.zip.",
+            tr("До 10 МБ. Файлы едут на телефон в Pin.zip."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -311,12 +312,12 @@ internal fun readAttachment(
     val bytes = try {
         file.readBytes()
     } catch (e: java.io.IOException) {
-        return null to "Не удалось прочитать файл «${file.name}»: ${e.message ?: "нет доступа к файлу"}"
+        return null to tr("Не удалось прочитать файл «{0}»: {1}", file.name, e.message ?: tr("нет доступа к файлу"))
     }
     return when {
-        bytes.size > limit -> null to "Файл больше 10 МБ"
+        bytes.size > limit -> null to tr("Файл больше 10 МБ")
         used + bytes.size > total ->
-            null to "Вложения уже занимают ${Attachments.megabytes(used)} МБ, а всего в Pin.zip помещается 50 МБ"
+            null to tr("Вложения уже занимают {0} МБ, а всего в Pin.zip помещается 50 МБ", Attachments.megabytes(used))
         else -> bytes to null
     }
 }
@@ -346,24 +347,24 @@ internal fun EditorFooter(
     // «Удалить» — в два шага, как у важных дат: первым нажатием спрашиваем.
     val askDelete = rememberAsk(target) { entry?.let { onDelete(it.id) } }
     Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onPrint) { Text("Печать…") }
+        TextButton(onClick = onPrint) { Text(tr("Печать…")) }
         if (entry != null) {
             if (askOverwrite) {
-                TextButton(onClick = onOverwrite) { Text("Да, записать") }
-                TextButton(onClick = onKeepTheirs) { Text("Нет") }
+                TextButton(onClick = onOverwrite) { Text(tr("Да, записать")) }
+                TextButton(onClick = onKeepTheirs) { Text(tr("Нет")) }
             } else {
-                TwoStepButton(askDelete, "Удалить", "Удалить задачу?")
+                TwoStepButton(askDelete, tr("Удалить"), tr("Удалить задачу?"))
                 // Пока спрашивают об удалении, «Выполнено» уступает место вопросу (с ним ряд не помещается по ширине), а «Печать…»
                 // остаётся: вопрос начинается там, где стояла «Удалить», и «Да, удалить» встаёт правее её — второй щелчок двойного
                 // попадает в текст вопроса, а не в подтверждение.
                 if (!askDelete.open) {
                     val done = entry.entryStatus == TaskStatus.DONE || (entry.schedule != null && entry.completedDay == today)
-                    TextButton(onClick = { onMark(!done) }, enabled = markEnabled) { Text(if (done) "Вернуть в работу" else "Выполнено") }
+                    TextButton(onClick = { onMark(!done) }, enabled = markEnabled) { Text(if (done) tr("Вернуть в работу") else tr("Выполнено")) }
                 }
             }
         }
         Spacer(Modifier.weight(1f))
-        OutlinedButton(onClick = onClose) { Text("Отмена") }
-        Button(onClick = onSave, enabled = canSave) { Text("Сохранить") }
+        OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
+        Button(onClick = onSave, enabled = canSave) { Text(tr("Сохранить")) }
     }
 }

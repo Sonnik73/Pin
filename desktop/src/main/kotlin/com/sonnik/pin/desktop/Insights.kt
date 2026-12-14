@@ -72,6 +72,7 @@ import com.sonnik.pin.engine.StatBucket
 import com.sonnik.pin.engine.StatEvent
 import com.sonnik.pin.engine.Stats
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.tr
 import java.time.LocalDate
 import java.util.prefs.Preferences
 import kotlin.math.roundToInt
@@ -89,7 +90,20 @@ internal fun PinData.statEvents(): List<StatEvent> = journal.map {
 internal fun focusMinutes(events: List<StatEvent>, day: Long): Int =
     events.filter { it.event == JournalEvent.FOCUS && it.day == day }.sumOf { it.rollovers }
 
-private enum class Period(val title: String) { WEEK("Неделя"), MONTH("Месяц"), YEAR("Год") }
+/** Период «Итогов»; название — геттер: язык меняется при работающей программе. */
+private enum class Period {
+    WEEK,
+    MONTH,
+    YEAR,
+    ;
+
+    val title: String
+        get() = when (this) {
+            WEEK -> tr("Неделя")
+            MONTH -> tr("Месяц")
+            YEAR -> tr("Год")
+        }
+}
 
 /** «Итоги» — те же цифры, что на телефоне и в Крепости. */
 @Composable
@@ -114,54 +128,54 @@ internal fun StatsPane(data: PinData, today: Long, onFocus: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 900.dp).fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Итоги", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+                Text(tr("Итоги"), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
                 Period.entries.forEach { p ->
                     FilterChip(selected = p == period, onClick = { period = p }, label = { Text(p.title) }, modifier = Modifier.padding(start = 8.dp))
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile("Выполнено", "${summary.done}", "из ${summary.planned} запланированных", Modifier.weight(1f))
-                Tile("Вовремя", summary.onTimeShare?.let { "${(it * 100).roundToInt()}%" } ?: "—", "не позже исходного дня", Modifier.weight(1f))
-                Tile("Переносы", "${summary.rolledOver}", "пропущено повторов: ${summary.missed}", Modifier.weight(1f))
+                Tile(tr("Выполнено"), "${summary.done}", tr("из {0} запланированных", summary.planned), Modifier.weight(1f))
+                Tile(tr("Вовремя"), summary.onTimeShare?.let { "${(it * 100).roundToInt()}%" } ?: "—", tr("не позже исходного дня"), Modifier.weight(1f))
+                Tile(tr("Переносы"), "${summary.rolledOver}", tr("пропущено повторов: {0}", summary.missed), Modifier.weight(1f))
                 Tile(
-                    "Серия", "${summary.currentStreak}",
-                    "${RuText.plural(summary.currentStreak, "день", "дня", "дней")} без долгов · лучшая ${summary.bestStreak}",
+                    tr("Серия"), "${summary.currentStreak}",
+                    tr("{0} без долгов · лучшая {1}", RuText.plural(summary.currentStreak, "день", "дня", "дней"), summary.bestStreak),
                     Modifier.weight(1f),
                 )
             }
             // Пункты списков («- [ ]» в описании) — только если ими вообще пользовались в этот период.
             if (summary.itemsDone > 0) {
-                Tile("Подпункты", "${summary.itemsDone}", "пунктов списков в выполненных задачах", Modifier.fillMaxWidth())
+                Tile(tr("Подпункты"), "${summary.itemsDone}", tr("пунктов списков в выполненных задачах"), Modifier.fillMaxWidth())
             }
             // «Не получилось выполнить» — только если нажимали.
             if (summary.failed > 0) {
-                Tile("Не получилось", "${summary.failed}", "раз нажали «Не получилось выполнить»", Modifier.fillMaxWidth())
+                Tile(tr("Не получилось"), "${summary.failed}", tr("раз нажали «Не получилось выполнить»"), Modifier.fillMaxWidth())
             }
             if (Feature.MOMENTS.on()) {
                 val moments = remember(data) { data.entries.mapNotNull { it.toMoment() } }
-                if (moments.isNotEmpty()) StatCard("Важные даты") { MomentStatsBlock(moments, today) { id -> data.byId[id]?.let(actions.open) } }
+                if (moments.isNotEmpty()) StatCard(tr("Важные даты")) { MomentStatsBlock(moments, today) { id -> data.byId[id]?.let(actions.open) } }
             }
-            StatCard("Выполнено и долги") {
+            StatCard(tr("Выполнено и долги")) {
                 BarChart(buckets, Modifier.fillMaxWidth().height(200.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    Legend(MaterialTheme.colorScheme.primary, "выполнено")
-                    Legend(MaterialTheme.colorScheme.tertiary, "не сделано в свой день")
+                    Legend(MaterialTheme.colorScheme.primary, tr("выполнено"))
+                    Legend(MaterialTheme.colorScheme.tertiary, tr("не сделано в свой день"))
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    if (Feature.FOCUS.on()) StatCard("Фокус") {
+                    if (Feature.FOCUS.on()) StatCard(tr("Фокус")) {
                         val week = (today - 6..today).sumOf { focusMinutes(events, it) }
-                        Text("Сегодня ${focusMinutes(events, today)} мин · за 7 дней $week мин", style = MaterialTheme.typography.bodyLarge)
-                        androidx.compose.material3.TextButton(onClick = onFocus) { Text("⏱ Начать фокус") }
+                        Text(tr("Сегодня {0} мин · за 7 дней {1} мин", focusMinutes(events, today), week), style = MaterialTheme.typography.bodyLarge)
+                        androidx.compose.material3.TextButton(onClick = onFocus) { Text(tr("⏱ Начать фокус")) }
                     }
-                    if (summary.byKind.isNotEmpty()) StatCard("По типам") { HBars(summary.byKind.map { Stats.kindTitle(it.first) to it.second }) }
+                    if (summary.byKind.isNotEmpty()) StatCard(tr("По типам")) { HBars(summary.byKind.map { Stats.kindTitle(it.first) to it.second }) }
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    if (summary.byTag.isNotEmpty()) StatCard("По тегам") {
-                        HBars(summary.byTag.take(Stats.TAGS_SHOWN).map { (tag, n) -> (if (tag.isEmpty()) "без тега" else "#$tag") to n })
+                    if (summary.byTag.isNotEmpty()) StatCard(tr("По тегам")) {
+                        HBars(summary.byTag.take(Stats.TAGS_SHOWN).map { (tag, n) -> (if (tag.isEmpty()) tr("без тега") else "#$tag") to n })
                     }
-                    if (stuck.isNotEmpty()) StatCard("Самые «зависшие»") {
+                    if (stuck.isNotEmpty()) StatCard(tr("Самые «зависшие»")) {
                         stuck.forEach { e ->
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { actions.open(e) }.padding(vertical = 6.dp)) {
                                 Text(e.title, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -173,7 +187,7 @@ internal fun StatsPane(data: PinData, today: Long, onFocus: () -> Unit = {}) {
             }
             if (events.none { it.kind != EntryType.HOLIDAY && it.event != JournalEvent.FOCUS }) {
                 Text(
-                    "Итоги появятся, когда вы начнёте отмечать задачи: каждое выполнение и перенос попадают в журнал.",
+                    tr("Итоги появятся, когда вы начнёте отмечать задачи: каждое выполнение и перенос попадают в журнал."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -279,9 +293,9 @@ internal fun PinData.matrixItems(today: Long): List<MatrixItem> = matrixItems(en
 internal fun MatrixPane(data: PinData, today: Long, onImportant: (String, Boolean) -> Unit) {
     val board = remember(data, today) { Matrix.build(data.matrixItems(today), today) }
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Матрица Эйзенхауэра", style = MaterialTheme.typography.headlineLarge)
+        Text(tr("Матрица Эйзенхауэра"), style = MaterialTheme.typography.headlineLarge)
         Text(
-            "Срочно — на сегодня, завтра или перенесённое. Важно — высокий приоритет: ☆ делает задачу важной. Заголовок поля открывает его задачи списком.",
+            tr("Срочно — на сегодня, завтра или перенесённое. Важно — высокий приоритет: ☆ делает задачу важной. Заголовок поля открывает его задачи списком."),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -317,7 +331,7 @@ private fun QuadrantCard(q: Quadrant, items: List<MatrixItem>, data: PinData, to
             }
             Text(q.hint, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp))
             if (items.isEmpty()) {
-                Text(if (q == Quadrant.DO) "Пусто — хорошо." else "—", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(14.dp))
+                Text(if (q == Quadrant.DO) tr("Пусто — хорошо.") else "—", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(14.dp))
             }
             LazyColumn(Modifier.fillMaxSize().padding(top = 4.dp)) {
                 items(items, key = { it.id }) { item ->
@@ -418,9 +432,9 @@ class FocusTimer(private val onWorked: (taskId: String?, minutes: Int, startedAt
         if (s.phase == FocusPhase.WORK) onWorked(s.taskId, step.workedMinutes, s.startedAt)
         save(step.next)
         return when (step.next?.phase) {
-            FocusPhase.BREAK -> "Отрезок закончен — перерыв 5 минут"
-            FocusPhase.LONG_BREAK -> "Отрезок закончен — длинный перерыв 15 минут"
-            else -> "Перерыв закончен — можно начинать следующий отрезок"
+            FocusPhase.BREAK -> tr("Отрезок закончен — перерыв 5 минут")
+            FocusPhase.LONG_BREAK -> tr("Отрезок закончен — длинный перерыв 15 минут")
+            else -> tr("Перерыв закончен — можно начинать следующий отрезок")
         }
     }
 
@@ -443,9 +457,9 @@ internal fun FocusPane(data: PinData, today: Long, timer: FocusTimer?) {
     val taskTitle = state?.taskId?.let { data.byId[it]?.title }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 460.dp).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Фокус", style = MaterialTheme.typography.headlineLarge)
+            Text(tr("Фокус"), style = MaterialTheme.typography.headlineLarge)
             Text(
-                taskTitle ?: "Без задачи — выберите «⏱ Фокус» в меню задачи",
+                taskTitle ?: tr("Без задачи — выберите «⏱ Фокус» в меню задачи"),
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -464,26 +478,26 @@ internal fun FocusPane(data: PinData, today: Long, timer: FocusTimer?) {
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(Focus.format(remaining), style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Light)
-                    Text(state?.phase?.title ?: "25 минут", style = MaterialTheme.typography.titleMedium, color = ring)
+                    Text(state?.phase?.title ?: tr("25 минут"), style = MaterialTheme.typography.titleMedium, color = ring)
                 }
             }
             if (state == null) {
-                Button(onClick = { timer?.start(null) }, modifier = Modifier.fillMaxWidth()) { Text("Начать 25 минут") }
+                Button(onClick = { timer?.start(null) }, modifier = Modifier.fillMaxWidth()) { Text(tr("Начать 25 минут")) }
             } else {
                 OutlinedButton(onClick = { timer.stop() }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (state.phase == FocusPhase.WORK) "Остановить (минуты засчитаются)" else "Закончить перерыв")
+                    Text(if (state.phase == FocusPhase.WORK) tr("Остановить (минуты засчитываются)") else tr("Закончить перерыв"))
                 }
                 if (state.phase != FocusPhase.WORK) {
-                    Button(onClick = { timer.start(state.taskId) }, modifier = Modifier.fillMaxWidth()) { Text("Сразу следующий отрезок") }
+                    Button(onClick = { timer.start(state.taskId) }, modifier = Modifier.fillMaxWidth()) { Text(tr("Сразу следующий отрезок")) }
                 }
             }
             Text(
-                "Сегодня в фокусе: ${focusMinutes(events, today)} мин" + (state?.round?.takeIf { it > 0 }?.let { " · отрезков подряд: $it" } ?: ""),
+                tr("Сегодня в фокусе: {0} мин", focusMinutes(events, today)) + (state?.round?.takeIf { it > 0 }?.let { tr(" · отрезков подряд: {0}", it) } ?: ""),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                "25 минут работы, 5 минут перерыв, каждый четвёртый перерыв — 15 минут. Конец отрезка — уведомлением Windows.",
+                tr("25 минут работы, 5 минут перерыв, каждый четвёртый перерыв — 15 минут. Конец отрезка — уведомлением Windows."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -496,17 +510,18 @@ internal fun FocusPane(data: PinData, today: Long, timer: FocusTimer?) {
 /** Строки блока «Важные даты» в «Итогах» — одинаковые на телефоне и в Windows (раскладка своя). */
 private object MomentStatsText {
     fun ago(e: com.sonnik.pin.engine.Moments.Entry, today: Long): String =
-        if (e.start == today) "сегодня" else com.sonnik.pin.engine.Moments.span(e.start, today) + " назад"
+        if (e.start == today) tr("сегодня") else tr("{0} назад", com.sonnik.pin.engine.Moments.span(e.start, today))
 
-    fun ahead(e: com.sonnik.pin.engine.Moments.Entry, today: Long): String = "через " + com.sonnik.pin.engine.Moments.span(today, e.start)
+    fun ahead(e: com.sonnik.pin.engine.Moments.Entry, today: Long): String = tr("через {0}", com.sonnik.pin.engine.Moments.span(today, e.start))
 
+    // Приставка «идёт: » и хвост « · по настоящее время» — как в тексте [com.sonnik.pin.engine.Moments.counter] (ядро): строка сверяется с ним.
     fun activeDetail(e: com.sonnik.pin.engine.Moments.Entry, today: Long): String =
         com.sonnik.pin.engine.Moments.counter(e.start, e.end, today, e.ongoing).detail.orEmpty().removePrefix("идёт: ").removeSuffix(" · по настоящее время")
 
     fun year(y: com.sonnik.pin.engine.Moments.YearRow): String =
         listOfNotNull(
             y.count.takeIf { it > 0 }?.let { "$it " + com.sonnik.pin.engine.RuText.plural(it, "запись", "записи", "записей") },
-            y.periodDays.takeIf { it > 0 }?.let { com.sonnik.pin.engine.Moments.days(it) + " в периодах" },
+            y.periodDays.takeIf { it > 0 }?.let { tr("{0} в периодах", com.sonnik.pin.engine.Moments.days(it)) },
         ).joinToString(" · ")
 }
 
@@ -531,19 +546,19 @@ private fun MomentStatsBlock(moments: List<com.sonnik.pin.engine.Moments.Entry>,
     Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
         Column(Modifier.weight(1f)) {
             if (stats.active.isNotEmpty()) {
-                Section("Сейчас идёт")
+                Section(tr("Сейчас идёт"))
                 stats.active.forEach { Line(it.title, MomentStatsText.activeDetail(it, today), it.id) }
             }
-            if (stats.last != null || stats.next != null) Section("Последнее и ближайшее")
+            if (stats.last != null || stats.next != null) Section(tr("Последнее и ближайшее"))
             stats.last?.let { Line(it.title, MomentStatsText.ago(it, today), it.id) }
             stats.next?.let { Line(it.title, MomentStatsText.ahead(it, today), it.id) }
             if (stats.years.isNotEmpty()) {
-                Section("По годам")
+                Section(tr("По годам"))
                 stats.years.take(Stats.YEARS_SHOWN).forEach { Line(it.year.toString(), MomentStatsText.year(it)) }
             }
         }
         if (stats.groups.isNotEmpty()) Column(Modifier.weight(1f)) {
-            Section("По группам")
+            Section(tr("По группам"))
             stats.groups.forEach { (name, s) ->
                 Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
                 Text(s.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

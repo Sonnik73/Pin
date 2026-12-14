@@ -55,28 +55,30 @@ import kotlinx.coroutines.withContext
 /** «Файл»: где лежит Pin.zip, когда изменён и есть ли с ним связь; открыть другой или завести новый. */
 @Composable
 internal fun FileCard(path: String?, modified: Long?, offlineSince: Long?, onChoose: () -> Unit, onCreate: () -> Unit) {
-    FieldLabel("Файл")
+    FieldLabel(tr("Файл"))
     Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(path ?: "Не выбран", style = MaterialTheme.typography.bodyLarge)
+                Text(path ?: tr("Не выбран"), style = MaterialTheme.typography.bodyLarge)
                 modified?.takeIf { it > 0 }?.let {
-                    Hint("Изменён " + java.time.format.DateTimeFormatter.ofPattern("d.MM.yyyy HH:mm").format(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault())))
+                    Hint(tr("Изменён {0}", java.time.format.DateTimeFormatter.ofPattern("d.MM.yyyy HH:mm").format(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()))))
                 }
-                Hint("Pin.zip — лучше в папке Google Диска, тогда тот же файл подключается на телефоне. Программа перечитывает его сама.")
-                Hint("Копия всех данных хранится и на этом компьютере (" + LocalCopy.defaultDir().path + "): если общий файл недоступен, задачи видны и правятся, а правки уедут в файл, когда он вернётся.")
+                Hint(tr("Pin.zip — лучше в папке Google Диска, тогда тот же файл подключается на телефоне. Программа перечитывает его сама."))
+                Hint(tr("Копия всех данных хранится и на этом компьютере ({0}): если общий файл недоступен, задачи видны и правятся, а правки уедут в файл, когда он вернётся.", LocalCopy.defaultDir().path))
                 offlineSince?.let {
                     Text(
-                        "Нет связи с файлом с " + java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault())) +
-                            " — работаю с копией на этом компьютере.",
+                        tr(
+                            "Нет связи с файлом с {0} — работаю с копией на этом компьютере.",
+                            java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault())),
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.tertiary,
                     )
                 }
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick = onChoose) { Text("Открыть…") }
-                TextButton(onClick = onCreate) { Text("Новый файл…") }
+                OutlinedButton(onClick = onChoose) { Text(tr("Открыть…")) }
+                TextButton(onClick = onCreate) { Text(tr("Новый файл…")) }
             }
         }
     }
@@ -97,17 +99,17 @@ internal fun LanguageFields() {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ThemeFields() {
-    FieldLabel("Тема")
+    FieldLabel(tr("Тема"))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ThemeMode.entries.forEach { m ->
             FilterChip(selected = Appearance.mode == m, onClick = { Appearance.update(mode = m) }, label = { Text(m.title) })
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Чёрный фон в тёмной теме", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(tr("Чёрный фон в тёмной теме"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(checked = Appearance.pureBlack, onCheckedChange = { Appearance.update(pureBlack = it) })
     }
-    FieldLabel("Палитра")
+    FieldLabel(tr("Палитра"))
     val dark = isDark()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         (ThemePalette.entries - ThemePalette.DYNAMIC).forEach { p ->
@@ -130,7 +132,7 @@ internal fun ThemeFields() {
             }
         }
     }
-    Hint("Оформление хранится на этом компьютере и в телефон не передаётся.")
+    Hint(tr("Оформление хранится на этом компьютере и в телефон не передаётся."))
 }
 
 /** «Списки» (строка — правка, «+ Список» — новый), «Праздники…» и «Что нового…»: только при открытом файле. */
@@ -141,11 +143,11 @@ internal fun ListsFields(
     onHolidays: () -> Unit,
     onChangelog: () -> Unit,
 ) {
-    FieldLabel("Списки")
+    FieldLabel(tr("Списки"))
     Card {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val lists = data.lists.filter { !it.deleted }.sortedBy { it.sortOrder }
-            if (lists.isEmpty()) Hint("Списков пока нет. Их можно создать здесь или строкой «@дом» в быстром добавлении.")
+            if (lists.isEmpty()) Hint(tr("Списков пока нет. Их можно создать здесь или строкой «@дом» в быстром добавлении."))
             lists.forEach { l ->
                 val count = data.entries.count { !it.deleted && it.listId == l.id && it.entryStatus == com.sonnik.pin.engine.TaskStatus.OPEN }
                 Row(
@@ -155,23 +157,23 @@ internal fun ListsFields(
                     Box(Modifier.size(12.dp).clip(CircleShape).background(listColor(l.color)))
                     Spacer(Modifier.width(12.dp))
                     Text(l.name, modifier = Modifier.weight(1f))
-                    Text("открытых: $count", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("открытых: {0}", count), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            TextButton(onClick = { onEditList("") }) { Text("+ Список") }
+            TextButton(onClick = { onEditList("") }) { Text(tr("+ Список")) }
         }
     }
-    FieldLabel("Праздники и журнал изменений")
+    FieldLabel(tr("Праздники и журнал изменений"))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onHolidays) { Text("Праздники…") }
-        OutlinedButton(onClick = onChangelog) { Text("Что нового…") }
+        OutlinedButton(onClick = onHolidays) { Text(tr("Праздники…")) }
+        OutlinedButton(onClick = onChangelog) { Text(tr("Что нового…")) }
     }
 }
 
 /** «Новый день начинается в»: до этого времени ещё «вчера». */
 @Composable
 internal fun DayBoundaryFields() {
-    FieldLabel("Новый день начинается в")
+    FieldLabel(tr("Новый день начинается в"))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(0, 1, 2, 3, 4, 5, 6).forEach { h ->
             FilterChip(
@@ -181,26 +183,26 @@ internal fun DayBoundaryFields() {
             )
         }
     }
-    Hint("Поставьте так же, как на телефоне (Настройки → «Граница дня»): до этого времени ещё «вчера», ночью ничего не переносится.")
+    Hint(tr("Поставьте так же, как на телефоне (Настройки → «Граница дня»): до этого времени ещё «вчера», ночью ничего не переносится."))
 }
 
 /** «Напоминания и запуск»: напоминания Windows, утренняя сводка, крестик в трей, запуск при входе в Windows. */
 @Composable
 internal fun ReminderSettings() {
-    FieldLabel("Напоминания и запуск")
+    FieldLabel(tr("Напоминания и запуск"))
     Card {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SwitchLine("Напоминания Windows", "Время задач, привычки, утренняя сводка с днями рождения — пока Pin запущен (можно в трее)", DesktopReminders.enabled) {
+            SwitchLine(tr("Напоминания Windows"), tr("Время задач, привычки, утренняя сводка с днями рождения — пока Pin запущен (можно в трее)"), DesktopReminders.enabled) {
                 DesktopReminders.switch(it)
             }
             SwitchLine(
-                "Напоминания требуют действия",
-                "Окно в углу экрана поверх всех программ не исчезает само: «Готово», «Через 10 мин» или «Закрыть». Выключено — обычные уведомления Windows, которые пропадают сами",
+                tr("Напоминания требуют действия"),
+                tr("Окно в углу экрана поверх всех программ не исчезает само: «Готово», «Через 10 мин» или «Закрыть». Выключено — обычные уведомления Windows, которые пропадают сами"),
                 DesktopReminders.sticky,
             ) { DesktopReminders.switchSticky(it) }
             var morning by remember { mutableStateOf(RuText.time(DesktopReminders.morningMinutes)) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Утренняя сводка в", style = MaterialTheme.typography.bodyLarge)
+                Text(tr("Утренняя сводка в"), style = MaterialTheme.typography.bodyLarge)
                 OutlinedTextField(
                     morning,
                     { v -> morning = v; DateText.parseTime(v)?.let(DesktopReminders::setMorning) },
@@ -210,7 +212,7 @@ internal fun ReminderSettings() {
                     modifier = Modifier.width(110.dp),
                 )
             }
-            SwitchLine("Закрывать в трей", "Крестик прячет окно, Pin остаётся в области уведомлений; выйти — правой кнопкой по значку", TrayMode.onClose) {
+            SwitchLine(tr("Закрывать в трей"), tr("Крестик прячет окно, Pin остаётся в области уведомлений; выйти — правой кнопкой по значку"), TrayMode.onClose) {
                 TrayMode.set(it)
             }
             AutostartLine()
@@ -238,13 +240,13 @@ private fun AutostartLine() {
     LaunchedEffect(Unit) { state = read() }
     val shown = state
     SwitchLine(
-        "Запускать при входе в Windows",
+        tr("Запускать при входе в Windows"),
         when {
-            shown == null -> "Читаю настройку…"
-            !shown.installed -> "Доступно в установленной программе"
+            shown == null -> tr("Читаю настройку…")
+            !shown.installed -> tr("Доступно в установленной программе")
             shown.autostart == Autostart.State.OFF_IN_TASK_MANAGER ->
                 tr("Выключено в Диспетчере задач → Автозагрузка. Включите переключатель — Pin пропишет запуск заново и снимет пометку. Или включите Pin в самом Диспетчере задач (Ctrl+Shift+Esc → Автозагрузка).")
-            else -> "Сразу в трей, без окна — чтобы напоминания приходили с утра"
+            else -> tr("Сразу в трей, без окна — чтобы напоминания приходили с утра")
         },
         shown?.autostart == Autostart.State.ON,
         enabled = shown?.installed == true && !switching,
@@ -254,7 +256,7 @@ private fun AutostartLine() {
             val ok = withContext(Dispatchers.IO) { Autostart.set(on) }
             state = read()
             switching = false
-            problem = if (ok) null else "Windows не разрешила ${if (on) "включить" else "убрать"} запуск при входе — реестр не изменился."
+            problem = if (ok) null else if (on) tr("Windows не разрешила включить запуск при входе — реестр не изменился.") else tr("Windows не разрешила убрать запуск при входе — реестр не изменился.")
         }
     }
     problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
@@ -263,42 +265,42 @@ private fun AutostartLine() {
 /** «Обновления»: проверка, самостоятельная установка и общая папка сети; [store] — открытый файл, рядом с ним предлагают папку. */
 @Composable
 internal fun UpdateSettings(store: PinStore?) {
-    FieldLabel("Обновления")
+    FieldLabel(tr("Обновления"))
     Card {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SwitchLine("Проверять обновления", "Не чаще раза в 6 часов спросить GitHub, нет ли новой версии", UpdateCheck.enabled) { UpdateCheck.switch(it) }
+            SwitchLine(tr("Проверять обновления"), tr("Не чаще раза в 6 часов спросить GitHub, нет ли новой версии"), UpdateCheck.enabled) { UpdateCheck.switch(it) }
             var checking by remember { mutableStateOf<String?>(null) }
             val scope = androidx.compose.runtime.rememberCoroutineScope()
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(onClick = {
-                    checking = "Проверяю…"
+                    checking = tr("Проверяю…")
                     scope.launch {
                         val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { UpdateCheck.check(force = true) }
                         checking = when {
                             // Нет сети — не «у вас последняя версия», а правда: GitHub недоступен.
-                            UpdateCheck.failed -> "GitHub недоступен — проверьте сеть и попробуйте ещё раз"
+                            UpdateCheck.failed -> tr("GitHub недоступен — проверьте сеть и попробуйте ещё раз")
                             // Ручная проверка показывает и пропущенную версию — но предупреждает, что её уже пропускали.
-                            found != null -> "Есть новая версия ${found.version} — плашка вверху окна" + if (UpdateCheck.skipped == found.version) " (эту версию вы пропускали)" else ""
-                            else -> "У вас последняя версия ($APP_VERSION)"
+                            found != null -> tr("Есть новая версия {0} — плашка вверху окна", found.version) + if (UpdateCheck.skipped == found.version) tr(" (эту версию вы пропускали)") else ""
+                            else -> tr("У вас последняя версия ({0})", APP_VERSION)
                         }
                     }
-                }) { Text("Проверить сейчас") }
+                }) { Text(tr("Проверить сейчас")) }
                 checking?.let { Hint(it) }
             }
             // Можно ли ставить самому — тоже читается в фоне: путь программы и реестр автозапуска не ждутся в композиции.
             val canInstall by produceState(false) { value = withContext(Dispatchers.IO) { Updater.canInstall } }
             if (canInstall) {
                 SwitchLine(
-                    "Ставить обновление самому",
-                    "Скачает установщик и перезапустит программу, когда никто не работает в Pin: окно в трее и все правки записаны",
+                    tr("Ставить обновление самому"),
+                    tr("Скачает установщик и перезапустит программу, когда никто не работает в Pin: окно в трее и все правки записаны"),
                     UpdatePrefs.auto,
                 ) { UpdatePrefs.switchAuto(it) }
                 val folder = UpdatePrefs.folder(store?.path)
                 var folderEditing by remember { mutableStateOf(false) }
                 SwitchLine(
-                    "Обновляться по локальной сети",
-                    if (folder != null) "Кто скачает обновление первым, положит установщик в общую папку — остальные возьмут его из сети"
-                    else "Компьютеры в одной сети скачают обновление один раз: включите и укажите папку, которую видят все",
+                    tr("Обновляться по локальной сети"),
+                    if (folder != null) tr("Кто скачает обновление первым, положит установщик в общую папку — остальные возьмут его из сети")
+                    else tr("Компьютеры в одной сети скачают обновление один раз: включите и укажите папку, которую видят все"),
                     folder != null,
                 ) {
                     if (it) folderEditing = true else UpdatePrefs.setFolder(null)
@@ -306,16 +308,16 @@ internal fun UpdateSettings(store: PinStore?) {
                 folder?.let {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            "Папка: ${it.path}",
+                            tr("Папка: {0}", it.path),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = { folderEditing = true }) { Text("Сменить…") }
+                        TextButton(onClick = { folderEditing = true }) { Text(tr("Сменить…")) }
                     }
                 }
                 if (folderEditing) {
-                    EditDialog("Общая папка обновлений", 320, onClose = { folderEditing = false }) {
+                    EditDialog(tr("Общая папка обновлений"), 320, onClose = { folderEditing = false }) {
                         SharedFolderContent(
                             current = folder,
                             suggested = store?.path?.let { File(it).parentFile },
@@ -336,8 +338,8 @@ internal fun UpdateSettings(store: PinStore?) {
 /** «Функции»: что показывать; выключенное только прячется. */
 @Composable
 internal fun FeatureFields() {
-    FieldLabel("Функции")
-    Hint("Выключенное только прячется: данные остаются, включите — всё на месте. Хранится на этом компьютере.")
+    FieldLabel(tr("Функции"))
+    Hint(tr("Выключенное только прячется: данные остаются, включите — всё на месте. Хранится на этом компьютере."))
     Card {
         Column {
             DESKTOP_FEATURES.forEach { f ->

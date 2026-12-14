@@ -64,6 +64,7 @@ import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.tr
 import java.awt.Desktop
 import java.io.File
 import java.nio.file.Files
@@ -79,14 +80,29 @@ import kotlinx.coroutines.withContext
 /** Строка сведений о задаче (список, день, время, важность, переносы, повтор, теги); [open] — что открывает щелчок — у списка и тега. */
 private class Meta(val text: String, val color: Color? = null, val open: (() -> Unit)? = null)
 
-/** Что переспрашивают в строке задачи: действие из меню, после которого нет пути назад. */
-internal enum class TaskConfirm(val title: String, val text: String, val yes: String) {
-    DELETE("Удалить задачу?", "Задача с описанием удаляется. Отмены нет — восстановить её будет нельзя.", "Да, удалить"),
-    FAIL(
-        "Не получилось выполнить?",
-        "Задача закроется и уйдёт из списков задач; у периодической закрывается только сегодняшний повтор. Вернуть её можно в поиске — «↺ Вернуть в работу».",
-        "Да, не получилось",
-    ),
+/** Что переспрашивают в строке задачи: действие из меню, после которого нет пути назад. Тексты — геттеры: язык меняется при работающей программе. */
+internal enum class TaskConfirm {
+    DELETE,
+    FAIL,
+    ;
+
+    val title: String
+        get() = when (this) {
+            DELETE -> tr("Удалить задачу?")
+            FAIL -> tr("Не получилось выполнить?")
+        }
+
+    val text: String
+        get() = when (this) {
+            DELETE -> tr("Задача с описанием удаляется. Отмены нет — восстановить её будет нельзя.")
+            FAIL -> tr("Задача закроется и уйдёт из списков задач; у периодической закрывается только сегодняшний повтор. Вернуть её можно в поиске — «↺ Вернуть в работу».")
+        }
+
+    val yes: String
+        get() = when (this) {
+            DELETE -> tr("Да, удалить")
+            FAIL -> tr("Да, не получилось")
+        }
 }
 
 /** [startExpanded] — раскрыть описание сразу: в списке человека чужая задача показывается с его пунктами. */
@@ -168,7 +184,7 @@ internal fun TaskCard(
                 // День — только у записи с днём: у снимка записи без дня день нулевой (1970 год).
                 if (showDay && entry.dueDay != null) add(Meta(RuText.relativeDayWithDate(task.currentDay, today)))
                 task.timeMinutes?.let { add(Meta(RuText.time(it))) }
-                if (task.priority == Priority.HIGH && !done) add(Meta("важно", MaterialTheme.colorScheme.primary))
+                if (task.priority == Priority.HIGH && !done) add(Meta(tr("важно"), MaterialTheme.colorScheme.primary))
                 if (task.rollovers > 0) add(Meta(RuText.rollovers(task.rollovers), MaterialTheme.colorScheme.tertiary))
                 if (entry.entryType == EntryType.RECURRING) entry.rule?.let { add(Meta("↻ " + RepeatRule.describe(it))) }
                 notes.forEach { add(Meta(it)) }
@@ -196,10 +212,10 @@ internal fun TaskCard(
                     responsible.forEach { p -> Chip("👤 " + p.name) { actions.openPerson(p.id) } }
                     if (body.isNotBlank()) {
                         val (checked, total) = Markdown.checklist(body)
-                        Chip((if (expanded) "▾ " else "▸ ") + if (total > 0) "пункты $checked/$total" else "описание") { expanded = !expanded }
+                        Chip((if (expanded) "▾ " else "▸ ") + if (total > 0) tr("пункты {0}/{1}", checked, total) else tr("описание")) { expanded = !expanded }
                     }
                     // Копия вложения пишется и программа запускаются в фоне: окно не ждёт диска, а неудача — сообщением.
-                    attachments.forEach { a -> Chip("📎 " + a.name) { openAttachment(scope, data, a, onError = { Notifier.show("Вложение не открылось", it) }) } }
+                    attachments.forEach { a -> Chip("📎 " + a.name) { openAttachment(scope, data, a, onError = { Notifier.show(tr("Вложение не открылось"), it) }) } }
                 }
             }
             if (expanded && body.isNotBlank()) {
@@ -216,7 +232,7 @@ internal fun TaskCard(
             DialogBody(
                 buttons = {
                     Spacer(Modifier.weight(1f))
-                    OutlinedButton(onClick = { confirm = null }) { Text("Отмена") }
+                    OutlinedButton(onClick = { confirm = null }) { Text(tr("Отмена")) }
                     // Опасное действие — красной кнопкой: красный текст на обычной заливке не читался бы (основной цвет темы тоже красный).
                     Button(
                         onClick = {
@@ -251,27 +267,29 @@ internal fun taskMenu(
 ): List<Pair<String, () -> Unit>> {
     if (entry.entryType != EntryType.ONE_TIME && entry.entryType != EntryType.RECURRING) return emptyList()
     return buildList {
+        // «Открыть» — без tr: ключ «Открыть» в словаре занят кнопкой замка («Unlock»), а уточнить строку («Открыть задачу») нельзя —
+        // пункт закреплён тестом (EditorRulesTest).
         add("Открыть" to { actions.open(entry) })
         if (canToggle) {
             // Без дня отметить нельзя: у правил нет дня, к которому отнести выполнение.
-            if (done || entry.dueDay != null) add((if (done) "Вернуть в работу" else "Выполнено") to { actions.toggle(entry, !done) })
+            if (done || entry.dueDay != null) add((if (done) tr("Вернуть в работу") else tr("Выполнено")) to { actions.toggle(entry, !done) })
             if (!done) {
-                add("На сегодня" to { actions.reschedule(entry, today) })
-                add("На завтра" to { actions.reschedule(entry, today + 1) })
-                add("Через неделю" to { actions.reschedule(entry, today + 7) })
+                add(tr("На сегодня") to { actions.reschedule(entry, today) })
+                add(tr("На завтра") to { actions.reschedule(entry, today + 1) })
+                add(tr("Через неделю") to { actions.reschedule(entry, today + 7) })
                 // «Не получилось» — только у задачи на сегодня или раньше: у будущей ещё не было попытки.
                 if ((entry.dueDay ?: Long.MAX_VALUE) <= today) {
-                    add("Не получилось выполнить" to { if (confirm != null) confirm(TaskConfirm.FAIL) else actions.fail(entry) })
+                    add(tr("Не получилось выполнить") to { if (confirm != null) confirm(TaskConfirm.FAIL) else actions.fail(entry) })
                 }
-                if (Feature.FOCUS.on() && focusMenu) add("⏱ Фокус по задаче" to { actions.focus(entry) })
-                if (entry.schedule != null) add("Пропустить этот повтор" to { actions.skip(entry) })
-                else add("В планы «когда-нибудь»" to { actions.toPlans(entry) })
+                if (Feature.FOCUS.on() && focusMenu) add(tr("⏱ Фокус по задаче") to { actions.focus(entry) })
+                if (entry.schedule != null) add(tr("Пропустить этот повтор") to { actions.skip(entry) })
+                else add(tr("В планы «когда-нибудь»") to { actions.toPlans(entry) })
             }
-            add("Печать…" to { actions.print(entry) })
-            add("Удалить" to { if (confirm != null) confirm(TaskConfirm.DELETE) else actions.delete(entry) })
+            add(tr("Печать…") to { actions.print(entry) })
+            add(tr("Удалить") to { if (confirm != null) confirm(TaskConfirm.DELETE) else actions.delete(entry) })
         } else {
-            if (!done && Feature.FOCUS.on() && focusMenu) add("⏱ Фокус по задаче" to { actions.focus(entry) })
-            add("Печать…" to { actions.print(entry) })
+            if (!done && Feature.FOCUS.on() && focusMenu) add(tr("⏱ Фокус по задаче") to { actions.focus(entry) })
+            add(tr("Печать…") to { actions.print(entry) })
         }
     }
 }
@@ -353,7 +371,7 @@ private val openingAttachments = ConcurrentHashMap.newKeySet<String>()
 internal fun openAttachment(scope: CoroutineScope, data: PinData, a: Attachment, onError: (String) -> Unit) {
     val bytes = data.blob(a)
     if (bytes == null) {
-        onError("Файл «${a.name}» не найден в Pin.zip — возможно, вложение не дошло с другого устройства.")
+        onError(tr("Файл «{0}» не найден в Pin.zip — возможно, вложение не дошло с другого устройства.", a.name))
         return
     }
     if (!openingAttachments.add(a.id)) return
@@ -373,7 +391,7 @@ internal fun openAttachmentFile(a: Attachment, bytes: ByteArray, root: File = At
     val file = try {
         AttachmentCache.copy(a, bytes, root, now)
     } catch (e: java.io.IOException) {
-        return "Не удалось сохранить копию «${a.name}» во временную папку (${e.message ?: "нет доступа к папке"})."
+        return tr("Не удалось сохранить копию «{0}» во временную папку ({1}).", a.name, e.message ?: tr("нет доступа к папке"))
     }
     return try {
         if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) unsupported(a, file)
@@ -385,7 +403,7 @@ internal fun openAttachmentFile(a: Attachment, bytes: ByteArray, root: File = At
 }
 
 private fun unsupported(a: Attachment, file: File): String =
-    "Windows не удалось открыть «${a.name}» программой по умолчанию. Копия файла лежит здесь: ${file.path}."
+    tr("Windows не удалось открыть «{0}» программой по умолчанию. Копия файла лежит здесь: {1}.", a.name, file.path)
 
 /**
  * Временные копии вложений: `<временная папка>\Pin\attachments\<id вложения>\<имя>`. Копия перезаписывается, только когда

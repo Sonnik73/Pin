@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.PersonEntity
+import com.sonnik.pin.engine.tr
 
 /**
  * Кнопка с выбором человека. Над списком — строка поиска (по имени, «кто это», заметке): курсор в ней с открытия, Enter —
@@ -66,7 +67,7 @@ internal fun PeopleChoice(
             none?.let { (label, pick) -> DropdownMenuItem(text = { Text(label) }, onClick = { pick(); open = false }) }
             if (found.isEmpty()) {
                 Box(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp)) {
-                    Text("Никого не нашлось", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("Никого не нашлось"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             found.forEach { p -> DropdownMenuItem(text = { Text(p.name) }, onClick = { onPick(p); open = false }) }
@@ -85,7 +86,7 @@ internal fun PeopleChoiceMulti(current: List<PersonEntity>, people: List<PersonE
     var chosen by remember { mutableStateOf(current.map { it.id }) }
     Box {
         OutlinedButton(onClick = { chosen = current.map { it.id }; open = true }) {
-            Text((if (current.isEmpty()) "Не задано" else "👤 " + current.joinToString(", ") { it.name }) + "  ▾")
+            Text((if (current.isEmpty()) tr("Не задано") else "👤 " + current.joinToString(", ") { it.name }) + "  ▾")
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             // Живёт, пока список открыт: каждый раз начинают с пустого запроса.
@@ -103,10 +104,10 @@ internal fun PeopleChoiceMulti(current: List<PersonEntity>, people: List<PersonE
                 onEnter = { found.firstOrNull()?.let { toggle(it.id) } },
                 modifier = Modifier.width(280.dp).padding(horizontal = 12.dp, vertical = 4.dp),
             )
-            DropdownMenuItem(text = { Text("Не задано") }, onClick = { chosen = emptyList(); focus.requestFocus() })
+            DropdownMenuItem(text = { Text(tr("Не задано")) }, onClick = { chosen = emptyList(); focus.requestFocus() })
             if (found.isEmpty()) {
                 Box(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp)) {
-                    Text("Никого не нашлось", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("Никого не нашлось"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             // Отмеченные — с галочкой в отдельном столбце: имена стоят в одну линию.
@@ -115,7 +116,7 @@ internal fun PeopleChoiceMulti(current: List<PersonEntity>, people: List<PersonE
                 DropdownMenuItem(text = { Text(p.name) }, onClick = { toggle(p.id) }, leadingIcon = { if (checked) Text("✓") })
             }
             HorizontalDivider()
-            DropdownMenuItem(text = { Text("Готово") }, onClick = { onChange(chosen); open = false })
+            DropdownMenuItem(text = { Text(tr("Готово")) }, onClick = { onChange(chosen); open = false })
         }
     }
 }
@@ -129,7 +130,7 @@ private fun PersonSearchLine(query: String, onQuery: (String) -> Unit, focus: Fo
     OutlinedTextField(
         value = query,
         onValueChange = onQuery,
-        placeholder = { Text("Имя, кто это, заметка", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        placeholder = { Text(tr("Имя, кто это, заметка"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         // Очистил — и дальше пиши: у кнопки ✕ фокус забирает себе, возвращаем его строке.
         trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { onQuery(""); focus.requestFocus() }) { Text("✕") } },
         singleLine = true,
@@ -151,7 +152,7 @@ private fun PersonSearchLine(query: String, onQuery: (String) -> Unit, focus: Fo
 /** Окно «Поручить…»: выбор человека с поиском для строки описания, когда людей много и меню правого щелчка было бы длинным. */
 @Composable
 internal fun PersonPickerDialog(people: List<PersonEntity>, onClose: () -> Unit, onPick: (String) -> Unit) {
-    EditDialog("Кому поручить строку", 560, onClose = onClose) {
+    EditDialog(tr("Кому поручить строку"), 560, onClose = onClose) {
         // Живёт, пока окно открыто: каждый раз начинают с пустого запроса.
         var query by remember { mutableStateOf("") }
         val focus = remember { FocusRequester() }
@@ -161,11 +162,11 @@ internal fun PersonPickerDialog(people: List<PersonEntity>, onClose: () -> Unit,
         DialogBody(
             buttons = {
                 Spacer(Modifier.weight(1f))
-                OutlinedButton(onClick = onClose) { Text("Отмена") }
+                OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
             },
         ) {
             PersonSearchLine(query, { query = it }, focus, onEnter = { found.firstOrNull()?.let { onPick(it.name); onClose() } }, Modifier.fillMaxWidth())
-            if (found.isEmpty()) Hint("Никого не нашлось")
+            if (found.isEmpty()) Hint(tr("Никого не нашлось"))
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 found.forEach { p -> PickRow("👤 ${p.name}") { onPick(p.name); onClose() } }
             }

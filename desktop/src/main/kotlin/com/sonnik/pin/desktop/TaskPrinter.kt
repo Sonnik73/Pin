@@ -2,6 +2,7 @@ package com.sonnik.pin.desktop
 
 import com.sonnik.pin.data.Printout
 import com.sonnik.pin.engine.Markdown
+import com.sonnik.pin.engine.tr
 import java.awt.Color
 import java.awt.Font
 import java.text.MessageFormat
@@ -38,7 +39,7 @@ internal object TaskPrinter {
         append(RULE)
         for (block in sheet.blocks) append(render(block))
         if (sheet.attachments.isNotEmpty()) {
-            append(paragraph(0, 16, "<font size=-1>Вложения: ${escape(sheet.attachments.joinToString(", "))}</font>"))
+            append(paragraph(0, 16, "<font size=-1>" + tr("Вложения: {0}", escape(sheet.attachments.joinToString(", "))) + "</font>"))
         }
         append(paragraph(0, 16, "<font size=-1>" + escape(sheet.printed.replaceFirstChar { it.uppercaseChar() }) + "</font>"))
         append("</body></html>")
@@ -93,7 +94,8 @@ internal object TaskPrinter {
      * Нижний колонтитул — название задачи и номер страницы, на каждой странице. Верхнего нет: печать Java набирает его
      * крупным жирным шрифтом, и он спорил бы с заголовком листа.
      */
-    internal fun footerFormat(sheet: Printout.Sheet) = MessageFormat(literal("Pin · " + sheet.title.take(80)) + " · стр. {0}")
+    // «{0}» — номер страницы: его подставит печать (MessageFormat), а не tr, поэтому строка идёт в tr без подстановок.
+    internal fun footerFormat(sheet: Printout.Sheet) = MessageFormat(literal("Pin · " + sheet.title.take(80)) + tr(" · стр. {0}"))
 
     internal fun document(sheet: Printout.Sheet): Pair<JTextPane, MessageFormat> {
         val pane = JTextPane()
@@ -117,7 +119,7 @@ internal object TaskPrinter {
                 pane.print(null, footer, true, null, null, true)
             } catch (e: Exception) {
                 SwingUtilities.invokeLater {
-                    JOptionPane.showMessageDialog(null, "Не удалось напечатать лист.\n${e.message.orEmpty()}", "Pin", JOptionPane.ERROR_MESSAGE)
+                    JOptionPane.showMessageDialog(null, tr("Не удалось напечатать лист.\n{0}", e.message.orEmpty()), "Pin", JOptionPane.ERROR_MESSAGE)
                 }
             }
         }
