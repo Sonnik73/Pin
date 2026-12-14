@@ -73,7 +73,8 @@ object SharedFilePassword : SharedFileSecret {
     override fun remove() = seal(false)
 
     override fun forget() {
-        if (sealing) return
+        // Зовётся при каждом чтении открытого файла: без сохранённого пароля ничего не делать — чтение хранилища небыстрое.
+        if (sealing || get() == null) return
         DesktopSecretStore.put(NAME, null)
         synchronized(this) {
             cached = null
@@ -95,12 +96,12 @@ object SharedFilePassword : SharedFileSecret {
     private const val KEY_ENCRYPT = "shared-file-encrypt"
 }
 
-/** «Защита»: пароль общего файла — задан или нет; задать, сменить или убрать. */
+/** «Защита»: пароль общего файла — задан или нет; задать, сменить или убрать. После смены [store] перечитывает файл. */
 @Composable
-internal fun PasswordFields() {
+internal fun PasswordFields(store: PinStore? = null) {
     // Чтение хранилища — половина секунды: не в потоке интерфейса и не в композиции; после «Сохранить» — заново.
     var hasPassword by remember { mutableStateOf<Boolean?>(null) }
-    val revision = SharedFilePassword.revision
+    val revision = SharedFilePassword.revision.value
     LaunchedEffect(revision) { hasPassword = withContext(Dispatchers.IO) { SharedFilePassword.encrypt() } }
     var editing by remember { mutableStateOf(false) }
 
@@ -126,6 +127,8 @@ internal fun PasswordFields() {
             SharedPasswordContent(hasPassword == true, onClose = { editing = false })
         }
     }
+    // Пароль задали, сменили или убрали: закрытый файл нужно прочитать заново — или, наоборот, перестать ждать пароля.
+    if (revision > 0) LaunchedEffect(revision) { store?.reload() }
 }
 
 /** Поля пароля и повтор, показ по флажку; пустой пароль при заданном — убрать пароль. */

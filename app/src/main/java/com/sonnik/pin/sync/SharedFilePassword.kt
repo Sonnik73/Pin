@@ -28,7 +28,8 @@ class SharedFilePassword(context: Context) : SharedFileSecret {
     }
 
     override fun forget() {
-        if (!encrypt()) store.put(NAME, null)
+        // Зовётся при каждом чтении открытого файла: без сохранённого пароля ничего не делать.
+        if (!encrypt() && store.get(NAME) != null) store.put(NAME, null)
     }
 
     companion object {

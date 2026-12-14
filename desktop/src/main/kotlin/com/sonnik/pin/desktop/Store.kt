@@ -3,6 +3,9 @@ package com.sonnik.pin.desktop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.sonnik.pin.data.SecretArchive
+import com.sonnik.pin.data.SharedFile
+import com.sonnik.pin.data.SharedFileSecret
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.tr
 import java.io.File
@@ -133,6 +136,11 @@ class PinStore(
     private val now: () -> Long = System::currentTimeMillis,
     /** Упаковка архива из данных; подменяется, чтобы сосчитать упаковки на одну правку. */
     private val pack: (PinData, ZoneId) -> ByteArray = { d, z -> Edits.toBytes(d, z) },
+    /**
+     * Пароль общего файла на этом компьютере: чтение раскрывает файл им, запись закрывает им ([SharedFile.open], [SharedFile.seal]).
+     * В тестах — в памяти.
+     */
+    private val secret: SharedFileSecret = SharedFilePassword,
     /** Запоминание файла — последним параметром: его подменяют замыкающей фигурной скобкой, не называя. */
     private val rememberPath: (String) -> Unit = { DesktopPrefs.path = it },
 ) {
@@ -185,6 +193,11 @@ class PinStore(
     private var readFailure: ReadFailure? = null
     private var readFailures = 0
     private var writeFailures = 0
+    /**
+     * Общий файл закрыт паролем, а раскрыть его на этом компьютере нечем: его не перечитывают и не пытаются записать
+     * каждые три секунды — правки ждут в копии, плашка говорит, что сделать. Пароль зададут — [reload].
+     */
+    private var fileLockedOut = false
     /** Поколение файла: меняется при смене файла и перечитывании — результаты прежнего поколения не принимаются. */
     private var generation = 0
     /** Сколько правок применено: чтение, начатое до правки, не подменяет данные после неё. */
@@ -320,6 +333,7 @@ class PinStore(
             readFailure = null
             readFailures = 0
             writeFailures = 0
+            fileLockedOut = false
             // Данные прежнего файла не показываются под новым путём, пока не прочитана копия нового.
             loaded = null
             copyBytes = null
@@ -356,10 +370,10 @@ class PinStore(
                     runCatching {
                         if (!file.exists()) {
                             file.parentFile?.mkdirs()
-                            // Новый файл — сразу с праздниками России, как у телефона (те же id: телефон их не задвоит).
+                            // Новый файл — сразу с праздниками России, как у телефона (те же id: телефон их не задвоит); с паролем — закрытым.
                             val at = now()
                             val today = DesktopPrefs.logicalDay().today()
-                            file.writeBytes(Edits.toBytes(Edits.seedHolidays(PinData.EMPTY, today, at), zoneAt()))
+                            file.writeBytes(SharedFile.seal(Edits.toBytes(Edits.seedHolidays(PinData.EMPTY, today, at), zoneAt()), secret))
                         }
                     }.exceptionOrNull()
                 }
@@ -368,7 +382,7 @@ class PinStore(
         }
     }
 
-    /** Перечитать файл заново (кнопка «Повторить»): прочтённое и записанное до этого не принимается. */
+    /** Перечитать файл заново (кнопка «Повторить» или новый пароль общего файла): прочтённое и записанное до этого не принимается. */
     fun reload() {
         locked {
             nextGeneration()
@@ -377,6 +391,8 @@ class PinStore(
             problem = null
             readFailure = null
             readFailures = 0
+            writeFailures = 0
+            fileLockedOut = false
             packed = null
         }
         poke()
@@ -444,8 +460,10 @@ class PinStore(
     /** Один шаг: дописать правки или перечитать файл. true — сразу нужен ещё шаг (правка пришла, пока шла работа с файлом). */
     private suspend fun step(): Boolean {
         val gen = locked { generation }
-        val ok = if (locked { pending != null }) flush(gen) else poll(gen)
-        return ok && coroutineContext.isActive && locked { pending != null }
+        // Файл закрыт паролем, которого здесь нет: записывать не пытаются — правки ждут в копии. Тогда и новый шаг сразу
+        // не нужен: иначе исполнитель кружит, не находя работы.
+        val ok = if (locked { pending != null && !fileLockedOut }) flush(gen) else poll(gen)
+        return ok && coroutineContext.isActive && locked { pending != null && !fileLockedOut }
     }
 
     /** Попытка обращения к общему файлу: идёт своей задачей на очереди и не зависит от того, ждут её или уже перестали. */
@@ -485,7 +503,8 @@ class PinStore(
         }
         var got: ByteArray? = null
         val result = onFile(fileTimeoutMs) {
-            val bytes = gate.read(file).also { got = it }
+            // Открытый архив: закрытый паролем файл раскрыт паролем этого компьютера ([SharedFile.open]).
+            val bytes = SharedFile.open(gate.read(file), secret).also { got = it }
             val known = start.known
             val data = when {
                 // Файл тот же, что уже разобран (сверка содержимого: время и размер не изменились), — данные не разбирают заново.
@@ -502,6 +521,18 @@ class PinStore(
             val again = locked { if (gen != generation) return false else readDone(start, result.getOrThrow()) }
             keepCopy()
             return again
+        }
+        // Закрыт паролем, который здесь нечем раскрыть, — не беда с файлом: не чинить и не перечитывать, сказать, что сделать.
+        // (Закрытый, но испорченный файл — обычное «не читается»: его, как и открытый, через минуту чинят данными компьютера.)
+        if (error is SecretArchive.Problem && error.reason == SecretArchive.Problem.Reason.PASSWORD) {
+            return locked {
+                if (gen != generation) return false
+                // Отпечаток запоминают: файл не менялся — не читать его (десятки мегабайт) каждый тик.
+                fileLocked(error.message)
+                knownStamp = start.stamp
+                checkedAt = now()
+                true
+            }
         }
         val base = locked { if (gen != generation) return false else readFailed(error) } ?: return false
         val salvaged = got?.let { bytes -> onFile(fileTimeoutMs) { PinData.salvage(bytes, start.zone) }?.getOrNull() }
@@ -581,6 +612,16 @@ class PinStore(
         return base.takeIf { readFailure == ReadFailure.DAMAGED && readFailures >= REPAIR_AFTER }
     }
 
+    /**
+     * Общий файл закрыт паролем, а раскрыть его на этом компьютере нечем ([SharedFileSecret]): плашка говорит, что
+     * сделать, правки ждут в копии — с копией работают, как без связи с файлом. Вызывается под [stateLock].
+     */
+    private fun fileLocked(message: String) {
+        fileLockedOut = true
+        problem = message
+        if (loaded?.data != null) goOffline()
+    }
+
     /** Починка: данные компьютера сливаются с прочитанным из испорченного файла и идут в него следующей записью. */
     private fun scheduleRepair(base: PinData, salvaged: PinData?): Boolean {
         val rescued = salvaged?.entries?.count { base.byId[it.id] == null } ?: 0
@@ -608,7 +649,14 @@ class PinStore(
         val ready = packedFor(edited, z, gen)
         if (locked { gen != generation }) return false
         val result = onFile(fileTimeoutMs) {
-            val (merged, bytes) = gate.update<Pair<PinData, ByteArray>>(file) { current ->
+            val (merged, bytes) = gate.update<Pair<PinData, ByteArray>>(file) { raw ->
+                // Файл на диске может быть закрыт паролем: раскрыть паролем этого компьютера, слить, а записать закрытым ([SharedFile]).
+                // Оборванный закрытый файл — та же беда, что оборванный открытый: его заменят полные данные из памяти.
+                val current = try {
+                    SharedFile.open(raw, secret)
+                } catch (e: SecretArchive.Problem) {
+                    if (e.reason == SecretArchive.Problem.Reason.DAMAGED) ByteArray(0) else throw e
+                }
                 // Испорченный файл (оборванная запись) не мешает: в памяти полные данные — они его и заменят.
                 // Файл тот же, что мы читали или писали последним, — его данные уже в памяти, разбирать незачем.
                 val unchanged = known != null && known.first.contentEquals(current)
@@ -623,12 +671,18 @@ class PinStore(
                 val merged = Edits.merge(edited, onDisk)
                 // Готовые байты годятся, только если файл с тех пор не менялся и слияние ничего не меняет: тогда архив тот же.
                 val bytes = if (ready != null && (unchanged || ours) && sameArchive(merged, edited)) ready else pack(merged, z)
-                (merged to bytes) to bytes
+                (merged to bytes) to SharedFile.seal(bytes, secret)
             }
             Triple(merged, bytes, gate.stamp(file))
         }
         if (result == null) return locked { gen == generation && failedWrite(file, null, reachable = false) }
         val error = result.exceptionOrNull()
+        // Закрыт паролем, которого здесь нет: файл не тронут, правка ждёт в копии, плашка говорит, что сделать.
+        if (error is SecretArchive.Problem) {
+            locked { if (gen == generation) fileLocked(error.message) }
+            keepCopy()
+            return false
+        }
         // Папка недоступна — это не беда: правки лежат на этом компьютере и уедут, когда она вернётся.
         val reachable = error == null || error is FileBusyException || onFile(folderTimeoutMs) { gate.folderThere(file) }?.getOrNull() == true
         var told: String? = null
@@ -680,8 +734,11 @@ class PinStore(
         checkedAt = now()
         fileRead = true
         writeFailures = 0
+        fileLockedOut = false
         problem = null
         goOnline()
+        // Файл записан открытым: убранный пароль больше не нужен — раскрывать им уже нечего.
+        if (!secret.encrypt()) secret.forget()
         copyBytes = null
         packed = null
         val newer = pending
