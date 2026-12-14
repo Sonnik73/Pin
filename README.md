@@ -97,8 +97,9 @@ earn bonuses in Крепость.
 Every release is signed with the same key, so an update installs over the previous version.
 
 **Windows.** Download `Pin-X.Y.msi` from the [latest release](../../releases/latest). The installer is per-user (no
-administrator rights) and brings its own Java runtime. It is not signed with an Authenticode certificate, so
-SmartScreen asks for confirmation the first time: *More info* → *Run anyway*. After that Pin updates itself — it installs
+administrator rights) and brings its own Java runtime. It is signed with an Authenticode certificate when a code-signing
+certificate is configured for the build (repository secrets `MSI_CERT_BASE64`, `MSI_CERT_PASSWORD`); an unsigned installer makes
+SmartScreen ask for confirmation the first time: *More info* → *Run anyway*. After that Pin updates itself — it installs
 a new version at a moment when you are not working in it. If `Pin.zip` lives in a shared folder of a local network, the
 installer is put there too, and the other computers take it from the network.
 
@@ -124,7 +125,8 @@ JDK 21 and the Android SDK; Gradle downloads the rest.
 ./gradlew -PdesktopOnly=true :desktop:packageMsi   # MSI → desktop/build/compose/binaries/main/msi/
 ```
 
-Without the `SIGNING_*` environment variables the APK is signed with the debug key.
+Without the `SIGNING_*` environment variables the APK is signed with the debug key; the MSI is signed by CI only when the
+`MSI_CERT_*` secrets are set.
 
 ## Documentation
 

@@ -182,6 +182,30 @@ jobs:
           cp desktop/build/compose/binaries/main/msi/*.msi "dist/Pin-$VERSION.msi"
           echo "::notice::Установщик для Windows: Pin-$VERSION.msi ($(stat -c %s dist/*.msi) байт)"
 
+      # Установщик подписывается сертификатом для подписи кода (PKCS#12), когда заданы секреты MSI_CERT_BASE64 и MSI_CERT_PASSWORD.
+      # Без них шаг проходит с предупреждением: неподписанной программе SmartScreen показывает лишнее предупреждение. Подпись
+      # со штампом времени (RFC 3161) остаётся действительной и после окончания срока сертификата. Шаг — до отправки артефакта:
+      # в выпуск попадает уже подписанный файл, и его сумма (её сверяет обновление) — сумма подписанного.
+      - name: Sign MSI
+        env:
+          MSI_CERT_BASE64: ${{ secrets.MSI_CERT_BASE64 }}
+          MSI_CERT_PASSWORD: ${{ secrets.MSI_CERT_PASSWORD }}
+        run: |
+          if [ -z "$MSI_CERT_BASE64" ]; then
+            echo "::warning::Секреты MSI_CERT_* не заданы: установщик не подписан — SmartScreen показывает предупреждение на неподписанные программы."
+            exit 0
+          fi
+          CERT="$(cygpath -u "$RUNNER_TEMP")/pin-signing.pfx"
+          trap 'rm -f "$CERT"' EXIT
+          if ! printf '%s' "$MSI_CERT_BASE64" | tr -d '[:space:]' | base64 -d > "$CERT"; then
+            echo "::error::MSI_CERT_BASE64 не декодируется как base64 (длина ${#MSI_CERT_BASE64})."
+            exit 1
+          fi
+          SIGNTOOL=$(ls "/c/Program Files (x86)/Windows Kits/10/bin/"*/x64/signtool.exe | sort -V | tail -1)
+          "$SIGNTOOL" sign /f "$(cygpath -w "$CERT")" /p "$MSI_CERT_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 dist/*.msi
+          "$SIGNTOOL" verify /pa /all dist/*.msi
+          echo "::notice::Установщик подписан и проверен: $(basename dist/*.msi) ($(stat -c %s dist/*.msi) байт)."
+
       - name: Report failures as annotations
         if: failure()
         run: |
