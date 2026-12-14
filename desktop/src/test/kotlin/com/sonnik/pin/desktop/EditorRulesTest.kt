@@ -244,8 +244,9 @@ class EditorRulesTest {
     /** Локальный путь открывается как файл; файла нет или путь не понять — понятное сообщение, а не молчание. */
     @Test
     fun `локальная ссылка на отсутствующий файл объясняет что делать`() {
-        val missing = File(temp.root, "нет такого файла.pdf")
-        assertEquals("Файла нет на этом компьютере: ${missing.path}", openLink(missing.path))
+        // Путь записан как в Windows, а не взят из временной папки: на сервере сборки с Linux путь «/tmp/…» — не ссылка на файл.
+        val missing = "C:\\Pin-такой-папки-нет\\нет такого файла.pdf"
+        assertEquals("Файла нет на этом компьютере: $missing", openLink(missing))
         assertTrue(openLink("file:///C:\\Docs\\a.pdf")!!.startsWith("Ссылка на файл написана непонятно"))
         assertTrue(openLink("javascript:alert(1)")!!.startsWith("Такую ссылку Pin не открывает"))
         assertTrue(openLink("file://host/share/y")!!.startsWith("Сетевые ссылки"))
