@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.Focus
 import com.sonnik.pin.engine.FocusPhase
@@ -107,11 +108,15 @@ fun FocusScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // Не больше двух строк: колонка не прокручивается, и длинное название (его длина не ограничена) уводило кольцо
+            // и кнопки за нижний край — остановить таймер с экрана было нельзя.
             Text(
                 taskTitle ?: "Без задачи",
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
             val total = state?.let { it.endsAt - it.startedAt } ?: (25 * 60_000L)
             val remaining = state?.remainingMs(now) ?: total

@@ -39,11 +39,14 @@ private val WEEK = listOf(
     DayOfWeek.FRIDAY to "пт", DayOfWeek.SATURDAY to "сб", DayOfWeek.SUNDAY to "вс",
 )
 
-/** Выбор правила повтора. Число месяца и дата для ежегодного берутся из выбранного дня [day]. */
+/** Выбор правила повтора. Число месяца и дата ежегодного берутся из текущего правила, а без него — из выбранного дня [day]. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RepeatDialog(current: RepeatRule?, day: Long, onPick: (RepeatRule?) -> Unit, onDismiss: () -> Unit) {
     val date = LocalDate.ofEpochDay(day)
+    // Якорь задачи и дата правила могут расходиться (правило меняли без смены дня, или данные из Windows): «Готово» без
+    // намерения что-то менять не должен молча переписывать дату на ту, что в поле дня.
+    val yearDate = (current as? RepeatRule.Yearly)?.let { LocalDate.of(2000, it.month, it.day) } ?: date
     var kind by rememberSaveable {
         mutableStateOf(
             when (current) {
@@ -72,7 +75,7 @@ fun RepeatDialog(current: RepeatRule?, day: Long, onPick: (RepeatRule?) -> Unit,
             ?.let { RepeatRule.Weekly(it) }
         RepeatKind.MONTHLY_DAY -> RepeatRule.Monthly(monthDay)
         RepeatKind.MONTHLY_LAST -> RepeatRule.Monthly(null)
-        RepeatKind.YEARLY -> RepeatRule.Yearly(date.monthValue, date.dayOfMonth)
+        RepeatKind.YEARLY -> RepeatRule.Yearly(yearDate.monthValue, yearDate.dayOfMonth)
     }
 
     val valid = kind == RepeatKind.NONE || build() != null
@@ -110,7 +113,7 @@ fun RepeatDialog(current: RepeatRule?, day: Long, onPick: (RepeatRule?) -> Unit,
                 Option("Каждый месяц, $monthDay-го числа", kind == RepeatKind.MONTHLY_DAY) { kind = RepeatKind.MONTHLY_DAY }
                 Option("В последний день месяца", kind == RepeatKind.MONTHLY_LAST) { kind = RepeatKind.MONTHLY_LAST }
                 Option(
-                    "Каждый год, " + RepeatRule.describe(RepeatRule.Yearly(date.monthValue, date.dayOfMonth)).removePrefix("ежегодно "),
+                    "Каждый год, " + RepeatRule.describe(RepeatRule.Yearly(yearDate.monthValue, yearDate.dayOfMonth)).removePrefix("ежегодно "),
                     kind == RepeatKind.YEARLY,
                 ) { kind = RepeatKind.YEARLY }
             }

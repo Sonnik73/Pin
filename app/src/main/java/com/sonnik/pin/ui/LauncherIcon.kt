@@ -2,6 +2,7 @@ package com.sonnik.pin.ui
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 
 /**
@@ -62,4 +63,19 @@ object LauncherIcon {
             }
         }
     }
+
+    /** Компонент, которым приложение открывается сейчас, — включённый алиас значка; им же запускает рабочий стол. */
+    fun launcherComponent(context: Context): ComponentName {
+        val pm = context.packageManager
+        val alias = ALL.firstOrNull { runCatching { enabled(pm, context, it) }.getOrDefault(false) } ?: "Pin"
+        return component(context, alias)
+    }
+
+    /**
+     * Намерение открыть приложение — тем же компонентом, что запускает рабочий стол. Им пользуются виджеты и уведомления:
+     * класс [com.sonnik.pin.MainActivity] для системы другой компонент, и поверх запущенного окна (оно укоренено на алиасе)
+     * открывался второй экземпляр — свежий, без редактора и черновика. [screen] — экран из Intent ([com.sonnik.pin.EXTRA_SCREEN]).
+     */
+    fun launchIntent(context: Context, screen: String? = null): Intent =
+        Intent(Intent.ACTION_MAIN).setComponent(launcherComponent(context)).apply { screen?.let { putExtra(com.sonnik.pin.EXTRA_SCREEN, it) } }
 }

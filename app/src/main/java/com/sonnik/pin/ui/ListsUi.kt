@@ -40,7 +40,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -123,8 +122,12 @@ fun ListsScreen(
     onDelete: (String) -> Unit,
     onClose: () -> Unit,
 ) {
-    var editing by remember { mutableStateOf<ListEntity?>(null) }
+    // Правимый список держится по id (сохраняемое состояние, как флаг нового): окно переживает поворот, смену темы и смерть
+    // процесса с набранным именем, а сама запись берётся свежая — раньше окно существующего списка держалось на обычном
+    // remember и при повороте закрывалось, теряя набранное. Список удалили, пока его правили, — окно закрывается.
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
+    val editing = lists.firstOrNull { it.id == editingId }
     BackHandler(onBack = onClose)
     Scaffold(
         topBar = {
@@ -158,7 +161,7 @@ fun ListsScreen(
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().clickable { editing = l },
+                    modifier = Modifier.fillMaxWidth().clickable { editingId = l.id },
                 ) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         ListDot(l, 16.dp)
@@ -177,9 +180,9 @@ fun ListsScreen(
         ListDialog(
             list = editing,
             suggested = ListColor.next(lists.map { it.color }),
-            onSave = { name, color -> onSave(editing?.id, name, color); creating = false; editing = null },
-            onDelete = editing?.let { l -> { onDelete(l.id); editing = null } },
-            onDismiss = { creating = false; editing = null },
+            onSave = { name, color -> onSave(editingId, name, color); creating = false; editingId = null },
+            onDelete = editing?.let { l -> { onDelete(l.id); editingId = null } },
+            onDismiss = { creating = false; editingId = null },
         )
     }
 }

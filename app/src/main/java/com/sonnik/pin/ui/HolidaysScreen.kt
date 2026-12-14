@@ -115,6 +115,7 @@ private fun HolidayDialog(holiday: EntryEntity?, onSave: (String, Int, Int) -> U
     val rule = holiday?.rule as? RepeatRule.Yearly
     var title by rememberSaveable { mutableStateOf(holiday?.title ?: "") }
     var date by rememberSaveable { mutableStateOf(rule?.let { dateDigits(RuText.formatDayMonth(it.day, it.month, null)) } ?: "") }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val parsed = RuText.parseDayMonth(RuText.dateFromDigits(date))
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -133,7 +134,7 @@ private fun HolidayDialog(holiday: EntryEntity?, onSave: (String, Int, Int) -> U
                     keyboardOptions = SENTENCES,
                 )
                 DateField(date, { date = it }, "Дата", withYear = false, isError = date.length == 4 && parsed == null)
-                if (holiday != null) TextButton(onClick = onDelete) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                if (holiday != null) TextButton(onClick = { confirmDelete = true }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
@@ -143,4 +144,14 @@ private fun HolidayDialog(holiday: EntryEntity?, onSave: (String, Int, Int) -> U
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
+    // Удаление — с вопросом, как у момента, списка и человека: своего праздника после удаления не вернуть.
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            // В вопросе — название праздника как оно сохранено, а не то, что успели набрать в поле.
+            title = { Text("Удалить праздник «${holiday?.title.orEmpty()}»?") },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Удалить", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+        )
+    }
 }

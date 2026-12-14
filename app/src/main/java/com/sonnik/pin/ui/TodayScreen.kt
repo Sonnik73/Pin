@@ -52,6 +52,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -92,7 +93,8 @@ fun TodayScreen(
     onFocus: () -> Unit = {},
     onMatrix: () -> Unit = {},
     onArchive: () -> Unit = {},
-    onTomorrow: (String) -> Unit = {},
+    /** Свайп влево — на завтра; null — свайп выключен. */
+    onTomorrow: ((String) -> Unit)? = null,
     /** «Не получилось выполнить»: разовая закрывается (её можно вернуть), у повторяющейся закрывается только сегодняшний повтор. */
     onFail: (String) -> Unit = {},
     onBodyChange: (String, String) -> Unit = { _, _ -> },
@@ -157,7 +159,11 @@ fun TodayScreen(
         val inList: (List<TaskSnapshot>) -> List<TaskSnapshot> = { tasks ->
             if (activeFilter == null) tasks else tasks.filter { ui.entries[it.id]?.listId == activeFilter }
         }
-        val board = ui.board
+        // После отметки список ещё мгновение показывает данные, какие были на нажатие ([ListHold]): строка с галочкой остаётся
+        // на месте, и её видно, прежде чем она уедет в «Выполнено». Сама отметка уходит в базу сразу.
+        val hold = remember { ListHold() }
+        val requestHold = remember { { hold.hold() } }
+        val (board, shown) = hold.settled(ui.board to ui)
         val empty = board.openCount == 0 && board.done.isEmpty() && board.upcoming.isEmpty() && ui.events.isEmpty() && ui.habits.isEmpty()
         // Конфетти, когда дела дня закрыты (переход «ещё есть» → «всё сделано»).
         var confetti by remember { mutableIntStateOf(0) }
@@ -168,6 +174,7 @@ fun TodayScreen(
         }
         Box(Modifier.fillMaxSize()) {
         Confetti(confetti, Modifier.fillMaxSize().zIndex(1f))
+        CompositionLocalProvider(LocalRowHold provides requestHold) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(bottom = 96.dp),
@@ -245,21 +252,73 @@ fun TodayScreen(
                     HabitRow(ui.entries[h.id]?.title ?: "", h, ui.today, onToggle = { onHabitToggle(h.id) }, onOpen = { onHabitOpen(h.id) })
                 }
             }
-            section("Перенесённые", inList(board.rolledOver), ui, onOpen, onToggle, onBodyChange, expandedIds, accent = true, onTomorrow = onTomorrow, onFail = fail)
-            section("На сегодня", inList(board.today), ui, onOpen, onToggle, onBodyChange, expandedIds, onTomorrow = onTomorrow, onFail = fail)
-            section("Выполнено", inList(board.done), ui, onOpen, onToggle, onBodyChange, expandedIds, collapsible = true, collapsed = "Выполнено" in collapsed, onCollapse = toggleSection)
+            section("Перенесённые", inList(board.rolledOver), shown, onOpen, onToggle, onBodyChange, expandedIds, accent = true, onTomorrow = onTomorrow, onFail = fail)
+            section("На сегодня", inList(board.today), shown, onOpen, onToggle, onBodyChange, expandedIds, onTomorrow = onTomorrow, onFail = fail)
+            section("Выполнено", inList(board.done), shown, onOpen, onToggle, onBodyChange, expandedIds, collapsible = true, collapsed = "Выполнено" in collapsed, onCollapse = toggleSection)
             // Выполненное видно здесь до конца дня; с завтрашнего — в архиве.
             item(key = "archive") {
                 TextButton(onClick = onArchive, modifier = Modifier.padding(start = 8.dp)) {
                     Text("Архив выполненных →")
                 }
             }
-            if (upcomingOn) section("Скоро", inList(board.upcoming), ui, onOpen, onToggle, onBodyChange, expandedIds, showDay = true, collapsible = true, collapsed = "Скоро" in collapsed, onCollapse = toggleSection)
+            if (upcomingOn) section("Скоро", inList(board.upcoming), shown, onOpen, onToggle, onBodyChange, expandedIds, showDay = true, collapsible = true, collapsed = "Скоро" in collapsed, onCollapse = toggleSection)
+        }
         }
         }
     }
 
 }
+
+/** Сколько список ещё показывает прежние данные после отметки: строку с поставленной галочкой видно, прежде чем она уедет. */
+internal const val ROW_HOLD_MS = 450L
+
+/**
+ * Сколько строка остаётся «уходящей», если база так и не ответила изменением данных (правило отказало — например, ядро не
+ * принимает второе «Выполнено» подряд): дольше удержания списка, чтобы медленный ответ успел прийти, но не навсегда.
+ */
+internal const val REJECT_RESET_MS = 3_000L
+
+/**
+ * Задержка показа после отметки. Отметка уходит в базу сразу — если писать её по таймеру внутри строки, строка могла уйти
+ * из композиции (прокрутка, другая вкладка) раньше конца задержки, и отметка терялась. А список ещё [ROW_HOLD_MS] показывает
+ * данные, какие были на нажатие ([settled]): строка с галочкой остаётся на месте, и лишь потом уезжает в «Выполнено».
+ * Строка просит задержку через [LocalRowHold], когда её галочку ставят; одна задержка на список.
+ */
+internal class ListHold {
+    /** Что список показывал на нажатие; null — задержки нет, показываются свежие данные. */
+    private var frozen by mutableStateOf<Any?>(null)
+    private var current: Any? = null
+
+    /** Что показать списку: замороженное на время задержки или свежее [live]. */
+    @Composable
+    @Suppress("UNCHECKED_CAST")
+    fun <T> settled(live: T): T {
+        val shown = frozen ?: live
+        current = shown
+        LaunchedEffect(frozen) {
+            if (frozen != null) {
+                kotlinx.coroutines.delay(ROW_HOLD_MS)
+                frozen = null
+            }
+        }
+        return shown as T
+    }
+
+    /** Строку отметили: с этого момента на [ROW_HOLD_MS] список показывает то, что показывал. */
+    fun hold() {
+        if (frozen == null) frozen = current
+    }
+}
+
+/** Просьба строки: «меня отметили — подержи прежние данные» ([ListHold]); null — список без задержки. */
+internal val LocalRowHold = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
+
+/**
+ * Можно ли унести строку «на завтра» свайпом влево: не выполненную и не позже сегодняшнего дня. План свайпом не переносят:
+ * правило переноса записало бы плану день, план уехал бы на «Сегодня» и застрял в «Перенесённых».
+ */
+internal fun canSwipeTomorrow(task: TaskSnapshot, today: Long): Boolean =
+    task.status != TaskStatus.DONE && task.type != EntryType.PLAN && task.currentDay <= today
 
 /** Как строка выглядит в своём списке сверх обычного: [canToggle] = null — как всегда (задача с днём), иначе — можно ли её отметить; [notes] — дополнение к сведениям; [trailing] — действие в конце строки перед «Не получилось» (звёздочка важности в списке квадранта). */
 internal class RowLook(
@@ -288,7 +347,8 @@ internal fun LazyListScope.section(
     onCollapse: (String) -> Unit = {},
     /** Пояснение над строками — когда у раздела свои правила (у «Без даты» в списке человека). */
     hint: String? = null,
-    onTomorrow: (String) -> Unit = {},
+    /** Свайп влево — на завтра; null — свайп выключен. */
+    onTomorrow: ((String) -> Unit)? = null,
     /** Кнопка «Не получилось выполнить» — только у открытых задач на сегодня и раньше. */
     onFail: (TaskSnapshot, EntryEntity) -> Unit = { _, _ -> },
     look: (TaskSnapshot) -> RowLook = { RowLook() },
@@ -321,6 +381,7 @@ internal fun LazyListScope.section(
  * правила закрыть не могут (не с чего снять снимок выполнения): такая строка только открывается и уходит «на завтра» — с днём
  * она станет как все. «Не получилось выполнить» — только у открытых задач на сегодня и раньше. [canToggle] = false — строку
  * не отмечают (план, будущий повтор): ни галочки, ни свайпа вправо, ни «Не получилось»; [trailing] — действие в конце строки.
+ * Свайпы: вправо — готово, влево — на завтра ([onTomorrow] = null — выключен); план влево не уносят ([canSwipeTomorrow]).
  */
 @Composable
 internal fun TaskLine(
@@ -332,7 +393,7 @@ internal fun TaskLine(
     onOpen: (String) -> Unit,
     onToggle: (String, Boolean) -> Unit,
     onBodyChange: (String, String) -> Unit = { _, _ -> },
-    onTomorrow: (String) -> Unit = {},
+    onTomorrow: ((String) -> Unit)? = null,
     onFail: (TaskSnapshot, EntryEntity) -> Unit = { _, _ -> },
     /** Дополнительные сведения в строке — когда список не разделён по дням (поиск: «выполнено вчера»). */
     notes: List<String> = emptyList(),
@@ -340,17 +401,30 @@ internal fun TaskLine(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val entry = ui.entries[task.id] ?: return
-    val done = task.status == TaskStatus.DONE
+    val realDone = task.status == TaskStatus.DONE
     // Без дня задачу правила закрыть не могут (не с чего снять снимок выполнения).
     val checkable = canToggle ?: (entry.dueDay != null)
     // День в списке, не разделённом по дням, — только у записи с днём: у снимка записи без дня день нулевой (1970 год).
     val dayShown = showDay && entry.dueDay != null
-    // Свайпы: вправо — готово, влево — на завтра.
+    // Отметка поставлена, ответ базы ещё не пришёл: строка выглядит выполненной и не отмечается второй раз (как [TaskRow]).
+    // Снимок строки сменился — запись ответила: строка показывает своё настоящее состояние.
+    var completing by remember(task.id, task) { mutableStateOf(false) }
+    LaunchedEffect(completing) {
+        // Правило отказало, и данные не изменились: «уходящий» вид снимается сам.
+        if (completing) {
+            kotlinx.coroutines.delay(REJECT_RESET_MS)
+            completing = false
+        }
+    }
+    val requestHold = LocalRowHold.current
+    // Свайпы: вправо — готово, влево — на завтра. Пока строка «уходится» (отметка отправлена, ответа ещё нет), оба выключены:
+    // «вернуть» дослало бы снятие отметки и отменило бы только что поставленную.
+    val swiping = !completing
     Box(modifier) {
         SwipeTask(
-            done = done,
-            onDone = if (checkable && com.sonnik.pin.engine.Feature.SWIPE_DONE.on()) ({ onToggle(task.id, it) }) else null,
-            onTomorrow = if (done || task.currentDay > ui.today || !com.sonnik.pin.engine.Feature.SWIPE_TOMORROW.on()) null else ({ onTomorrow(task.id) }),
+            done = realDone,
+            onDone = if (checkable && swiping && com.sonnik.pin.engine.Feature.SWIPE_DONE.on()) ({ onToggle(task.id, it) }) else null,
+            onTomorrow = if (swiping && com.sonnik.pin.engine.Feature.SWIPE_TOMORROW.on() && canSwipeTomorrow(task, ui.today)) onTomorrow?.let { move -> { move(task.id) } } else null,
         ) {
             TaskRow(
                 task,
@@ -363,9 +437,25 @@ internal fun TaskLine(
                 onBody = { onBodyChange(task.id, it) },
                 startExpanded = task.id in expandedIds,
                 canToggle = checkable,
-                onFail = if (done || !checkable || task.currentDay > ui.today) null else ({ onFail(task, entry) }),
+                onFail = if (realDone || !checkable || task.currentDay > ui.today) null else ({ onFail(task, entry) }),
                 notes = notes,
                 trailing = trailing,
+                completing = completing,
+                // Галочка и зачёркивание — сразу, в базу — тоже сразу (не по таймеру: строка могла уйти из композиции,
+                // и отметка терялась); список подержит прежние данные, чтобы строку с галочкой было видно.
+                // Второе нажатие, пока строка «уходится», не отправляется — «выполнено» и следом «снять» отменяли бы друг друга.
+                // Состояние читается здесь живьём: между двумя нажатиями кадр мог и не пройти.
+                onCheck = { checked ->
+                    when {
+                        completing -> Unit
+                        checked && !realDone -> {
+                            completing = true
+                            requestHold?.invoke()
+                            onToggle(task.id, true)
+                        }
+                        else -> onToggle(task.id, checked)
+                    }
+                },
             )
         }
     }
@@ -439,16 +529,14 @@ internal fun TaskRow(
     notes: List<String> = emptyList(),
     /** Действие в конце строки перед «Не получилось» — звёздочка важности в списке квадранта матрицы. */
     trailing: (@Composable () -> Unit)? = null,
+    /** Отметка отправлена, ответ базы ещё не пришёл: строка выглядит выполненной и не отмечается второй раз (состояние — в [TaskLine]). */
+    completing: Boolean = false,
+    /** Что значит нажатие на галочку с желаемым состоянием; по умолчанию — отметить или вернуть ([onToggle]). */
+    onCheck: (Boolean) -> Unit = onToggle,
 ) {
     val realDone = task.status == TaskStatus.DONE
-    // Отметка: галочка и зачёркивание сразу, а в «Выполнено» задача уезжает через мгновение.
-    var completing by remember(task.id, realDone) { mutableStateOf(false) }
-    LaunchedEffect(completing) {
-        if (completing) {
-            kotlinx.coroutines.delay(450)
-            onToggle(true)
-        }
-    }
+    // Отметка: галочка и зачёркивание сразу, в базу — тоже сразу; в «Выполнено» строка уезжает через мгновение — список это
+    // время показывает прежние данные ([ListHold]).
     val done = realDone || completing
     val fade by androidx.compose.animation.core.animateFloatAsState(if (completing) 0.55f else 1f, label = "fade")
     var expanded by rememberSaveable(task.id) { mutableStateOf(startExpanded) }
@@ -475,7 +563,7 @@ internal fun TaskRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Место галочки пустое: название стоит там же, где у остальных строк раздела.
-        if (canToggle) RoundCheck(done, { checked -> if (checked && !realDone) completing = true else onToggle(checked) }, ring) else Spacer(Modifier.size(48.dp))
+        if (canToggle) RoundCheck(done, onCheck, ring) else Spacer(Modifier.size(48.dp))
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(
                 task.title,

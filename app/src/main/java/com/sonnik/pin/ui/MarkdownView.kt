@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import android.widget.Toast
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -21,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -36,6 +39,22 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Markdown.Block
 import com.sonnik.pin.engine.Markdown.Inline
+
+/**
+ * Адрес ссылки, который можно открыть: `http`, `https`, `mailto`, `tel`; адрес без схемы — сайт, если выглядит доменом.
+ * Остальное (`file://` — файл с другого устройства, `javascript:`, имя файла) ссылкой не становится: система такое либо не
+ * открывает, либо роняет окно.
+ */
+internal fun safeLinkUrl(raw: String): String? {
+    val url = raw.trim()
+    val scheme = url.substringBefore(':', "").lowercase()
+    if (scheme == "http" || scheme == "https" || scheme == "mailto" || scheme == "tel") return url
+    // «[сайт](example.com)» — без схемы адрес выглядит ссылкой, но молча не открывался. Опознаём по виду домена.
+    val site = scheme.isEmpty() && SITE_HOST.matches(url.substringBefore('/').lowercase()) && url.none { it.isWhitespace() }
+    return if (site) "https://$url" else null
+}
+
+private val SITE_HOST = Regex("""[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?""")
 
 /**
  * Предпросмотр markdown. Чекбоксы нажимаются: [onToggle] получает номер строки исходного текста. Человек «[[Имя]]» — меткой
@@ -55,6 +74,14 @@ fun MarkdownView(
     val codeBg = MaterialTheme.colorScheme.surfaceVariant
     val people = LocalPeople.current
     val personStyle = TextLinkStyles(SpanStyle(color = linkColor, fontWeight = FontWeight.SemiBold))
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    /** Открыть ссылку: нет приложения для схемы или система запретила адрес — сообщением, а не падением всего окна. */
+    val openLink: (String) -> Unit = remember(uriHandler, context) {
+        { url ->
+            if (runCatching { uriHandler.openUri(url) }.isFailure) Toast.makeText(context, "Не удалось открыть ссылку", Toast.LENGTH_SHORT).show()
+        }
+    }
     /** Метка человека в строке чекбокса [line] (null — строка не чекбокс): в редакторе — кому поручена, иначе — открыть человека. */
     fun personLink(line: Int?): (String) -> LinkAnnotation? = { name ->
         val id = people.idOf(name)
@@ -72,7 +99,7 @@ fun MarkdownView(
         for (block in blocks) {
             when (block) {
                 is Block.Heading -> Text(
-                    annotated(block.inlines, linkColor, codeBg, personLink(null)),
+                    annotated(block.inlines, linkColor, codeBg, personLink(null), openLink),
                     style = when (block.level) {
                         1 -> MaterialTheme.typography.titleLarge
                         2 -> MaterialTheme.typography.titleMedium
@@ -80,10 +107,10 @@ fun MarkdownView(
                     },
                     modifier = Modifier.padding(top = 6.dp),
                 )
-                is Block.Paragraph -> Text(annotated(block.inlines, linkColor, codeBg, personLink(null)), style = MaterialTheme.typography.bodyLarge)
+                is Block.Paragraph -> Text(annotated(block.inlines, linkColor, codeBg, personLink(null), openLink), style = MaterialTheme.typography.bodyLarge)
                 is Block.Item -> Row(Modifier.padding(start = (block.indent * 16).dp)) {
                     Text(block.marker, modifier = Modifier.width(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(annotated(block.inlines, linkColor, codeBg, personLink(null)), style = MaterialTheme.typography.bodyLarge)
+                    Text(annotated(block.inlines, linkColor, codeBg, personLink(null), openLink), style = MaterialTheme.typography.bodyLarge)
                 }
                 is Block.Task -> Row(
                     Modifier.padding(start = (block.indent * 16).dp),
@@ -96,7 +123,7 @@ fun MarkdownView(
                         )
                     }
                     Text(
-                        annotated(block.inlines, linkColor, codeBg, personLink(block.line)),
+                        annotated(block.inlines, linkColor, codeBg, personLink(block.line), openLink),
                         style = MaterialTheme.typography.bodyLarge,
                         textDecoration = if (block.checked) TextDecoration.LineThrough else null,
                         color = if (block.checked) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
@@ -115,7 +142,7 @@ fun MarkdownView(
                 is Block.Quote -> Row {
                     Box(Modifier.width(3.dp).size(3.dp, 22.dp).background(MaterialTheme.colorScheme.outlineVariant))
                     Text(
-                        annotated(block.inlines, linkColor, codeBg, personLink(null)),
+                        annotated(block.inlines, linkColor, codeBg, personLink(null), openLink),
                         style = MaterialTheme.typography.bodyLarge,
                         fontStyle = FontStyle.Italic,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -134,8 +161,8 @@ fun MarkdownView(
     }
 }
 
-/** [person] — метка человека по имени из «[[Имя]]»: null — показать текст как набран. */
-private fun annotated(inlines: List<Inline>, linkColor: Color, codeBg: Color, person: (String) -> LinkAnnotation?): AnnotatedString =
+/** [person] — метка человека по имени из «[[Имя]]»: null — показать текст как набран. [openLink] — открыть адрес ссылки. */
+private fun annotated(inlines: List<Inline>, linkColor: Color, codeBg: Color, person: (String) -> LinkAnnotation?, openLink: (String) -> Unit): AnnotatedString =
     buildAnnotatedString {
         for (i in inlines) {
             when (i) {
@@ -145,9 +172,10 @@ private fun annotated(inlines: List<Inline>, linkColor: Color, codeBg: Color, pe
                 is Inline.BoldItalic -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic)) { append(i.text) }
                 is Inline.Strike -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { append(i.text) }
                 is Inline.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBg)) { append(i.text) }
-                is Inline.Link -> withLink(
-                    LinkAnnotation.Url(i.url, TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))),
-                ) { append(i.text) }
+                // Слушатель свой: ссылка без него уходит в системный обработчик, и `file://` там роняет окно.
+                is Inline.Link -> safeLinkUrl(i.url)?.let { url ->
+                    withLink(LinkAnnotation.Clickable("link:$url", TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))) { openLink(url) }) { append(i.text) }
+                } ?: append(i.text)
                 is Inline.Mention -> person(i.text)?.let { withLink(it) { append("👤 " + i.text) } } ?: append("[[${i.text}]]")
             }
         }

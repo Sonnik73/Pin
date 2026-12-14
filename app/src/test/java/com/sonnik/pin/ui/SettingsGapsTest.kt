@@ -1,0 +1,109 @@
+package com.sonnik.pin.ui
+
+import android.Manifest
+import android.provider.Settings
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.rules.ActivityScenarioRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.sonnik.pin.PinApp
+import com.sonnik.pin.data.SettingsEntity
+import com.sonnik.pin.engine.ChangelogEntry
+import com.sonnik.pin.engine.Feature
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * Настройки: при выключенной функции «Google Диск по сети» оставшееся подключение всё равно можно закрыть; после отказа
+ * в календаре есть путь в настройки приложения; пустой журнал выпусков объясняет себя и не падает на повторе версии.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34], qualifiers = "ru-w400dp-h860dp-xxhdpi")
+class SettingsGapsTest {
+    @get:Rule
+    val compose: AndroidComposeTestRule<ActivityScenarioRule<QuickAddActivity>, QuickAddActivity> = createAndroidComposeRule()
+
+    private val app: PinApp = ApplicationProvider.getApplicationContext()
+
+    @Before
+    fun noPhoneCalendar() {
+        shadowOf(app).denyPermissions(Manifest.permission.READ_CALENDAR)
+    }
+
+    private fun show(content: @Composable () -> Unit) {
+        compose.runOnUiThread {
+            compose.activity.setContent { PinTheme { content() } }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun settings(syncEnabled: Boolean = false, onDriveDisconnect: () -> Unit = {}) = @Composable {
+        SettingsScreen(
+            SettingsEntity(syncEnabled = syncEnabled),
+            onDayBoundary = {}, onChange = {}, onHolidays = {}, onExport = {}, onImport = {}, onDriveConnected = {},
+            onDriveDisconnect = onDriveDisconnect, onSyncNow = {}, onMessage = {}, onChangelog = {}, onClose = {},
+        )
+    }
+
+    @Test
+    fun `Диск выключен в «Функциях», а подключение осталось — его можно отключить`() {
+        var disconnected = 0
+        show { CompositionLocalProvider(LocalDisabledFeatures provides setOf(Feature.DRIVE_NETWORK)) { settings(syncEnabled = true, onDriveDisconnect = { disconnected++ })() } }
+        // Раньше раздел скрывался целиком — вместе с «Отключить»: закрыть подключение из интерфейса было нельзя.
+        compose.onAllNodesWithText("Подключить Google Диск").assertCountEquals(0)
+        compose.onNodeWithText("Отключить Google Диск").performScrollTo().assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        assertEquals(1, disconnected)
+    }
+
+    @Test
+    fun `после отказа в календаре — ссылка в настройки приложения`() {
+        show { settings()() }
+        compose.onNodeWithText("Календарь телефона").performScrollTo().performClick()
+        compose.waitForIdle()
+        val row = compose.onNodeWithText("Доступ к календарю запрещён")
+        row.performScrollTo().assertIsDisplayed()
+        row.performClick()
+        compose.waitForIdle()
+        val opened = shadowOf(app).nextStartedActivity
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, opened?.action)
+        assertEquals("package:com.sonnik.pin", opened?.data.toString())
+    }
+
+    @Test
+    fun `пустой журнал выпусков объясняет себя`() {
+        show { ChangelogScreen(onClose = {}, loaded = emptyList()) }
+        compose.onNodeWithText("История версий недоступна", substring = true).assertIsDisplayed()
+        compose.onAllNodesWithText("Версия", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `повтор версии в журнале не роняет список`() {
+        // Ключом была версия: вторая «1.0» падала на дубликате ключа.
+        show { ChangelogScreen(onClose = {}, loaded = listOf(ChangelogEntry("1.0", listOf("Первое")), ChangelogEntry("1.0", listOf("Второе")))) }
+        compose.onAllNodesWithText("Версия 1.0").assertCountEquals(2)
+        compose.onNodeWithText("Второе").assertIsDisplayed()
+    }
+
+    @Test
+    fun `имя файла документов недоступно — запасное имя, без исключения`() {
+        // Так бывает у облачного провайдера: запрос ничего не вернул. Вызов блокирующий — его зовут только с IO.
+        assertEquals("Pin.zip", documentName(app, "content://no.such.provider/document/x"))
+        assertEquals("Pin.zip", documentName(app, "file:///нет-такого.zip"))
+    }
+}

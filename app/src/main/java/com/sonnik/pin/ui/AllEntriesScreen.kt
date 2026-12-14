@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,8 +85,8 @@ fun AllEntriesScreen(
     onReopen: (String) -> Unit = {},
     onToggle: (String, Boolean) -> Unit = { _, _ -> },
     onBodyChange: (String, String) -> Unit = { _, _ -> },
-    /** Свайп влево — на завтра. */
-    onTomorrow: (String) -> Unit = {},
+    /** Свайп влево — на завтра; null — свайп выключен. */
+    onTomorrow: ((String) -> Unit)? = null,
     /** «Не получилось выполнить» — у задач на сегодня и раньше. */
     onFail: (String) -> Unit = {},
     /** Хост плашек («Выполнено · Отменить» после отметки в строке) — общий с «Сегодня». */
@@ -109,6 +110,15 @@ fun AllEntriesScreen(
         Search.filter(all, filter, ui.today) { ui.entries[it]?.rollovers ?: 0 }
             .let { found -> if (list == null) found else found.filter { ui.entries[it.id]?.listId == list } }
     }
+    // После отметки список ещё мгновение показывает данные, какие были на нажатии ([ListHold]): строку с галочкой видно
+    // (в плоском списке она никуда не уезжает — без задержки галочка мигнула бы и снялась у периодической, вставшей на следующий повтор).
+    // Сама отметка уходит в базу сразу.
+    val hold = remember { ListHold() }
+    val requestHold = remember { { hold.hold() } }
+    val (shown, shownUi) = hold.settled(results to ui)
+    // Сброс возвращает к тому, с чем экран открыли: в архиве это «Выполнено», в поиске — «Все»; кнопка нужна, лишь когда
+    // что-то от этого отличается (в архиве фильтр состояния неявный — иначе «Сбросить» стоял там сразу и ничего не делал).
+    val resettable = query.isNotEmpty() || type != null || tag != null || important || list != null || state != initialState
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val fail = failWithConfirm(onFail)
@@ -117,11 +127,12 @@ fun AllEntriesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (initialState == SearchState.DONE) "Архив выполненных" else "Все записи") },
+                // Заголовок — по тому, что показано: «Сбросить» или чип состояния уводили из архива во «Все записи», а заголовок оставался прежним.
+                title = { Text(if (state == SearchState.DONE) "Архив выполненных" else "Все записи") },
                 navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
                 actions = {
-                    if (!filter.isEmpty || list != null) {
-                        TextButton(onClick = { query = ""; type = null; tag = null; important = false; state = SearchState.ALL; list = null }) {
+                    if (resettable) {
+                        TextButton(onClick = { query = ""; type = null; tag = null; important = false; state = initialState; list = null }) {
                             Text("Сбросить")
                         }
                     }
@@ -130,6 +141,7 @@ fun AllEntriesScreen(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
+            CompositionLocalProvider(LocalRowHold provides requestHold) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
             item(key = "search") {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -176,14 +188,14 @@ fun AllEntriesScreen(
                         }
                     }
                     Text(
-                        "Найдено: ${results.size}",
+                        "Найдено: ${shown.size}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }
-            if (results.isEmpty()) {
+            if (shown.isEmpty()) {
                 item(key = "empty") {
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                         androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -193,8 +205,8 @@ fun AllEntriesScreen(
                     }
                 }
             }
-            items(results, key = { it.id }) { item ->
-                val entry = ui.entries[item.id] ?: return@items
+            items(shown, key = { it.id }) { item ->
+                val entry = shownUi.entries[item.id] ?: return@items
                 val task = taskRowOf(entry)
                 if (task != null) {
                     // Открытая или выполненная задача — той же строкой, что на «Сегодня»: галочка (у выполненной возвращает
@@ -202,7 +214,7 @@ fun AllEntriesScreen(
                     // не разделён по дням (у записи без дня строка его не покажет). Без дня написано «без даты».
                     TaskLine(
                         task,
-                        ui,
+                        shownUi,
                         showDay = true,
                         modifier = Modifier.animateItem(),
                         onOpen = onOpen,
@@ -212,18 +224,19 @@ fun AllEntriesScreen(
                         onFail = fail,
                         notes = buildList {
                             if (entry.dueDay == null) add("без даты")
-                            if (task.status == TaskStatus.DONE) entry.completedDay?.let { add("выполнено " + RuText.relativeDay(it, ui.today)) }
+                            if (task.status == TaskStatus.DONE) entry.completedDay?.let { add("выполнено " + RuText.relativeDay(it, shownUi.today)) }
                         },
                     )
                 } else {
                     // Закрытой как «не получилось» — путь назад: снова в работе на сегодня.
                     EntryResultRow(
                         entry,
-                        ui,
+                        shownUi,
                         onClick = { onOpen(item.id) },
                         onReopen = if (entry.entryStatus == TaskStatus.FAILED) ({ onReopen(entry.id) }) else null,
                     )
                 }
+            }
             }
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))

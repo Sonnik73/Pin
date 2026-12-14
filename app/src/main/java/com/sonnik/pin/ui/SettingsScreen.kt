@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -63,6 +64,8 @@ import com.sonnik.pin.BuildConfigInfo
 import com.sonnik.pin.data.SettingsEntity
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.notify.Notifier
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,9 +110,12 @@ fun SettingsScreen(
     val canNotify = remember(resumes) { Notifier.canNotify(context) }
     val exactAlarms = remember(resumes) { canExactAlarms(context) }
     var phoneCalendar by remember(resumes) { mutableStateOf(PhoneCalendar.isOn(context)) }
+    // Доступ запрашивали, а его нет: после «Больше не спрашивать» повторный запрос молча ничего не делает — остаётся настройки приложения.
+    var calendarDenied by rememberSaveable { mutableStateOf(false) }
     val calendarPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         PhoneCalendar.setEnabled(context, granted)
         phoneCalendar = granted
+        calendarDenied = !granted
         if (!granted) onMessage("Без доступа к календарю события телефона не показать.")
     }
 
@@ -160,10 +166,22 @@ fun SettingsScreen(
                         PhoneCalendar.setEnabled(context, true)
                         phoneCalendar = true
                     } else {
+                        // Отмечаем до запроса: система после «Больше не спрашивать» окно не показывает, и ответ может не прийти вовсе.
+                        calendarDenied = true
                         calendarPermission.launch(android.Manifest.permission.READ_CALENDAR)
                     }
                 },
             )
+            if (!phoneCalendar && calendarDenied) {
+                SettingRow(
+                    title = "Доступ к календарю запрещён",
+                    subtitle = "Разрешить чтение календаря в настройках приложения — «Разрешения»",
+                    warning = true,
+                    onClick = {
+                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+                    },
+                )
+            }
 
             SettingRow(
                 title = "Праздники",
@@ -288,6 +306,13 @@ fun SettingsScreen(
                     onClick = { connectDrive(context, signIn, onDriveConnected, onMessage) },
                 )
             }
+            } else if (settings.syncEnabled) {
+                // Сеть для Диска выключена в «Функциях», а подключение осталось: закрыть его можно только здесь.
+                SettingRow(
+                    title = "Отключить Google Диск",
+                    subtitle = "Функция «Google Диск по сети» выключена — синхронизация не идёт",
+                    onClick = onDriveDisconnect,
+                )
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -386,12 +411,8 @@ private fun FileSyncSection(onMessage: (String) -> Unit) {
             onClick = { open.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
         )
     } else {
-        val name = remember(state.uri) {
-            runCatching {
-                context.contentResolver.query(Uri.parse(state.uri), arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-            }.getOrNull() ?: "Pin.zip"
-        }
+        // Запрос к провайдеру документа (облако отвечает небыстро) — вне главного потока: экран рисуется сразу, имя придёт позже.
+        val name by produceState("Pin.zip", state.uri) { value = withContext(Dispatchers.IO) { state.uri?.let { documentName(context, it) } ?: "Pin.zip" } }
         val status = when {
             state.error != null -> "Ошибка: ${state.error}"
             state.lastAt == 0L -> "Подключён: $name"
@@ -410,6 +431,15 @@ private fun FileSyncSection(onMessage: (String) -> Unit) {
             })
         }
         SettingRow(title = "Отключить файл", subtitle = "Сам файл на Диске останется", onClick = { FileSyncWorker.detach(context) })
+        if (state.repaired) {
+            // Общий файл не читался и заменён данными этого телефона: на другом устройстве могли остаться правки, которых
+            // больше нет, — предупреждение остаётся, пока его не подтвердят.
+            SettingRow(
+                title = "Общий файл оказался испорчен и был заменён данными этого телефона. Проверьте на другом устройстве, что всё на месте.",
+                warning = true,
+            )
+            SettingRow(title = "Понятно", onClick = { FileSyncWorker.acknowledgeRepair(context) })
+        }
     }
 }
 
@@ -436,6 +466,13 @@ private fun connectDrive(
         .addOnFailureListener { onMessage("Вход не удался: " + DriveAuth.describe(it)) }
 }
 
+/** Имя подключённого файла по адресу документа; провайдер не ответил — «Pin.zip». Блокирующий вызов — только вне главного потока. */
+internal fun documentName(context: Context, uri: String): String =
+    runCatching {
+        context.contentResolver.query(Uri.parse(uri), arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Pin.zip"
+
 private fun Context.findActivity(): Activity? {
     var c: Context? = this
     while (c is ContextWrapper) {
@@ -459,7 +496,7 @@ private fun Section(title: String) {
 }
 
 @Composable
-private fun SettingRow(title: String, subtitle: String, warning: Boolean = false, onClick: (() -> Unit)? = null) {
+private fun SettingRow(title: String, subtitle: String = "", warning: Boolean = false, onClick: (() -> Unit)? = null) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -467,7 +504,7 @@ private fun SettingRow(title: String, subtitle: String, warning: Boolean = false
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
         Text(title, color = if (warning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -495,7 +532,8 @@ fun DayBoundaryDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit
         onDismissRequest = onDismiss,
         title = { Text("Граница дня") },
         text = {
-            Column {
+            // На маленьком экране с крупным шрифтом варианты не лезут в окно — список прокручивается, последний доступен.
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     "Во сколько начинается новый день. Невыполненное переезжает на завтра в это время, " +
                         "а отмеченное ночью до границы засчитывается вчерашнему дню.",

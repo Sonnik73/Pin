@@ -45,7 +45,7 @@ class PinProvider : ContentProvider() {
                     val today = repo.logicalDay().today()
                     val to = uri.longParam(Tasks.PARAM_TO) ?: today
                     val from = uri.longParam(Tasks.PARAM_FROM) ?: (to - Tasks.DEFAULT_PERIOD_DAYS + 1)
-                    val stats = if (from > to || to - from > MAX_DAYS) emptyList() else repo.dayStats(from, to)
+                    val stats = if (!rangeOk(from, to)) emptyList() else repo.dayStats(from, to)
                     rows(Tasks.DayStats.COLUMNS, projection) {
                         stats.forEach { d ->
                             add(
@@ -66,7 +66,7 @@ class PinProvider : ContentProvider() {
                     val today = repo.logicalDay().today()
                     val to = uri.longParam(Tasks.PARAM_TO) ?: today
                     val from = uri.longParam(Tasks.PARAM_FROM) ?: (to - Tasks.DEFAULT_PERIOD_DAYS + 1)
-                    val days = if (from > to || to - from > MAX_DAYS) emptyList() else repo.habitDays(from, to)
+                    val days = if (!rangeOk(from, to)) emptyList() else repo.habitDays(from, to)
                     rows(Tasks.Habits.COLUMNS, projection) {
                         days.forEach { (day, done, scheduled) ->
                             add(mapOf(Tasks.Habits.DAY to day, Tasks.Habits.DONE to done, Tasks.Habits.SCHEDULED to scheduled))
@@ -77,7 +77,7 @@ class PinProvider : ContentProvider() {
                     val today = repo.logicalDay().today()
                     val to = uri.longParam(Tasks.PARAM_TO) ?: today
                     val from = uri.longParam(Tasks.PARAM_FROM) ?: (to - Tasks.DEFAULT_PERIOD_DAYS + 1)
-                    val days = if (from > to || to - from > MAX_DAYS) emptyList() else repo.focusDays(from, to)
+                    val days = if (!rangeOk(from, to)) emptyList() else repo.focusDays(from, to)
                     rows(Tasks.Focus.COLUMNS, projection) {
                         days.forEach { (day, minutes, sessions) ->
                             add(mapOf(Tasks.Focus.DAY to day, Tasks.Focus.MINUTES to minutes, Tasks.Focus.SESSIONS to sessions))
@@ -135,6 +135,9 @@ class PinProvider : ContentProvider() {
         private const val DAY_MS = 24L * 60 * 60 * 1000
         /** Больше двух лет за раз не отдаём — защита от случайно огромного запроса. */
         private const val MAX_DAYS = 800L
+
+        /** Разность не должна переполняться: `Long.MAX_VALUE - Long.MIN_VALUE` даёт −1 и проходила прежнюю проверку — запрос шёл по диапазону длиной 2⁶⁴. */
+        fun rangeOk(from: Long, to: Long): Boolean = from in 0..to && to - from <= MAX_DAYS
 
         /** Сообщить читателям, что данные изменились. */
         fun notifyChanged(context: Context) {

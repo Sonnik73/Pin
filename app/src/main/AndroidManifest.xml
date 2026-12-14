@@ -41,9 +41,12 @@
          из этого приложения в настройках — установщик сам туда направит. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- allowBackup: база, настройки и журнал копируются, а скачанный APK обновления и вложения — нет (правила в res/xml). -->
     <application
         android:name=".PinApp"
         android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -257,9 +260,11 @@
             android:name=".focus.FocusReceiver"
             android:exported="false" />
 
+        <!-- Будильники после перезагрузки, обновления и смены времени. Системные сообщения доходят и неэкспортированному
+             приёмнику, а явное намерение от другого приложения — нет (действия сверяются и в коде). -->
         <receiver
             android:name=".notify.RescheduleReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

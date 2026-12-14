@@ -47,12 +47,12 @@ fun loadChangelog(context: Context): List<ChangelogEntry> {
     return runCatching { context.assets.open(file).bufferedReader().use { Changelog.parse(it.readText()) } }.getOrDefault(emptyList())
 }
 
-/** История версий: что менялось в каждом выпуске. */
+/** История версий: что менялось в каждом выпуске. [loaded] — готовый журнал (иначе читается из assets); для проверок. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChangelogScreen(onClose: () -> Unit) {
+fun ChangelogScreen(loaded: List<ChangelogEntry>? = null, onClose: () -> Unit) {
     val context = LocalContext.current
-    val entries = remember { loadChangelog(context) }
+    val entries = loaded ?: remember { loadChangelog(context) }
     val current = remember { BuildConfigInfo.versionName(context) }
     BackHandler(onBack = onClose)
     Scaffold(
@@ -68,7 +68,18 @@ fun ChangelogScreen(onClose: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(entries, key = { it.version }) { entry ->
+            if (entries.isEmpty()) {
+                // Журнал не прочитался (ресурса нет или он пуст) — объяснение вместо пустого экрана.
+                item {
+                    Text(
+                        "История версий недоступна: журнал выпусков не прочитался.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            // Без ключа по версии: повтор версии в журнале ронял бы список, позиция — устойчивый ключ.
+            items(entries) { entry ->
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     shape = RoundedCornerShape(16.dp),

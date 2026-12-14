@@ -13,14 +13,15 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.sonnik.pin.MainActivity
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.engine.Relation
 import org.junit.Assert.assertEquals
@@ -32,12 +33,16 @@ import org.robolectric.annotation.Config
 /**
  * Окна выбора людей без самого окна: карточку кладём прямо на экран и нажимаем кнопки. Окно с полем ввода Robolectric
  * не даёт успокоиться, поэтому содержимое вынесено из окна ([PeoplePickerCard], [PersonPickerCard]).
+ *
+ * Экран — лёгкое окно [QuickAddActivity], а не главное: у главного окна есть модель, которая при старте работает с базой
+ * в корутинах; после теста отменённая корутина всё же начинала транзакцию уже в следующем тесте, с другой базой
+ * Robolectric («Illegal connection pointer» падал на ни в чём не виноватом следующем экранном тесте).
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "ru-w400dp-h860dp-xxhdpi")
 class PeoplePickerTest {
     @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    val compose: AndroidComposeTestRule<ActivityScenarioRule<QuickAddActivity>, QuickAddActivity> = createAndroidComposeRule()
 
     private fun person(id: String, name: String) = PersonEntity(id, name, Relation.OTHER.name, createdAt = 0, updatedAt = 0)
 

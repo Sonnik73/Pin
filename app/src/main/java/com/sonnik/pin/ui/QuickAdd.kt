@@ -71,7 +71,7 @@ import com.sonnik.pin.engine.RuText
 import kotlinx.coroutines.launch
 
 /** Подсветка распознанного в поле: дата/время/«!» — акцентом, теги и список — вторым акцентом. */
-private class QuickAddHighlight(marks: List<com.sonnik.pin.engine.QuickAdd.QuickMark>, accent: androidx.compose.ui.graphics.Color, second: androidx.compose.ui.graphics.Color) :
+internal class QuickAddHighlight(marks: List<com.sonnik.pin.engine.QuickAdd.QuickMark>, accent: androidx.compose.ui.graphics.Color, second: androidx.compose.ui.graphics.Color) :
     VisualTransformation {
     private val spans = marks.map { m ->
         Triple(
@@ -87,7 +87,12 @@ private class QuickAddHighlight(marks: List<com.sonnik.pin.engine.QuickAdd.Quick
     override fun filter(text: AnnotatedString): TransformedText = TransformedText(
         buildAnnotatedString {
             append(text.text)
-            spans.forEach { (start, end, style) -> addStyle(style, start, end.coerceAtMost(text.length)) }
+            // Диапазоны — индексы той строки, по которой их считали. Выйдя за её конец, обрезаются; перевёрнутые пропускаются.
+            spans.forEach { (start, end, style) ->
+                val from = start.coerceIn(0, text.length)
+                val to = end.coerceIn(from, text.length)
+                if (to > from) addStyle(style, from, to)
+            }
         },
         OffsetMapping.Identity,
     )
@@ -158,10 +163,13 @@ fun QuickAddField(
             priority = overrides.priority ?: p.priority,
         )
     }
-    var pickDate by remember { mutableStateOf(false) }
-    var pickTime by remember { mutableStateOf(false) }
+    // Диалоги даты и времени переживают поворот — как текст в поле и состояние диалогов редактора.
+    var pickDate by rememberSaveable { mutableStateOf(false) }
+    var pickTime by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    val highlight = remember(parsed, colors.primary, colors.tertiary) {
+    // Ключ — сама строка: разные строки разбираются в одинаковый черновик (пробелы схлопываются, регистр не важен),
+    // а подсветка — индексы именно той строки, что в поле. По старому тексту выходил сдвиг, а то и перевёрнутый диапазон.
+    val highlight = remember(text, parsed, colors.primary, colors.tertiary) {
         parsed?.let { QuickAddHighlight(QuickAdd.marks(text, it), colors.primary, colors.tertiary) } ?: VisualTransformation.None
     }
     val focus = remember { FocusRequester() }
@@ -194,7 +202,8 @@ fun QuickAddField(
                     }
                     // «важная» выключается тапом, «+ важно» — включает; правка сбрасывается к тому, что в строке.
                     if (draft.priority == com.sonnik.pin.engine.Priority.HIGH) {
-                        AttrChip("важная", active = true, onClick = { overrides = overrides.copy(priority = parsed.priority) })
+                        // Явное «не важная»: «то, что в строке» при «!» в строке — та же важность, чип бы не снимался.
+                        AttrChip("важная", active = true, onClick = { overrides = overrides.copy(priority = com.sonnik.pin.engine.Priority.NORMAL) })
                     } else {
                         AttrChip("+ важно", onClick = { overrides = overrides.copy(priority = com.sonnik.pin.engine.Priority.HIGH) })
                     }
@@ -230,7 +239,8 @@ fun QuickAddField(
     )
 
     if (pickDate && draft != null) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = draft.day * DAY_MILLIS)
+        // День мог прийти из строки («через 999 месяцев») или с синхронизацией — год выбирается и за пределами 1900–2100.
+        val state = rememberDatePickerState(initialSelectedDateMillis = draft.day * DAY_MILLIS, yearRange = pickerYearRange(draft.day))
         DatePickerDialog(
             onDismissRequest = { pickDate = false },
             confirmButton = {

@@ -61,17 +61,32 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 }
 
-/** После перезагрузки, обновления и смены времени будильник надо поставить заново. */
+/**
+ * После перезагрузки, обновления и смены времени будильник надо поставить заново. Приёмник получает системные
+ * широковещательные сообщения; чужое действие (явным намерением прислал кто угодно) не исполняется.
+ */
 class RescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action !in ACTIONS) return
         val app = context.applicationContext as PinApp
         val pending = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
             try {
                 Notifier.deliver(context, app.repository)
+                // Фокус-таймер: будильник конца фазы очищается при перезагрузке и замене пакета, а при переводе часов сдвигается.
+                if (app.focus.restore()) com.sonnik.pin.focus.FocusReceiver.notifyBreak(context)
             } finally {
                 pending.finish()
             }
         }
+    }
+
+    companion object {
+        private val ACTIONS = setOf(
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+        )
     }
 }

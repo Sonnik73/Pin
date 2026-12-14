@@ -76,6 +76,18 @@ class PinApp : Application() {
         }
         // При старте — значок под текущую палитру (после установки или первого выбора темы).
         scope.launch { runCatching { com.sonnik.pin.ui.LauncherIcon.apply(this@PinApp, themeSettings.palette.value) } }
+        // Тема «как в системе»: день сменился ночью или наоборот — виджеты перекрашиваются. Их цвета зашиты числами
+        // при отрисовке, системные ресурсы `values-night` виджет не пересчитывают. (При старте процесса виджеты рисует
+        // первый пересчёт выше — сохранённый флаг ночи не нужен.)
+        val night = com.sonnik.pin.widget.NightModeTracker {
+            if (themeSettings.mode.value == com.sonnik.pin.ui.ThemeMode.SYSTEM) changes.trySend(Unit)
+        }
+        night.update(resources.configuration.uiMode)
+        @Suppress("DEPRECATION")
+        registerComponentCallbacks(night)
+        // Фокус-таймер: после перезагрузки, обновления или принудительной остановки будильник конца фазы и постоянное
+        // уведомление ставятся заново, а кончившаяся без приложения фаза закрывается. Синхронно — раньше любого приёмника.
+        runCatching { if (focus.restore()) com.sonnik.pin.focus.FocusReceiver.notifyBreak(this) }
         // В юнит-тестах WorkManager может быть не инициализирован — расписание там не нужно.
         runCatching { RolloverWorker.schedule(this) }
         scope.launch { runCatching { if (repository.settings().syncEnabled) SyncWorker.schedule(this@PinApp) } }

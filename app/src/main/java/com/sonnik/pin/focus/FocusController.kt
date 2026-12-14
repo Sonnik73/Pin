@@ -11,8 +11,6 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.sonnik.pin.EXTRA_SCREEN
-import com.sonnik.pin.MainActivity
 import com.sonnik.pin.PinApp
 import com.sonnik.pin.R
 import com.sonnik.pin.engine.Focus
@@ -21,6 +19,7 @@ import com.sonnik.pin.engine.FocusState
 import com.sonnik.pin.notify.Notifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +34,9 @@ class FocusController(private val context: Context) {
     private val _state = MutableStateFlow(load())
     val state: StateFlow<FocusState?> = _state.asStateFlow()
 
+    /** Задача последнего рабочего отрезка: после перерыва состояние уже пусто, а «Ещё 25 минут» продолжает ту же задачу. */
+    internal val lastTask: String? get() = prefs.getString("lastTask", null)
+
     private fun load(): FocusState? {
         val phase = prefs.getString("phase", null)?.let { p -> FocusPhase.entries.firstOrNull { it.name == p } } ?: return null
         return FocusState(phase, prefs.getLong("started", 0), prefs.getLong("ends", 0), prefs.getInt("round", 0), prefs.getString("task", null))
@@ -43,7 +45,10 @@ class FocusController(private val context: Context) {
     private fun save(s: FocusState?) {
         prefs.edit().apply {
             if (s == null) {
+                // «lastTask» переживает снятое состояние: «Ещё 25 минут» после перерыва продолжает ту же задачу.
+                val keep = lastTask
                 clear()
+                putString("lastTask", keep)
             } else {
                 putString("phase", s.phase.name).putLong("started", s.startedAt).putLong("ends", s.endsAt)
                     .putInt("round", s.round).putString("task", s.taskId)
@@ -56,34 +61,71 @@ class FocusController(private val context: Context) {
 
     fun start(taskId: String?) {
         val round = _state.value?.round ?: 0
+        prefs.edit().putString("lastTask", taskId).apply()
         save(Focus.start(System.currentTimeMillis(), taskId, round))
     }
 
-    /** Остановить: отработанные минуты рабочей фазы засчитываются. */
-    fun stop() {
-        val s = _state.value ?: return
-        log(s, Focus.finish(s, System.currentTimeMillis()).workedMinutes)
+    /** Остановить: отработанные минуты рабочей фазы засчитываются. Возвращает запись минут в журнал — её ждёт [FocusReceiver]. */
+    fun stop(): Job? {
+        val s = _state.value ?: return null
+        val logged = log(s, Focus.finish(s, System.currentTimeMillis()).workedMinutes)
         save(null)
+        return logged
     }
 
-    /** Будильник конца фазы. */
-    fun onPhaseEnd() {
-        val s = _state.value ?: return
+    /**
+     * Будильник конца фазы. Возвращает запись минут в журнал (null — писать нечего): будильник мог разбудить убитый процесс,
+     * и запись нельзя оставлять на потом — процесс умрёт вместе с приёмником.
+     */
+    fun onPhaseEnd(): Job? {
+        val s = _state.value ?: return null
         val now = System.currentTimeMillis()
         if (now + 1_000 < s.endsAt) {
             scheduleAlarm(s.endsAt)
-            return
+            return null
         }
-        val step = Focus.finish(s, now)
-        log(s, step.workedMinutes)
-        save(step.next)
-        if (step.next == null) showFinished()
+        return endPhase(s, now, alert = true)
     }
 
-    private fun log(s: FocusState, minutes: Int) {
-        if (s.phase != FocusPhase.WORK || minutes <= 0) return
+    /** Фаза, кончившаяся ([now] не раньше её конца), закрывается: минуты работы — в журнал, дальше перерыв или конец серии. */
+    private fun endPhase(s: FocusState, now: Long, alert: Boolean): Job? {
+        val step = Focus.finish(s, now)
+        val logged = log(s, step.workedMinutes)
+        save(step.next)
+        if (step.next == null && alert) showFinished()
+        return logged
+    }
+
+    /**
+     * Будильники очищаются при перезагрузке и замене пакета, а при переводе часов конец фазы сдвигается. Пока состояние
+     * есть — будильник конца фазы ставится заново и возвращается постоянное уведомление. Фаза, кончившаяся без приложения
+     * (телефон перезагружали или выключали), закрывается — иначе таймер висел бы на «00:00» до ручной остановки.
+     *
+     * @return true — только что кончилась рабочая фаза: пора сигналить о перерыве ([FocusReceiver.notifyBreak]).
+     * Кончившуюся давно ([STALE_MS] и раньше) фазу закрывают молча: сигнал о перерыве через час ни к чему.
+     */
+    fun restore(now: Long = System.currentTimeMillis()): Boolean {
+        if (_state.value == null) return false
+        var workJustEnded = false
+        while (true) {
+            val s = _state.value ?: break
+            val ago = now - s.endsAt
+            if (ago < 1_000) break
+            val fresh = ago <= STALE_MS
+            if (s.phase == FocusPhase.WORK && fresh) workJustEnded = true
+            endPhase(s, now, alert = fresh)
+        }
+        _state.value?.let {
+            scheduleAlarm(it.endsAt)
+            showNotification(it)
+        }
+        return workJustEnded
+    }
+
+    private fun log(s: FocusState, minutes: Int): Job? {
+        if (s.phase != FocusPhase.WORK || minutes <= 0) return null
         val repo = (context.applicationContext as PinApp).repository
-        CoroutineScope(Dispatchers.Default).launch { repo.logFocus(s.taskId, minutes, s.startedAt) }
+        return CoroutineScope(Dispatchers.Default).launch { repo.logFocus(s.taskId, minutes, s.startedAt) }
     }
 
     private fun alarmIntent(): PendingIntent = PendingIntent.getBroadcast(
@@ -113,12 +155,12 @@ class FocusController(private val context: Context) {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    /** Открыть экран фокуса — тем же компонентом, что запускает рабочий стол: в открытое окно, а не во второй экземпляр. */
     private fun openFocus() = PendingIntent.getActivity(
         context,
         44,
-        Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra(EXTRA_SCREEN, "focus"),
+        com.sonnik.pin.ui.LauncherIcon.launchIntent(context, "focus")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -171,6 +213,8 @@ class FocusController(private val context: Context) {
         const val CHANNEL = "focus"
         const val CHANNEL_DONE = "focus_done"
         private const val NOTIFICATION_ID = 4
+        /** Фаза, кончившаяся раньше чем за столько, закрывается молча — сигнал о перерыве спустя часы ни к чему. */
+        internal const val STALE_MS = 10 * 60_000L
         const val ACTION_END = "com.sonnik.pin.focus.END"
         const val ACTION_STOP = "com.sonnik.pin.focus.STOP"
         const val ACTION_AGAIN = "com.sonnik.pin.focus.AGAIN"
@@ -192,32 +236,48 @@ class FocusController(private val context: Context) {
     }
 }
 
-/** Будильник конца фазы и кнопки уведомления. */
+/**
+ * Будильник конца фазы и кнопки уведомления. Минуты пишутся в журнал фоновой корутиной, поэтому приёмник держит процесс
+ * (`goAsync`) до конца записи: с выключенным экраном процесс могли убить сразу после `onReceive`, и отрезок терялся.
+ */
 class FocusReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val focus = (context.applicationContext as PinApp).focus
-        when (intent.action) {
-            FocusController.ACTION_END -> {
-                val before = focus.state.value?.phase
-                focus.onPhaseEnd()
-                // Конец работы — сигнал о перерыве.
-                if (before == FocusPhase.WORK) notifyBreak(context)
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                when (intent.action) {
+                    FocusController.ACTION_END -> {
+                        val before = focus.state.value?.phase
+                        val logged = focus.onPhaseEnd()
+                        // Конец работы — сигнал о перерыве.
+                        if (before == FocusPhase.WORK) notifyBreak(context)
+                        logged?.join()
+                    }
+                    FocusController.ACTION_STOP -> focus.stop()?.join()
+                    // После перерыва состояние пусто: задачу помнят отдельно — «Ещё 25 минут» продолжает ту же задачу.
+                    FocusController.ACTION_AGAIN -> focus.start(focus.state.value?.taskId ?: focus.lastTask)
+                    else -> {}
+                }
+            } finally {
+                pending.finish()
             }
-            FocusController.ACTION_STOP -> focus.stop()
-            FocusController.ACTION_AGAIN -> focus.start(focus.state.value?.taskId)
         }
     }
 
-    @SuppressLint("MissingPermission")
-    private fun notifyBreak(context: Context) {
-        if (!Notifier.canNotify(context)) return
-        val n = NotificationCompat.Builder(context, FocusController.CHANNEL_DONE)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Отрезок фокуса закончен")
-            .setContentText("Время перерыва")
-            .setTimeoutAfter(60_000)
-            .setAutoCancel(true)
-            .build()
-        runCatching { NotificationManagerCompat.from(context).notify(5, n) }
+    companion object {
+        /** «Отрезок фокуса закончен — время перерыва»: короткое, снимается само. */
+        @SuppressLint("MissingPermission")
+        fun notifyBreak(context: Context) {
+            if (!Notifier.canNotify(context)) return
+            val n = NotificationCompat.Builder(context, FocusController.CHANNEL_DONE)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Отрезок фокуса закончен")
+                .setContentText("Время перерыва")
+                .setTimeoutAfter(60_000)
+                .setAutoCancel(true)
+                .build()
+            runCatching { NotificationManagerCompat.from(context).notify(5, n) }
+        }
     }
 }

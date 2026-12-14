@@ -79,8 +79,11 @@ fun MomentsScreen(
     val all = remember(ui.entries) { ui.entries.values.filter { it.entryType == EntryType.MOMENT && it.momentDay != null } }
     val groups = remember(all) { Moments.groups(all.map { it.momentGroup }) }
     val colors = remember(all) { Moments.groupColors(all.map { it.momentGroup }) }
+    // Сохранённый фильтр мог остаться от группы, которой больше нет (последнюю запись удалили или перенесли в другую):
+    // тогда показываются все записи с отмеченным «Все», а не пустой список без единого отмеченного чипа.
+    val activeGroup = group?.takeIf { g -> groups.any { Moments.sameGroup(it, g) } }
     // Группа и поиск пересчитываются только при их смене, а не при каждой перерисовке экрана.
-    val inGroup = remember(all, group) { if (group == null) all else all.filter { Moments.sameGroup(it.momentGroup, group) } }
+    val inGroup = remember(all, activeGroup) { if (activeGroup == null) all else all.filter { Moments.sameGroup(it.momentGroup, activeGroup) } }
     val found = remember(inGroup, query) {
         inGroup.filter { Search.matchesAll(query, listOf(it.title, it.body, it.tagList.joinToString(" "), it.momentGroup)) }
             .sortedWith(compareByDescending<EntryEntity> { it.momentDay }.thenByDescending { it.createdAt })
@@ -123,11 +126,11 @@ fun MomentsScreen(
                 item(key = "groups") {
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         ChipRow {
-                            androidx.compose.material3.FilterChip(selected = group == null, onClick = { group = null }, label = { Text("Все") })
+                            androidx.compose.material3.FilterChip(selected = activeGroup == null, onClick = { group = null }, label = { Text("Все") })
                             groups.forEach { g ->
                                 androidx.compose.material3.FilterChip(
-                                    selected = Moments.sameGroup(group, g),
-                                    onClick = { group = if (Moments.sameGroup(group, g)) null else g },
+                                    selected = Moments.sameGroup(activeGroup, g),
+                                    onClick = { group = if (Moments.sameGroup(activeGroup, g)) null else g },
                                     label = { Text(g) },
                                     leadingIcon = { GroupDot(groupColor(g, colors)) },
                                 )
@@ -136,10 +139,10 @@ fun MomentsScreen(
                     }
                 }
             }
-            if (group != null && inGroup.isNotEmpty()) {
+            if (activeGroup != null && inGroup.isNotEmpty()) {
                 item(key = "summary") {
                     val s = Moments.summary(inGroup.map { Moments.Item(it.momentDay!!, it.momentEnd, it.momentOngoing) }, ui.today)
-                    val name = groups.firstOrNull { Moments.sameGroup(it, group) } ?: group!!
+                    val name = groups.firstOrNull { Moments.sameGroup(it, activeGroup) } ?: activeGroup!!
                     GroupSummaryCard(name, s, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), groupColor(name, colors))
                 }
             }
@@ -171,7 +174,7 @@ fun MomentsScreen(
             today = ui.today,
             allTags = ui.allTags,
             groups = groups,
-            newGroup = group,
+            newGroup = activeGroup,
             onSave = { title, body, day, end, tags, g, ongoing, remind ->
                 onSave(id.ifEmpty { null }, title, body, day, end, tags, g, ongoing, remind)
                 editing = null
@@ -299,8 +302,9 @@ private fun MomentDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
 
+    // Годы для выбора — обычный диапазон, расширенный, если дата записи выходит за него (иначе выбор даты падает на начальной дате).
     if (pickDay) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = day * DAY_MS)
+        val state = rememberDatePickerState(initialSelectedDateMillis = day * DAY_MS, yearRange = pickerYears(day))
         DatePickerDialog(
             onDismissRequest = { pickDay = false },
             confirmButton = {
@@ -314,7 +318,7 @@ private fun MomentDialog(
     }
 
     if (pickEnd) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = (end ?: day) * DAY_MS)
+        val state = rememberDatePickerState(initialSelectedDateMillis = (end ?: day) * DAY_MS, yearRange = pickerYears(end ?: day))
         DatePickerDialog(
             onDismissRequest = { pickEnd = false },
             confirmButton = {

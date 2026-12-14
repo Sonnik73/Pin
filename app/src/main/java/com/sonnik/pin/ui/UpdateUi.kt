@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -213,7 +215,7 @@ internal fun UpdateOfferContent(
                         color = colors.error,
                     )
                     UpdateDownloadState.Idle -> Text(
-                        "APK скачается с GitHub в фоне; при следующем входе в приложение откроется системный установщик. Все данные сохранятся.",
+                        "Файл скачается с GitHub по кнопке «Скачать». Установщик откроется по кнопке «Установить» или при следующем входе в приложение. Все данные сохранятся.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
@@ -229,15 +231,15 @@ internal fun UpdateOfferContent(
             }
         },
         dismissButton = {
-            Row {
-                TextButton(onClick = onSkip) { Text("Пропустить") }
-                if (download !is UpdateDownloadState.Downloading) TextButton(onClick = onLater) { Text("Позже") }
-            }
+            // Каждая кнопка — отдельный элемент строки кнопок: на узком экране они переносятся по одной.
+            TextButton(onClick = onSkip) { Text("Пропустить") }
+            if (download !is UpdateDownloadState.Downloading) TextButton(onClick = onLater) { Text("Позже") }
         },
     )
 }
 
 /** Содержимое окна обновлений в духе AlertDialog: значок, заголовок, текст, кнопки. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UpdatePanel(
     icon: @Composable () -> Unit,
@@ -256,10 +258,12 @@ fun UpdatePanel(
                 ) { title() }
             }
             Box(Modifier.fillMaxWidth()) { text() }
-            Row(
+            // Кнопки переносятся на следующую строку по одной: на узком экране (360 dp) три в строку не лезут, и главная
+            // («Установить») сжималась, подпись шла в две строки.
+            FlowRow(
                 Modifier.fillMaxWidth().padding(top = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 dismissButton()
                 confirmButton()

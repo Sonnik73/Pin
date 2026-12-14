@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.widget.RemoteViews
-import com.sonnik.pin.MainActivity
 import com.sonnik.pin.PinApp
 import com.sonnik.pin.R
 import com.sonnik.pin.data.PinRepository
@@ -154,10 +153,11 @@ class TodayWidget : AppWidgetProvider() {
             return views
         }
 
+        /** Открыть приложение тем же компонентом, что и рабочий стол (включённый алиас значка) — иначе вставал второй экземпляр окна. */
         private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
             context,
             1,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            com.sonnik.pin.ui.LauncherIcon.launchIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 

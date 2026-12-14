@@ -115,7 +115,7 @@ fun PlansScreen(
                                 Text(plan.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                                 val tags = plan.tagList.takeIf { it.isNotEmpty() }?.joinToString(" ") { "#$it" }
                                 // Первая строка описания — только пока оно свёрнуто и это не список.
-                                val firstLine = plan.body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(80)
+                                val firstLine = plan.body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.takeCodePoints(80)
                                     ?.takeIf { !expanded && Markdown.checklist(plan.body).second == 0 && !it.startsWith("- ") && !it.startsWith("* ") }
                                 val extra = listOfNotNull(firstLine, tags)
                                 if (extra.isNotEmpty()) {
@@ -166,6 +166,7 @@ private fun PlanDialog(
     var scopeText by rememberSaveable { mutableStateOf(plan?.planScope ?: "someday") }
     var taskDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var pickDay by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val scope = PlanScope.parse(scopeText)
     // Варианты горизонта: когда-нибудь, ближайшие 6 месяцев, этот и следующий год.
     val options = buildList<PlanScope> {
@@ -199,7 +200,7 @@ private fun PlanDialog(
                 MarkdownField(body = body, onChange = { body = it }, modifier = Modifier.fillMaxWidth())
                 if (plan != null) {
                     TextButton(onClick = { pickDay = true }) { Text("Превратить в задачу…") }
-                    TextButton(onClick = onDelete) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { confirmDelete = true }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
                 }
             }
         },
@@ -209,8 +210,22 @@ private fun PlanDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
 
+    // Удаление — с вопросом, как у момента, списка и человека: кнопка стоит рядом с «Превратить в задачу», а отмены у удаления нет.
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            // В вопросе — название плана как оно сохранено, а не то, что успели набрать в поле.
+            title = { Text("Удалить план «${plan?.title.orEmpty()}»?") },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Удалить", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+        )
+    }
+
     if (pickDay) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = PlanScope.suggestedDay(scope, today) * DAY_MS)
+        // Годы для выбора — обычный диапазон, расширенный, если предложенный день выходит за него (план «на 9999 год» из файла
+        // иначе ронял выбор даты).
+        val suggested = PlanScope.suggestedDay(scope, today)
+        val state = rememberDatePickerState(initialSelectedDateMillis = suggested * DAY_MS, yearRange = pickerYears(suggested))
         DatePickerDialog(
             onDismissRequest = { pickDay = false },
             confirmButton = {

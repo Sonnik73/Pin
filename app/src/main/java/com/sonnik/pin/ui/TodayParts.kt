@@ -143,16 +143,26 @@ fun SwipeTask(
     onTomorrow: (() -> Unit)?,
     content: @Composable () -> Unit,
 ) {
-    val state = androidx.compose.material3.rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
+    // Обработчики и [done] — через rememberUpdatedState, а состояние свайпа запоминается с одной и той же лямбой на все время
+    // строки: иначе после каждого изменения данных (новый снимок задачи) лямба другая, состояние пересоздаётся, и свайп,
+    // который тянули, встаёт на место посреди жеста.
+    val currentOnDone by androidx.compose.runtime.rememberUpdatedState(onDone)
+    val currentOnTomorrow by androidx.compose.runtime.rememberUpdatedState(onTomorrow)
+    val currentDone by androidx.compose.runtime.rememberUpdatedState(done)
+    val confirm = androidx.compose.runtime.remember {
+        { value: androidx.compose.material3.SwipeToDismissBoxValue ->
             when (value) {
-                androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd -> onDone?.invoke(!done)
-                androidx.compose.material3.SwipeToDismissBoxValue.EndToStart -> onTomorrow?.invoke()
+                androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd -> currentOnDone?.invoke(!currentDone)
+                androidx.compose.material3.SwipeToDismissBoxValue.EndToStart -> currentOnTomorrow?.invoke()
                 else -> {}
             }
             false // карточка не исчезает — её переложит обновление списка
-        },
-        positionalThreshold = { it * 0.35f },
+        }
+    }
+    val threshold = androidx.compose.runtime.remember { { it: Float -> it * 0.35f } }
+    val state = androidx.compose.material3.rememberSwipeToDismissBoxState(
+        confirmValueChange = confirm,
+        positionalThreshold = threshold,
     )
     androidx.compose.material3.SwipeToDismissBox(
         state = state,

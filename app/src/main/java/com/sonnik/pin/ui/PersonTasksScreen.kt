@@ -52,9 +52,14 @@ internal fun PersonStack(
                 if (shown != null) {
                     // Метка человека в строке ведёт другим списком здесь же, а не карточкой: карточка под списком осталась бы
                     // от прежнего человека — уже без недописанного. Своя метка ничего не открывает: его список и так открыт.
+                    // Человек уже в стопке (Аня → Борис → снова метка Ани) — возвращаемся к его слою, а не кладём второй:
+                    // иначе «назад» проходил бы тот же список дважды, а прокрутка нижнего слоя терялась.
                     // Самого открывателя держим через состояние: тогда lookup меняется только со сменой людей, и строки
                     // списка не перерисовываются из-за нового lookup при каждой перерисовке списка.
-                    val openOther by rememberUpdatedState { id: String -> if (id != shown) lists = open + id }
+                    val openOther by rememberUpdatedState { id: String ->
+                        val at = open.indexOf(id)
+                        lists = if (at >= 0) open.take(at + 1) else open + id
+                    }
                     val listed = remember(people) { people.opening { id -> openOther(id) } }
                     CompositionLocalProvider(LocalPeople provides listed) {
                         key(shown) { list(shown) { lists = open.dropLast(1) } }
@@ -80,8 +85,8 @@ internal fun PersonTasksScreen(
     onOpen: (String) -> Unit,
     onToggle: (String, Boolean) -> Unit,
     onBodyChange: (String, String) -> Unit = { _, _ -> },
-    /** Свайп влево — на завтра. */
-    onTomorrow: (String) -> Unit = {},
+    /** Свайп влево — на завтра; null — свайп выключен. */
+    onTomorrow: ((String) -> Unit)? = null,
     /** «Не получилось выполнить» — у задач на сегодня и раньше. */
     onFail: (String) -> Unit = {},
     /** Записи, прочитанные один раз на смену данных; без параметра список читает их сам. */

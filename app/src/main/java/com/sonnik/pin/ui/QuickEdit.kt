@@ -32,14 +32,17 @@ import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RuText
 
-/** Быстрая правка задачи — панель снизу: название, день, время, важность. «Развернуть» — полный редактор. */
+/**
+ * Быстрая правка задачи — панель снизу: название, день, время, важность. «Развернуть» — полный редактор: он начинает
+ * с набранного здесь ([onExpand] получает черновик), а не с сохранённой записи.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuickEditSheet(
     entry: EntryEntity,
     today: Long,
     onSave: (TaskDraft) -> Unit,
-    onExpand: () -> Unit,
+    onExpand: (TaskDraft) -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -49,28 +52,31 @@ fun QuickEditSheet(
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun QuickEditContent(entry: EntryEntity, today: Long, onSave: (TaskDraft) -> Unit, onExpand: () -> Unit) {
+fun QuickEditContent(entry: EntryEntity, today: Long, onSave: (TaskDraft) -> Unit, onExpand: (TaskDraft) -> Unit = {}) {
     var title by rememberSaveable(entry.id) { mutableStateOf(entry.title) }
     var day by rememberSaveable(entry.id) { mutableStateOf(entry.dueDay ?: today) }
     var time by rememberSaveable(entry.id) { mutableStateOf(entry.timeMinutes) }
     var important by rememberSaveable(entry.id) { mutableStateOf(entry.entryPriority == Priority.HIGH) }
     var pickTime by rememberSaveable { mutableStateOf(false) }
+
+    /** Весь черновик: панели не видно полей (описание, повтор, теги), но и их она не снимает с записи. */
+    fun draft() = TaskDraft(
+        title = title.trim(),
+        body = entry.body,
+        day = day,
+        timeMinutes = time,
+        // Важность переключается, «низкий» сохраняется, если его не трогали.
+        priority = if (important) Priority.HIGH else entry.entryPriority.takeIf { it != Priority.HIGH } ?: Priority.NORMAL,
+        tags = entry.tagList,
+        repeat = entry.rule,
+        listId = entry.listId,
+        personIds = entry.personIdList,
+        reminders = entry.reminderList,
+    )
+
     fun save() {
         if (title.isBlank()) return
-        onSave(
-            TaskDraft(
-                title = title.trim(),
-                body = entry.body,
-                day = day,
-                timeMinutes = time,
-                // Важность переключается, «низкий» сохраняется, если его не трогали.
-                priority = if (important) Priority.HIGH else entry.entryPriority.takeIf { it != Priority.HIGH } ?: Priority.NORMAL,
-                tags = entry.tagList,
-                listId = entry.listId,
-                personIds = entry.personIdList,
-                reminders = entry.reminderList,
-            ),
-        )
+        onSave(draft())
     }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(),
@@ -96,7 +102,7 @@ fun QuickEditContent(entry: EntryEntity, today: Long, onSave: (TaskDraft) -> Uni
             FilterChip(selected = important, onClick = { important = !important }, label = { Text(if (important) "❗ Важная" else "Важная") })
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onExpand) { Text("Развернуть ↗") }
+            TextButton(onClick = { onExpand(draft()) }) { Text("Развернуть ↗") }
             Text("", Modifier.weight(1f))
             Button(onClick = ::save, enabled = title.isNotBlank()) { Text("Сохранить") }
         }

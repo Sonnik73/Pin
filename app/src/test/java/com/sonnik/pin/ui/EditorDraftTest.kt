@@ -1,0 +1,191 @@
+package com.sonnik.pin.ui
+
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.ext.junit.rules.ActivityScenarioRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.TaskDraft
+import com.sonnik.pin.engine.RepeatRule
+import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.TaskStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.time.LocalDate
+
+/**
+ * Кнопки внизу редактора («Отметить выполненной», «Вернуть в невыполненные», «Фокус на задаче») сперва сохраняют
+ * набранное — раньше правки, сделанные в редакторе, пропадали вместе с экраном. У задачи без дня отметки нет:
+ * правила закрыть её не могут. «Развернуть» в панели быстрой правки передаёт набранное в полный редактор.
+ * Экран кладём прямо на лёгкое окно [QuickAddActivity], как [PeoplePickerTest]; данные не нужны. Главное окно не
+ * берём: его модель держит фоновые работы с базой, и они мешают следующему тесту.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34], qualifiers = "ru-w400dp-h860dp-xxhdpi")
+class EditorDraftTest {
+    @get:Rule
+    val compose: AndroidComposeTestRule<ActivityScenarioRule<QuickAddActivity>, QuickAddActivity> = createAndroidComposeRule()
+
+    private val today = 20_750L
+    private val day = today + 1L
+
+    /** Что редактор отправил наружу. */
+    private class Steps {
+        var toggled: Pair<TaskDraft?, Boolean>? = null
+        var focused: TaskDraft? = null
+        var closed = 0
+    }
+
+    private fun entry(dueDay: Long? = day, status: TaskStatus = TaskStatus.OPEN, rule: String? = null) = EntryEntity(
+        id = "1", type = if (rule == null) "ONE_TIME" else "RECURRING", title = "Старое название", dueDay = dueDay, originalDay = dueDay,
+        status = status.name, repeatRule = rule, repeatAnchor = if (rule == null) null else day, createdAt = 0, updatedAt = 0,
+    )
+
+    private fun show(content: @Composable () -> Unit) {
+        compose.runOnUiThread {
+            compose.activity.setContent { PinTheme { content() } }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun editor(e: EntryEntity?, steps: Steps, withFocus: Boolean = false, draft: TaskDraft? = null) {
+        show {
+            EditorScreen(
+                e, today, draft = draft,
+                onSave = {}, onDelete = {},
+                onSaveAndToggle = { draft, done -> steps.toggled = draft to done },
+                onClose = { steps.closed++ },
+                onFocus = if (withFocus) ({ draft -> steps.focused = draft }) else null,
+            )
+        }
+    }
+
+    private fun title() = compose.onNode(hasSetTextAction() and hasText("Что сделать"))
+
+    @Test
+    fun `«Отметить выполненной» сначала сохраняет набранное, затем отмечает и закрывает`() {
+        val steps = Steps()
+        editor(entry(), steps)
+        title().performTextReplacement("Новое название")
+
+        compose.onNodeWithText("Отметить выполненной").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals("Новое название", steps.toggled?.first?.title)
+        assertEquals(true, steps.toggled?.second)
+        assertEquals(1, steps.closed)
+    }
+
+    @Test
+    fun `поля не трогали — только отметка, запись не правится`() {
+        val steps = Steps()
+        editor(entry(), steps)
+        compose.onAllNodesWithText("Вернуть в невыполненные").assertCountEquals(0)
+
+        compose.onNodeWithText("Отметить выполненной").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertNull("черновик не менялся", steps.toggled?.first)
+        assertEquals(true, steps.toggled?.second)
+    }
+
+    @Test
+    fun `«Вернуть в невыполненные» тоже сохраняет набранное`() {
+        val steps = Steps()
+        editor(entry(status = TaskStatus.DONE), steps)
+        title().performTextReplacement("Переименовано")
+
+        compose.onNodeWithText("Вернуть в невыполненные").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals("Переименовано", steps.toggled?.first?.title)
+        assertEquals(false, steps.toggled?.second)
+        assertEquals(1, steps.closed)
+    }
+
+    @Test
+    fun `у задачи без дня отметки нет — её правила закрыть не могут`() {
+        editor(entry(dueDay = null), Steps())
+        compose.onAllNodesWithText("Отметить выполненной").assertCountEquals(0)
+    }
+
+    @Test
+    fun `пустое название — набранное не выбрасывает и отметку не ставит`() {
+        val steps = Steps()
+        editor(entry(), steps)
+        title().performTextReplacement("   ")
+
+        compose.onNodeWithText("Отметить выполненной").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertNull(steps.toggled)
+        assertEquals("редактор остаётся открытым", 0, steps.closed)
+        compose.onNodeWithText("Напишите, что сделать", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `«Фокус на задаче» сохраняет набранное`() {
+        val steps = Steps()
+        editor(entry(), steps, withFocus = true)
+        title().performTextReplacement("С сохранением")
+
+        compose.onNodeWithText("⏱ Фокус на задаче — 25 минут").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals("С сохранением", steps.focused?.title)
+        assertEquals("экран фокуса открывает корень, а не редактор", 0, steps.closed)
+    }
+
+    @Test
+    fun `«Развернуть» передаёт набранное в панели в полный редактор`() {
+        var expanded: TaskDraft? = null
+        show { QuickEditContent(entry(), today, onSave = {}, onExpand = { expanded = it }) }
+        compose.onNode(hasSetTextAction() and hasText("Что сделать")).performTextReplacement("Набранное в панели")
+        compose.onNodeWithText("Развернуть ↗").performClick()
+        compose.waitForIdle()
+        assertEquals("Набранное в панели", expanded?.title)
+        assertNull("разовая задача остаётся разовой", expanded?.repeat)
+    }
+
+    @Test
+    fun `панель быстрой правки не снимает повтор с периодической задачи`() {
+        var saved: TaskDraft? = null
+        show { QuickEditContent(entry(rule = "daily"), today, onSave = { saved = it }, onExpand = {}) }
+        compose.onNodeWithText("Сохранить").performClick()
+        compose.waitForIdle()
+        assertEquals(RepeatRule.Daily, saved?.repeat)
+    }
+
+    @Test
+    fun `редактор начинается с черновика панели, а не с сохранённой записи`() {
+        val steps = Steps()
+        val start = TaskDraft("Набранное в панели", body = "- [ ] дело", day = day, timeMinutes = 9 * 60, repeat = RepeatRule.Daily)
+        editor(entry(rule = "daily"), steps, draft = start)
+        title().assertTextContains("Набранное в панели")
+        compose.onNodeWithText("Отметить выполненной").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals("поля не трогали после «Развернуть» — записи вернётся то же, что набрали", start.copy(remindBefore = 0), steps.toggled?.first)
+        assertEquals(true, steps.toggled?.second)
+    }
+
+    @Test
+    fun `день вне 1900–2100 — календарь открывается, а не падает`() {
+        // «через 999 месяцев» или данные с синхронизации: у календаря Material3 годы по умолчанию 1900–2100.
+        val far = LocalDate.of(2110, 6, 1).toEpochDay()
+        editor(entry(dueDay = far), Steps())
+        compose.onNodeWithText(RuText.relativeDayWithDate(far, today)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Готово").assertIsDisplayed()
+    }
+}

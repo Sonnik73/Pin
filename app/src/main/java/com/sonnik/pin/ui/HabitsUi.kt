@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -87,6 +88,7 @@ fun HabitRow(title: String, habit: HabitInfo, today: Long, onToggle: () -> Unit,
     ) {
         // Кольцо — неделя (отмечено из запланированного), внутри — отметка за сегодня (зелёная: успех).
         val (doneFill, doneMark) = doneColors(colors.background.luminance() < 0.5f)
+        val toggle = guardToggle(habit.doneDays) { onToggle() }
         ProgressRing(
             fraction = if (week.second == 0) 0f else week.first.toFloat() / week.second,
             size = 44.dp,
@@ -99,7 +101,7 @@ fun HabitRow(title: String, habit: HabitInfo, today: Long, onToggle: () -> Unit,
                     .size(30.dp)
                     .background(if (stats.doneToday) doneFill else colors.surface, CircleShape)
                     .border(2.dp, if (stats.scheduledToday || stats.doneToday) doneFill else colors.outlineVariant, CircleShape)
-                    .clickable(onClick = onToggle),
+                    .clickable { toggle(!stats.doneToday) },
                 contentAlignment = Alignment.Center,
             ) {
                 if (stats.doneToday) Icon(Icons.Filled.Check, contentDescription = "Отмечено", tint = doneMark, modifier = Modifier.size(18.dp))
@@ -138,12 +140,23 @@ fun HabitScreen(
     val entry = habitId?.let { ui.entries[it] }
     val habit = ui.habits.firstOrNull { it.id == habitId }
     var title by rememberSaveable { mutableStateOf(entry?.title ?: "") }
-    val initialMask = (entry?.rule as? RepeatRule.Weekly)?.days?.fold(0) { acc, d -> acc or (1 shl d.ordinal) } ?: 0x7f
+    val stored = entry?.rule
+    val initialMask = (stored as? RepeatRule.Weekly)?.days?.fold(0) { acc, d -> acc or (1 shl d.ordinal) } ?: 0x7f
     var mask by rememberSaveable { mutableIntStateOf(initialMask) }
+    // Правило привычки могло прийти из файла или из Windows другого вида («каждые 3 дня», «каждый месяц»), а карточка умеет
+    // только «каждый день» и дни недели. Пока дни не выбирали, сохраняется прежнее правило — иначе оно молча становилось «каждый день».
+    var keepRule by rememberSaveable { mutableStateOf(stored != null) }
+    // Чипы показывают только то, что карточка умеет: «чужое» правило не выглядит выбранным «каждый день».
+    val foreignRule = stored?.takeIf { it !is RepeatRule.Weekly && it != RepeatRule.Daily }
+    val foreign = keepRule && foreignRule != null
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var remindAt by rememberSaveable { mutableStateOf(entry?.timeMinutes) }
     var pickTime by rememberSaveable { mutableStateOf(false) }
-    val rule: RepeatRule? = if (mask == 0x7f || mask == 0) null else RepeatRule.Weekly(DayOfWeek.entries.filter { mask and (1 shl it.ordinal) != 0 }.toSet())
+    val rule: RepeatRule? = when {
+        keepRule -> stored
+        mask == 0x7f || mask == 0 -> null
+        else -> RepeatRule.Weekly(DayOfWeek.entries.filter { mask and (1 shl it.ordinal) != 0 }.toSet())
+    }
     BackHandler(onBack = onClose)
     fun save() {
         if (title.isBlank()) return
@@ -177,11 +190,20 @@ fun HabitScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
             Text("По каким дням", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            foreignRule?.let {
+                Text(
+                    "Расписание привычки — «${RepeatRule.describe(it)}», его задали вне телефона. Здесь можно выбрать только " +
+                        "«каждый день» или дни недели; пока дни не выбраны, остаётся прежнее расписание.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = mask == 0x7f, onClick = { mask = 0x7f }, label = { Text("Каждый день") })
+                FilterChip(selected = !foreign && mask == 0x7f, onClick = { keepRule = false; mask = 0x7f }, label = { Text("Каждый день") })
                 WEEK.forEach { (d, label) ->
                     val bit = 1 shl d.ordinal
-                    FilterChip(selected = mask != 0x7f && mask and bit != 0, onClick = {
+                    FilterChip(selected = !foreign && mask != 0x7f && mask and bit != 0, onClick = {
+                        keepRule = false
                         mask = if (mask == 0x7f) bit else (mask xor bit).takeIf { it != 0 } ?: 0x7f
                     }, label = { Text(label) })
                 }
@@ -255,6 +277,28 @@ private fun StatTile(title: String, value: String, modifier: Modifier) {
     }
 }
 
+/**
+ * Кружок привычки не отправляет одно и то же дважды. Быстрое двойное нажатие приходило, пока база ещё не ответила: «отметить»
+ * и следом «снять» отменяли друг друга — визуально ничего не происходило. Теперь, пока ответ не пришёл (не изменились
+ * [key] — отметки привычки), то же желаемое состояние повторно не уходит; ответ так и не пришёл — кружок снова нажимается.
+ */
+@Composable
+private fun guardToggle(vararg key: Any?, onToggle: () -> Unit): (Boolean) -> Unit {
+    var pending by remember(*key) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(pending) {
+        if (pending != null) {
+            kotlinx.coroutines.delay(REJECT_RESET_MS)
+            pending = null
+        }
+    }
+    return { want: Boolean ->
+        if (pending != want) {
+            pending = want
+            onToggle()
+        }
+    }
+}
+
 /** Последние 7 дней: отметить или снять отметку за прошедший день. */
 @Composable
 private fun LastWeek(habit: HabitInfo, today: Long, onToggle: (Long) -> Unit) {
@@ -263,8 +307,12 @@ private fun LastWeek(habit: HabitInfo, today: Long, onToggle: (Long) -> Unit) {
         // Неделя привычки: отмеченные дни — зелёные (успех), обводка плана — акцентом.
         val (doneFill, doneMark) = doneColors(colors.background.luminance() < 0.5f)
         for (d in today - 6..today) {
-            val done = d in habit.doneDays
+            // Дни до того, как привычку начали вести, не нажимаются и не красятся: правило такую отметку не ставит, серия
+            // и кольцо её не считают — а раньше здесь светились зелёные кружки, которых в счёте не было.
+            val tracked = d >= habit.startDay
+            val done = tracked && d in habit.doneDays
             val scheduled = Habits.isScheduled(habit, d)
+            val toggle = guardToggle(habit.doneDays, d) { onToggle(d) }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val dow = java.time.LocalDate.ofEpochDay(d).dayOfWeek
                 Text(
@@ -278,12 +326,12 @@ private fun LastWeek(habit: HabitInfo, today: Long, onToggle: (Long) -> Unit) {
                         .size(36.dp)
                         .background(if (done) doneFill else colors.surface, CircleShape)
                         .border(1.5.dp, if (scheduled) colors.primary else colors.outlineVariant, CircleShape)
-                        .clickable { onToggle(d) },
+                        .then(if (tracked) Modifier.clickable { toggle(!done) } else Modifier),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         java.time.LocalDate.ofEpochDay(d).dayOfMonth.toString(),
-                        color = if (done) doneMark else colors.onSurface,
+                        color = if (done) doneMark else if (tracked) colors.onSurface else colors.onSurfaceVariant,
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
@@ -307,7 +355,9 @@ private fun Heatmap(habit: HabitInfo, today: Long) {
         cells.forEachIndexed { w, week ->
             week.forEachIndexed { i, c ->
                 if (c.future) return@forEachIndexed
+                // Дни до начала привычки — как выходные: отметка за них (могла остаться от прежних версий) не считается и не светится.
                 val color = when {
+                    c.day < habit.startDay -> off
                     c.done -> done
                     c.scheduled -> missed
                     else -> off

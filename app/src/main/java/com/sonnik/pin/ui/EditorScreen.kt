@@ -61,6 +61,27 @@ import com.sonnik.pin.engine.Tags
 
 private const val DAY_MILLIS = 24L * 60 * 60 * 1000
 
+/**
+ * Годы в календаре выбора даты: диапазон Material3 (1900–2100) расширен так, чтобы вместить год [day] — иначе календарь
+ * падает на дате вне диапазона (такая приходит с быстрого добавления «через 999 месяцев» или с синхронизацией).
+ * То же правило, что [pickerYears] для нескольких дней.
+ */
+internal fun pickerYearRange(day: Long): IntRange = pickerYears(day)
+
+/**
+ * Поля редактора в начале: черновик панели быстрой правки («Развернуть») или запись [entry] (null — новая задача на [newDay]).
+ * Списка и людей, которых уже удалили, в полях не показываем — как раньше.
+ */
+internal fun startDraft(entry: EntryEntity?, draft: TaskDraft?, today: Long, newDay: Long, lists: List<com.sonnik.pin.data.ListEntity>, people: List<com.sonnik.pin.data.PersonEntity>): TaskDraft {
+    fun TaskDraft.shown() = copy(
+        listId = listId?.takeIf { id -> lists.any { it.id == id } },
+        personIds = personIds.filter { id -> people.any { it.id == id } },
+    )
+    if (draft != null) return draft.shown()
+    if (entry == null) return TaskDraft("", day = newDay, reminders = listOf(0))
+    return TaskDraft.of(entry, today).shown()
+}
+
 /** Редактор задачи: [entry] = null — новая задача на [newDay]. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -74,31 +95,39 @@ fun EditorScreen(
     people: List<com.sonnik.pin.data.PersonEntity> = emptyList(),
     /** История повторов — для периодической задачи; null — не показывать. */
     history: OccurrenceHistory? = null,
+    /** С чего начать поля: черновик панели быстрой правки («Развернуть») — набранное в ней не пропадает. */
+    draft: TaskDraft? = null,
     onSave: (TaskDraft) -> Unit,
     onDelete: () -> Unit,
-    onToggleDone: (Boolean) -> Unit,
+    /** Отметка без сохранения набранного — для вызовов, где черновика не бывает (снимки экрана). Приложение задаёт [onSaveAndToggle]. */
+    onToggleDone: (Boolean) -> Unit = {},
     onClose: () -> Unit,
-    onFocus: (() -> Unit)? = null,
+    /**
+     * «Отметить выполненной» / «Вернуть в невыполненные»: сперва сохраняет набранное — иначе правки, сделанные в
+     * редакторе, пропадали, — затем отметка по сохранённой записи. `TaskDraft` = null — поля не трогали, только отметка.
+     */
+    onSaveAndToggle: ((TaskDraft?, Boolean) -> Unit)? = null,
+    /** «Фокус на задаче»: набранное сохраняется (null — не менялось), затем открывается экран фокуса. */
+    onFocus: ((TaskDraft?) -> Unit)? = null,
     onAttach: ((android.net.Uri) -> Unit)? = null,
     onRemoveAttachment: (String) -> Unit = {},
 ) {
-    var title by rememberSaveable { mutableStateOf(entry?.title ?: "") }
-    var body by rememberSaveable { mutableStateOf(entry?.body ?: "") }
+    val start = startDraft(entry, draft, today, newDay, lists, people)
+    var title by rememberSaveable { mutableStateOf(start.title) }
+    var body by rememberSaveable { mutableStateOf(start.body) }
     // У периодической в поле «с какого дня» — якорь повторов, а не текущий повтор. Задаче без дня подставляется сегодня;
     // день последнего «Добавить» из календаря ([newDay]) — только новой задаче.
-    var day by rememberSaveable { mutableStateOf(entry?.let { if (it.rule != null) it.repeatAnchor ?: it.dueDay else it.dueDay } ?: if (entry == null) newDay else today) }
-    var repeat by rememberSaveable { mutableStateOf(entry?.repeatRule) }
+    var day by rememberSaveable { mutableStateOf(start.day) }
+    var repeat by rememberSaveable { mutableStateOf(if (draft != null) draft.repeat?.let(RepeatRule::format) else entry?.repeatRule) }
     var pickRepeat by rememberSaveable { mutableStateOf(false) }
-    var time by rememberSaveable { mutableStateOf(entry?.timeMinutes) }
+    var time by rememberSaveable { mutableStateOf(start.timeMinutes) }
     // Напоминания строками: «Напомнить за 2 часа», «за день»… до пяти. У новой задачи — одно «в срок», как раньше.
-    var reminders by rememberSaveable { mutableStateOf(entry?.reminderList ?: listOf(0)) }
-    var priority by rememberSaveable { mutableStateOf(entry?.entryPriority ?: Priority.NORMAL) }
-    var tags by rememberSaveable { mutableStateOf(entry?.tagList?.joinToString(", ") ?: "") }
-    var listId by rememberSaveable { mutableStateOf(entry?.listId?.takeIf { id -> lists.any { it.id == id } }) }
+    var reminders by rememberSaveable { mutableStateOf(start.reminders) }
+    var priority by rememberSaveable { mutableStateOf(start.priority) }
+    var tags by rememberSaveable { mutableStateOf(start.tags.joinToString(", ")) }
+    var listId by rememberSaveable { mutableStateOf(start.listId) }
     // Ответственные — id через запятую строкой, как теги: их может быть несколько.
-    var responsible by rememberSaveable {
-        mutableStateOf(entry?.personIdList?.filter { id -> people.any { it.id == id } }?.joinToString(",") ?: "")
-    }
+    var responsible by rememberSaveable { mutableStateOf(start.personIds.joinToString(",")) }
     val responsibleIds = responsible.split(',').filter(String::isNotBlank)
     var pickPerson by rememberSaveable { mutableStateOf(false) }
     var pickDate by rememberSaveable { mutableStateOf(false) }
@@ -106,16 +135,48 @@ fun EditorScreen(
     // Какую строку напоминания правим (-1 — никакую).
     var pickAdvance by rememberSaveable { mutableStateOf(-1) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    // Название стёрли, а «Отметить выполненной» просит сохранить остальное: показать, что мешает.
+    var titleProblem by rememberSaveable { mutableStateOf(false) }
     // Ответственный и поручение пунктов — пока включены «Люди».
     val who = if (com.sonnik.pin.engine.Feature.PEOPLE.on()) people else emptyList()
 
     val canSave = title.isNotBlank()
+    fun draft(): TaskDraft =
+        TaskDraft(title, body, day, time, priority, Tags.parse(tags), RepeatRule.parse(repeat), listId = listId, personIds = responsibleIds, reminders = reminders)
+    // Запись, какой её открыли: черновик совпадает с ней — сохранять нечего (remindBefore — производное от reminders).
+    val opened = entry?.let { TaskDraft.of(it, today).copy(remindBefore = 0) }
+
+    /** Набранное или null, если поля не трогали: тогда запись не правится — снятие отметки вернёт галочки выполненного повтора. */
+    fun changedDraft(): TaskDraft? {
+        val d = draft()
+        return if (opened == null || d != opened) d else null
+    }
+
+    /** Черновик нельзя сохранить из-за пустого названия — показать это; false — дальше идти нельзя. */
+    fun savesCleanly(): Boolean {
+        if (changedDraft() == null || canSave) return true
+        titleProblem = true
+        return false
+    }
+
     fun save() {
         if (!canSave) return
-        onSave(
-            TaskDraft(title, body, day, time, priority, Tags.parse(tags), RepeatRule.parse(repeat), listId = listId, personIds = responsibleIds, reminders = reminders),
-        )
+        onSave(draft())
         onClose()
+    }
+
+    /** «Отметить выполненной» / «Вернуть в невыполненные»: сперва сохраняет набранное, затем отметка. */
+    fun markDone(done: Boolean) {
+        if (!savesCleanly()) return
+        val saveAndToggle = onSaveAndToggle
+        if (saveAndToggle != null) saveAndToggle(changedDraft(), done) else onToggleDone(done)
+        onClose()
+    }
+
+    /** «Фокус на задаче»: набранное сохраняется, иначе правки, сделанные в редакторе, пропали бы вместе с ним. */
+    fun startFocus() {
+        if (!savesCleanly()) return
+        onFocus?.invoke(changedDraft())
     }
 
     BackHandler(onBack = onClose)
@@ -149,8 +210,14 @@ fun EditorScreen(
         ) {
             OutlinedTextField(
                 value = title,
-                onValueChange = { title = it },
+                onValueChange = { title = it; titleProblem = false },
                 label = { Text("Что сделать") },
+                isError = titleProblem && !canSave,
+                supportingText = if (titleProblem && !canSave) {
+                    { Text("Напишите, что сделать, — иначе набранное негде сохранить") }
+                } else {
+                    null
+                },
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
@@ -243,10 +310,14 @@ fun EditorScreen(
                 if (entry.rule != null && history != null) HistoryBlock(history, today)
                 val done = entry.entryStatus == TaskStatus.DONE
                 if (!done && onFocus != null && com.sonnik.pin.engine.Feature.FOCUS.on()) {
-                    TextButton(onClick = onFocus) { Text("⏱ Фокус на задаче — 25 минут") }
+                    TextButton(onClick = ::startFocus) { Text("⏱ Фокус на задаче — 25 минут") }
                 }
-                TextButton(onClick = { onToggleDone(!done); onClose() }) {
-                    Text(if (done) "Вернуть в невыполненные" else "Отметить выполненной")
+                // Без дня задачу правила закрыть не могут: кнопка «Отметить выполненной» у неё не показывается —
+                // иначе редактор закрылся бы, задача осталась открытой, а плашка «Выполнено» всё равно встала бы.
+                if (done || entry.dueDay != null) {
+                    TextButton(onClick = { markDone(!done) }) {
+                        Text(if (done) "Вернуть в невыполненные" else "Отметить выполненной")
+                    }
                 }
             }
             Spacer(Modifier.height(32.dp))
@@ -254,7 +325,7 @@ fun EditorScreen(
     }
 
     if (pickDate) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = day * DAY_MILLIS)
+        val state = rememberDatePickerState(initialSelectedDateMillis = day * DAY_MILLIS, yearRange = pickerYearRange(day))
         DatePickerDialog(
             onDismissRequest = { pickDate = false },
             confirmButton = {

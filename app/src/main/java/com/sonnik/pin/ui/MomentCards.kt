@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.engine.Moments
+import com.sonnik.pin.engine.RuText
+import java.time.LocalDate
 
 /** Цвета групп важных дат: середина яркости — читаются и в светлой, и в тёмной теме. */
 internal val GROUP_PALETTE = listOf(
@@ -151,7 +153,7 @@ internal fun MomentCard(
                 }
             }
             big.progress?.let { ProgressLine(it, if (active) colors.primary else colors.outline, big.open) }
-            val note = m.body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(100)
+            val note = m.body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.takeCodePoints(100)
             val tags = m.tagList.takeIf { it.isNotEmpty() }?.joinToString(" ") { "#$it" }
             listOfNotNull(note, tags).takeIf { it.isNotEmpty() }?.let {
                 Text(it.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -204,4 +206,20 @@ internal fun RoundCheck(checked: Boolean, onCheckedChange: (Boolean) -> Unit, ri
             if (checked) Icon(PinIcons.Check, null, tint = mark, modifier = Modifier.size(16.dp))
         }
     }
+}
+
+/**
+ * Первые [n] символов строки — по кодовым точкам, а не по UTF-16-единицам: символ вне BMP (эмодзи, «𝐀») состоит из двух
+ * `Char`, и `take` резал его пополам — в аватаре выходил сломанный знак. Само правило — в [RuText.takeCodePoints].
+ */
+internal fun String.takeCodePoints(n: Int): String = RuText.takeCodePoints(this, n)
+
+/**
+ * Годы для выбора даты: обычный диапазон ([RuText.MIN_YEAR]..[RuText.MAX_YEAR]), расширенный, если какой-то из дней [days]
+ * — обычно начальная дата выбора — выходит за него. Без этого выбор даты падает на начальной дате вне диапазона
+ * (такой день приходит из файла или быстрого добавления: «через 999 месяцев» — уже 2110 год).
+ */
+internal fun pickerYears(vararg days: Long?): IntRange {
+    val years = days.filterNotNull().map { LocalDate.ofEpochDay(it).year }
+    return IntRange(minOf(RuText.MIN_YEAR, years.minOrNull() ?: RuText.MIN_YEAR), maxOf(RuText.MAX_YEAR, years.maxOrNull() ?: RuText.MAX_YEAR))
 }

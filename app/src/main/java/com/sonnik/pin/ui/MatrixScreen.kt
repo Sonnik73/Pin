@@ -29,7 +29,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,6 +49,7 @@ import com.sonnik.pin.engine.Matrix
 import com.sonnik.pin.engine.MatrixItem
 import com.sonnik.pin.engine.Quadrant
 import com.sonnik.pin.engine.RuText
+import kotlinx.coroutines.delay
 
 /** Открытые задачи и планы — то, что раскладывается по матрице; правило общее с Windows ([matrixItems]) и со списком квадранта. */
 fun PinUi.matrixItems(): List<MatrixItem> = matrixItems(entries.values, today)
@@ -143,11 +148,34 @@ private fun QuadrantCard(
             LazyColumn(Modifier.fillMaxSize()) {
                 items(items, key = { it.id }) { item ->
                     val entry = ui.entries[item.id] ?: return@items
+                    // Отметка ставится сразу, а галочка на это мгновение закрашивается; пока запись не ответила (строка не
+                    // сменилась), второе нажатие не отправляется: двойное иначе закрывало два повтора периодической задачи.
+                    var completing by remember(item.id, item) { mutableStateOf(false) }
+                    LaunchedEffect(completing) {
+                        // Правило отказало, и данные не изменились: галочка снимается сама.
+                        if (completing) {
+                            delay(REJECT_RESET_MS)
+                            completing = false
+                        }
+                    }
                     Row(Modifier.fillMaxWidth().clickable { onOpen(item.id) }, verticalAlignment = Alignment.CenterVertically) {
                         if (item.type == EntryType.PLAN) {
                             Text("💡", modifier = Modifier.padding(horizontal = 12.dp))
                         } else {
-                            Checkbox(checked = item.done, onCheckedChange = { onToggle(item.id, it) }, modifier = Modifier.size(40.dp))
+                            Checkbox(
+                                checked = item.done || completing,
+                                onCheckedChange = { checked ->
+                                    when {
+                                        completing -> Unit
+                                        checked && !item.done -> {
+                                            completing = true
+                                            onToggle(item.id, true)
+                                        }
+                                        else -> onToggle(item.id, checked)
+                                    }
+                                },
+                                modifier = Modifier.size(40.dp),
+                            )
                         }
                         Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
                             Text(
@@ -155,7 +183,7 @@ private fun QuadrantCard(
                                 style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                textDecoration = if (item.done) TextDecoration.LineThrough else null,
+                                textDecoration = if (item.done || completing) TextDecoration.LineThrough else null,
                             )
                             val meta = listOfNotNull(
                                 item.day?.let { RuText.relativeDay(it, ui.today) },

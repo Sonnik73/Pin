@@ -13,8 +13,6 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.widget.RemoteViews
-import com.sonnik.pin.EXTRA_SCREEN
-import com.sonnik.pin.MainActivity
 import com.sonnik.pin.PinApp
 import com.sonnik.pin.R
 import com.sonnik.pin.data.PinRepository
@@ -286,13 +284,12 @@ class CalendarWidget : AppWidgetProvider() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        /** Открыть Pin на вкладке «Календарь» с выбранным днём. */
+        /** Открыть Pin на вкладке «Календарь» с выбранным днём — тем же компонентом, что запускает рабочий стол. */
         private fun openDay(context: Context, day: Long): PendingIntent = PendingIntent.getActivity(
             context,
             20_000 + (day % 50_000).toInt(),
-            Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(EXTRA_SCREEN, "calendar:$day"),
+            com.sonnik.pin.ui.LauncherIcon.launchIntent(context, "calendar:$day")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 

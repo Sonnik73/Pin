@@ -10,12 +10,16 @@ import com.sonnik.pin.data.Archive
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.JournalEntity
 import com.sonnik.pin.data.PersonEntity
+import com.sonnik.pin.data.MdFiles
 import com.sonnik.pin.data.PinRepository
 import com.sonnik.pin.data.SettingsEntity
+import com.sonnik.pin.engine.BirthdayText
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.FocusState
 import com.sonnik.pin.engine.GiftStatus
 import com.sonnik.pin.engine.HabitInfo
+import com.sonnik.pin.engine.Markdown
+import com.sonnik.pin.engine.ReleaseInfo
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.OccurrenceHistory
 import com.sonnik.pin.engine.StatEvent
@@ -26,8 +30,21 @@ import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.TodayBoard
+import android.content.BroadcastReceiver
+import android.content.ContentResolver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import java.io.File
+import java.io.InputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import com.sonnik.pin.data.ListEntity
@@ -67,6 +84,162 @@ data class PinUi(
     /** Все теги записей — для подсказок при вводе. */
     val allTags: List<String> by lazy { entries.values.flatMap { it.tagList }.distinct().sorted() }
 }
+
+private val CHECK_LINE = Regex("""^(\s*)[-*+]\s+\[([ xXхХ])]\s?(.*)$""")
+
+/**
+ * Что переключили между телом [base], от которого экран считал новое, и самим новым телом [incoming]: номер строки →
+ * отмечена ли. null — менялось не только состояние галочек (текст строк, их число): такую правку пишут целиком.
+ */
+internal fun checkboxChanges(base: String, incoming: String): Map<Int, Boolean>? {
+    val before = base.split('\n')
+    val after = incoming.split('\n')
+    if (before.size != after.size) return null
+    val changes = LinkedHashMap<Int, Boolean>()
+    for (i in before.indices) {
+        val a = before[i]
+        val b = after[i]
+        if (a == b) continue
+        val x = CHECK_LINE.matchEntire(a.removeSuffix("\r")) ?: return null
+        val y = CHECK_LINE.matchEntire(b.removeSuffix("\r")) ?: return null
+        if (x.groupValues[1] != y.groupValues[1] || x.groupValues[3] != y.groupValues[3] || x.groupValues[2] == y.groupValues[2]) return null
+        changes[i] = y.groupValues[2] != " "
+    }
+    return changes
+}
+
+/** Применить к свежему телу [current] переключённые галочки [changes]; строка перестала быть чекбоксом — её не трогаем. */
+internal fun applyCheckboxChanges(current: String, changes: Map<Int, Boolean>): String {
+    var result = current
+    for ((line, checked) in changes) {
+        val now = Markdown.parse(result).filterIsInstance<Markdown.Block.Task>().firstOrNull { it.line == line }?.checked ?: continue
+        if (now != checked) result = Markdown.toggleTask(result, line)
+    }
+    return result
+}
+
+/** Почему не скачалось обновление — словами для окна обновления. */
+internal fun downloadProblem(e: Throwable?): String = when (e) {
+    null -> "файл не скачался целиком"
+    is java.net.UnknownHostException -> "нет связи с интернетом"
+    is java.net.SocketTimeoutException, is java.net.ConnectException -> "GitHub не отвечает"
+    // Свои слова проверщика («у выпуска нет файла для телефона») — они; иное «не найдено» — файл не выложен.
+    is java.io.FileNotFoundException -> e.message?.takeIf(::explained) ?: "файл обновления не найден на GitHub"
+    is java.io.IOException -> e.message?.takeIf(::explained) ?: "связь прервалась"
+    else -> e.message?.takeIf(::explained) ?: "не получилось сохранить файл"
+}
+
+/** Проверщик обновлений может объяснить неудачу своим текстом; сырой текст исключения пользователю не показываем. */
+private fun explained(text: String): Boolean = text.isNotBlank() && text.any { it in 'А'..'я' }
+
+/** Файл людей читается в память целиком, а «Открыть в Pin» предлагают любому zip на телефоне: больше этого не читаем. */
+internal const val MAX_PEOPLE_FILE_BYTES = 64L * 1024 * 1024
+
+/** Прочитанный файл людей ([BirthdayText.Result]) либо понятная причина, почему не вышло. */
+internal sealed interface PeopleFileRead {
+    data class Ok(val parsed: BirthdayText.Result) : PeopleFileRead
+    data class Problem(val reason: String) : PeopleFileRead
+}
+
+/**
+ * Файл людей (.zip из «Поделиться людьми», .vcf, .txt) — не больше [limit]: больше — не список людей, а чужой архив,
+ * который не место читать в память. Ошибки чтения — словами, а не «не нашлось людей».
+ */
+internal fun readPeopleFile(resolver: ContentResolver, uri: Uri, year: Int, limit: Long = MAX_PEOPLE_FILE_BYTES): PeopleFileRead {
+    fun problem(e: Exception?) = PeopleFileRead.Problem(
+        when (e) {
+            is SecurityException -> "нет доступа к файлу"
+            is java.io.FileNotFoundException -> "файл не найден"
+            is java.io.IOException -> "файл не читается"
+            else -> "не удалось открыть файл"
+        },
+    )
+    val tooBig = PeopleFileRead.Problem("файл больше 64 МБ — это не список людей")
+    // Размер знает провайдер — не читаем вовсе; не знает (или ошибается) — читаем не больше предела.
+    val size = runCatching {
+        resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+            ?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+    }.getOrNull()
+    if (size != null && size > limit) return tooBig
+    val bytes = try {
+        resolver.openInputStream(uri)?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                if (out.size() + n > limit) return tooBig
+                out.write(buf, 0, n)
+            }
+            out.toByteArray()
+        } ?: return problem(null)
+    } catch (e: SecurityException) {
+        return problem(e)
+    } catch (e: java.io.IOException) {
+        return problem(e)
+    }
+    return PeopleFileRead.Ok(com.sonnik.pin.engine.PeopleFile.parse(bytes, year))
+}
+
+/** Убрать документ, который не удалось записать: SAF — через провайдер, «file://» — как файл; прочее — что получится. */
+internal fun deleteDocument(context: Context, uri: Uri) {
+    runCatching {
+        when {
+            uri.scheme == "file" -> File(uri.path ?: return@runCatching).delete()
+            DocumentsContract.isDocumentUri(context, uri) -> DocumentsContract.deleteDocument(context.contentResolver, uri)
+            else -> context.contentResolver.delete(uri, null, null)
+        }
+    }
+}
+
+/**
+ * Собрать архив во временном файле и только потом переписать им документ [uri] (режим «wt» обрезает прежнее содержимое —
+ * повторный экспорт с тем же именем не оставит хвост от старого). Не вышло — документ удаляется: недописанная копия
+ * хуже никакой, её приняли бы за резервную.
+ */
+internal fun exportArchive(context: Context, uri: Uri, files: List<MdFiles.File>, blobs: List<Pair<String, File>>) {
+    val tmp = File.createTempFile("export", ".zip", context.cacheDir)
+    try {
+        tmp.outputStream().use { o -> Archive.writeSources(o, files, blobs.map { (path, f) -> path to { f.inputStream() } }) }
+        try {
+            val out = context.contentResolver.openOutputStream(uri, "wt") ?: error("Не удалось открыть файл")
+            out.use { o -> tmp.inputStream().use { it.copyTo(o) } }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            deleteDocument(context, uri)
+            throw e
+        }
+    } finally {
+        tmp.delete()
+    }
+}
+
+/**
+ * Прочитать архив целиком и убедиться, что он целый. Оборванный архив при чтении по порядку обрывается молча —
+ * импортировалась бы часть записей (и вложений) с сообщением об успехе.
+ */
+internal fun readArchive(context: Context, uri: Uri, onBlob: ((String, InputStream) -> Unit)? = null): Archive.Content {
+    val tmp = File.createTempFile("import", ".zip", context.cacheDir)
+    try {
+        (context.contentResolver.openInputStream(uri) ?: error("Не удалось открыть файл")).use { input ->
+            tmp.outputStream().use { input.copyTo(it) }
+        }
+        if (!Archive.isComplete(tmp)) error("архив оборван — файл передан не целиком, данные из него не читаются")
+        return tmp.inputStream().use { Archive.readContent(it, onBlob = onBlob) }
+    } finally {
+        tmp.delete()
+    }
+}
+
+/** Через сколько после [now] пересчитать «сегодня», чтобы попасть сразу за границу дня [boundary]. */
+internal const val BOUNDARY_GRACE_MS = 60_000L
+
+/**
+ * Пауза до пересчёта «сегодня» ([PinViewModel.refresh]): граница дня в будущем — до неё и секунда запаса. Прошедшая
+ * (так выходило в ночь перевода часов осенью) — не меньше [BOUNDARY_GRACE_MS]: иначе пересчёт шёл по кругу каждые
+ * две секунды — транзакция, чтение, запись настроек, виджеты.
+ */
+internal fun boundaryDelayMs(boundary: Long, now: Long): Long = (boundary - now).coerceAtLeast(BOUNDARY_GRACE_MS) + 1_000L
 
 class PinViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = (app as PinApp).repository
@@ -108,15 +281,29 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
 
     private val updates = (app as PinApp).updates
 
+    /** Смена времени или пояса в открытом приложении: «сегодня» и перенос пересчитываются сразу, а не в старую границу дня. */
+    private val clockChanged = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { refresh() }
+    }
+
     /** Найденное обновление — окно «Доступна новая версия». */
-    val update = MutableStateFlow<com.sonnik.pin.engine.ReleaseInfo?>(null)
+    val update = MutableStateFlow<ReleaseInfo?>(null)
 
     /** Скачивание обновления в фоне — прогресс в том же окне. */
     val updateDownload = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
     private var downloadJob: Job? = null
 
+    /** Ручная проверка («Проверяем обновления…»): окно скрыли — проверка отменяется вместе с ним. */
+    private var checkJob: Job? = null
+
     /** Версия, которую уже предлагали установить в этом запуске (после отказа не дёргаем до следующего входа). */
-    private var installOffered: String? = null
+    @Volatile private var installOffered: String? = null
+
+    /** Версия, которую пропустили в этом запуске: её установщик не открывают, даже если загрузка успела докачать файл. */
+    @Volatile private var skippedVersion: String? = null
+
+    /** Установщик предлагают по одному за раз: подряд идущие входы в приложение не открывают его дважды. */
+    private val installLock = Mutex()
 
     init {
         viewModelScope.launch {
@@ -125,21 +312,35 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
             repo.seedHolidays()
             repo.dedupeJournal()
         }
+        // Оба действия защищены системой (protected broadcast): флаг экспорта приёмника не нужен.
+        getApplication<Application>().registerReceiver(
+            clockChanged,
+            IntentFilter().apply { addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED) },
+        )
         refresh()
-        viewModelScope.launch { update.value = updates.checkIfDue()?.also(::startUpdateDownload) }
+        // Новая версия — окно предложения; APK качается по кнопке «Скачать», установщик — при следующем входе.
+        viewModelScope.launch { update.value = updates.checkIfDue() }
+    }
+
+    override fun onCleared() {
+        runCatching { getApplication<Application>().unregisterReceiver(clockChanged) }
     }
 
     /** Ручная проверка: «Проверяем…», «Обновлений нет», «Не удалось» (новая версия — в [update]). */
     val updateCheck = MutableStateFlow<UpdateCheckState?>(null)
 
     fun checkUpdatesNow() {
+        // «Повторить» — новая проверка вместо прежней.
+        checkJob?.cancel()
         updateCheck.value = UpdateCheckState.Checking
-        viewModelScope.launch {
-            when (val r = updates.checkNow()) {
+        checkJob = viewModelScope.launch {
+            val r = updates.checkNow()
+            // Проверку отменили вместе с окном, а проверщик мог «проглотить» отмену и вернуть результат: он не нужен.
+            ensureActive()
+            when (r) {
                 is com.sonnik.pin.data.UpdateChecker.Result.Available -> {
                     updateCheck.value = null
                     update.value = r.release
-                    startUpdateDownload(r.release)
                 }
                 is com.sonnik.pin.data.UpdateChecker.Result.UpToDate ->
                     updateCheck.value = UpdateCheckState.UpToDate(updates.currentVersion, r.latest)
@@ -148,58 +349,100 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** «Скрыть» в окне проверки: вместе с окном отменяется и проверка — результат не всплывает через несколько секунд. */
+    fun dismissUpdateCheck() {
+        checkJob?.cancel()
+        checkJob = null
+        updateCheck.value = null
+    }
+
     val currentVersion: String get() = updates.currentVersion
 
     /** Скачать APK в фоне; окно можно закрыть — скачивание продолжится. */
-    fun downloadUpdate(release: com.sonnik.pin.engine.ReleaseInfo) = startUpdateDownload(release)
+    fun downloadUpdate(release: ReleaseInfo) {
+        startUpdateDownload(release)
+    }
 
-    private fun startUpdateDownload(release: com.sonnik.pin.engine.ReleaseInfo) {
-        updates.downloaded(release.version)?.let {
-            updateDownload.value = UpdateDownloadState.Ready(it.length())
-            return
-        }
+    private fun startUpdateDownload(release: ReleaseInfo) {
         if (downloadJob?.isActive == true) return
         updateDownload.value = UpdateDownloadState.Downloading(0, release.apkBytes)
         downloadJob = viewModelScope.launch {
-            val file = updates.download(release) { bytes, total ->
-                updateDownload.value = UpdateDownloadState.Downloading(bytes, total)
+            var failure: Throwable? = null
+            // Файлы скачанного обновления — на диске: проверить и скачать можно не на главном потоке.
+            val file = withContext(Dispatchers.IO) {
+                // Уже скачано (в прошлый запуск) — заново не тянем.
+                updates.downloaded(release.version)?.let { return@withContext it }
+                // Без сети или при обрыве `download` бросает исключение: оно не должно ронять приложение — окно покажет причину.
+                runCatching { updates.download(release) { bytes, total -> updateDownload.value = UpdateDownloadState.Downloading(bytes, total) } }
+                    .onFailure { if (it is CancellationException) throw it else failure = it }
+                    .getOrNull()
             }
-            if (file == null) {
-                updateDownload.value = UpdateDownloadState.Failed("файл не скачался целиком")
-            } else {
-                updateDownload.value = UpdateDownloadState.Ready(file.length())
-                offerPendingInstall()
+            // «Пропустить» во время загрузки: результат больше не нужен.
+            if (skippedVersion == release.version) return@launch
+            when {
+                file != null -> updateDownload.value = UpdateDownloadState.Ready(file.length())
+                updateDownload.value !is UpdateDownloadState.Failed -> {
+                    val reason = downloadProblem(failure)
+                    updateDownload.value = UpdateDownloadState.Failed(reason)
+                    // Окно уже скрыли («Скрыть» во время загрузки): иначе о неудаче никто не узнает — само оно вернётся
+                    // только на следующей проверке.
+                    if (update.value == null) {
+                        message.value = "Обновление не скачалось ($reason). Проверьте интернет и запустите загрузку заново — «Проверить сейчас» в настройках."
+                    }
+                }
             }
         }
     }
 
     /** Кнопка «Установить» в окне обновления. */
-    fun installUpdate(release: com.sonnik.pin.engine.ReleaseInfo) {
-        updates.downloaded(release.version)?.let {
-            installOffered = release.version
-            updates.install(it)
+    fun installUpdate(release: ReleaseInfo) {
+        viewModelScope.launch(Dispatchers.IO) {
+            installLock.withLock {
+                updates.downloaded(release.version)?.let {
+                    installOffered = release.version
+                    updates.install(it)
+                }
+            }
         }
     }
 
     /**
      * При входе в приложение: если обновление уже скачано — открыть штатный установщик.
      * Раз за запуск: отказ от установщика не зацикливается, следующая попытка — при следующем входе.
+     * Установщик открывается только здесь: по окончании загрузки он не выскакивает поверх того, что делают, —
+     * окно обещает «при следующем входе».
      */
     fun offerPendingInstall() {
-        updates.clearPendingIfStale()
-        val version = updates.pendingVersion ?: return
-        if (installOffered == version) return
-        val file = updates.downloaded(version) ?: return
-        installOffered = version
-        updates.install(file)
+        viewModelScope.launch(Dispatchers.IO) {
+            installLock.withLock {
+                updates.clearPendingIfStale()
+                // Версия, которую ядро всё ещё ждёт к установке: пропущенная им уже снята вместе с файлом.
+                val version = updates.wantedPending() ?: return@withLock
+                // Пропущенную версию не ставят, даже если загрузка успела докачать файл уже после «Пропустить».
+                if (version == skippedVersion || installOffered == version) return@withLock
+                val file = updates.downloaded(version) ?: return@withLock
+                installOffered = version
+                updates.install(file)
+            }
+        }
     }
 
-    fun skipUpdate(release: com.sonnik.pin.engine.ReleaseInfo) {
-        downloadJob?.cancel()
+    fun skipUpdate(release: ReleaseInfo) {
+        skippedVersion = release.version
+        val job = downloadJob
         downloadJob = null
         updateDownload.value = UpdateDownloadState.Idle
         updates.skip(release)
         update.value = null
+        // Чтение сети блокирующее и могло не остановиться в ту же секунду: когда оно кончится, ожидание установки снимается
+        // ещё раз — иначе записанная им версия открыла бы установщик при следующем входе.
+        if (job != null) {
+            job.cancel()
+            viewModelScope.launch {
+                job.join()
+                if (skippedVersion == release.version) updates.skip(release)
+            }
+        }
     }
 
     /** Досчитать перенос и обновить «сегодня»; заодно взвести обновление на следующую границу дня. */
@@ -210,7 +453,8 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
             today.value = day.today()
             boundaryJob?.cancel()
             boundaryJob = viewModelScope.launch {
-                delay((day.nextBoundary() - System.currentTimeMillis()).coerceAtLeast(1_000L) + 1_000L)
+                // Граница уже прошла (перевели часы) — пересчёт через минуту от будущего времени, а не по кругу.
+                delay(boundaryDelayMs(day.nextBoundary(), System.currentTimeMillis()))
                 refresh()
             }
         }
@@ -236,10 +480,32 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
 
     fun save(id: String?, draft: TaskDraft) {
         viewModelScope.launch {
-            if (id == null) repo.create(draft) else repo.update(id, draft)
-            repo.rollover()
+            // Правка досчитывает перенос сама (Repository.update); новой задаче с прошедшим днём он нужен отдельно.
+            if (id == null) {
+                repo.create(draft)
+                repo.rollover()
+            } else {
+                repo.update(id, draft)
+            }
         }
     }
+
+    /**
+     * «Отметить выполненной» / «Вернуть в невыполненные» из редактора: сперва сохраняет набранное (иначе правки, сделанные
+     * в редакторе, пропадали), затем отметка — уже по сохранённой записи, одной транзакцией, как в Windows
+     * (Edits.saveAndToggle): у периодической задачи в «completedBody» уходит уже поправленное описание.
+     * [draft] = null — поля не трогали: запись не правится, иначе снятие отметки не вернуло бы галочки выполненного повтора.
+     */
+    fun saveAndToggle(id: String, draft: TaskDraft?, done: Boolean) {
+        viewModelScope.launch {
+            repo.saveAndToggle(id, draft, done)
+            undoDone.value = if (done) (draft?.title ?: ui.value?.entries?.get(id)?.title)?.let { id to it } else null
+            undoFail.value = null
+        }
+    }
+
+    /** Черновик, с которого начинает полный редактор: набранное в панели быстрой правки («Развернуть»); читается один раз. */
+    var editorDraft: TaskDraft? = null
 
     /** Быстрое добавление: «@дом» кладёт в список (создаёт, если такого нет). */
     fun quickAdd(d: QuickDraft) {
@@ -255,15 +521,17 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
     /** Прочитать файл людей (.zip из «Поделиться людьми», .vcf или .txt) и показать, кого можно добавить. */
     fun loadPeopleFile(uri: Uri) {
         viewModelScope.launch {
-            val parsed = withContext(Dispatchers.IO) {
-                runCatching {
-                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
-                        com.sonnik.pin.engine.PeopleFile.parse(input.readBytes(), java.time.LocalDate.now().year)
-                    }
-                }.getOrNull()
+            val read = withContext(Dispatchers.IO) {
+                readPeopleFile(getApplication<Application>().contentResolver, uri, java.time.LocalDate.now().year)
             }
-            importSkipped = parsed?.skipped.orEmpty()
-            val people = parsed?.people.orEmpty()
+            if (read is PeopleFileRead.Problem) {
+                importSkipped = emptyList()
+                message.value = "Не удалось прочитать файл: ${read.reason}."
+                return@launch
+            }
+            val parsed = (read as PeopleFileRead.Ok).parsed
+            importSkipped = parsed.skipped
+            val people = parsed.people
             if (people.isEmpty()) {
                 message.value = "В файле не нашлось людей. Подойдёт .zip или .vcf из «Поделиться людьми», .vcf из «Контактов» " +
                     "или .txt, где на каждой строке имя и дата: «Аня 10.11.1997»."
@@ -374,8 +642,43 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { runCatching { com.sonnik.pin.notify.Notifier.deliver(getApplication(), repo) } }
     }
 
+    /** Правки описания, ждущие подтверждения из базы: от какого тела экран считал новое при быстрых тапах подряд. */
+    private val bodyEdits = HashMap<String, BodyEdit>()
+
+    private class BodyEdit(val bodies: MutableList<String> = ArrayList(), var at: Long = 0)
+
+    /** Тело, от которого экран посчитал [body]: снимок `ui` или более ранняя правка того же описания. null — не понять. */
+    private fun bodyBase(id: String, body: String): String? {
+        val now = System.currentTimeMillis()
+        // Подтверждённые правки (пришли из базы) здесь не нужны: запись живёт минуту — дольше галочку не переключают.
+        bodyEdits.entries.removeAll { now - it.value.at > 60_000 }
+        val candidates = ArrayList<String>()
+        ui.value?.entries?.get(id)?.body?.let(candidates::add)
+        candidates += bodyEdits[id]?.bodies.orEmpty()
+        // Один тап переключает ровно одну галочку; такой кандидат надёжнее прочих.
+        return candidates.firstOrNull { checkboxChanges(it, body)?.size == 1 }
+            ?: candidates.firstOrNull { it != body && checkboxChanges(it, body) != null }
+    }
+
+    /**
+     * Отметка пункта прямо в строке задачи. Экран считает новое тело от снимка `ui`, а не от записи: пока база не ответила,
+     * второй тап приходит от старого снимка и по-старому затирал первый. Поэтому в транзакции поверх свежей записи меняются
+     * только те галочки, которые переключили ([checkboxChanges]).
+     */
     fun setBody(id: String, body: String) {
-        viewModelScope.launch { repo.setBody(id, body) }
+        val base = bodyBase(id, body)
+        val edit = bodyEdits.getOrPut(id) { BodyEdit() }
+        edit.at = System.currentTimeMillis()
+        if (edit.bodies.isEmpty()) edit.bodies += listOfNotNull(base)
+        edit.bodies += body
+        while (edit.bodies.size > 16) edit.bodies.removeAt(if (base == null) 0 else 1)
+        viewModelScope.launch {
+            repo.setBody(id) { current ->
+                val changes = base?.let { checkboxChanges(it, body) }
+                // Базу не нашли (менялся не только флажок или снимок уже другой) — как раньше: описание целиком.
+                if (changes != null) applyCheckboxChanges(current, changes) else body
+            }
+        }
     }
 
     fun setImportant(id: String, important: Boolean) {
@@ -477,29 +780,35 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
 
     fun exportTo(uri: Uri) {
         viewModelScope.launch {
-            message.value = runCatching {
-                val files = repo.exportFiles()
-                val blobs = repo.blobFiles()
-                withContext(Dispatchers.IO) {
-                    val out = getApplication<Application>().contentResolver.openOutputStream(uri) ?: error("Не удалось открыть файл")
-                    out.use { o -> Archive.writeSources(o, files, blobs.map { (path, f) -> path to { f.inputStream() } }) }
-                }
+            message.value = try {
+                // Формирование файлов — чистый счёт по всем записям и всему журналу: не на главном потоке.
+                val (files, blobs) = withContext(Dispatchers.Default) { repo.exportFiles() to repo.blobFiles() }
+                withContext(Dispatchers.IO) { exportArchive(getApplication(), uri, files, blobs) }
                 "Сохранено файлов: ${files.size}."
-            }.getOrElse { "Экспорт не удался: ${it.message}" }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Экспорт не удался: ${e.message ?: "не удалось записать файл"}"
+            }
         }
     }
 
     fun importFrom(uri: Uri) {
         viewModelScope.launch {
-            message.value = runCatching {
+            message.value = try {
+                // Целый ли архив — известно только у скачанного файла: оборванный не читается вовсе, вложения в том числе.
                 val content = withContext(Dispatchers.IO) {
-                    val input = getApplication<Application>().contentResolver.openInputStream(uri) ?: error("Не удалось открыть файл")
-                    input.use { Archive.readContent(it, onBlob = { path, stream -> repo.importBlob(path, stream) }) }
+                    readArchive(getApplication(), uri) { path, stream -> repo.importBlob(path, stream) }
                 }
                 val files = content.files
                 if (files.isEmpty()) error("в архиве нет .md-файлов")
-                repo.importFiles(files).describe() + "."
-            }.getOrElse { "Импорт не удался: ${it.message}" }
+                // Слишком большой файл не отбрасывается молча: сколько пропущено — в итогах.
+                repo.importFiles(files).describe() + "." + if (content.skipped.isNotEmpty()) " Пропущено файлов: ${content.skipped.size}." else ""
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Импорт не удался: ${e.message ?: "не удалось прочитать файл"}"
+            }
         }
     }
 
@@ -556,7 +865,9 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
     val focusTask = MutableStateFlow<String?>(null)
 
     fun startFocus(taskId: String?) = (getApplication<Application>() as PinApp).focus.start(taskId)
-    fun stopFocus() = (getApplication<Application>() as PinApp).focus.stop()
+    fun stopFocus() {
+        (getApplication<Application>() as PinApp).focus.stop()
+    }
 
     fun updateSettings(change: (SettingsEntity) -> SettingsEntity) {
         viewModelScope.launch { repo.updateSettings(change) }

@@ -69,10 +69,12 @@ import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.GiftStatus
+import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
+import java.time.LocalDate
 
 /** День рождения человека из записей. */
 internal fun PinUi.birthdayOf(personId: String): EntryEntity? =
@@ -108,6 +110,26 @@ private fun birthdayLine(birthday: EntryEntity, today: Long): String {
     }
     val age = Occasions.ageOn(birthday.birthYear, day)?.let { " · исполнится $it" } ?: ""
     return "${RuText.dayMonth(rule.day, rule.month)}, $whenText$age"
+}
+
+/**
+ * Чем поле даты с годом (день рождения) заполнено неверно; null — ошибки нет. Ошибку показывает только дописанная дата:
+ * без года это 4 цифры, с годом — 8; 5–7 цифр — год на половине ввода, и красным поле не становится. Будущий год —
+ * ошибка (возраст такого человека нигде не показался бы, а подсказка молчала); диапазон лет — общий для всех полей даты ([RuText]).
+ */
+internal fun dateProblem(digits: String, today: Long): String? {
+    if (digits.length != 4 && digits.length != 8) return null
+    // День и месяц проверяем без года: общее правило даты отвергает и год вне диапазона, а о годе нужно сказать отдельно.
+    val dayMonth = RuText.parseDayMonth(RuText.dateFromDigits(digits.take(4))) ?: return "Не похоже на дату"
+    if (digits.length == 4) return null
+    val year = digits.substring(4).toIntOrNull() ?: return "Не похоже на дату"
+    return when {
+        // 29 февраля в обычном году.
+        !runCatching { LocalDate.of(year, dayMonth.month, dayMonth.day) }.isSuccess -> "Не похоже на дату"
+        year > LocalDate.ofEpochDay(today).year -> "Год рождения в будущем"
+        !RuText.yearAllowed(year) -> "Год — от ${RuText.MIN_YEAR} до ${RuText.MAX_YEAR}"
+        else -> null
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -216,7 +238,8 @@ fun PeopleScreen(
                 ) {
                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(44.dp)) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text(person.name.take(1).uppercase(), color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
+                            // Первый символ — целый: «🌟 Аня» начинается с эмодзи из двух Char, и take(1) оставлял от него сломанный знак.
+                            Text(person.name.takeCodePoints(1).uppercase(), color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
                         }
                     }
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
@@ -268,15 +291,19 @@ fun PersonScreen(
     var remind by rememberSaveable { mutableStateOf(Occasions.formatRemindDays(Occasions.parseRemindDays(birthday?.remindDays))) }
     var giftEditor by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    // Просят сохранить человека под именем тёзки — ждём подтверждения.
+    var confirmTwin by rememberSaveable { mutableStateOf(false) }
 
     val parsedDate = RuText.parseDayMonth(RuText.dateFromDigits(date))
-    // Дата без года — 4 цифры, с годом — 8; промежуточный ввод ошибкой не считается.
-    val dateOk = date.isBlank() || parsedDate != null && (date.length == 4 || date.length == 8)
+    // Ошибка — только у дописанной даты (4 или 8 цифр); год на половине ввода — ещё не ошибка ([dateProblem]).
+    val dateError = dateProblem(date, ui.today)
+    // Имя, из которого не собрать «[[Имя]]» (со знаками [ ] |), не сохраняется молча — поле объясняет, что не так.
+    val nameOk = Markdown.nameProblem(name) == null
+    val nameProblem = Markdown.nameProblem(name)?.takeIf { name.isNotBlank() }
     // Своя степень родства должна быть названа: пустая строка сохранилась бы как «знакомый».
-    val canSave = name.isNotBlank() && dateOk && (!customRelation || customText.isNotBlank())
+    val canSave = nameOk && dateError == null && (!customRelation || customText.isNotBlank())
 
-    fun save() {
-        if (!canSave) return
+    fun write() {
         onSave(
             name,
             Relation.key(if (customRelation) customText else relation),
@@ -285,6 +312,12 @@ fun PersonScreen(
             Occasions.parseRemindDays(remind),
         )
         onClose()
+    }
+    fun save() {
+        if (!canSave) return
+        // Тёзка: у двух людей с одним именем «[[Имя]]» в описаниях перестаёт обозначать кого-либо из них — не сохранять молча.
+        val typed = name.trim()
+        if (ui.people.any { !it.deleted && it.id != person?.id && Markdown.sameName(it.name, typed) }) confirmTwin = true else write()
     }
 
     BackHandler(onBack = onClose)
@@ -309,6 +342,9 @@ fun PersonScreen(
                 onValueChange = { name = it },
                 label = { Text("Имя") },
                 singleLine = true,
+                // Имя со знаками [ ] | не подходит для «[[Имя]]» — поле говорит об этом сразу, а не молча принимает.
+                isError = nameProblem != null,
+                supportingText = nameProblem?.let { problem -> { Text(problem) } },
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
             )
@@ -351,10 +387,9 @@ fun PersonScreen(
                 digits = date,
                 onDigits = { date = it },
                 label = "День рождения",
-                isError = !dateOk && date.length >= 4,
+                isError = dateError != null,
                 // Когда дата введена целиком — сразу видно ближайший день рождения и сколько исполнится.
-                supportingText = when {
-                    !dateOk && date.length >= 4 -> "Не похоже на дату"
+                supportingText = dateError ?: when {
                     parsedDate != null && date.length == 8 ->
                         "🎂 " + Occasions.nextBirthdayText(parsedDate.month, parsedDate.day, parsedDate.year, ui.today)
                     parsedDate != null && date.length == 4 ->
@@ -425,6 +460,18 @@ fun PersonScreen(
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
         )
     }
+    // Тёзка: с двумя людьми одного имени упоминание «[[Имя]]» в описаниях не находит ни того, ни другого — все такие
+    // упоминания перестают быть ссылками. Сохранить можно, но не молча.
+    if (confirmTwin) {
+        val typed = name.trim()
+        AlertDialog(
+            onDismissRequest = { confirmTwin = false },
+            title = { Text("Уже есть человек с таким именем") },
+            text = { Text("«$typed» теперь у двоих. Упоминание «[[$typed]]» в описаниях задач перестанет обозначать человека — поручения по имени не найдут ни одного из них.") },
+            confirmButton = { TextButton(onClick = { confirmTwin = false; write() }) { Text("Всё равно сохранить") } },
+            dismissButton = { TextButton(onClick = { confirmTwin = false }) { Text("Отмена") } },
+        )
+    }
 }
 
 /** Название повода для подарка. */
@@ -454,9 +501,10 @@ private fun GiftRow(gift: EntryEntity, ui: PinUi, onClick: () -> Unit, onStatus:
                 )
             }
         }
-        // Нажатие двигает статус дальше: идея → куплен → подарен → снова идея.
+        // Нажатие двигает статус дальше: идея → куплен → подарен — и не по кругу. Случайное нажатие на «подарен» возвращало
+        // подарок в «идею», и напоминание «купить подарок» срабатывало заново. Вернуть статус можно в окне подарка.
         AssistChip(
-            onClick = { onStatus(GiftStatus.entries[(status.ordinal + 1) % GiftStatus.entries.size]) },
+            onClick = { GiftStatus.entries.getOrNull(status.ordinal + 1)?.let(onStatus) },
             label = { Text(status.title) },
         )
     }
@@ -475,6 +523,9 @@ private fun GiftDialog(
     var title by rememberSaveable { mutableStateOf(gift?.title ?: "") }
     var price by rememberSaveable { mutableStateOf(gift?.price ?: "") }
     var link by rememberSaveable { mutableStateOf(gift?.link ?: "") }
+    // Статус — именем перечисления (сохраняемое состояние): здесь его можно и вернуть, чип в строке идёт только вперёд.
+    var statusName by rememberSaveable { mutableStateOf(GiftStatus.parse(gift?.giftStatus).name) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val birthday = ui.birthdayOf(person.id)
     var occasion by rememberSaveable { mutableStateOf(gift?.occasionId ?: birthday?.id) }
     val occasions = buildList {
@@ -507,7 +558,13 @@ private fun GiftDialog(
                         FilterChip(selected = occasion == id, onClick = { occasion = id }, label = { Text(label) })
                     }
                 }
-                if (gift != null) TextButton(onClick = onDelete) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                Text("Статус", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GiftStatus.entries.forEach { s ->
+                        FilterChip(selected = s.name == statusName, onClick = { statusName = s.name }, label = { Text(s.title) })
+                    }
+                }
+                if (gift != null) TextButton(onClick = { confirmDelete = true }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
@@ -521,7 +578,7 @@ private fun GiftDialog(
                             occasionId = occasion,
                             price = price,
                             link = link,
-                            status = GiftStatus.parse(gift?.giftStatus),
+                            status = GiftStatus.parse(statusName),
                             body = gift?.body ?: "",
                         ),
                     )
@@ -530,4 +587,15 @@ private fun GiftDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
+
+    // Удаление — с вопросом, как у момента, списка и человека: отмены у него нет.
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            // В вопросе — название подарка как оно сохранено, а не то, что успели набрать в поле.
+            title = { Text("Удалить подарок «${gift?.title.orEmpty()}»?") },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Удалить", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+        )
+    }
 }

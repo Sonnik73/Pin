@@ -10,19 +10,29 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Attachments
 
-/** Вложения в редакторе: список (нажатие — открыть, × — убрать) и «Приложить файл». */
+/** Вложения в редакторе: список (нажатие на чип — открыть; отдельная кнопка «×» рядом — убрать, с вопросом) и «Приложить файл». */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AttachmentsSection(
@@ -41,21 +51,30 @@ fun AttachmentsSection(
     modifier: Modifier = Modifier,
 ) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { onAdd?.invoke(it) } }
+    // Какое вложение собираются убрать: файл после этого удаляется с телефона и отмены нет — нужно подтверждение.
+    var removing by remember { mutableStateOf<Attachment?>(null) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Вложения", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             list.forEach { a ->
-                InputChip(
-                    selected = false,
-                    onClick = { onOpen(a) },
-                    label = { Text(Attachments.icon(a.name) + " " + a.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    trailingIcon = {
-                        Text("×", style = MaterialTheme.typography.titleMedium, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onRemove(a) }.padding(horizontal = 4.dp))
-                    },
-                )
+                // Чип только открывает файл. «×» — отдельная кнопка рядом с ним: внутри чипа её зона нажатия (48 dp вокруг
+                // мелкого знака) накрывала и правую часть самого чипа, и файл убирался одним касанием — сразу и без отмены.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    InputChip(
+                        selected = false,
+                        onClick = { onOpen(a) },
+                        label = { Text(Attachments.icon(a.name) + " " + a.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    )
+                    IconButton(onClick = { removing = a }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Убрать «${a.name}»", modifier = Modifier.size(18.dp))
+                    }
+                }
             }
             if (onAdd != null) {
-                AssistChip(onClick = { runCatching { picker.launch(arrayOf("*/*")) } }, label = { Text("📎 Приложить файл") })
+                // Той же высоты, что строка «чип и кнопка», — в общей линии чипы стоят посередине, а не прижаты кверху.
+                Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
+                    AssistChip(onClick = { runCatching { picker.launch(arrayOf("*/*")) } }, label = { Text("📎 Приложить файл") })
+                }
             }
         }
         if (onAdd == null) {
@@ -71,6 +90,17 @@ fun AttachmentsSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+
+    // Убирание — с вопросом, как удаление в остальном приложении: файл удаляется с телефона, вернуть его нельзя.
+    removing?.let { a ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Убрать вложение?") },
+            text = { Text("Файл «${a.name}» удалится с этого телефона. Отменить будет нельзя.") },
+            confirmButton = { TextButton(onClick = { removing = null; onRemove(a) }) { Text("Убрать") } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Отмена") } },
+        )
     }
 }
 

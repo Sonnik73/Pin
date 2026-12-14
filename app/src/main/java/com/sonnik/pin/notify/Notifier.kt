@@ -12,7 +12,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.sonnik.pin.MainActivity
 import com.sonnik.pin.R
 import com.sonnik.pin.data.PinRepository
 import com.sonnik.pin.engine.MorningSummary
@@ -20,6 +19,8 @@ import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.PinnedNotice
 import com.sonnik.pin.engine.Reminders
 import com.sonnik.pin.engine.TodayBoard
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Уведомления: утренняя сводка и напоминания по времени задач.
@@ -34,6 +35,16 @@ internal object RemindersTime {
     }
 }
 
+/** Минимальная отсрочка будильника, если рассчитанный момент уже прошёл. */
+internal const val MIN_ALARM_DELAY_MS = 60_000L
+
+/**
+ * Момент для AlarmManager: прошедший ([at] не позже [now]) не ставится — иначе будильник срабатывает тут же, снова
+ * вычисляет то же самое время и крутится по кругу (транзакция, чтение, запись настроек, виджеты). Так было в ночь
+ * перевода часов осенью: граница дня оказывалась в прошлом. Будущее время не сдвигается.
+ */
+internal fun alarmMoment(at: Long?, now: Long): Long? = at?.let { if (it <= now) now + MIN_ALARM_DELAY_MS else it }
+
 object Notifier {
     const val CHANNEL_MORNING = "morning"
     const val CHANNEL_REMINDERS = "reminders"
@@ -43,6 +54,11 @@ object Notifier {
     private const val MOMENT_ID = 4
     /** Напоминание не показывается, если пропущено больше чем на столько (телефон был выключен). */
     private const val STALE_MS = 6 * 60 * 60 * 1000L
+    private const val PREFS = "pin_notify"
+    private const val KEY_SHOWN_HABITS = "shown_habits"
+
+    /** Один пересчёт за раз: будильник при холодном старте и старт приложения звали [deliver] одновременно — напоминания шли по два раза (и по два звука). */
+    private val delivering = Mutex()
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -93,8 +109,10 @@ object Notifier {
         Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    /** Показать наступившее и поставить будильник на следующее событие. */
-    suspend fun deliver(context: Context, repo: PinRepository) {
+    /** Показать наступившее и поставить будильник на следующее событие. Пересчёты не идут одновременно: второй ждёт первого. */
+    suspend fun deliver(context: Context, repo: PinRepository) = delivering.withLock { deliverNow(context, repo) }
+
+    private suspend fun deliverNow(context: Context, repo: PinRepository) {
         repo.rollover()
         val now = repo.now()
         var settings = repo.settings()
@@ -103,6 +121,10 @@ object Notifier {
         val open = repo.openDated().mapNotNull { it.toSnapshot() }
         val habitsOn = (context.applicationContext as? com.sonnik.pin.PinApp)?.featureSettings?.isOn(com.sonnik.pin.engine.Feature.HABITS) ?: true
         val habits = if (habitsOn) repo.habitAlarms() else emptyList()
+
+        // Показанное напоминание привычки снимается, когда привычку отметили, у неё убрали время или напоминания выключили:
+        // иначе оно висело в шторке, пока его не смахнут.
+        cancelHabitNotices(context, if (settings.remindersEnabled) habits.filter { today !in it.habit.doneDays }.map { it.habit.id }.toSet() else emptySet())
 
         // Первый запуск или напоминания только что включили — прошлое не догоняем.
         val after = maxOf(if (settings.lastReminderAt == 0L) now else settings.lastReminderAt, now - STALE_MS)
@@ -158,7 +180,8 @@ object Notifier {
             // На границе дня — перенос и пересчёт напоминаний перенесённых задач.
             day.nextBoundary(),
         ).minOrNull()
-        schedule(context, next)
+        // Расчёт мог дать прошедшее время (перевод часов, долгий пересчёт): будильник — только на будущее.
+        schedule(context, alarmMoment(next, repo.now()))
     }
 
     private fun schedule(context: Context, at: Long?) {
@@ -183,14 +206,34 @@ object Notifier {
         }
     }
 
+    /** Открыть приложение тем же компонентом, что и рабочий стол (включённый алиас значка) — иначе поверх запущенного окна вставал второй экземпляр. */
     private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
         context,
         0,
-        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        com.sonnik.pin.ui.LauncherIcon.launchIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
     fun notificationId(taskId: String): Int = 1000 + (taskId.hashCode() and 0x3fffffff)
+
+    /** Показанные напоминания привычек (id привычек) — их снимают, когда напоминание больше неактуально. */
+    private fun shownHabits(context: Context): Set<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY_SHOWN_HABITS, null).orEmpty()
+
+    private fun shownHabits(context: Context, ids: Collection<String>) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet(KEY_SHOWN_HABITS, ids.toSet()).apply()
+    }
+
+    /** Снять показанные напоминания привычек, которых нет в [relevant]: привычку отметили, у неё убрали время или напоминания выключили. */
+    private fun cancelHabitNotices(context: Context, relevant: Set<String>) {
+        val shown = shownHabits(context)
+        if (shown.isEmpty()) return
+        val keep = shown.intersect(relevant)
+        if (keep.size == shown.size) return
+        val nm = NotificationManagerCompat.from(context)
+        (shown - keep).forEach { nm.cancel(notificationId(it)) }
+        shownHabits(context, keep)
+    }
 
     @SuppressLint("MissingPermission") // Проверено в canNotify.
     private fun showReminder(context: Context, taskId: String, title: String, at: Long, timeMinutes: Int?, before: Int? = null, zone: java.time.ZoneId) {
@@ -223,6 +266,8 @@ object Notifier {
             .addAction(0, "+15 мин", snooze15)
             .addAction(0, "+1 ч", snooze60)
             .addAction(0, "Завтра", tomorrow)
+            // Повторный показ того же напоминания (два пересчёта подряд) не звенит второй раз.
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(notificationId(taskId), notification) }
@@ -247,19 +292,22 @@ object Notifier {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(openApp(context))
             .addAction(0, "Отмечено", mark)
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(notificationId(habitId), notification) }
+        // Помним, что оно показано: когда привычку отметят в приложении, напоминание снимается.
+        shownHabits(context, shownHabits(context) + habitId)
     }
 
     @SuppressLint("MissingPermission")
     private fun showMorning(context: Context, summary: MorningSummary, rolledOver: Int) {
+        // Тем же компонентом, что запускает рабочий стол: попадаем в открытое окно, а не во второй экземпляр.
         val review = PendingIntent.getActivity(
             context,
             3,
-            Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(com.sonnik.pin.EXTRA_SCREEN, "review"),
+            com.sonnik.pin.ui.LauncherIcon.launchIntent(context, com.sonnik.pin.ui.SCREEN_REVIEW)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_MORNING)
@@ -268,6 +316,7 @@ object Notifier {
             .setContentText(summary.text.lineSequence().first())
             .setStyle(NotificationCompat.BigTextStyle().bigText(summary.text))
             .setContentIntent(openApp(context))
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .apply { if (rolledOver > 0) addAction(0, "Разобрать перенесённые", review) }
             .build()
@@ -283,12 +332,15 @@ object Notifier {
             .setContentText(n.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(n.text))
             .setContentIntent(openApp(context))
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .build()
         runCatching { NotificationManagerCompat.from(context).notify("moment:" + n.id, MOMENT_ID, notification) }
     }
 
+    /** Снять напоминание записи (кнопка в нём) — и напоминание привычки, если это она. */
     fun cancel(context: Context, taskId: String) {
         NotificationManagerCompat.from(context).cancel(notificationId(taskId))
+        if (taskId in shownHabits(context)) shownHabits(context, shownHabits(context) - taskId)
     }
 }

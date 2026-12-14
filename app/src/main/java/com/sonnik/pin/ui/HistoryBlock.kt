@@ -9,7 +9,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -26,7 +26,8 @@ private const val HISTORY_PREVIEW = 5
 @Composable
 fun HistoryBlock(history: OccurrenceHistory, today: Long, modifier: Modifier = Modifier) {
     if (history.occurrences.isEmpty()) return
-    var showAll by remember(history) { mutableStateOf(false) }
+    // Развёрнутость — сохраняемое состояние: после поворота или смены темы (телефон) развёрнутая история не сворачивается.
+    var showAll by rememberSaveable { mutableStateOf(false) }
     val shown = if (showAll) history.occurrences else history.occurrences.take(HISTORY_PREVIEW)
     val colors = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -3,6 +3,7 @@ package com.sonnik.pin.ui
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.runtime.remember
 import androidx.compose.material3.SnackbarHostState
+import androidx.activity.compose.BackHandler
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sonnik.pin.LaunchRequest
 import com.sonnik.pin.engine.EntryType
 
 /** Значение editorId для новой задачи. */
@@ -70,8 +72,27 @@ private const val SCREEN_FEATURES = "features"
 private const val SCREEN_SEARCH = "search"
 const val SCREEN_REVIEW = "review"
 private const val SCREEN_HABIT = "habit:"
-private const val SCREEN_FOCUS = "focus"
+/** Экран фокуса: на него же открывает уведомление таймера (см. [LaunchRequest]). */
+internal const val SCREEN_FOCUS = "focus"
 private const val SCREEN_PERSON = "person:"
+
+/** Ключ, под которым держатель помнит состояние поиска или архива ([SearchState.DONE]). */
+internal fun searchKey(initial: com.sonnik.pin.engine.SearchState): String =
+    if (initial == com.sonnik.pin.engine.SearchState.DONE) "archive" else "search"
+
+/**
+ * Стопка слоёв списков после просьбы открыть [code]: нового нет — кладётся сверху; он же верхний — ничего не меняется;
+ * он уже есть глубже (тег → список → снова тот же тег) — возвращаемся к нему, а не кладём второй, иначе «назад» проходит
+ * тот же список дваждо. Возвращается та же стопка, если менять нечего.
+ */
+internal fun layerStack(lists: List<String>, code: String): List<String> {
+    val at = lists.indexOf(code)
+    return when {
+        at < 0 -> lists + code
+        at == lists.lastIndex -> lists
+        else -> lists.take(at + 1)
+    }
+}
 
 @Composable
 fun AppRoot(viewModel: PinViewModel) {
@@ -105,35 +126,73 @@ fun AppRoot(viewModel: PinViewModel) {
             // пока слой закрыт другим слоем или задачей из списка.
             var lists by rememberSaveable { mutableStateOf(listOf<String>()) }
             val listState = rememberSaveableStateHolder()
+            // Состояние полей редактора и экрана поиска: их держат, пока поверх открыт другой экран (см. taskEditor, allEntries).
+            val editorState = rememberSaveableStateHolder()
+            val screenState = rememberSaveableStateHolder()
+            // Редактор и списки, снятые, чтобы открыть экран поверх по просьбе извне или журнал изменений; «назад» возвращает их.
+            var coveredEditor by rememberSaveable { mutableStateOf<String?>(null) }
+            var coveredLists by rememberSaveable { mutableStateOf(listOf<String>()) }
+            // Чьё состояние держит screenState прямо сейчас («search» / «archive»); null — никого.
+            var heldSearch by remember { mutableStateOf<String?>(null) }
             val state = ui
             if (state == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 return@Surface
             }
 
-            /** Открыть журнал изменений: экран, что был открыт, запоминается — в него вернёт «назад»; редактор закрывается, списки над экраном — тоже. */
-            fun showChangelog() {
-                changelogBack = screen
+            /**
+             * Снять редактор со списками, чтобы открыть экран поверх, — не выбрасывая набранное: [restoreCovered] вернёт их.
+             * Раньше экран по просьбе извне просто закрывал редактор, и текст, набранный в нём, пропадал.
+             */
+            fun coverEditor() {
+                if (editorId == null && lists.isEmpty()) return
+                coveredEditor = editorId
+                coveredLists = lists
                 editorId = null
                 lists = emptyList()
+            }
+
+            fun restoreCovered() {
+                coveredEditor?.let { editorId = it }
+                lists = coveredLists
+                coveredEditor = null
+                coveredLists = emptyList()
+            }
+
+            /** Закрыть редактор: набранное не сохраняется, и состояние его полей больше не нужно. */
+            fun closeEditor() {
+                val closing = editorId ?: return
+                editorId = null
+                runCatching { editorState.removeState(closing) }
+            }
+
+            /** Закрыть экран поверх вкладок; под ним ждал редактор с черновиком — вернуть его вместе со списками. */
+            fun closeScreen() {
+                screen = null
+                restoreCovered()
+            }
+
+            /**
+             * Открыть журнал изменений: экран, что был открыт, запоминается — в него вернёт «назад»; редактор закрывается,
+             * списки над экраном — тоже, но с сохранением набранного (см. [coverEditor]).
+             */
+            fun showChangelog() {
+                changelogBack = screen
+                coverEditor()
                 screen = SCREEN_CHANGELOG
             }
 
-            // Экран, о котором попросили извне (кнопка «Разобрать» в утренней сводке).
+            // Экран, о котором попросили извне (кнопка «Разобрать» в утренней сводке, день в виджете календаря, фокус из уведомления).
             val pending by viewModel.pendingScreen.collectAsStateWithLifecycle()
             LaunchedEffect(pending) {
                 pending?.let { target ->
-                    editorId = null
-                    lists = emptyList()
                     viewModel.pendingScreen.value = null
-                    // Виджет календаря: «calendar:<день>» — вкладка «Календарь» с этим днём.
-                    val day = target.removePrefix("calendar:").takeIf { target.startsWith("calendar:") }?.toLongOrNull()
-                    if (day != null) {
-                        screen = null
-                        tab = Tab.CALENDAR
-                        viewModel.calendarJump.value = day
-                    } else {
-                        screen = target
+                    when (val request = LaunchRequest.parse(target)) {
+                        // Экран открывается поверх редактора: набранное останется, «назад» с него вернёт редактор.
+                        is LaunchRequest.Screen -> { coverEditor(); screen = request.name }
+                        is LaunchRequest.CalendarDay -> { coverEditor(); screen = null; tab = Tab.CALENDAR; viewModel.calendarJump.value = request.day }
+                        // Неизвестный экран (прислали сторонним приложением) — ничего не открывают.
+                        null -> {}
                     }
                 }
             }
@@ -156,9 +215,10 @@ fun AppRoot(viewModel: PinViewModel) {
             val current = screen
             // Записи без обычного редактора открываются в своих экранах.
             fun open(entryId: String) {
-                val e = state.entries[entryId]
-                when (e?.entryType) {
-                    EntryType.BIRTHDAY, EntryType.GIFT -> screen = SCREEN_PERSON + (e?.personId ?: "")
+                // Записи нет (удалили, пока нажимали) — открывать нечего: иначе редактор открылся бы «Новой задачей».
+                val e = state.entries[entryId] ?: return
+                when (e.entryType) {
+                    EntryType.BIRTHDAY, EntryType.GIFT -> screen = SCREEN_PERSON + (e.personId ?: "")
                     EntryType.HOLIDAY -> screen = SCREEN_HOLIDAYS
                     EntryType.PLAN -> { tab = Tab.PLANS; plansSection = PlansSection.PLANS; screen = null }
                     EntryType.MOMENT -> { tab = Tab.PLANS; plansSection = PlansSection.MOMENTS; screen = null }
@@ -176,7 +236,12 @@ fun AppRoot(viewModel: PinViewModel) {
                         entry,
                         state.today,
                         onSave = { viewModel.save(qid, it) },
-                        onExpand = { quickEditId = null; editorId = qid },
+                        onExpand = { draft ->
+                            // Полный редактор начинает с набранного в панели, а не с сохранённой записи.
+                            viewModel.editorDraft = draft
+                            quickEditId = null
+                            editorId = qid
+                        },
                         onDismiss = { quickEditId = null },
                     )
                 }
@@ -186,13 +251,14 @@ fun AppRoot(viewModel: PinViewModel) {
             val openPerson by androidx.compose.runtime.rememberUpdatedState { id: String -> screen = SCREEN_PERSON + id }
             val lookup = remember(state.people) { PeopleLookup(state.people) { id -> openPerson(id) } }
             // Тег и список в строке просят открыть свои задачи; тот же список, что уже открыт наверху, вторым слоем не кладётся.
-            // Открываемый заново слой начинают с начала: запасённое состояние (прокрутка) стирают до того, как слой соберётся, —
+            // Открываемый заново слой начинают с начала: запасённое состояние (прокрутку) стирают до того, как слой соберётся, —
             // потом его не убрать: уходя из композиции, слой записывает состояние обратно.
             val openList = remember {
                 { code: String ->
-                    if (lists.lastOrNull() != code) {
-                        listState.removeState(code)
-                        lists = lists + code
+                    val next = layerStack(lists, code)
+                    if (next !== lists) {
+                        if (code !in lists) listState.removeState(code)
+                        lists = next
                     }
                 }
             }
@@ -204,43 +270,79 @@ fun AppRoot(viewModel: PinViewModel) {
                 @Composable
                 fun taskEditor(id: String) {
                     val entry = if (id == NEW) null else state.entries[id]
+                    // Черновик панели быстрой правки («Развернуть») читается один раз — поля редактора начинают с него.
+                    val start = remember(id) { viewModel.editorDraft.also { viewModel.editorDraft = null } }
+                    if (id != NEW && entry == null) {
+                        // Запись удалили, пока редактор открыт (синхронизация с другого устройства). Без этого экран стал бы
+                        // «Новой задачей», и «Сохранить» создал бы дубль.
+                        LaunchedEffect(id) { closeEditor() }
+                        return
+                    }
                     // История повторов нужна только периодической задаче.
                     val history = remember(entry?.id, entry?.rule) { entry?.takeIf { it.rule != null }?.let { e -> viewModel.history(e.id) } }
                     key(id) {
-                        EditorScreen(
-                            entry = entry,
-                            history = history?.collectAsStateWithLifecycle()?.value,
-                            today = state.today,
-                            newDay = if (newDay == Long.MIN_VALUE) state.today else newDay,
-                            allTags = state.allTags,
-                            lists = state.lists,
-                            people = state.people,
-                            onSave = { viewModel.save(entry?.id, it) },
-                            onAttach = entry?.let { e -> { uri -> viewModel.addAttachment(e.id, uri) } },
-                            onRemoveAttachment = { aid -> entry?.let { viewModel.removeAttachment(it.id, aid) } },
-                            onDelete = { entry?.let { viewModel.delete(it.id) } },
-                            onToggleDone = { done -> entry?.let { viewModel.setDone(it.id, done) } },
-                            onClose = { editorId = null },
-                            // Экран фокуса открывают на месте всего, что было, — стопку списков закрывают.
-                            onFocus = entry?.let { e -> { viewModel.focusTask.value = e.id; editorId = null; lists = emptyList(); screen = SCREEN_FOCUS } },
-                        )
+                        // Состояние полей держит держатель: экран, открытый поверх по просьбе извне, не выбрасывает черновик.
+                        editorState.SaveableStateProvider(id) {
+                            EditorScreen(
+                                entry = entry,
+                                history = history?.collectAsStateWithLifecycle()?.value,
+                                today = state.today,
+                                newDay = if (newDay == Long.MIN_VALUE) state.today else newDay,
+                                allTags = state.allTags,
+                                lists = state.lists,
+                                people = state.people,
+                                draft = start,
+                                onSave = { viewModel.save(entry?.id, it) },
+                                onAttach = entry?.let { e -> { uri -> viewModel.addAttachment(e.id, uri) } },
+                                onRemoveAttachment = { aid -> entry?.let { viewModel.removeAttachment(it.id, aid) } },
+                                onDelete = { entry?.let { viewModel.delete(it.id) } },
+                                // Отметка из редактора: сперва сохраняет набранное, затем отмечает — как в Windows.
+                                onSaveAndToggle = { draft, done -> entry?.let { e -> viewModel.saveAndToggle(e.id, draft, done) } },
+                                onClose = { closeEditor() },
+                                // Экран фокуса открывают на месте всего, что было, — стопку списков закрывают; набранное сохраняется.
+                                onFocus = entry?.let { e ->
+                                    { draft ->
+                                        draft?.let { viewModel.save(e.id, it) }
+                                        closeEditor()
+                                        viewModel.focusTask.value = e.id
+                                        lists = emptyList()
+                                        screen = SCREEN_FOCUS
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
                 /** Поиск, «Все записи» и архив выполненных: задачи — теми же строками, что на «Сегодня», с теми же действиями и плашками. */
                 @Composable
                 fun allEntries(initial: com.sonnik.pin.engine.SearchState) {
-                    AllEntriesScreen(
-                        state,
-                        onOpen = ::open,
-                        onClose = { screen = null },
-                        initialState = initial,
-                        onReopen = { viewModel.setDone(it, false) },
-                        onToggle = viewModel::setDone,
-                        onBodyChange = viewModel::setBody,
-                        onTomorrow = { viewModel.review(it, ReviewAction.Keep(state.today + 1)) },
-                        onFail = viewModel::fail,
-                        snackbar = snackbar,
-                    )
+                    // Запрос, фильтры и прокрутку держит держатель: пока поверх открыт полный редактор периодической задачи,
+                    // экран уходит из композиции — раньше его состояние выбрасывалось, и «назад» возвращал на пустой поиск.
+                    val key = searchKey(initial)
+                    screenState.SaveableStateProvider(key) {
+                        androidx.compose.runtime.SideEffect { heldSearch = key }
+                        AllEntriesScreen(
+                            state,
+                            onOpen = ::open,
+                            onClose = { heldSearch = null; runCatching { screenState.removeState(key) }; screen = null },
+                            initialState = initial,
+                            onReopen = { viewModel.setDone(it, false) },
+                            onToggle = viewModel::setDone,
+                            onBodyChange = viewModel::setBody,
+                            onTomorrow = { viewModel.review(it, ReviewAction.Keep(state.today + 1)) },
+                            onFail = viewModel::fail,
+                            snackbar = snackbar,
+                        )
+                    }
+                }
+                // Состояние поиска держится, только пока поверх него открыт редактор: ушли с поиска иначе (открыли человека
+                // из результатов, попросили экран извне), — запрос и фильтры больше не нужны, следующий поиск начнётся с начала.
+                LaunchedEffect(current, id) {
+                    val held = heldSearch ?: return@LaunchedEffect
+                    if (current != SCREEN_SEARCH && current != SCREEN_ARCHIVE && id == null) {
+                        heldSearch = null
+                        runCatching { screenState.removeState(held) }
+                    }
                 }
                 // Экран, закрытый стопкой списков, не виден ни TalkBack, ни клавиатурой — как карточка под списком в PersonStack.
                 // Пока на месте экрана стоит полный редактор задачи из списка (стопка в это время не собрана), закрывать нечего —
@@ -271,7 +373,7 @@ fun AppRoot(viewModel: PinViewModel) {
                                     onSaveGift = viewModel::saveGift,
                                     onGiftStatus = viewModel::setGiftStatus,
                                     onDeleteEntry = viewModel::delete,
-                                    onClose = { screen = null },
+                                    onClose = ::closeScreen,
                                     onOpenTasks = onOpenTasks,
                                     index = peopleIndex,
                                 )
@@ -304,7 +406,7 @@ fun AppRoot(viewModel: PinViewModel) {
                         onSyncNow = viewModel::syncNow,
                         onMessage = { viewModel.message.value = it },
                         onChangelog = { showChangelog() },
-                        onClose = { screen = null },
+                        onClose = ::closeScreen,
                         onLists = { screen = SCREEN_LISTS },
                         onFeatures = { screen = SCREEN_FEATURES },
                         onCheckUpdates = viewModel::checkUpdatesNow,
@@ -335,7 +437,7 @@ fun AppRoot(viewModel: PinViewModel) {
                                 onSave = { title, rule, remindAt -> viewModel.saveHabit(habitId, title, rule, remindAt) },
                                 onToggle = { day -> habitId?.let { viewModel.toggleHabit(it, day) } },
                                 onDelete = { habitId?.let(viewModel::delete) },
-                                onClose = { screen = null },
+                                onClose = ::closeScreen,
                             )
                         }
                     }
@@ -349,27 +451,27 @@ fun AppRoot(viewModel: PinViewModel) {
                             todayMinutes = focusMinutes(events, state.today),
                             onStart = { viewModel.startFocus(taskId) },
                             onStop = viewModel::stopFocus,
-                            onClose = { screen = null },
+                            onClose = ::closeScreen,
                         )
                     }
-                    current == SCREEN_REVIEW -> ReviewScreen(state, onAction = viewModel::review, onClose = { screen = null })
+                    current == SCREEN_REVIEW -> ReviewScreen(state, onAction = viewModel::review, onClose = ::closeScreen)
                     current == SCREEN_MATRIX -> MatrixScreen(
                         state,
                         onOpen = ::open,
                         onToggle = viewModel::setDone,
                         onImportant = viewModel::setImportant,
-                        onClose = { screen = null },
+                        onClose = ::closeScreen,
                         snackbar = snackbar,
                     )
                     current == SCREEN_ARCHIVE -> allEntries(com.sonnik.pin.engine.SearchState.DONE)
                     current == SCREEN_SEARCH -> allEntries(com.sonnik.pin.engine.SearchState.ALL)
-                    current == SCREEN_CHANGELOG -> ChangelogScreen(onClose = { screen = changelogBack })
+                    current == SCREEN_CHANGELOG -> ChangelogScreen(onClose = { screen = changelogBack; restoreCovered() })
                     current == SCREEN_HOLIDAYS -> HolidaysScreen(
                         ui = state,
                         onSave = viewModel::saveHoliday,
                         onEnabled = { hid, on -> viewModel.setDisabled(hid, !on) },
                         onDelete = viewModel::delete,
-                        onClose = { screen = null },
+                        onClose = ::closeScreen,
                     )
                 else -> TabScreens(
                     viewModel, state, tab, disabled, tabState, plansSection,
@@ -406,6 +508,9 @@ fun AppRoot(viewModel: PinViewModel) {
                         onImportant = viewModel::setImportant,
                     )
                 }
+                // Редактор с черновиком ждёт под вкладками (так выходит, когда виджет открыл день календаря): «назад» возвращает к нему.
+                // Регистрируется позже экранов — и получает «назад» первым.
+                BackHandler(enabled = coveredEditor != null && current == null && id == null && openLists.isEmpty()) { restoreCovered() }
             }
         }
     }
@@ -458,8 +563,8 @@ private fun AppDialogs(viewModel: PinViewModel, state: PinUi, showChangelog: () 
             check,
             today = state.today,
             onRetry = viewModel::checkUpdatesNow,
-            onChangelog = { viewModel.updateCheck.value = null; showChangelog() },
-            onDismiss = { viewModel.updateCheck.value = null },
+            onChangelog = { viewModel.dismissUpdateCheck(); showChangelog() },
+            onDismiss = viewModel::dismissUpdateCheck,
         )
     }
 

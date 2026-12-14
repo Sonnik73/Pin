@@ -104,6 +104,13 @@ private val MONTHS = listOf(
 )
 private val WEEKDAYS = listOf("пн", "вт", "ср", "чт", "пт", "сб", "вс")
 
+/**
+ * Куда при листании месяцев переходит выделенный день: на то же число в показанном месяце [shown], а в коротком месяце —
+ * на последнее число (31 января → 28 февраля). Выделение всегда остаётся в месяце, который стоит в сетке.
+ */
+internal fun monthShift(selected: Long, shown: LocalDate): Long =
+    shown.withDayOfMonth(minOf(LocalDate.ofEpochDay(selected).dayOfMonth, shown.lengthOfMonth())).toEpochDay()
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalendarScreen(
@@ -127,16 +134,18 @@ fun CalendarScreen(
         monthStart = LocalDate.ofEpochDay(day).withDayOfMonth(1).toEpochDay()
         onJumped()
     }
-    // Месяц или неделя; данные берём с запасом в неделю по краям — неделя может заходить в соседний месяц.
     var weekMode by rememberSaveable { mutableStateOf(false) }
     val month = LocalDate.ofEpochDay(monthStart)
     val monthEnd = month.withDayOfMonth(month.lengthOfMonth()).toEpochDay()
-    val rangeFrom = monthStart - 7
-    val rangeTo = monthEnd + 7
-    val doneFlow = remember(monthStart) { doneBetween(rangeFrom, rangeTo) }
+    // Месяц или неделя; данные берём с запасом в неделю по краям — неделя может заходить в соседний месяц, — и непременно
+    // для выделенного дня: панель дня показывает именно его, и без его данных она оставалась озаглавлена днём, в котором
+    // «ничего не запланировано». Диапазон меняется только при листании, не при выборе дня внутри месяца.
+    val rangeFrom = minOf(monthStart - 7, selected)
+    val rangeTo = maxOf(monthEnd + 7, selected)
+    val doneFlow = remember(rangeFrom, rangeTo) { doneBetween(rangeFrom, rangeTo) }
     val done by doneFlow.collectAsState(initial = emptyList())
     val habitsOn = com.sonnik.pin.engine.Feature.HABITS.on()
-    val items = remember(ui, done, monthStart, habitsOn) {
+    val items = remember(ui, done, rangeFrom, rangeTo, habitsOn) {
         itemsByDay(ui, if (habitsOn) done else done.filter { ui.entries[it.entryId]?.entryType != EntryType.HABIT }, rangeFrom, rangeTo)
     }
     // События телефона перечитываются при смене месяца и при возврате в приложение.
@@ -145,18 +154,23 @@ fun CalendarScreen(
         resumes++
         onPauseOrDispose { }
     }
-    val zone = remember { ZoneId.systemDefault() }
-    val phone by produceState(emptyMap<Long, List<PhoneEvent>>(), monthStart, resumes) {
+    // Пояс — текущий на каждый возврат в приложение: после перелёта события телефона раскладываются по дням по новому поясу.
+    val zone = remember(ui.today, resumes) { ZoneId.systemDefault() }
+    val phone by produceState(emptyMap<Long, List<PhoneEvent>>(), rangeFrom, rangeTo, resumes, zone) {
         value = PhoneEvents.byDay(phoneEvents(rangeFrom, rangeTo), zone, rangeFrom, rangeTo)
     }
 
     val week = com.sonnik.pin.engine.Heat.weekOf(selected)
     fun go(step: Int) {
+        val picked = LocalDate.ofEpochDay(selected)
         if (weekMode) {
-            selected += 7L * step
+            selected = picked.plusDays(7L * step).toEpochDay()
             monthStart = LocalDate.ofEpochDay(selected).withDayOfMonth(1).toEpochDay()
         } else {
-            monthStart = month.plusMonths(step.toLong()).toEpochDay()
+            val shown = month.plusMonths(step.toLong())
+            monthStart = shown.toEpochDay()
+            // Выделение уходит в показанный месяц: панель дня всегда о дне из сетки, и «Задача» добавляет на видимый день.
+            selected = monthShift(selected, shown)
         }
     }
     val title = if (weekMode) {
@@ -185,10 +199,11 @@ fun CalendarScreen(
     val fitPeek = maxHeight - gridHeight - 8.dp
     // Сетка с подсказками не помещается (маленький экран, крупный шрифт) — остаётся прокрутка, как раньше.
     val fits = fit && gridHeight > 0.dp && fitPeek >= 120.dp
-    // Панель дня: в режиме недели — почти весь экран, в режиме месяца — под сеткой; тянется вверх.
+    // Панель дня: в режиме недели — почти весь экран, в режиме месяца — под сеткой; тянется вверх. На низком окне (режим
+    // разделённого экрана) панели оставляется минимум места — иначе она уходит за экран целиком.
     val peek = when {
         fits -> fitPeek
-        weekMode -> maxHeight - 230.dp
+        weekMode -> (maxHeight - 230.dp).coerceAtLeast(120.dp)
         else -> (maxHeight * 0.36f).coerceAtLeast(150.dp)
     }
     androidx.compose.material3.BottomSheetScaffold(
@@ -542,6 +557,16 @@ private fun CalendarLegend(phone: Boolean) {
 private fun DayItemRow(item: DayItem, today: Long, day: Long, onOpen: () -> Unit, onToggle: (String, Boolean) -> Unit, onBody: (String) -> Unit) {
     val entry = item.entry
     var expanded by rememberSaveable(entry.id, item::class.simpleName) { mutableStateOf(false) }
+    // Отметка ставится сразу, а строка на мгновение «уходит»: пока запись не ответила (строка не сменилась), второе нажатие
+    // по галочке не отправляется — двойное нажатие иначе закрывало бы два повтора периодической задачи (так же, как [TaskRow]).
+    var completing by remember(entry.id, item::class.simpleName) { mutableStateOf(false) }
+    LaunchedEffect(completing) {
+        // Правило отказало, и данные не изменились: галочка снимается сама.
+        if (completing) {
+            kotlinx.coroutines.delay(REJECT_RESET_MS)
+            completing = false
+        }
+    }
     // Подпункты раскрываются только у задачи, которую ещё можно отметить; будущие повторы и выполненное — только смотреть.
     val canExpand = item is DayItem.Open && entry.entryType != EntryType.HOLIDAY && entry.entryType != EntryType.BIRTHDAY
     PinCard(Modifier.padding(horizontal = 12.dp, vertical = 3.dp), color = if (item is DayItem.Open) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -554,7 +579,8 @@ private fun DayItemRow(item: DayItem, today: Long, day: Long, onOpen: () -> Unit
             is DayItem.Open -> if (entry.entryType == EntryType.HOLIDAY) {
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Text(com.sonnik.pin.engine.Holidays.kindOf(entry.id).emoji) }
             } else {
-                RoundCheck(false, { onToggle(entry.id, true) }, if (entry.entryPriority == Priority.HIGH) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                // Повторное нажатие, пока строка «уходится», игнорируется: желаемое состояние уже отправлено.
+                RoundCheck(completing, { checked -> if (checked && !completing) { completing = true; onToggle(entry.id, true) } }, if (entry.entryPriority == Priority.HIGH) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
             }
             is DayItem.Done -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 if (entry.entryType == EntryType.HABIT) Text("🔥") else Checkbox(checked = true, onCheckedChange = null, enabled = false)
@@ -566,7 +592,7 @@ private fun DayItemRow(item: DayItem, today: Long, day: Long, onOpen: () -> Unit
             val habit = entry.entryType == EntryType.HABIT
             Text(
                 (if (item !is DayItem.Done && entry.entryPriority == Priority.HIGH && entry.entryType != EntryType.BIRTHDAY) "❗ " else "") + entry.title,
-                textDecoration = if (item is DayItem.Done && !habit) TextDecoration.LineThrough else null,
+                textDecoration = if ((item is DayItem.Done && !habit) || completing) TextDecoration.LineThrough else null,
                 color = if (item is DayItem.Open) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             // Ответственные — меткой в строке, как на «Сегодня». «Люди» выключены или человек удалён — метки нет.

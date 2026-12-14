@@ -143,21 +143,29 @@ internal fun TaskListScreen(
     onOpen: (String) -> Unit,
     onToggle: (String, Boolean) -> Unit,
     onBodyChange: (String, String) -> Unit = { _, _ -> },
-    /** Свайп влево — на завтра. */
-    onTomorrow: (String) -> Unit = {},
+    /** Свайп влево — на завтра; null — свайп выключен. */
+    onTomorrow: ((String) -> Unit)? = null,
     /** «Не получилось выполнить» — у задач на сегодня и раньше. */
     onFail: (String) -> Unit = {},
 ) {
     val expandedIds = remember(sections) { sections.all.filter { it.items.isNotEmpty() }.map { it.entry.id }.toSet() }
-    ListFrame(caption, title, sections.all.isEmpty(), emptyText, onBack, onFail) { padding, fail ->
+    // После отметки список ещё мгновение показывает данные, какие были на нажатие ([ListHold]): строку с галочкой видно,
+    // прежде чем она уйдёт из списка. Сама отметка уходит в базу сразу.
+    val hold = remember { ListHold() }
+    val requestHold = remember { { hold.hold() } }
+    val (shownSections, shownUi) = hold.settled(sections to ui)
+    // Пустоту считает то, что показано: сразу после отметки последней задачи ещё видна строка с галочкой, а не «задач нет».
+    ListFrame(caption, title, shownSections.all.isEmpty(), emptyText, onBack, onFail) { padding, fail ->
+        CompositionLocalProvider(LocalRowHold provides requestHold) {
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 96.dp)) {
-            section("Перенесённые", sections.rolledOver.map { it.task }, ui, onOpen, onToggle, onBodyChange, expandedIds, accent = true, onTomorrow = onTomorrow, onFail = fail)
-            section("На сегодня", sections.today.map { it.task }, ui, onOpen, onToggle, onBodyChange, expandedIds, onTomorrow = onTomorrow, onFail = fail)
+            section("Перенесённые", shownSections.rolledOver.map { it.task }, shownUi, onOpen, onToggle, onBodyChange, expandedIds, accent = true, onTomorrow = onTomorrow, onFail = fail)
+            section("На сегодня", shownSections.today.map { it.task }, shownUi, onOpen, onToggle, onBodyChange, expandedIds, onTomorrow = onTomorrow, onFail = fail)
             // «Скоро» здесь за любую дальность — день при каждой задаче. Выключатель «Скоро» про неделю внизу «Сегодня»
             // и на список не влияет: без будущих задач он не был бы всем, что открытых по этому списку.
-            section("Скоро", sections.upcoming.map { it.task }, ui, onOpen, onToggle, onBodyChange, expandedIds, showDay = true)
+            section("Скоро", shownSections.upcoming.map { it.task }, shownUi, onOpen, onToggle, onBodyChange, expandedIds, showDay = true)
             // Без дня задачу из списка не закрывают (правилам нечего закрывать) — строка открывает её и уносит «на завтра».
-            section("Без даты", sections.undated.map { it.task }, ui, onOpen, onToggle, onBodyChange, expandedIds, hint = NO_DATE_HINT, onTomorrow = onTomorrow)
+            section("Без даты", shownSections.undated.map { it.task }, shownUi, onOpen, onToggle, onBodyChange, expandedIds, hint = NO_DATE_HINT, onTomorrow = onTomorrow)
+        }
         }
     }
 }
@@ -190,12 +198,19 @@ internal fun RowListScreen(
     onOpen: (String) -> Unit,
     onToggle: (String, Boolean) -> Unit,
     onBodyChange: (String, String) -> Unit = { _, _ -> },
-    /** Свайп влево — на завтра. */
-    onTomorrow: (String) -> Unit = {},
+    /** Свайп влево — на завтра; null — свайп выключен. */
+    onTomorrow: ((String) -> Unit)? = null,
     /** «Не получилось выполнить» — у задач на сегодня и раньше. */
     onFail: (String) -> Unit = {},
 ) {
-    ListFrame(caption, title, groups.all { it.rows.isEmpty() }, emptyText, onBack, onFail) { padding, fail ->
+    // После отметки список ещё мгновение показывает данные, какие были на нажатие ([ListHold]): строку с галочкой видно,
+    // прежде чем она уйдёт из списка. Сама отметка уходит в базу сразу.
+    val hold = remember { ListHold() }
+    val requestHold = remember { { hold.hold() } }
+    val (shownGroups, shownUi) = hold.settled(groups to ui)
+    // Пустоту считает то, что показано: сразу после отметки последней задачи ещё видна строка с галочкой, а не «задач нет».
+    ListFrame(caption, title, shownGroups.all { it.rows.isEmpty() }, emptyText, onBack, onFail) { padding, fail ->
+        CompositionLocalProvider(LocalRowHold provides requestHold) {
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 96.dp)) {
             hint?.let {
                 item(key = "hint") {
@@ -207,9 +222,10 @@ internal fun RowListScreen(
                     )
                 }
             }
-            groups.forEach { group ->
-                section(group.title, group.rows.map { it.line.task }, ui, onOpen, onToggle, onBodyChange, emptySet(), showDay = group.showDay, onTomorrow = onTomorrow, onFail = fail, look = look)
+            shownGroups.forEach { group ->
+                section(group.title, group.rows.map { it.line.task }, shownUi, onOpen, onToggle, onBodyChange, emptySet(), showDay = group.showDay, onTomorrow = onTomorrow, onFail = fail, look = look)
             }
+        }
         }
     }
 }

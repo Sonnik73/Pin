@@ -33,9 +33,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,6 +60,9 @@ sealed interface ReviewAction {
 
 private const val DAY_MS = 24L * 60 * 60 * 1000
 
+/** Пауза после действия в разборе: за неё карточка успевает смениться, а двойное нажатие не доходит до следующей задачи. */
+internal const val REVIEW_ACT_GAP_MS = 400L
+
 /**
  * «Разбор дня»: перенесённые задачи по одной. Для каждой — оставить на сегодня, перенести на дату, сделано,
  * в планы (или пропустить повтор у периодической), удалить. Очередь фиксируется при открытии.
@@ -70,13 +75,27 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
     var pickDate by rememberSaveable { mutableStateOf(false) }
     BackHandler(onBack = onClose)
 
-    // Пропускаем то, что уже не нужно разбирать (удалено в другом месте).
-    val position = (index until queue.size).firstOrNull { ui.entries[queue[it]] != null } ?: queue.size
+    // Пропускаем то, что уже не нужно разбирать: удалили в другом месте, выполнили или увели на дату — задачи больше нет
+    // среди перенесённых (одной записи мало: закрытая где-то ещё всё ещё предлагалась со всеми кнопками).
+    val rolled = remember(ui) { ui.board.rolledOver.mapTo(HashSet()) { it.id } }
+    val position = (index until queue.size).firstOrNull { queue[it] in rolled } ?: queue.size
     val id = queue.getOrNull(position)
     val entry = id?.let { ui.entries[it] }
 
-    fun act(action: ReviewAction) {
-        if (id != null) onAction(id, action)
+    // Защита от двойного нажатия: после первого карточка сменяется на следующем кадре, а кнопки стоят на месте — второе
+    // нажатие попадало в ту же кнопку и действовало на задачу, которую пользователь ещё не видел. Действия и «Не сейчас» —
+    // не чаще, чем раз в [REVIEW_ACT_GAP_MS].
+    var acting by remember { mutableStateOf(false) }
+    LaunchedEffect(acting) {
+        if (acting) {
+            kotlinx.coroutines.delay(REVIEW_ACT_GAP_MS)
+            acting = false
+        }
+    }
+    fun act(action: ReviewAction?) {
+        if (acting) return
+        acting = true
+        if (action != null && id != null) onAction(id, action)
         index = position + 1
     }
 
@@ -157,13 +176,14 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
             }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { act(ReviewAction.Delete) }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
-                TextButton(onClick = { index = position + 1 }) { Text("Не сейчас →") }
+                TextButton(onClick = { act(null) }) { Text("Не сейчас →") }
             }
         }
     }
 
     if (pickDate) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = (ui.today + 2) * DAY_MS)
+        // Годы для выбора — обычный диапазон, расширенный, если предложенный день выходит за него (иначе выбор даты падает на нём).
+        val state = rememberDatePickerState(initialSelectedDateMillis = (ui.today + 2) * DAY_MS, yearRange = pickerYears(ui.today + 2))
         DatePickerDialog(
             onDismissRequest = { pickDate = false },
             confirmButton = {
