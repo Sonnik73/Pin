@@ -92,3 +92,26 @@ object SecretArchive {
         }
     }
 }
+
+/**
+ * Хранилище секретов устройства — пароль общего файла и всё, что нельзя писать открытым текстом. Телефон держит значения под
+ * ключом хранилища ключей Android, Windows — под защитой учётной записи (DPAPI); в тестах — в памяти.
+ */
+interface SecretStore {
+    /** Сохранённое значение; null — не сохранено или ключ, которым оно закрыто, больше недоступен. */
+    fun get(name: String): String?
+
+    /** Сохранить; null — убрать. */
+    fun put(name: String, value: String?)
+}
+
+/** Секреты в памяти — для тестов. */
+class MemorySecretStore : SecretStore {
+    private val values = HashMap<String, String>()
+
+    override fun get(name: String): String? = values[name]
+
+    override fun put(name: String, value: String?) {
+        if (value == null) values.remove(name) else values[name] = value
+    }
+}

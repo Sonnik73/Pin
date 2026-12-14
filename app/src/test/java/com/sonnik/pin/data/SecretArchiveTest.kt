@@ -97,3 +97,18 @@ class SecretArchiveTest {
         }
     }
 }
+
+/** Секреты в памяти — то, на чём проверяют логику синхронизации без хранилища ключей. */
+class MemorySecretStoreTest {
+    @Test
+    fun `сохраняет, заменяет и убирает`() {
+        val store = MemorySecretStore()
+        assertNull(store.get("пароль"))
+        store.put("пароль", "первый")
+        assertEquals("первый", store.get("пароль"))
+        store.put("пароль", "второй")
+        assertEquals("второй", store.get("пароль"))
+        store.put("пароль", null)
+        assertNull(store.get("пароль"))
+    }
+}
