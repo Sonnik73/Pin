@@ -35,7 +35,6 @@ class ExportSpeedTest {
     private fun export(g: LoadData.Generated, includeDeleted: Boolean = true): List<MdFiles.File> =
         MdFiles.export(g.entries, g.people, g.journal, zone, includeDeleted, g.lists)
 
-    private fun md5(bytes: ByteArray) = MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02x".format(it) }
 
     /** Отпечаток содержимого: путь и текст каждого файла по порядку — без сжатия, оно зависит от сборки JDK. */
     private fun contentMd5(files: List<MdFiles.File>): String {
@@ -43,6 +42,33 @@ class ExportSpeedTest {
         for (f in files) {
             d.update(f.path.toByteArray(Charsets.UTF_8)); d.update(0)
             d.update(f.text.toByteArray(Charsets.UTF_8)); d.update(0)
+        }
+        return d.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Отпечаток упаковки: порядок и имена элементов, метод, размер и контрольная сумма содержимого каждого — по архиву,
+     * прочитанному обратно. Без байтов сжатия и без времени файлов: сжатие зависит от zlib в сборке JDK, а zip хранит время
+     * в поясе машины, на которой писали (у сервера сборки UTC, у рабочего места — другой), поэтому MD5 целого архива
+     * на разных машинах разный.
+     */
+    private fun packingMd5(zip: ByteArray): String {
+        val d = MessageDigest.getInstance("MD5")
+        java.util.zip.ZipInputStream(ByteArrayInputStream(zip)).use { z ->
+            while (true) {
+                val e = z.nextEntry ?: break
+                val crc = java.util.zip.CRC32()
+                var size = 0L
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = z.read(buf)
+                    if (n < 0) break
+                    crc.update(buf, 0, n)
+                    size += n
+                }
+                d.update("${e.name}|${e.method}|$size|${crc.value};".toByteArray(Charsets.UTF_8))
+                z.closeEntry()
+            }
         }
         return d.digest().joinToString("") { "%02x".format(it) }
     }
@@ -57,10 +83,9 @@ class ExportSpeedTest {
         // Архив читается обратно теми же файлами в том же порядке.
         assertEquals(files.map { it.path }, content.files.map { it.first })
         assertEquals(files.map { it.text }, content.files.map { it.second })
-        // Содержимое — по пути и тексту каждого файла. Архив — целиком: байты зависят ещё и от упаковщика JDK
-        // (замер на Temurin 21.0.13); если изменилось только второе число — сменился zlib в JDK, обнови константу.
+        // Содержимое — по пути и тексту каждого файла; упаковка — по порядку, именам, методу и контрольным суммам.
         assertEquals("ac728c32b7b1d69ffd142ef94bb09674", contentMd5(files))
-        assertEquals("5039195c034dab94098a4b270edf895e", md5(zip))
+        assertEquals("384376bdc1a2c8b86dcda124e11b37e6", packingMd5(zip))
     }
 
     @Test
