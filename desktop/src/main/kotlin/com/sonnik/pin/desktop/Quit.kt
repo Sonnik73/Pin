@@ -46,9 +46,6 @@ internal fun lossLine(loss: QuitLoss, drafts: Int): String = when (loss) {
 
 internal fun quitLines(risk: QuitRisk): List<String> = risk.losses.map { lossLine(it, risk.drafts) }
 
-/** Ключ окна правки задачи в [Drafts]: за ними следит главное окно, а не само окно. */
-internal class TaskDraftKey(val key: Int)
-
 /**
  * Окна правки с несохранённым набранным: «Выход» спрашивает [count]. Окно отмечает себя само ([set]), когда в нём есть
  * что терять, и снимает отметку ([forget]), сохранив или закрывшись. Иначе вопрос о выходе молчал бы о набранном.
@@ -61,15 +58,6 @@ internal object Drafts {
     fun forget(key: Any) = synchronized(this) { dirty -= key }
 
     val count: Int get() = synchronized(this) { dirty.size }
-
-    /**
-     * Окна правки задачи — ровно [keys] (закрытые забываются). Открытое окно считается с несохранённым, пока само окно
-     * не сообщит, меняли ли в нём что-нибудь (см. [PinMainWindow]).
-     */
-    fun taskWindows(keys: Collection<Int>) = synchronized(this) {
-        dirty.removeAll { it is TaskDraftKey }
-        keys.forEach { dirty += TaskDraftKey(it) }
-    }
 }
 
 /**

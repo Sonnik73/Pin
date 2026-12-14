@@ -28,6 +28,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -154,6 +156,10 @@ internal fun PlanContent(
     val initial = plan?.let { PlanDraft(it.title, it.body, PlanScope.parse(it.planScope), it.tagList) }
     // Удаление плана — в два шага: отмены в Windows-версии нет.
     val askDelete = rememberAsk(id) { plan?.let { onDelete(it.id) } }
+    // «Выход» спрашивает о набранном: окно отмечает себя, пока «Сохранить» есть чем нажать.
+    val draftKey = remember { Any() }
+    DisposableEffect(draftKey) { onDispose { Drafts.forget(draftKey) } }
+    SideEffect { if (title.isNotBlank() && (plan == null || draft != initial)) Drafts.set(draftKey) else Drafts.forget(draftKey) }
 
     DialogBody(
         buttons = {

@@ -49,7 +49,7 @@ class QuitTest {
         assertEquals(listOf("набранное в окне правки"), quitLines(quitRisk(false, false, 1, false, false)))
     }
 
-    /** Окно отмечает себя, пока в нём есть что терять, и снимает отметку; окна задачи — ровно открытые. */
+    /** Окно отмечает себя, пока в нём есть что терять, и снимает отметку; каждое окно правки — задачей, привычкой, планом, датой, человеком — само. */
     @Test
     fun `окна с набранным — реестр`() {
         val key = Any()
@@ -58,16 +58,11 @@ class QuitTest {
             Drafts.set("привычка")
             assertEquals(2, Drafts.count)
             Drafts.forget("привычка")
-            assertEquals(1, Drafts.count)
-            Drafts.taskWindows(listOf(1, 2))
-            assertEquals(3, Drafts.count)
-            Drafts.taskWindows(listOf(2))
-            assertEquals("закрытое окно задачи забывается", 2, Drafts.count)
-            Drafts.taskWindows(emptyList())
-            assertEquals(1, Drafts.count)
+            assertEquals("сохранили или закрыли — отметка снята", 1, Drafts.count)
+            Drafts.forget("окна, которого в реестре не было")
+            assertEquals("забыть лишнее ничего не меняет", 1, Drafts.count)
         } finally {
             Drafts.forget(key)
-            Drafts.taskWindows(emptyList())
         }
         assertEquals(0, Drafts.count)
     }

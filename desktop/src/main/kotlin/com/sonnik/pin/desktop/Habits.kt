@@ -30,6 +30,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -159,6 +161,10 @@ internal fun HabitContent(
     // «Сохранить» недоступен, пока ничего не менялось; удаление привычки с её историей — в два шага.
     val unchanged = habit != null && habit.title == title.trim() && habit.repeatRule == rule?.let { RepeatRule.format(it) } && habit.timeMinutes == time
     val askDelete = rememberAsk(id) { habit?.let { onDelete(it.id) } }
+    // «Выход» спрашивает о набранном: окно отмечает себя, пока «Сохранить» есть чем нажать.
+    val draftKey = remember { Any() }
+    DisposableEffect(draftKey) { onDispose { Drafts.forget(draftKey) } }
+    SideEffect { if (!unchanged) Drafts.set(draftKey) else Drafts.forget(draftKey) }
     DialogBody(
         buttons = {
             if (habit != null) TwoStepButton(askDelete, "Удалить", "Удалить привычку?")

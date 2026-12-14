@@ -32,6 +32,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -356,6 +358,10 @@ internal fun PersonContent(
         birthday == parsed && (parsed == null || remindOld == Occasions.formatRemindDays(remindDays))
     // Удаление человека — в два шага: уходят его день рождения и все подарки, отмены в Windows-версии нет.
     val askDelete = rememberAsk(id) { person?.let { onDelete(it.id) } }
+    // «Выход» спрашивает о набранном: окно отмечает себя, пока «Сохранить» есть чем нажать.
+    val draftKey = remember { Any() }
+    DisposableEffect(draftKey) { onDispose { Drafts.forget(draftKey) } }
+    SideEffect { if (!unchanged) Drafts.set(draftKey) else Drafts.forget(draftKey) }
 
     DialogBody(
         buttons = {
@@ -490,6 +496,10 @@ internal fun GiftContent(data: PinData, person: PersonEntity, id: String?, onSav
     val unchanged = gift != null && gift.title == title.trim() && gift.price == price.trim().ifEmpty { null } && gift.link == link.trim().ifEmpty { null } &&
         gift.occasionId == occasion
     val askDelete = rememberAsk(id) { onDelete() }
+    // «Выход» спрашивает о набранном: окно отмечает себя, пока «Сохранить» есть чем нажать.
+    val draftKey = remember { Any() }
+    DisposableEffect(draftKey) { onDispose { Drafts.forget(draftKey) } }
+    SideEffect { if (title.isNotBlank() && !unchanged) Drafts.set(draftKey) else Drafts.forget(draftKey) }
     val occasions = buildList {
         birthday?.let { add(it.id to "День рождения") }
         data.entries.filter { it.entryType == EntryType.HOLIDAY && !it.disabled && !it.deleted }.sortedBy { it.dueDay }.forEach { add(it.id to it.title) }

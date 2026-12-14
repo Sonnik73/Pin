@@ -102,9 +102,8 @@ internal fun PinMainWindow(
      * из строки задачи; метка человека, тег или список в строке окна ведёт другим списком здесь же; пусто — окно закрыто. */
     var listStack by remember { mutableStateOf(listOf<String>()) }
 
-    // «Выход» спрашивает, что потеряется. Открытые окна правки задачи главное окно считает с несохранённым: само окно пока
-    // не сообщает, меняли ли в нём что-нибудь (см. отчёт, Editor.kt). Строка быстрого добавления и фокус-таймер — здесь же.
-    SideEffect { Drafts.taskWindows(editors.map { it.key }) }
+    // «Выход» спрашивает, что потеряется: окна правки отмечают себя в Drafts, пока в них есть несохранённое; строка
+    // быстрого добавления и фокус-таймер — здесь же.
     DisposableEffect(Unit) {
         quitAsk.probe = {
             quitRisk(store.unsaved, store.copyProblem != null, Drafts.count, QuickAddLine.text.value.isNotBlank(), focusTimer.state != null)

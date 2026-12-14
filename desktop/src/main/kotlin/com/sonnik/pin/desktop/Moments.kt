@@ -22,6 +22,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -190,6 +192,10 @@ internal fun MomentContent(
     // «Сохранить» недоступен, пока ничего не менялось: пустое сохранение переписывало запись и весь файл.
     val unchanged = momentUnchanged(m, title, body, day, end, parsedTags, group, running, remind)
     val askDelete = rememberAsk(id) { m?.let { onDelete() } }
+    // «Выход» спрашивает о набранном: окно отмечает себя, пока «Сохранить» есть чем нажать.
+    val draftKey = remember { Any() }
+    DisposableEffect(draftKey) { onDispose { Drafts.forget(draftKey) } }
+    SideEffect { if (!unchanged) Drafts.set(draftKey) else Drafts.forget(draftKey) }
 
     DialogBody(
         buttons = {

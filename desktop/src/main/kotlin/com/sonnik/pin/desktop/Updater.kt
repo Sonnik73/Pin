@@ -641,6 +641,8 @@ object Updater {
                 s.originalDay?.let { props.setProperty("$i.original", it.toString()) }
             }
             if (p.dueAt != 0L) props.setProperty("$i.due", p.dueAt.toString())
+            // Из каких данных собрано сообщение и для какого дня: переживёт обновление — уступит данным, как и до него.
+            p.alert.source?.let { props.setProperty("$i.source", it.name + "@" + p.alert.day) }
         }
         file.outputStream().use { props.store(it, "Pin: reminders on screen before the update") }
     }
@@ -656,8 +658,13 @@ object Updater {
                 val stamp = props.getProperty("$i.updated")?.toLongOrNull()?.let { updated ->
                     Alert.Stamp(updated, props.getProperty("$i.day")?.toLongOrNull(), props.getProperty("$i.original")?.toLongOrNull())
                 }
+                val source = props.getProperty("$i.source")?.split('@')
                 Alerts.Pending(
-                    Alert(props.getProperty("$i.title")!!, props.getProperty("$i.text") ?: "", props.getProperty("$i.task"), kind, stamp),
+                    Alert(
+                        props.getProperty("$i.title")!!, props.getProperty("$i.text") ?: "", props.getProperty("$i.task"), kind, stamp,
+                        source?.getOrNull(0)?.let { name -> Alert.Source.entries.firstOrNull { it.name == name } },
+                        source?.getOrNull(1)?.toLongOrNull(),
+                    ),
                     props.getProperty("$i.due")?.toLongOrNull() ?: 0L,
                 )
             }

@@ -262,10 +262,12 @@ class UpdaterTest {
         // Со срезом записи: пережив обновление, карточка так же уступает отметке, поставленной за это время.
         val stamped = Alert("Pin — пора", "Отчёт", "t2", Alert.Kind.TASK, Alert.Stamp(1_780_000_000_000, 20_000, 19_998))
         val habit = Alert("Pin — привычка", "Зарядка", "h2", Alert.Kind.HABIT, Alert.Stamp(1_780_000_000_001, 20_000, null))
-        Updater.writeAlerts(file, listOf(Alerts.Pending(onScreen, 0L), Alerts.Pending(info, 0L), Alerts.Pending(snoozed, 1_790_000_000_000), Alerts.Pending(stamped, 0L), Alerts.Pending(habit, 5L)))
+        // Со источником: пережив обновление, сообщение так же уступит данным, из которых вышло другое.
+        val sourced = Alert("Pin — повод", "Подарок ещё не куплен", null, Alert.Kind.INFO, null, Alert.Source.OCCASION, 20_001)
+        Updater.writeAlerts(file, listOf(Alerts.Pending(onScreen, 0L), Alerts.Pending(info, 0L), Alerts.Pending(snoozed, 1_790_000_000_000), Alerts.Pending(stamped, 0L), Alerts.Pending(habit, 5L), Alerts.Pending(sourced, 0L)))
         val back = Updater.readAlerts(file)
-        assertEquals(listOf(onScreen, info, snoozed, stamped, habit), back.map { it.alert })
-        assertEquals(listOf(0L, 0L, 1_790_000_000_000, 0L, 5L), back.map { it.dueAt })
+        assertEquals(listOf(onScreen, info, snoozed, stamped, habit, sourced), back.map { it.alert })
+        assertEquals(listOf(0L, 0L, 1_790_000_000_000, 0L, 5L, 0L), back.map { it.dueAt })
         // Карточка «в кавычках», с переводами строк и знаком = — свойства всё это переносят как есть.
         val tricky = Alert("Pin = \"итог\"\nвторая строка", "текст\nс = знаком", null, Alert.Kind.TASK)
         Updater.writeAlerts(file, listOf(Alerts.Pending(tricky, 5L)))

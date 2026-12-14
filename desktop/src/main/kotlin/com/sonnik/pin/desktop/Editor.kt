@@ -19,6 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -364,6 +366,10 @@ internal fun EditorContent(
             }
             if (history != null) HistoryBlock(history, today)
         }
+        // «Выход» спрашивает о набранном: окно задачи отмечает себя, пока черновик отличается от исходного.
+        val draftKey = remember(target) { Any() }
+        DisposableEffect(draftKey) { onDispose { Drafts.forget(draftKey) } }
+        SideEffect { if (draft() != settled) Drafts.set(draftKey) else Drafts.forget(draftKey) }
         FormNotice(notice)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         EditorFooter(
