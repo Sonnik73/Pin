@@ -313,9 +313,11 @@ class PinStoreTest {
         a.writeBytes(Edits.toBytes(task("Из файла A"), zone))
         b.writeBytes(Edits.toBytes(task("Из файла B"), zone))
         val gate = StuckGate()
-        val s = store(a.path, gate)
-        // Чтение файла A повисло — только его: файл B читается как обычно.
+        // Чтение файла A повисло — только его: файл B читается как обычно. Задержку ставят до создания хранилища: копия
+        // читается в фоне, и исполнитель обращается к файлу сам, не дожидаясь тика, — иначе на медленной машине чтение
+        // успевает пройти раньше задержки.
         gate.hold(StuckGate.Call.READ, a)
+        val s = store(a.path, gate)
         val reading = async { s.tick() }
         waitUntil("чтение файла A началось") { gate.waiting.get() > 0 }
 
@@ -897,7 +899,10 @@ class PinStoreTest {
         slow.save(file.path, PinData.EMPTY, unsaved = false, zone = zone)
         slow.hold(file.path)
         val gate = StuckGate()
+        // Файл не читается и не пишется, пока тест не отпустит: правки применяются к данным копии и ждут записи — запись
+        // в общий файл идёт в фоне и без задержки успевала закончиться раньше проверки «ещё не записаны».
         gate.hold(StuckGate.Call.READ)
+        gate.hold(StuckGate.Call.UPDATE)
         val s = store(gate = gate, copy = slow)
         try {
             waitUntil("чтение копии началось") { slow.entered.get() > 0 }
@@ -909,9 +914,10 @@ class PinStoreTest {
             slow.release()
         }
         waitUntil("очередь применена к данным копии") { s.loaded?.data?.journal?.size == 1 }
-        assertTrue(s.unsaved)
-        // Общий файл прочитался следом — очередь не применяется второй раз, правки сливаются с ним.
+        assertTrue("правки применены к копии и ждут записи", s.unsaved)
+        // Файл отпустили: правки записываются. Очередь не применяется второй раз.
         gate.release(StuckGate.Call.READ)
+        gate.release(StuckGate.Call.UPDATE)
         waitUntil("правки записаны") { !s.unsaved && runCatching { onDisk().entries.size == 1 && onDisk().journal.size == 1 }.getOrDefault(false) }
         waitUntil("копия дописана") { !s.busy }
         assertEquals(1, local.load(file.path, zone)!!.data.journal.size)
