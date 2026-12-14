@@ -252,7 +252,8 @@ class EditorRulesTest {
         assertTrue(openLink("file://host/share/y")!!.startsWith("Сетевые ссылки"))
         // Сам файл — тот, что по ссылке.
         assertEquals(File("C:\\Docs\\a.pdf"), localLinkFile("C:\\Docs\\a.pdf"))
-        assertEquals(File("C:/Docs/a.pdf"), localLinkFile("file:///C:/Docs/a.pdf"))
+        // Адрес «file:///» в путь диска превращает JDK только в Windows; на сервере сборки с Linux путь вышел бы «/C:/…».
+        if (System.getProperty("os.name").startsWith("Windows")) assertEquals(File("C:/Docs/a.pdf"), localLinkFile("file:///C:/Docs/a.pdf"))
         assertNull(localLinkFile("file:///C:\\Docs\\a.pdf"))
     }
 
