@@ -329,7 +329,7 @@ fun SettingsScreen(
             )
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            SecuritySection()
+            SecuritySection(onMessage)
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section("О приложении")
@@ -535,11 +535,12 @@ private fun SwitchRow(
     }
 }
 
-/** Защита: замок при открытии — подтверждение показывает система (отпечаток, лицо или PIN телефона). */
+/** Защита: замок при открытии (подтверждение показывает система) и пароль на общий файл Pin.zip. */
 @Composable
-private fun SecuritySection() {
+private fun SecuritySection(onMessage: (String) -> Unit) {
     val context = LocalContext.current
-    val lock = (context.applicationContext as? com.sonnik.pin.PinApp)?.appLock ?: return
+    val app = context.applicationContext as? com.sonnik.pin.PinApp ?: return
+    val lock = app.appLock
     val enabled by lock.enabled.collectAsStateWithLifecycle()
     // PIN телефона могли задать или снять в системных настройках — перечитываем при возврате.
     var resumes by remember { mutableIntStateOf(0) }
@@ -557,6 +558,15 @@ private fun SecuritySection() {
         onCheckedChange = { lock.setEnabled(it) },
         enabled = secure,
     )
+    val hasPassword = remember(resumes) { !app.sharedFilePassword.get().isNullOrEmpty() }
+    var passwordDialog by remember { mutableStateOf(false) }
+    SettingRow(
+        title = com.sonnik.pin.engine.tr("Пароль на общий файл"),
+        subtitle = if (hasPassword) com.sonnik.pin.engine.tr("Пароль задан: Pin.zip закрыт шифром при сохранении")
+        else com.sonnik.pin.engine.tr("Пароль не задан: Pin.zip лежит открытым"),
+        onClick = { passwordDialog = true },
+    )
+    if (passwordDialog) SharedFilePasswordDialog(hasPassword, onMessage) { passwordDialog = false }
 }
 
 @Composable

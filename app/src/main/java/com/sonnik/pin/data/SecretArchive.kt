@@ -29,6 +29,16 @@ object SecretArchive {
     fun passwordProblem(password: String): String? =
         if (password.length < MIN_PASSWORD) tr("Пароль короче {0} знаков", MIN_PASSWORD) else null
 
+    /**
+     * Почему пару «пароль — ещё раз» из окна настройки не сохранить; null — можно: задан верно и дважды одинаково,
+     * либо поле пустое, когда пароль уже был, — тогда пароль убирают.
+     */
+    fun passwordProblem(password: String, repeat: String, hasPassword: Boolean): String? = when {
+        hasPassword && password.isEmpty() -> null
+        password != repeat -> tr("Пароли не совпадают")
+        else -> passwordProblem(password)
+    }
+
     fun write(out: OutputStream, password: CharArray, files: List<MdFiles.File>, blobs: List<Pair<String, () -> InputStream>>) {
         AesZip.write(out, ENTRY_NAME, password) { Archive.writeSources(it, files, blobs) }
     }

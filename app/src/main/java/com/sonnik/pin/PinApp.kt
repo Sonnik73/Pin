@@ -32,6 +32,8 @@ class PinApp : Application() {
 
     /** Замок приложения: включается в настройках, запирает Pin при открытии. */
     val appLock: com.sonnik.pin.ui.AppLock by lazy { com.sonnik.pin.ui.AppLock(this) }
+    /** Пароль общего файла Pin.zip: заданный — закрывает файл шифром при каждом сохранении. */
+    val sharedFilePassword: com.sonnik.pin.sync.SharedFilePassword by lazy { com.sonnik.pin.sync.SharedFilePassword(this) }
 
     /** Название задачи для уведомления фокуса (из кэша последнего состояния экрана; иначе — без названия). */
     @Volatile var titles: Map<String, String> = emptyMap()
