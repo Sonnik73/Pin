@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.Markdown
+import com.sonnik.pin.engine.tr
 
 /** Вставка разметки у курсора: в начало строки (списки, заголовки) или вокруг выделения (жирный, курсив). */
 private fun TextFieldValue.linePrefix(prefix: String): TextFieldValue {
@@ -58,7 +59,7 @@ fun MarkdownField(
     body: String,
     onChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    label: String = "Описание",
+    label: String = tr("Описание"),
     people: List<com.sonnik.pin.data.PersonEntity> = emptyList(),
 ) {
     var preview by rememberSaveable { mutableStateOf(body.isNotBlank()) }
@@ -95,10 +96,10 @@ fun MarkdownField(
             // Без галочки в кнопках — так они уже и подпись слева не переносится по слогам.
             SingleChoiceSegmentedButtonRow {
                 SegmentedButton(selected = !preview, onClick = { preview = false }, shape = SegmentedButtonDefaults.itemShape(0, 2), icon = {}) {
-                    Text("Текст", maxLines = 1, softWrap = false)
+                    Text(tr("Текст"), maxLines = 1, softWrap = false)
                 }
                 SegmentedButton(selected = preview, onClick = { preview = true }, shape = SegmentedButtonDefaults.itemShape(1, 2), icon = {}) {
-                    Text("Просмотр", maxLines = 1, softWrap = false)
+                    Text(tr("Просмотр"), maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -116,18 +117,18 @@ fun MarkdownField(
             )
         } else {
             Row(Modifier.horizontalScroll(rememberScrollState())) {
-                ToolButton("☐ пункт") { update(value.linePrefix("- [ ] ")) }
-                ToolButton("• список") { update(value.linePrefix("- ")) }
-                ToolButton("Заголовок") { update(value.linePrefix("## ")) }
-                ToolButton("Ж", bold = true) { update(value.wrap("**", "**", "жирный")) }
-                ToolButton("К") { update(value.wrap("*", "*", "курсив")) }
-                ToolButton("Ссылка") { update(value.wrap("[", "](https://)", "текст")) }
-                if (people.isNotEmpty()) ToolButton("👤 кому") { assignLine = -2 }
+                ToolButton(tr("☐ пункт")) { update(value.linePrefix("- [ ] ")) }
+                ToolButton(tr("• список")) { update(value.linePrefix("- ")) }
+                ToolButton(tr("Заголовок")) { update(value.linePrefix("## ")) }
+                ToolButton(tr("Ж"), bold = true) { update(value.wrap("**", "**", tr("жирный"))) }
+                ToolButton(tr("К")) { update(value.wrap("*", "*", tr("курсив"))) }
+                ToolButton(tr("Ссылка")) { update(value.wrap("[", "](https://)", tr("текст"))) }
+                if (people.isNotEmpty()) ToolButton(tr("👤 кому")) { assignLine = -2 }
             }
             OutlinedTextField(
                 value = value,
                 onValueChange = ::typed,
-                placeholder = { Text("- [ ] подпункт\n**жирный**, *курсив*, [ссылка](https://…)") },
+                placeholder = { Text(tr("- [ ] подпункт\n**жирный**, *курсив*, [ссылка](https://…)")) },
                 minLines = 5,
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -139,7 +140,7 @@ fun MarkdownField(
         val lookup = LocalPeople.current
         PersonPickerDialog(
             people = people,
-            title = if (line >= 0) "Кто выполняет" else "Кому поручить строку",
+            title = if (line >= 0) tr("Кто выполняет") else tr("Кому поручить строку"),
             selected = if (line >= 0) lookup.assignedOn(body, line) else null,
             onPick = { id ->
                 val name = people.firstOrNull { it.id == id }?.name

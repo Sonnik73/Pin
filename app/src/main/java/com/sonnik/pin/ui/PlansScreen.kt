@@ -50,6 +50,7 @@ import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.engine.Tags
+import com.sonnik.pin.engine.tr
 import java.time.LocalDate
 
 private const val DAY_MS = 24L * 60 * 60 * 1000
@@ -76,12 +77,12 @@ fun PlansScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { switcher?.invoke() ?: Text("Планы", fontWeight = FontWeight.SemiBold) },
-                actions = { IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = "Настройки") } },
+                title = { switcher?.invoke() ?: Text(tr("Планы"), fontWeight = FontWeight.SemiBold) },
+                actions = { IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = tr("Настройки")) } },
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { editing = "" }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text("План") })
+            ExtendedFloatingActionButton(onClick = { editing = "" }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text(tr("План")) })
         },
     ) { padding ->
         if (plans.isEmpty()) {
@@ -89,8 +90,7 @@ fun PlansScreen(
                 androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 EmptyIllustration(EmptyArt.PLANS, Modifier.padding(bottom = 16.dp))
                 Text(
-                    "Здесь живут дела без точной даты: «когда-нибудь», в этом месяце, в следующем году. " +
-                        "Когда придёт время — превратите план в задачу.",
+                    tr("Здесь живут дела без точной даты: «когда-нибудь», в этом месяце, в следующем году. Когда придёт время — превратите план в задачу."),
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -179,14 +179,14 @@ private fun PlanDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (plan == null) "Новый план" else "План") },
+        title = { Text(if (plan == null) tr("Новый план") else tr("План")) },
         // Окно учитывает клавиатуру: сжимается над ней, а поле прокручивается к курсору.
         properties = KeyboardAwareDialog,
         modifier = Modifier.keyboardAware(),
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("Что сделать") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = SENTENCES)
-                Text("Когда", style = MaterialTheme.typography.labelLarge)
+                OutlinedTextField(title, { title = it }, label = { Text(tr("Что сделать")) }, modifier = Modifier.fillMaxWidth(), keyboardOptions = SENTENCES)
+                Text(tr("Когда"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     options.forEach { o ->
                         FilterChip(
@@ -199,15 +199,15 @@ private fun PlanDialog(
                 TagField(tags, { tags = it }, allTags, Modifier.fillMaxWidth())
                 MarkdownField(body = body, onChange = { body = it }, modifier = Modifier.fillMaxWidth())
                 if (plan != null) {
-                    TextButton(onClick = { pickDay = true }) { Text("Превратить в задачу…") }
-                    TextButton(onClick = { confirmDelete = true }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { pickDay = true }) { Text(tr("Превратить в задачу…")) }
+                    TextButton(onClick = { confirmDelete = true }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) }
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = title.isNotBlank(), onClick = { onSave(title, body, scope, Tags.parse(tags)) }) { Text("Сохранить") }
+            TextButton(enabled = title.isNotBlank(), onClick = { onSave(title, body, scope, Tags.parse(tags)) }) { Text(tr("Сохранить")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
     )
 
     // Удаление — с вопросом, как у момента, списка и человека: кнопка стоит рядом с «Превратить в задачу», а отмены у удаления нет.
@@ -215,9 +215,9 @@ private fun PlanDialog(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             // В вопросе — название плана как оно сохранено, а не то, что успели набрать в поле.
-            title = { Text("Удалить план «${plan?.title.orEmpty()}»?") },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Удалить", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+            title = { Text(tr("Удалить план «{0}»?", plan?.title.orEmpty())) },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
         )
     }
 
@@ -234,9 +234,9 @@ private fun PlanDialog(
                     // Следующий шаг — время (можно без времени).
                     state.selectedDateMillis?.let { taskDay = Math.floorDiv(it, DAY_MS) }
                     pickDay = false
-                }) { Text("Дальше") }
+                }) { Text(tr("Дальше")) }
             },
-            dismissButton = { TextButton(onClick = { pickDay = false }) { Text("Отмена") } },
+            dismissButton = { TextButton(onClick = { pickDay = false }) { Text(tr("Отмена")) } },
         ) { DatePicker(state = state, showModeToggle = false) }
     }
 
@@ -244,19 +244,19 @@ private fun PlanDialog(
         val timeState = rememberTimePickerState(initialHour = 9, initialMinute = 0, is24Hour = true)
         AlertDialog(
             onDismissRequest = { taskDay = null },
-            title = { Text("Время задачи · ${RuText.relativeDayWithDate(day, today)}") },
+            title = { Text(tr("Время задачи · {0}", RuText.relativeDayWithDate(day, today))) },
             text = { TimePicker(state = timeState) },
             confirmButton = {
                 TextButton(onClick = {
                     onToTask(day, timeState.hour * 60 + timeState.minute, title, body, scope, Tags.parse(tags))
                     taskDay = null
-                }) { Text("В задачу") }
+                }) { Text(tr("В задачу")) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     onToTask(day, null, title, body, scope, Tags.parse(tags))
                     taskDay = null
-                }) { Text("Без времени") }
+                }) { Text(tr("Без времени")) }
             },
         )
     }

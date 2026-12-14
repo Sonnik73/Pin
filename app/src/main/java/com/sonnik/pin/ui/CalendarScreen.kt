@@ -79,6 +79,7 @@ import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.tr
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 
@@ -99,10 +100,14 @@ private sealed interface DayItem {
     data class Moment(override val entry: EntryEntity, val note: String) : DayItem
 }
 
-private val MONTHS = listOf(
-    "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь",
-)
-private val WEEKDAYS = listOf("пн", "вт", "ср", "чт", "пт", "сб", "вс")
+// Геттеры, а не val: язык меняется в настройках при работающем приложении.
+private val MONTHS: List<String>
+    get() = listOf(
+        tr("Январь"), tr("Февраль"), tr("Март"), tr("Апрель"), tr("Май"), tr("Июнь"),
+        tr("Июль"), tr("Август"), tr("Сентябрь"), tr("Октябрь"), tr("Ноябрь"), tr("Декабрь"),
+    )
+private val WEEKDAYS: List<String>
+    get() = listOf(tr("пн"), tr("вт"), tr("ср"), tr("чт"), tr("пт"), tr("сб"), tr("вс"))
 
 /**
  * Куда при листании месяцев переходит выделенный день: на то же число в показанном месяце [shown], а в коротком месяце —
@@ -215,12 +220,12 @@ fun CalendarScreen(
                 title = { Text(title, fontWeight = FontWeight.SemiBold) },
                 actions = {
                     IconButton(onClick = { go(-1) }) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = if (weekMode) "Предыдущая неделя" else "Предыдущий месяц")
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = if (weekMode) tr("Предыдущая неделя") else tr("Предыдущий месяц"))
                     }
                     IconButton(onClick = { go(1) }) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = if (weekMode) "Следующая неделя" else "Следующий месяц")
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = if (weekMode) tr("Следующая неделя") else tr("Следующий месяц"))
                     }
-                    IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = "Настройки") }
+                    IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = tr("Настройки")) }
                 },
             )
         },
@@ -232,7 +237,7 @@ fun CalendarScreen(
                 Text(RuText.headline(selected), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 androidx.compose.material3.FilledTonalButton(onClick = { onAdd(maxOf(selected, ui.today)) }) {
                     Icon(Icons.Filled.Add, contentDescription = null)
-                    Text(" Задача")
+                    Text(" " + tr("Задача"))
                 }
             }
             // Задачи дня — списком строк «Сегодня» ([ListStack]): панель показывает день одним взглядом — события телефона,
@@ -243,10 +248,10 @@ fun CalendarScreen(
             val dayTasks = remember(ui, selected) { EntryList(EntryList.Kind.DAY, "$selected").rows(ui.entries.values, ui.today).size }
             if (dayTasks > 0) {
                 Row(
-                    Modifier.fillMaxWidth().clickable(onClickLabel = "Открыть задачи дня") { openList(EntryList(EntryList.Kind.DAY, "$selected").code()) }.padding(start = 20.dp, end = 18.dp),
+                    Modifier.fillMaxWidth().clickable(onClickLabel = tr("Открыть задачи дня")) { openList(EntryList(EntryList.Kind.DAY, "$selected").code()) }.padding(start = 20.dp, end = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Задачи · $dayTasks", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text(tr("Задачи · {0}", dayTasks), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -256,7 +261,7 @@ fun CalendarScreen(
                 if (dayItems.isEmpty() && dayPhone.isEmpty()) {
                     item {
                         Text(
-                            "Ничего не запланировано.",
+                            tr("Ничего не запланировано."),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                         )
@@ -279,7 +284,7 @@ fun CalendarScreen(
           Column(Modifier.fillMaxWidth().onSizeChanged { gridPx = it.height }) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                    listOf(false to "Месяц", true to "Неделя").forEachIndexed { i, (w, label) ->
+                    listOf(false to tr("Месяц"), true to tr("Неделя")).forEachIndexed { i, (w, label) ->
                         SegmentedButton(
                             selected = weekMode == w,
                             onClick = { weekMode = w },
@@ -290,7 +295,7 @@ fun CalendarScreen(
                 }
                 val todayMonth = LocalDate.ofEpochDay(ui.today).withDayOfMonth(1).toEpochDay()
                 if (monthStart != todayMonth || selected != ui.today) {
-                    TextButton(onClick = { monthStart = todayMonth; selected = ui.today }) { Text("Сегодня") }
+                    TextButton(onClick = { monthStart = todayMonth; selected = ui.today }) { Text(tr("Сегодня")) }
                 }
             }
             // Свайп по сетке листает месяцы (или недели).
@@ -508,7 +513,7 @@ private fun PhoneEventRow(e: PhoneEvent, time: String, onClick: () -> Unit) {
         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
             Text(e.title, color = MaterialTheme.colorScheme.onSurface)
             Text(
-                listOf(time, "📅 " + e.calendar.ifBlank { "календарь" }).joinToString(" · "),
+                listOf(time, "📅 " + e.calendar.ifBlank { tr("календарь") }).joinToString(" · "),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -532,23 +537,23 @@ private fun CalendarLegend(phone: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
     ) {
-        dot(colors.primary, "задача")
-        dot(colors.tertiary, "повтор")
-        dot(colors.outline, "сделано")
+        dot(colors.primary, tr("задача"))
+        dot(colors.tertiary, tr("повтор"))
+        dot(colors.outline, tr("сделано"))
         if (phone) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(6.dp).background(PhoneColor, RoundedCornerShape(1.dp)))
-                Text(" календарь телефона", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text(" " + tr("календарь телефона"), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
         }
         Row {
             Text("!", style = MaterialTheme.typography.labelSmall, color = ImportantColor, fontWeight = FontWeight.Black)
-            Text(" важная", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            Text(" " + tr("важная"), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         }
-        Text("🎂 день рождения", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+        Text(tr("🎂 день рождения"), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         Row {
             Text("12", style = MaterialTheme.typography.labelSmall, color = HolidayRed, fontWeight = FontWeight.Bold)
-            Text(" праздник", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            Text(" " + tr("праздник"), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         }
     }
 }
@@ -599,22 +604,22 @@ private fun DayItemRow(item: DayItem, today: Long, day: Long, onOpen: () -> Unit
             val lookup = LocalPeople.current
             val responsible = if (com.sonnik.pin.engine.Feature.PEOPLE.on()) entry.personIdList.mapNotNull(lookup::nameOf) else emptyList()
             val meta = buildList {
-                if (habit) add("привычка выполнена")
-                if (item !is DayItem.Done && entry.entryPriority == Priority.HIGH && entry.entryType != EntryType.BIRTHDAY) add("важно")
+                if (habit) add(tr("привычка выполнена"))
+                if (item !is DayItem.Done && entry.entryPriority == Priority.HIGH && entry.entryType != EntryType.BIRTHDAY) add(tr("важно"))
                 // У привычки время — это напоминание, а не срок.
                 if (!habit) entry.timeMinutes?.let { add(RuText.time(it)) }
                 if (responsible.isNotEmpty()) add("👤 " + responsible.joinToString(", "))
                 if (entry.entryType == EntryType.RECURRING) entry.rule?.let { add("↻ " + RepeatRule.describe(it)) }
                 if (entry.entryType == EntryType.HOLIDAY) {
-                    add(com.sonnik.pin.engine.Holidays.byEntryId(entry.id)?.kind?.title ?: "праздник")
+                    add(com.sonnik.pin.engine.Holidays.byEntryId(entry.id)?.kind?.title ?: tr("праздник"))
                 }
                 if (entry.entryType == EntryType.BIRTHDAY) {
-                    add("🎂 день рождения" + (Occasions.ageOn(entry.birthYear, day)?.let { ", $it ${RuText.plural(it, "год", "года", "лет")}" } ?: ""))
+                    add(tr("🎂 день рождения") + (Occasions.ageOn(entry.birthYear, day)?.let { ", $it ${RuText.plural(it, "год", "года", "лет")}" } ?: ""))
                 }
-                if (item is DayItem.Projected) add("будущий повтор")
+                if (item is DayItem.Projected) add(tr("будущий повтор"))
                 if (item is DayItem.Moment) add(item.note)
                 if (item is DayItem.Open && entry.rollovers > 0) add(RuText.rollovers(entry.rollovers))
-                if (item is DayItem.Done && !item.event.onTime) add("с опозданием")
+                if (item is DayItem.Done && !item.event.onTime) add(tr("с опозданием"))
             }
             if (meta.isNotEmpty()) {
                 Text(meta.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

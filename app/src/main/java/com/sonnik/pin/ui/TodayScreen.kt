@@ -75,6 +75,7 @@ import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.tr
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -109,7 +110,7 @@ fun TodayScreen(
                 title = {
                     Column {
                         Text(
-                            "СЕГОДНЯ",
+                            tr("СЕГОДНЯ"),
                             style = MaterialTheme.typography.labelMedium,
                             letterSpacing = 1.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -125,13 +126,13 @@ fun TodayScreen(
                 },
                 actions = {
                     if (com.sonnik.pin.engine.Feature.MATRIX.on()) IconButton(onClick = onMatrix) {
-                        Icon(PinIcons.Matrix, contentDescription = "Матрица Эйзенхауэра")
+                        Icon(PinIcons.Matrix, contentDescription = tr("Матрица Эйзенхауэра"))
                     }
                     IconButton(onClick = onSearch) {
-                        Icon(Icons.Filled.Search, contentDescription = "Поиск и все записи")
+                        Icon(Icons.Filled.Search, contentDescription = tr("Поиск и все записи"))
                     }
                     IconButton(onClick = onSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Настройки")
+                        Icon(Icons.Filled.Settings, contentDescription = tr("Настройки"))
                     }
                 },
                 scrollBehavior = scrollBehavior,
@@ -141,7 +142,7 @@ fun TodayScreen(
             ExtendedFloatingActionButton(
                 onClick = onAdd,
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Задача") },
+                text = { Text(tr("Задача")) },
             )
         },
     ) { padding ->
@@ -219,12 +220,12 @@ fun TodayScreen(
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    "Разобрать перенесённые · ${board.rolledOver.size}",
+                                    tr("Разобрать перенесённые · {0}", board.rolledOver.size),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                                 )
                                 Text(
-                                    "По одной: сегодня, на дату, в планы или удалить",
+                                    tr("По одной: сегодня, на дату, в планы или удалить"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                                 )
@@ -239,7 +240,7 @@ fun TodayScreen(
             if (todayHabits.isNotEmpty()) {
                 item(key = "habits-header") {
                     Row(Modifier.padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Привычки", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(tr("Привычки"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
                             "${todayHabits.count { ui.today in it.doneDays }}/${todayHabits.size}",
                             style = MaterialTheme.typography.titleSmall,
@@ -252,16 +253,17 @@ fun TodayScreen(
                     HabitRow(ui.entries[h.id]?.title ?: "", h, ui.today, onToggle = { onHabitToggle(h.id) }, onOpen = { onHabitOpen(h.id) })
                 }
             }
-            section("Перенесённые", inList(board.rolledOver), shown, onOpen, onToggle, onBodyChange, expandedIds, accent = true, onTomorrow = onTomorrow, onFail = fail)
-            section("На сегодня", inList(board.today), shown, onOpen, onToggle, onBodyChange, expandedIds, onTomorrow = onTomorrow, onFail = fail)
-            section("Выполнено", inList(board.done), shown, onOpen, onToggle, onBodyChange, expandedIds, collapsible = true, collapsed = "Выполнено" in collapsed, onCollapse = toggleSection)
+            // Название раздела — заодно ключ свёрнутых: и в заголовке, и в collapsed его берут через tr, одним языком.
+            section(tr("Перенесённые"), inList(board.rolledOver), shown, onOpen, onToggle, onBodyChange, expandedIds, accent = true, onTomorrow = onTomorrow, onFail = fail)
+            section(tr("На сегодня"), inList(board.today), shown, onOpen, onToggle, onBodyChange, expandedIds, onTomorrow = onTomorrow, onFail = fail)
+            section(tr("Выполнено"), inList(board.done), shown, onOpen, onToggle, onBodyChange, expandedIds, collapsible = true, collapsed = tr("Выполнено") in collapsed, onCollapse = toggleSection)
             // Выполненное видно здесь до конца дня; с завтрашнего — в архиве.
             item(key = "archive") {
                 TextButton(onClick = onArchive, modifier = Modifier.padding(start = 8.dp)) {
-                    Text("Архив выполненных →")
+                    Text(tr("Архив выполненных") + " →")
                 }
             }
-            if (upcomingOn) section("Скоро", inList(board.upcoming), shown, onOpen, onToggle, onBodyChange, expandedIds, showDay = true, collapsible = true, collapsed = "Скоро" in collapsed, onCollapse = toggleSection)
+            if (upcomingOn) section(tr("Скоро"), inList(board.upcoming), shown, onOpen, onToggle, onBodyChange, expandedIds, showDay = true, collapsible = true, collapsed = tr("Скоро") in collapsed, onCollapse = toggleSection)
         }
         }
         }
@@ -471,13 +473,13 @@ internal fun failWithConfirm(onFail: (String) -> Unit): (TaskSnapshot, EntryEnti
     confirmFail?.let { yes ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmFail = null },
-            title = { Text("Не получилось выполнить?") },
-            text = { Text("Повтор закроется, а отмеченные пункты списка начнутся заново — со следующим повтором.") },
+            title = { Text(tr("Не получилось выполнить?")) },
+            text = { Text(tr("Повтор закроется, а отмеченные пункты списка начнутся заново — со следующим повтором.")) },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmFail = null; yes() }) { Text("Не получилось") }
+                androidx.compose.material3.TextButton(onClick = { confirmFail = null; yes() }) { Text(tr("Не получилось")) }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmFail = null }) { Text("Отмена") }
+                androidx.compose.material3.TextButton(onClick = { confirmFail = null }) { Text(tr("Отмена")) }
             },
         )
     }
@@ -494,7 +496,7 @@ internal fun failWithConfirm(onFail: (String) -> Unit): (TaskSnapshot, EntryEnti
 @Composable
 private fun FailButton(onFail: () -> Unit) {
     Box(
-        Modifier.size(48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Не получилось выполнить", onClick = onFail),
+        Modifier.size(48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = tr("Не получилось выполнить"), onClick = onFail),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -580,7 +582,7 @@ internal fun TaskRow(
                 list?.let { add(Meta("● " + it.name, it.color()) { openList(EntryList(EntryList.Kind.LIST, it.id).code()) }) }
                 if (showDay) add(Meta(RuText.relativeDayWithDate(task.currentDay, today)))
                 task.timeMinutes?.let { add(Meta(RuText.time(it))) }
-                if (task.priority == Priority.HIGH && !done) add(Meta("важно", MaterialTheme.colorScheme.primary))
+                if (task.priority == Priority.HIGH && !done) add(Meta(tr("важно"), MaterialTheme.colorScheme.primary))
                 if (task.rollovers > 0) add(Meta(RuText.rollovers(task.rollovers), MaterialTheme.colorScheme.tertiary))
                 if (entry.entryType == EntryType.RECURRING) entry.rule?.let { add(Meta("↻ " + RepeatRule.describe(it))) }
                 notes.forEach { add(Meta(it)) }
@@ -597,7 +599,7 @@ internal fun TaskRow(
                             style = MaterialTheme.typography.labelMedium,
                             color = if (m.color == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else m.color,
                             maxLines = 1,
-                            modifier = m.open?.let { open -> Modifier.clickable(onClickLabel = "Открыть список задач", onClick = open) } ?: Modifier,
+                            modifier = m.open?.let { open -> Modifier.clickable(onClickLabel = tr("Открыть список задач"), onClick = open) } ?: Modifier,
                         )
                     }
                     responsible.forEach { (id, name) ->
@@ -642,7 +644,7 @@ private fun EventsStrip(events: List<String>) {
             val moment = raw.startsWith("📍")
             val holiday = raw.startsWith("🎉")
             val text = raw.removePrefix("📍").removePrefix("🎉").trim()
-            val (whenText, what) = text.split(" — ", limit = 2).let { if (it.size == 2) it[0] to it[1] else "Сегодня" to it[0] }
+            val (whenText, what) = text.split(" — ", limit = 2).let { if (it.size == 2) it[0] to it[1] else tr("Сегодня") to it[0] }
             val tint = when {
                 moment -> colors.primary
                 holiday -> colors.tertiary
@@ -671,7 +673,7 @@ private fun EmptyToday(modifier: Modifier) {
             EmptyIllustration(EmptyArt.TODAY)
             Spacer(Modifier.height(12.dp))
             Text(
-                "На сегодня ничего не приколото.\nНажмите «Задача», чтобы добавить первую.",
+                tr("На сегодня ничего не приколото.\nНажмите «Задача», чтобы добавить первую."),
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

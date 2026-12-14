@@ -58,10 +58,20 @@ import com.sonnik.pin.engine.StatBucket
 import com.sonnik.pin.engine.StatEvent
 import com.sonnik.pin.engine.Stats
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.tr
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
-private enum class Period(val title: String) { WEEK("Неделя"), MONTH("Месяц"), YEAR("Год") }
+/** Название периода — геттер, а не поле конструктора: язык меняется при работающем приложении. */
+private enum class Period {
+    WEEK, MONTH, YEAR;
+
+    val title: String get() = when (this) {
+        WEEK -> tr("Неделя")
+        MONTH -> tr("Месяц")
+        YEAR -> tr("Год")
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,8 +104,8 @@ fun StatsScreen(
     androidx.compose.material3.Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Статистика", fontWeight = FontWeight.SemiBold) },
-                actions = { IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = "Настройки") } },
+                title = { Text(tr("Статистика"), fontWeight = FontWeight.SemiBold) },
+                actions = { IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = tr("Настройки")) } },
             )
         },
     ) { padding ->
@@ -111,40 +121,40 @@ fun StatsScreen(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile("Выполнено", "${summary.done}", "из ${summary.planned} запланированных", Modifier.weight(1f))
-                Tile("Вовремя", summary.onTimeShare?.let { "${(it * 100).roundToInt()}%" } ?: "—", "не позже исходного дня", Modifier.weight(1f))
+                Tile(tr("Выполнено"), "${summary.done}", tr("из {0} запланированных", summary.planned), Modifier.weight(1f))
+                Tile(tr("Вовремя"), summary.onTimeShare?.let { "${(it * 100).roundToInt()}%" } ?: "—", tr("не позже исходного дня"), Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile("Переносы", "${summary.rolledOver}", "пропущено повторов: ${summary.missed}", Modifier.weight(1f))
+                Tile(tr("Переносы"), "${summary.rolledOver}", tr("пропущено повторов: {0}", summary.missed), Modifier.weight(1f))
                 Tile(
-                    "Серия",
+                    tr("Серия"),
                     "${summary.currentStreak}",
-                    "${RuText.plural(summary.currentStreak, "день", "дня", "дней")} без долгов · лучшая ${summary.bestStreak}",
+                    tr("{0} без долгов · лучшая {1}", RuText.plural(summary.currentStreak, "день", "дня", "дней"), summary.bestStreak),
                     Modifier.weight(1f),
                 )
             }
             // Пункты списков («- [ ]» в описании) — только если ими вообще пользовались в этот период.
             if (summary.itemsDone > 0) {
-                Tile("Подпункты", "${summary.itemsDone}", "пунктов списков в выполненных задачах", Modifier.fillMaxWidth())
+                Tile(tr("Подпункты"), "${summary.itemsDone}", tr("пунктов списков в выполненных задачах"), Modifier.fillMaxWidth())
             }
             // «Не получилось выполнить» — только если нажимали.
             if (summary.failed > 0) {
-                Tile("Не получилось", "${summary.failed}", "раз нажали «Не получилось выполнить»", Modifier.fillMaxWidth())
+                Tile(tr("Не получилось"), "${summary.failed}", tr("раз нажали «Не получилось выполнить»"), Modifier.fillMaxWidth())
             }
 
-            if (com.sonnik.pin.engine.Feature.FOCUS.on()) Card("Фокус") {
+            if (com.sonnik.pin.engine.Feature.FOCUS.on()) Card(tr("Фокус")) {
                 val week = (today - 6..today).sumOf { focusMinutes(events, it) }
                 Text(
-                    "Сегодня ${focusMinutes(events, today)} мин · за 7 дней $week мин",
+                    tr("Сегодня {0} мин · за 7 дней {1} мин", focusMinutes(events, today), week),
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                androidx.compose.material3.TextButton(onClick = onFocus) { Text("⏱ Начать фокус") }
+                androidx.compose.material3.TextButton(onClick = onFocus) { Text(tr("⏱ Начать фокус")) }
             }
 
-            if (com.sonnik.pin.engine.Feature.HABITS.on()) Card("Привычки") {
+            if (com.sonnik.pin.engine.Feature.HABITS.on()) Card(tr("Привычки")) {
                 if (ui.habits.isEmpty()) {
                     Text(
-                        "Ежедневные действия с сериями: зарядка, вода, чтение. Отмечаются на «Сегодня».",
+                        tr("Ежедневные действия с сериями: зарядка, вода, чтение. Отмечаются на «Сегодня»."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -152,34 +162,34 @@ fun StatsScreen(
                 ui.habits.forEach { h ->
                     HabitRow(ui.entries[h.id]?.title ?: "", h, ui.today, onToggle = { onHabitToggle(h.id) }, onOpen = { onHabitOpen(h.id) }, card = false)
                 }
-                androidx.compose.material3.TextButton(onClick = { onHabitOpen(null) }) { Text("+ Привычка") }
+                androidx.compose.material3.TextButton(onClick = { onHabitOpen(null) }) { Text(tr("+ Привычка")) }
             }
 
             if (com.sonnik.pin.engine.Feature.MOMENTS.on()) {
                 val moments = remember(ui.entries) { ui.entries.values.mapNotNull { it.toMoment() } }
-                if (moments.isNotEmpty()) Card("Важные даты") { MomentStatsBlock(moments, ui.today, onOpen) }
+                if (moments.isNotEmpty()) Card(tr("Важные даты")) { MomentStatsBlock(moments, ui.today, onOpen) }
             }
 
-            Card("Выполнено и долги") {
+            Card(tr("Выполнено и долги")) {
                 BarChart(buckets, Modifier.fillMaxWidth().height(180.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    Legend(MaterialTheme.colorScheme.primary, "выполнено")
-                    Legend(MaterialTheme.colorScheme.tertiary, "не сделано в свой день")
+                    Legend(MaterialTheme.colorScheme.primary, tr("выполнено"))
+                    Legend(MaterialTheme.colorScheme.tertiary, tr("не сделано в свой день"))
                 }
             }
 
             if (summary.byKind.isNotEmpty()) {
-                Card("По типам") {
+                Card(tr("По типам")) {
                     HBars(summary.byKind.map { Stats.kindTitle(it.first) to it.second })
                 }
             }
             if (summary.byTag.isNotEmpty()) {
-                Card("По тегам") {
-                    HBars(summary.byTag.take(Stats.TAGS_SHOWN).map { (tag, n) -> (if (tag.isEmpty()) "без тега" else "#$tag") to n })
+                Card(tr("По тегам")) {
+                    HBars(summary.byTag.take(Stats.TAGS_SHOWN).map { (tag, n) -> (if (tag.isEmpty()) tr("без тега") else "#$tag") to n })
                 }
             }
             if (stuck.isNotEmpty()) {
-                Card("Самые «зависшие»") {
+                Card(tr("Самые «зависшие»")) {
                     stuck.forEach { e ->
                         Row(Modifier.fillMaxWidth().clickable { onOpen(e.id) }.padding(vertical = 6.dp)) {
                             Text(e.title, modifier = Modifier.weight(1f), maxLines = 1)
@@ -190,7 +200,7 @@ fun StatsScreen(
             }
             if (events.none { it.kind != EntryType.HOLIDAY }) {
                 Text(
-                    "Статистика появится, когда вы начнёте отмечать задачи: каждое выполнение и перенос попадают в журнал.",
+                    tr("Статистика появится, когда вы начнёте отмечать задачи: каждое выполнение и перенос попадают в журнал."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -304,9 +314,9 @@ private fun HBars(items: List<Pair<String, Int>>) {
 /** Строки блока «Важные даты» в «Итогах» — одинаковые на телефоне и в Windows (раскладка своя). */
 private object MomentStatsText {
     fun ago(e: com.sonnik.pin.engine.Moments.Entry, today: Long): String =
-        if (e.start == today) "сегодня" else com.sonnik.pin.engine.Moments.span(e.start, today) + " назад"
+        if (e.start == today) tr("сегодня") else tr("{0} назад", com.sonnik.pin.engine.Moments.span(e.start, today))
 
-    fun ahead(e: com.sonnik.pin.engine.Moments.Entry, today: Long): String = "через " + com.sonnik.pin.engine.Moments.span(today, e.start)
+    fun ahead(e: com.sonnik.pin.engine.Moments.Entry, today: Long): String = tr("через {0}", com.sonnik.pin.engine.Moments.span(today, e.start))
 
     fun activeDetail(e: com.sonnik.pin.engine.Moments.Entry, today: Long): String =
         com.sonnik.pin.engine.Moments.counter(e.start, e.end, today, e.ongoing).detail.orEmpty().removePrefix("идёт: ").removeSuffix(" · по настоящее время")
@@ -314,7 +324,7 @@ private object MomentStatsText {
     fun year(y: com.sonnik.pin.engine.Moments.YearRow): String =
         listOfNotNull(
             y.count.takeIf { it > 0 }?.let { "$it " + com.sonnik.pin.engine.RuText.plural(it, "запись", "записи", "записей") },
-            y.periodDays.takeIf { it > 0 }?.let { com.sonnik.pin.engine.Moments.days(it) + " в периодах" },
+            y.periodDays.takeIf { it > 0 }?.let { tr("{0} в периодах", com.sonnik.pin.engine.Moments.days(it)) },
         ).joinToString(" · ")
 }
 
@@ -337,21 +347,21 @@ private fun MomentStatsBlock(moments: List<com.sonnik.pin.engine.Moments.Entry>,
     }
     Text(stats.total.text, style = MaterialTheme.typography.bodyLarge)
     if (stats.active.isNotEmpty()) {
-        Section("Сейчас идёт")
+        Section(tr("Сейчас идёт"))
         stats.active.forEach { Line(it.title, MomentStatsText.activeDetail(it, today), it.id) }
     }
-    if (stats.last != null || stats.next != null) Section("Последнее и ближайшее")
+    if (stats.last != null || stats.next != null) Section(tr("Последнее и ближайшее"))
     stats.last?.let { Line(it.title, MomentStatsText.ago(it, today), it.id) }
     stats.next?.let { Line(it.title, MomentStatsText.ahead(it, today), it.id) }
     if (stats.groups.isNotEmpty()) {
-        Section("По группам")
+        Section(tr("По группам"))
         stats.groups.forEach { (name, s) ->
             Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
             Text(s.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (stats.years.isNotEmpty()) {
-        Section("По годам")
+        Section(tr("По годам"))
         stats.years.take(Stats.YEARS_SHOWN).forEach { Line(it.year.toString(), MomentStatsText.year(it)) }
     }
 }

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import com.sonnik.pin.engine.ReleaseInfo
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.Updates
+import com.sonnik.pin.engine.tr
 
 /** Состояние ручной проверки обновлений. */
 sealed interface UpdateCheckState {
@@ -97,9 +98,9 @@ internal fun UpdateCheckContent(state: UpdateCheckState, today: Long, onRetry: (
         title = {
             Text(
                 when (state) {
-                    UpdateCheckState.Checking -> "Проверяем обновления…"
-                    is UpdateCheckState.UpToDate -> "Обновлений нет"
-                    is UpdateCheckState.Failed -> "Не удалось проверить"
+                    UpdateCheckState.Checking -> tr("Проверяем обновления…")
+                    is UpdateCheckState.UpToDate -> tr("Обновлений нет")
+                    is UpdateCheckState.Failed -> tr("Не удалось проверить")
                 },
                 textAlign = TextAlign.Center,
             )
@@ -108,22 +109,22 @@ internal fun UpdateCheckContent(state: UpdateCheckState, today: Long, onRetry: (
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 when (state) {
                     UpdateCheckState.Checking -> Text(
-                        "Спрашиваем GitHub о последнем выпуске",
+                        tr("Спрашиваем GitHub о последнем выпуске"),
                         textAlign = TextAlign.Center,
                         color = colors.onSurfaceVariant,
                     )
                     is UpdateCheckState.UpToDate -> {
-                        Text("У вас самая свежая версия Pin.", textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
+                        Text(tr("У вас самая свежая версия Pin."), textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
                         VersionCard(
                             listOfNotNull(
-                                "Установлена" to state.current,
-                                "На GitHub" to state.latest.label(),
-                                state.latest.publishedDay?.let { "Вышла" to RuText.date(it, today) },
+                                tr("Установлена") to state.current,
+                                tr("На GitHub") to state.latest.label(),
+                                state.latest.publishedDay?.let { tr("Вышла") to RuText.date(it, today) },
                             ),
                         )
                     }
                     is UpdateCheckState.Failed -> Text(
-                        state.reason.replaceFirstChar { it.uppercase() } + ". Проверьте интернет и попробуйте ещё раз.",
+                        tr("{0}. Проверьте интернет и попробуйте ещё раз.", state.reason.replaceFirstChar { it.uppercase() }),
                         textAlign = TextAlign.Center,
                         color = colors.onSurfaceVariant,
                     )
@@ -132,15 +133,15 @@ internal fun UpdateCheckContent(state: UpdateCheckState, today: Long, onRetry: (
         },
         confirmButton = {
             when (state) {
-                UpdateCheckState.Checking -> TextButton(onClick = onDismiss) { Text("Скрыть") }
-                is UpdateCheckState.UpToDate -> Button(onClick = onDismiss) { Text("Готово") }
-                is UpdateCheckState.Failed -> Button(onClick = onRetry) { Text("Повторить") }
+                UpdateCheckState.Checking -> TextButton(onClick = onDismiss) { Text(tr("Скрыть")) }
+                is UpdateCheckState.UpToDate -> Button(onClick = onDismiss) { Text(tr("Готово")) }
+                is UpdateCheckState.Failed -> Button(onClick = onRetry) { Text(tr("Повторить")) }
             }
         },
         dismissButton = {
             when (state) {
-                is UpdateCheckState.UpToDate -> TextButton(onClick = onChangelog) { Text("Что нового") }
-                is UpdateCheckState.Failed -> TextButton(onClick = onDismiss) { Text("Закрыть") }
+                is UpdateCheckState.UpToDate -> TextButton(onClick = onChangelog) { Text(tr("Что нового")) }
+                is UpdateCheckState.Failed -> TextButton(onClick = onDismiss) { Text(tr("Закрыть")) }
                 else -> {}
             }
         },
@@ -175,7 +176,7 @@ internal fun UpdateOfferContent(
     val colors = MaterialTheme.colorScheme
     UpdatePanel(
         icon = { Badge(colors.primaryContainer) { Text("⬇", fontSize = 28.sp, color = colors.onPrimaryContainer) } },
-        title = { Text("Новая версия Pin", textAlign = TextAlign.Center) },
+        title = { Text(tr("Новая версия Pin"), textAlign = TextAlign.Center) },
         text = {
             Column(
                 Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
@@ -183,13 +184,13 @@ internal fun UpdateOfferContent(
             ) {
                 VersionCard(
                     listOfNotNull(
-                        "Сейчас" to current,
-                        "Новая" to release.label(),
-                        release.apkBytes?.let { "Размер" to Updates.size(it) },
+                        tr("Сейчас") to current,
+                        tr("Новая") to release.label(),
+                        release.apkBytes?.let { tr("Размер") to Updates.size(it) },
                     ),
                 )
                 if (release.notes.isNotBlank()) {
-                    Text("Что нового", style = MaterialTheme.typography.titleSmall)
+                    Text(tr("Что нового"), style = MaterialTheme.typography.titleSmall)
                     MarkdownView(release.notes)
                 }
                 when (download) {
@@ -199,23 +200,24 @@ internal fun UpdateOfferContent(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Text(
-                            "Скачиваем… " + Updates.size(download.bytes) + (download.total?.let { " из " + Updates.size(it) } ?: ""),
+                            download.total?.let { tr("Скачиваем… {0} из {1}", Updates.size(download.bytes), Updates.size(it)) }
+                                ?: tr("Скачиваем… {0}", Updates.size(download.bytes)),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )
                     }
                     is UpdateDownloadState.Ready -> Text(
-                        "Скачано (" + Updates.size(download.bytes) + "). Нажмите «Установить» — откроется системный установщик, данные сохранятся.",
+                        tr("Скачано ({0}). Нажмите «Установить» — откроется системный установщик, данные сохранятся.", Updates.size(download.bytes)),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
                     is UpdateDownloadState.Failed -> Text(
-                        "Не получилось скачать (${download.reason}). Проверьте интернет и попробуйте ещё раз.",
+                        tr("Не получилось скачать ({0}). Проверьте интернет и попробуйте ещё раз.", download.reason),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.error,
                     )
                     UpdateDownloadState.Idle -> Text(
-                        "Файл скачается с GitHub по кнопке «Скачать». Установщик откроется по кнопке «Установить» или при следующем входе в приложение. Все данные сохранятся.",
+                        tr("Файл скачается с GitHub по кнопке «Скачать». Установщик откроется по кнопке «Установить» или при следующем входе в приложение. Все данные сохранятся."),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
@@ -224,16 +226,16 @@ internal fun UpdateOfferContent(
         },
         confirmButton = {
             when (download) {
-                is UpdateDownloadState.Downloading -> TextButton(onClick = onLater) { Text("Скрыть") }
-                is UpdateDownloadState.Ready -> Button(onClick = onInstall) { Text("Установить") }
-                is UpdateDownloadState.Failed -> Button(onClick = onDownload) { Text("Повторить") }
-                UpdateDownloadState.Idle -> Button(onClick = onDownload) { Text("Скачать") }
+                is UpdateDownloadState.Downloading -> TextButton(onClick = onLater) { Text(tr("Скрыть")) }
+                is UpdateDownloadState.Ready -> Button(onClick = onInstall) { Text(tr("Установить")) }
+                is UpdateDownloadState.Failed -> Button(onClick = onDownload) { Text(tr("Повторить")) }
+                UpdateDownloadState.Idle -> Button(onClick = onDownload) { Text(tr("Скачать")) }
             }
         },
         dismissButton = {
             // Каждая кнопка — отдельный элемент строки кнопок: на узком экране они переносятся по одной.
-            TextButton(onClick = onSkip) { Text("Пропустить") }
-            if (download !is UpdateDownloadState.Downloading) TextButton(onClick = onLater) { Text("Позже") }
+            TextButton(onClick = onSkip) { Text(tr("Пропустить")) }
+            if (download !is UpdateDownloadState.Downloading) TextButton(onClick = onLater) { Text(tr("Позже")) }
         },
     )
 }

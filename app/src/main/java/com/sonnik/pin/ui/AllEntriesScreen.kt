@@ -59,6 +59,7 @@ import com.sonnik.pin.engine.SearchItem
 import com.sonnik.pin.engine.SearchState
 import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.tr
 
 /** Записи в виде, удобном для поиска: с именем человека и названием повода. */
 fun PinUi.searchItems(): List<SearchItem> {
@@ -128,12 +129,12 @@ fun AllEntriesScreen(
         topBar = {
             TopAppBar(
                 // Заголовок — по тому, что показано: «Сбросить» или чип состояния уводили из архива во «Все записи», а заголовок оставался прежним.
-                title = { Text(if (state == SearchState.DONE) "Архив выполненных" else "Все записи") },
-                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                title = { Text(if (state == SearchState.DONE) tr("Архив выполненных") else tr("Все записи")) },
+                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
                 actions = {
                     if (resettable) {
                         TextButton(onClick = { query = ""; type = null; tag = null; important = false; state = initialState; list = null }) {
-                            Text("Сбросить")
+                            Text(tr("Сбросить"))
                         }
                     }
                 },
@@ -148,10 +149,10 @@ fun AllEntriesScreen(
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = { Text("Название, описание, тег, человек", maxLines = 1) },
+                        placeholder = { Text(tr("Название, описание, тег, человек"), maxLines = 1) },
                         leadingIcon = { Icon(Icons.Filled.Search, null) },
                         trailingIcon = {
-                            if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, "Очистить") }
+                            if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, tr("Очистить")) }
                         },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().focusRequester(focus),
@@ -162,7 +163,7 @@ fun AllEntriesScreen(
                         }
                     }
                     ChipRow {
-                        FilterChip(selected = important, onClick = { important = !important }, label = { Text("Важные") })
+                        FilterChip(selected = important, onClick = { important = !important }, label = { Text(tr("Важные")) })
                         listOf(EntryType.ONE_TIME, EntryType.RECURRING, EntryType.PLAN, EntryType.MOMENT, EntryType.BIRTHDAY, EntryType.GIFT, EntryType.HOLIDAY)
                             .forEach { t ->
                                 FilterChip(selected = type == t, onClick = { type = if (type == t) null else t }, label = { Text(Search.typeTitle(t)) })
@@ -188,7 +189,7 @@ fun AllEntriesScreen(
                         }
                     }
                     Text(
-                        "Найдено: ${shown.size}",
+                        tr("Найдено: {0}", shown.size),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
@@ -200,7 +201,7 @@ fun AllEntriesScreen(
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                         androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             EmptyIllustration(EmptyArt.SEARCH, Modifier.padding(bottom = 12.dp), size = 110.dp)
-                            Text("Ничего не найдено", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(tr("Ничего не найдено"), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -223,8 +224,8 @@ fun AllEntriesScreen(
                         onTomorrow = onTomorrow,
                         onFail = fail,
                         notes = buildList {
-                            if (entry.dueDay == null) add("без даты")
-                            if (task.status == TaskStatus.DONE) entry.completedDay?.let { add("выполнено " + RuText.relativeDay(it, shownUi.today)) }
+                            if (entry.dueDay == null) add(tr("без даты"))
+                            if (task.status == TaskStatus.DONE) entry.completedDay?.let { add(tr("выполнено {0}", RuText.relativeDay(it, shownUi.today))) }
                         },
                     )
                 } else {
@@ -256,14 +257,14 @@ internal fun ChipRow(content: @Composable () -> Unit) {
 
 /** Подпись типа в строке результата. */
 private fun typeLabel(e: EntryEntity): String = when (e.entryType) {
-    EntryType.ONE_TIME -> "задача"
-    EntryType.RECURRING -> "повтор"
-    EntryType.BIRTHDAY -> "🎂 день рождения"
-    EntryType.HOLIDAY -> "🎉 праздник"
-    EntryType.PLAN -> "план · " + PlanScope.describe(PlanScope.parse(e.planScope))
-    EntryType.GIFT -> "🎁 подарок · " + GiftStatus.parse(e.giftStatus).title
-    EntryType.HABIT -> "🔥 привычка"
-    EntryType.MOMENT -> "📍 " + (e.momentDay?.let { com.sonnik.pin.engine.Moments.describe(it, e.momentEnd, e.momentOngoing) } ?: "важная дата")
+    EntryType.ONE_TIME -> tr("задача")
+    EntryType.RECURRING -> tr("повтор")
+    EntryType.BIRTHDAY -> tr("🎂 день рождения")
+    EntryType.HOLIDAY -> tr("🎉 праздник")
+    EntryType.PLAN -> tr("план · {0}", PlanScope.describe(PlanScope.parse(e.planScope)))
+    EntryType.GIFT -> tr("🎁 подарок · {0}", GiftStatus.parse(e.giftStatus).title)
+    EntryType.HABIT -> tr("🔥 привычка")
+    EntryType.MOMENT -> "📍 " + (e.momentDay?.let { com.sonnik.pin.engine.Moments.describe(it, e.momentEnd, e.momentOngoing) } ?: tr("важная дата"))
 }
 
 @Composable
@@ -286,8 +287,8 @@ private fun EntryResultRow(e: EntryEntity, ui: PinUi, onClick: () -> Unit, onReo
             e.dueDay?.let { add(RuText.relativeDayWithDate(it, ui.today)) }
             e.timeMinutes?.let { add(RuText.time(it)) }
             if (e.rollovers > 0 && !closed) add(RuText.rollovers(e.rollovers))
-            if (e.entryStatus == TaskStatus.DONE) e.completedDay?.let { add("выполнено ${RuText.relativeDay(it, ui.today)}") }
-            if (failed) add("не выполнено")
+            if (e.entryStatus == TaskStatus.DONE) e.completedDay?.let { add(tr("выполнено {0}", RuText.relativeDay(it, ui.today))) }
+            if (failed) add(tr("не выполнено"))
             e.tagList.forEach { add("#$it") }
         }
         Text(
@@ -298,7 +299,7 @@ private fun EntryResultRow(e: EntryEntity, ui: PinUi, onClick: () -> Unit, onReo
             overflow = TextOverflow.Ellipsis,
         )
         if (onReopen != null) {
-            TextButton(onClick = onReopen, contentPadding = PaddingValues(0.dp)) { Text("↺ Вернуть в работу") }
+            TextButton(onClick = onReopen, contentPadding = PaddingValues(0.dp)) { Text("↺ " + tr("Вернуть в работу")) }
         }
     }
 }

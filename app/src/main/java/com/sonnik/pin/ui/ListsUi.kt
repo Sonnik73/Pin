@@ -54,6 +54,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import com.sonnik.pin.data.ListEntity
 import com.sonnik.pin.engine.ListColor
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.tr
 
 /** Цвет списка под текущую тему (светлую или тёмную). */
 @Composable
@@ -77,9 +78,9 @@ fun ListDot(list: ListEntity, size: Dp = 10.dp, modifier: Modifier = Modifier) {
 fun ListPicker(lists: List<ListEntity>, selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier) {
     if (lists.isEmpty() || !com.sonnik.pin.engine.Feature.LISTS.on()) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Список", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tr("Список"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text("Без списка") })
+            FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text(tr("Без списка")) })
             lists.forEach { l ->
                 FilterChip(
                     selected = selected == l.id,
@@ -100,7 +101,7 @@ fun ListFilterRow(lists: List<ListEntity>, selected: String?, onSelect: (String?
         modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text("Все") })
+        FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text(tr("Все")) })
         lists.forEach { l ->
             FilterChip(
                 selected = selected == l.id,
@@ -132,12 +133,12 @@ fun ListsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Списки") },
-                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                title = { Text(tr("Списки")) },
+                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { creating = true }) { Icon(Icons.Filled.Add, "Новый список") }
+            FloatingActionButton(onClick = { creating = true }) { Icon(Icons.Filled.Add, tr("Новый список")) }
         },
     ) { padding ->
         LazyColumn(
@@ -151,8 +152,7 @@ fun ListsScreen(
                 }
                 item {
                     Text(
-                        "Списков пока нет. Списки собирают задачи по проектам: «Дом», «Работа», «Ремонт». " +
-                            "Создайте список кнопкой «+» или напишите в быстром добавлении «@дом».",
+                        tr("Списков пока нет. Списки собирают задачи по проектам: «Дом», «Работа», «Ремонт». Создайте список кнопкой «+» или напишите в быстром добавлении «@дом»."),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -202,16 +202,16 @@ private fun ListDialog(
     if (confirmDelete && onDelete != null) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Удалить список «${list?.name}»?") },
-            text = { Text("Задачи останутся, просто без списка.") },
-            confirmButton = { TextButton(onClick = onDelete) { Text("Удалить") } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+            title = { Text(tr("Удалить список «{0}»?", list?.name)) },
+            text = { Text(tr("Задачи останутся, просто без списка.")) },
+            confirmButton = { TextButton(onClick = onDelete) { Text(tr("Удалить")) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
         )
         return
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (list == null) "Новый список" else "Список") },
+        title = { Text(if (list == null) tr("Новый список") else tr("Список")) },
         // Окно учитывает клавиатуру: сжимается над ней, а поле прокручивается к курсору.
         properties = KeyboardAwareDialog,
         modifier = Modifier.keyboardAware(),
@@ -220,7 +220,7 @@ private fun ListDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Название") },
+                    label = { Text(tr("Название")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth(),
@@ -241,12 +241,12 @@ private fun ListDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(name.trim(), color) }, enabled = name.isNotBlank()) { Text("Сохранить") }
+            TextButton(onClick = { onSave(name.trim(), color) }, enabled = name.isNotBlank()) { Text(tr("Сохранить")) }
         },
         dismissButton = {
             Row {
-                if (onDelete != null) TextButton(onClick = { confirmDelete = true }) { Text("Удалить") }
-                TextButton(onClick = onDismiss) { Text("Отмена") }
+                if (onDelete != null) TextButton(onClick = { confirmDelete = true }) { Text(tr("Удалить")) }
+                TextButton(onClick = onDismiss) { Text(tr("Отмена")) }
             }
         },
     )

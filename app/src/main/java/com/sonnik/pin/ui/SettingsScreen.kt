@@ -64,6 +64,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.sonnik.pin.BuildConfigInfo
 import com.sonnik.pin.data.SettingsEntity
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.Strings
 import com.sonnik.pin.engine.tr
 import com.sonnik.pin.notify.Notifier
 import kotlinx.coroutines.Dispatchers
@@ -94,8 +95,8 @@ fun SettingsScreen(
     val appContext = LocalContext.current.applicationContext
     val signIn = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         runCatching { DriveAuth.resultFromIntent(appContext, result.data) }
-            .onSuccess { if (it.accessToken != null) onDriveConnected() else onMessage("Google не выдал доступ к Диску") }
-            .onFailure { onMessage("Вход не удался: " + DriveAuth.describe(it)) }
+            .onSuccess { if (it.accessToken != null) onDriveConnected() else onMessage(tr("Google не выдал доступ к Диску")) }
+            .onFailure { onMessage(tr("Вход не удался: {0}", DriveAuth.describe(it))) }
     }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         uri?.let(onExport)
@@ -119,47 +120,47 @@ fun SettingsScreen(
         PhoneCalendar.setEnabled(context, granted)
         phoneCalendar = granted
         calendarDenied = !granted
-        if (!granted) onMessage("Без доступа к календарю события телефона не показать.")
+        if (!granted) onMessage(tr("Без доступа к календарю события телефона не показать."))
     }
 
     BackHandler(onBack = onClose)
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Настройки") },
+                title = { Text(tr("Настройки")) },
                 navigationIcon = {
-                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
+                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Назад")) }
                 },
             )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            Section("Оформление")
+            Section(tr("Оформление"))
             AppearanceSection()
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Section("День")
+            Section(tr("День"))
             SettingRow(
-                title = "Граница дня",
-                subtitle = "${RuText.time(settings.dayBoundaryMinutes)} — невыполненное переезжает на завтра в это время",
+                title = tr("Граница дня"),
+                subtitle = tr("{0} — невыполненное переезжает на завтра в это время", RuText.time(settings.dayBoundaryMinutes)),
                 onClick = { boundaryDialog = true },
             )
 
             SettingRow(
-                title = "Функции",
-                subtitle = "Выключить ненужное: привычки, планы, матрицу, фокус…",
+                title = tr("Функции"),
+                subtitle = tr("Выключить ненужное: привычки, планы, матрицу, фокус…"),
                 onClick = onFeatures,
             )
 
             if (com.sonnik.pin.engine.Feature.LISTS.on()) SettingRow(
-                title = "Списки",
-                subtitle = if (listsCount == 0) "Проекты для задач: «Дом», «Работа»…" else "$listsCount " + RuText.plural(listsCount, "список", "списка", "списков") + " · " + "цвет, название, удаление",
+                title = tr("Списки"),
+                subtitle = if (listsCount == 0) tr("Проекты для задач: «Дом», «Работа»…") else tr("{0} · цвет, название, удаление", "$listsCount " + RuText.plural(listsCount, "список", "списка", "списков")),
                 onClick = onLists,
             )
 
             SwitchRow(
-                title = "Календарь телефона",
-                subtitle = if (phoneCalendar) "события видны во вкладке «Календарь» — только чтение" else "показывать события из календаря телефона",
+                title = tr("Календарь телефона"),
+                subtitle = if (phoneCalendar) tr("события видны во вкладке «Календарь» — только чтение") else tr("показывать события из календаря телефона"),
                 checked = phoneCalendar,
                 onCheckedChange = { on ->
                     if (!on) {
@@ -177,8 +178,8 @@ fun SettingsScreen(
             )
             if (!phoneCalendar && calendarDenied) {
                 SettingRow(
-                    title = "Доступ к календарю запрещён",
-                    subtitle = "Разрешить чтение календаря в настройках приложения — «Разрешения»",
+                    title = tr("Доступ к календарю запрещён"),
+                    subtitle = tr("Разрешить чтение календаря в настройках приложения — «Разрешения»"),
                     warning = true,
                     onClick = {
                         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
@@ -187,23 +188,23 @@ fun SettingsScreen(
             }
 
             SettingRow(
-                title = "Праздники",
-                subtitle = "Российские праздники и свои даты — годовщины и т. п.",
+                title = tr("Праздники"),
+                subtitle = tr("Российские праздники и свои даты — годовщины и т. п."),
                 onClick = onHolidays,
             )
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Section("Виджеты")
+            Section(tr("Виджеты"))
             var opacity by remember { mutableIntStateOf(com.sonnik.pin.widget.WidgetLook.opacity(context)) }
             Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Прозрачность фона", style = MaterialTheme.typography.bodyLarge)
+                        Text(tr("Прозрачность фона"), style = MaterialTheme.typography.bodyLarge)
                         Text(
                             when {
-                                opacity >= 100 -> "сплошной фон"
-                                opacity <= 0 -> "без фона — только текст"
-                                else -> "фон виден на ${opacity}% — «Сегодня» и «Календарь»"
+                                opacity >= 100 -> tr("сплошной фон")
+                                opacity <= 0 -> tr("без фона — только текст")
+                                else -> tr("фон виден на {0}% — «Сегодня» и «Календарь»", opacity)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -238,17 +239,17 @@ fun SettingsScreen(
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Section("Уведомления")
+            Section(tr("Уведомления"))
             SwitchRow(
-                title = "Утренняя сводка",
-                subtitle = if (settings.morningEnabled) "в ${RuText.time(settings.morningMinutes)} — что на сегодня" else "выключена",
+                title = tr("Утренняя сводка"),
+                subtitle = if (settings.morningEnabled) tr("в {0} — что на сегодня", RuText.time(settings.morningMinutes)) else tr("выключена"),
                 checked = settings.morningEnabled,
                 onClick = { if (settings.morningEnabled) morningDialog = true },
                 onCheckedChange = { on -> onChange { it.copy(morningEnabled = on) } },
             )
             SwitchRow(
-                title = "Напоминания по времени",
-                subtitle = "для задач, у которых указано время",
+                title = tr("Напоминания по времени"),
+                subtitle = tr("для задач, у которых указано время"),
                 checked = settings.remindersEnabled,
                 onCheckedChange = { on ->
                     // Включили — прошедшие напоминания не догоняем.
@@ -257,8 +258,8 @@ fun SettingsScreen(
             )
             if (!canNotify) {
                 SettingRow(
-                    title = "Уведомления запрещены",
-                    subtitle = "Разрешить в настройках Android",
+                    title = tr("Уведомления запрещены"),
+                    subtitle = tr("Разрешить в настройках Android"),
                     warning = true,
                     onClick = {
                         context.startActivity(
@@ -269,8 +270,8 @@ fun SettingsScreen(
             }
             if (!exactAlarms && Build.VERSION.SDK_INT >= 31) {
                 SettingRow(
-                    title = "Напоминания могут опаздывать",
-                    subtitle = "Разрешить точные будильники в настройках Android",
+                    title = tr("Напоминания могут опаздывать"),
+                    subtitle = tr("Разрешить точные будильники в настройках Android"),
                     warning = true,
                     onClick = {
                         context.startActivity(
@@ -281,63 +282,66 @@ fun SettingsScreen(
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Section("Google Диск — файлом")
+            Section(tr("Google Диск — файлом"))
             FileSyncSection(onMessage)
             if (com.sonnik.pin.engine.Feature.DRIVE_NETWORK.on()) {
             Text(
-                "Папкой .md-файлов (для Obsidian) — нужна разовая настройка Google Cloud, см. docs/DRIVE.md:",
+                tr("Папкой .md-файлов (для Obsidian) — нужна разовая настройка Google Cloud, см. docs/DRIVE.md:"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
             if (settings.syncEnabled) {
                 val status = when {
-                    settings.lastSyncError != null -> "Ошибка: ${settings.lastSyncError}"
-                    settings.lastSyncAt == 0L -> "Подключён, первая синхронизация скоро"
-                    else -> "Синхронизировано: " + java.time.format.DateTimeFormatter.ofPattern("d MMMM, HH:mm", java.util.Locale("ru"))
-                        .withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.ofEpochMilli(settings.lastSyncAt))
+                    settings.lastSyncError != null -> tr("Ошибка: {0}", settings.lastSyncError)
+                    settings.lastSyncAt == 0L -> tr("Подключён, первая синхронизация скоро")
+                    else -> tr(
+                        "Синхронизировано: {0}",
+                        java.time.format.DateTimeFormatter.ofPattern("d MMMM, HH:mm", Strings.locale())
+                            .withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.ofEpochMilli(settings.lastSyncAt)),
+                    )
                 }
-                SettingRow(title = "Синхронизировать сейчас", subtitle = status, warning = settings.lastSyncError != null, onClick = onSyncNow)
+                SettingRow(title = tr("Синхронизировать сейчас"), subtitle = status, warning = settings.lastSyncError != null, onClick = onSyncNow)
                 // Синхронизация чаще идёт в фоне, до того как приложение открыли: отчёт хранится в настройках приложения.
                 val report by com.sonnik.pin.sync.SyncWorker.lastReport(context).collectAsStateWithLifecycle()
                 report?.takeIf { it.conflicts > 0 }?.let { r ->
                     Text(
-                        com.sonnik.pin.engine.tr("Конфликтов при последней синхронизации: {0}. Копии — в папке Pin/conflicts на Диске.", r.conflicts),
+                        tr("Конфликтов при последней синхронизации: {0}. Копии — в папке Pin/conflicts на Диске.", r.conflicts),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                     )
                 }
                 if (settings.lastSyncError != null) {
-                    SettingRow(title = "Войти заново", subtitle = "Если Google просит подтвердить доступ", onClick = { connectDrive(context, signIn, onDriveConnected, onMessage) })
+                    SettingRow(title = tr("Войти заново"), subtitle = tr("Если Google просит подтвердить доступ"), onClick = { connectDrive(context, signIn, onDriveConnected, onMessage) })
                 }
-                SettingRow(title = "Отключить", subtitle = "Файлы на Диске останутся, синхронизация остановится", onClick = onDriveDisconnect)
+                SettingRow(title = tr("Отключить"), subtitle = tr("Файлы на Диске останутся, синхронизация остановится"), onClick = onDriveDisconnect)
             } else {
                 SettingRow(
-                    title = "Подключить Google Диск",
-                    subtitle = "Папка «Pin» с .md-файлами; Pin видит только свои файлы",
+                    title = tr("Подключить Google Диск"),
+                    subtitle = tr("Папка «Pin» с .md-файлами; Pin видит только свои файлы"),
                     onClick = { connectDrive(context, signIn, onDriveConnected, onMessage) },
                 )
             }
             } else if (settings.syncEnabled) {
                 // Сеть для Диска выключена в «Функциях», а подключение осталось: закрыть его можно только здесь.
                 SettingRow(
-                    title = "Отключить Google Диск",
-                    subtitle = "Функция «Google Диск по сети» выключена — синхронизация не идёт",
+                    title = tr("Отключить Google Диск"),
+                    subtitle = tr("Функция «Google Диск по сети» выключена — синхронизация не идёт"),
                     onClick = onDriveDisconnect,
                 )
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Section("Данные")
+            Section(tr("Данные"))
             SettingRow(
-                title = "Экспорт в zip",
-                subtitle = "Все записи — папка .md-файлов, которую открывает Obsidian",
+                title = tr("Экспорт в zip"),
+                subtitle = tr("Все записи — папка .md-файлов, которую открывает Obsidian"),
                 onClick = { exportLauncher.launch("Pin-${java.time.LocalDate.now()}.zip") },
             )
             SettingRow(
-                title = "Импорт из zip",
-                subtitle = "Слияние с текущими данными: новее — побеждает",
+                title = tr("Импорт из zip"),
+                subtitle = tr("Слияние с текущими данными: новее — побеждает"),
                 onClick = { importLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
             )
 
@@ -345,27 +349,27 @@ fun SettingsScreen(
             SecuritySection(onMessage)
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Section("О приложении")
+            Section(tr("О приложении"))
             SettingRow(
                 title = "Pin ${BuildConfigInfo.versionName(context)}",
-                subtitle = "Таск-трекер экосистемы Крепости. Работает без интернета.",
+                subtitle = tr("Таск-трекер экосистемы Крепости. Работает без интернета."),
             )
             val updates = (context.applicationContext as? com.sonnik.pin.PinApp)?.updates
             var checkUpdates by remember { mutableStateOf(updates?.enabled ?: true) }
             SwitchRow(
-                title = "Проверять обновления",
-                subtitle = "При входе, не чаще раза в 6 часов: спросить GitHub, нет ли новой версии",
+                title = tr("Проверять обновления"),
+                subtitle = tr("При входе, не чаще раза в 6 часов: спросить GitHub, нет ли новой версии"),
                 checked = checkUpdates,
                 onCheckedChange = { on -> updates?.enabled = on; checkUpdates = on },
             )
             SettingRow(
-                title = "Проверить сейчас",
-                subtitle = "Последний выпуск на github.com/Sonnik73/Pin",
+                title = tr("Проверить сейчас"),
+                subtitle = tr("Последний выпуск на github.com/Sonnik73/Pin"),
                 onClick = onCheckUpdates,
             )
             SettingRow(
-                title = "История версий",
-                subtitle = "Что нового в каждом выпуске",
+                title = tr("История версий"),
+                subtitle = tr("Что нового в каждом выпуске"),
                 onClick = onChangelog,
             )
             Spacer(Modifier.height(32.dp))
@@ -383,16 +387,16 @@ fun SettingsScreen(
         val state = rememberTimePickerState(settings.morningMinutes / 60, settings.morningMinutes % 60, is24Hour = true)
         AlertDialog(
             onDismissRequest = { morningDialog = false },
-            title = { Text("Время сводки") },
+            title = { Text(tr("Время сводки")) },
             text = { TimePicker(state = state) },
             confirmButton = {
                 TextButton(onClick = {
                     val minutes = state.hour * 60 + state.minute
                     onChange { it.copy(morningMinutes = minutes) }
                     morningDialog = false
-                }) { Text("Готово") }
+                }) { Text(tr("Готово")) }
             },
-            dismissButton = { TextButton(onClick = { morningDialog = false }) { Text("Отмена") } },
+            dismissButton = { TextButton(onClick = { morningDialog = false }) { Text(tr("Отмена")) } },
         )
     }
 }
@@ -406,47 +410,51 @@ private fun FileSyncSection(onMessage: (String) -> Unit) {
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) {
             FileSyncWorker.attach(context, uri)
-            onMessage("Файл создан. Pin будет сам сохранять в него изменения; приложение Google Диска отправит его в облако.")
+            onMessage(tr("Файл создан. Pin будет сам сохранять в него изменения; приложение Google Диска отправит его в облако."))
         }
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             FileSyncWorker.attach(context, uri)
-            onMessage("Файл подключён — данные из него сливаются с этим телефоном.")
+            onMessage(tr("Файл подключён — данные из него сливаются с этим телефоном."))
         }
     }
     if (!state.enabled) {
         SettingRow(
-            title = "Создать файл на Диске",
-            subtitle = "Выберите Google Диск в окне сохранения, например «Мой диск / Pin». Без входа и Google Cloud.",
+            title = tr("Создать файл на Диске"),
+            subtitle = tr("Выберите Google Диск в окне сохранения, например «Мой диск / Pin». Без входа и Google Cloud."),
             onClick = { create.launch("Pin.zip") },
         )
         SettingRow(
-            title = "Подключить существующий файл",
-            subtitle = "Для второго телефона: выберите Pin.zip, созданный на первом",
+            title = tr("Подключить существующий файл"),
+            subtitle = tr("Для второго телефона: выберите Pin.zip, созданный на первом"),
             onClick = { open.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
         )
     } else {
         // Запрос к провайдеру документа (облако отвечает небыстро) — вне главного потока: экран рисуется сразу, имя придёт позже.
         val name by produceState("Pin.zip", state.uri) { value = withContext(Dispatchers.IO) { state.uri?.let { documentName(context, it) } ?: "Pin.zip" } }
         val status = when {
-            state.error != null -> "Ошибка: ${state.error}"
-            state.lastAt == 0L -> "Подключён: $name"
-            else -> "$name · сохранено " + java.time.format.DateTimeFormatter.ofPattern("d MMMM, HH:mm", java.util.Locale("ru"))
-                .withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.ofEpochMilli(state.lastAt))
+            state.error != null -> tr("Ошибка: {0}", state.error)
+            state.lastAt == 0L -> tr("Подключён: {0}", name)
+            else -> tr(
+                "{0} · сохранено {1}",
+                name,
+                java.time.format.DateTimeFormatter.ofPattern("d MMMM, HH:mm", Strings.locale())
+                    .withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.ofEpochMilli(state.lastAt)),
+            )
         }
         SettingRow(
-            title = "Сохранить сейчас",
+            title = tr("Сохранить сейчас"),
             subtitle = status,
             warning = state.error != null,
-            onClick = { FileSyncWorker.requestSoon(context, delaySeconds = 0); onMessage("Синхронизация с файлом запущена.") },
+            onClick = { FileSyncWorker.requestSoon(context, delaySeconds = 0); onMessage(tr("Синхронизация с файлом запущена.")) },
         )
         if (state.error != null) {
-            SettingRow(title = "Выбрать файл заново", subtitle = "Если доступ к файлу пропал", onClick = {
+            SettingRow(title = tr("Выбрать файл заново"), subtitle = tr("Если доступ к файлу пропал"), onClick = {
                 open.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
             })
         }
-        SettingRow(title = "Отключить файл", subtitle = "Сам файл на Диске останется", onClick = { FileSyncWorker.detach(context) })
+        SettingRow(title = tr("Отключить файл"), subtitle = tr("Сам файл на Диске останется"), onClick = { FileSyncWorker.detach(context) })
         if (state.repaired || state.brokenCopy != null) {
             // Общий файл не читался и заменён данными этого телефона: на другом устройстве могли остаться правки, которых
             // больше нет, — предупреждение остаётся, пока его не подтвердят. Что читалось из него целиком, слилось с базой,
@@ -454,7 +462,7 @@ private fun FileSyncSection(onMessage: (String) -> Unit) {
             // или удалить; строка о копии остаётся и после «Понятно».
             if (state.repaired) {
                 SettingRow(
-                    title = "Общий файл оказался испорчен и был заменён данными этого телефона. Проверьте на другом устройстве, что всё на месте.",
+                    title = tr("Общий файл оказался испорчен и был заменён данными этого телефона. Проверьте на другом устройстве, что всё на месте."),
                     warning = true,
                 )
             }
@@ -470,7 +478,7 @@ private fun FileSyncSection(onMessage: (String) -> Unit) {
                 SettingRow(title = tr("Поделиться"), onClick = { scope.launch(Dispatchers.IO) { FileSyncWorker.shareBrokenCopy(context) } })
                 SettingRow(title = tr("Удалить копию"), onClick = { FileSyncWorker.deleteBrokenCopy(context) })
             }
-            if (state.repaired) SettingRow(title = "Понятно", onClick = { FileSyncWorker.acknowledgeRepair(context) })
+            if (state.repaired) SettingRow(title = tr("Понятно"), onClick = { FileSyncWorker.acknowledgeRepair(context) })
         }
     }
 }
@@ -483,7 +491,7 @@ private fun connectDrive(
 ) {
     val activity = context.findActivity() ?: return
     if (!DriveAuth.playServicesAvailable(context)) {
-        onMessage("На телефоне нет сервисов Google Play — вход в Google Диск невозможен. Экспорт в zip работает без Google.")
+        onMessage(tr("На телефоне нет сервисов Google Play — вход в Google Диск невозможен. Экспорт в zip работает без Google."))
         return
     }
     DriveAuth.authorize(activity)
@@ -495,7 +503,7 @@ private fun connectDrive(
                 onConnected()
             }
         }
-        .addOnFailureListener { onMessage("Вход не удался: " + DriveAuth.describe(it)) }
+        .addOnFailureListener { onMessage(tr("Вход не удался: {0}", DriveAuth.describe(it))) }
 }
 
 /** Имя подключённого файла по адресу документа; провайдер не ответил — «Pin.zip». Блокирующий вызов — только вне главного потока. */
@@ -607,13 +615,12 @@ fun DayBoundaryDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit
     val options = (0..6).map { it * 60 }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Граница дня") },
+        title = { Text(tr("Граница дня")) },
         text = {
             // На маленьком экране с крупным шрифтом варианты не лезут в окно — список прокручивается, последний доступен.
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "Во сколько начинается новый день. Невыполненное переезжает на завтра в это время, " +
-                        "а отмеченное ночью до границы засчитывается вчерашнему дню.",
+                    tr("Во сколько начинается новый день. Невыполненное переезжает на завтра в это время, а отмеченное ночью до границы засчитывается вчерашнему дню."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -624,11 +631,11 @@ fun DayBoundaryDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(selected = minutes == current, onClick = { onPick(minutes) })
-                        Text(RuText.time(minutes) + if (minutes == 4 * 60) " — как в Крепости" else "")
+                        Text(if (minutes == 4 * 60) tr("{0} — как в Крепости", RuText.time(minutes)) else RuText.time(minutes))
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Закрыть")) } },
     )
 }

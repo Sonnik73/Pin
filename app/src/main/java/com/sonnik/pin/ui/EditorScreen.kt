@@ -58,6 +58,7 @@ import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.Tags
+import com.sonnik.pin.engine.tr
 
 private const val DAY_MILLIS = 24L * 60 * 60 * 1000
 
@@ -184,17 +185,17 @@ fun EditorScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (entry == null) "Новая задача" else "Задача") },
+                title = { Text(if (entry == null) tr("Новая задача") else tr("Задача")) },
                 navigationIcon = {
-                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Закрыть") }
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = tr("Закрыть")) }
                 },
                 actions = {
                     if (entry != null) {
                         IconButton(onClick = { confirmDelete = true }) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Удалить")
+                            Icon(Icons.Filled.Delete, contentDescription = tr("Удалить"))
                         }
                     }
-                    TextButton(onClick = ::save, enabled = canSave) { Text("Сохранить") }
+                    TextButton(onClick = ::save, enabled = canSave) { Text(tr("Сохранить")) }
                 },
             )
         },
@@ -211,10 +212,10 @@ fun EditorScreen(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it; titleProblem = false },
-                label = { Text("Что сделать") },
+                label = { Text(tr("Что сделать")) },
                 isError = titleProblem && !canSave,
                 supportingText = if (titleProblem && !canSave) {
-                    { Text("Напишите, что сделать, — иначе набранное негде сохранить") }
+                    { Text(tr("Напишите, что сделать, — иначе набранное негде сохранить")) }
                 } else {
                     null
                 },
@@ -223,21 +224,21 @@ fun EditorScreen(
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Label(if (repeat != null) "Повторять, начиная с" else "Когда")
+                Label(if (repeat != null) tr("Повторять, начиная с") else tr("Когда"))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = day == today, onClick = { day = today }, label = { Text("Сегодня") })
-                    FilterChip(selected = day == today + 1, onClick = { day = today + 1 }, label = { Text("Завтра") })
+                    FilterChip(selected = day == today, onClick = { day = today }, label = { Text(tr("Сегодня")) })
+                    FilterChip(selected = day == today + 1, onClick = { day = today + 1 }, label = { Text(tr("Завтра")) })
                     AssistChip(
                         onClick = { pickDate = true },
-                        label = { Text(if (day == today || day == today + 1) "Другой день…" else RuText.relativeDayWithDate(day, today)) },
+                        label = { Text(if (day == today || day == today + 1) tr("Другой день…") else RuText.relativeDayWithDate(day, today)) },
                     )
                     AssistChip(
                         onClick = { pickTime = true },
-                        label = { Text(time?.let { "в " + RuText.time(it) } ?: "Без времени") },
+                        label = { Text(time?.let { tr("в {0}", RuText.time(it)) } ?: tr("Без времени")) },
                     )
                     AssistChip(
                         onClick = { pickRepeat = true },
-                        label = { Text(RepeatRule.parse(repeat)?.let { "↻ " + RepeatRule.describe(it) } ?: "Не повторять") },
+                        label = { Text(RepeatRule.parse(repeat)?.let { "↻ " + RepeatRule.describe(it) } ?: tr("Не повторять")) },
                     )
                 }
             }
@@ -254,8 +255,8 @@ fun EditorScreen(
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Label("Приоритет")
-                val options = listOf(Priority.LOW to "Низкий", Priority.NORMAL to "Обычный", Priority.HIGH to "Важный")
+                Label(tr("Приоритет"))
+                val options = listOf(Priority.LOW to tr("Низкий"), Priority.NORMAL to tr("Обычный"), Priority.HIGH to tr("Важный"))
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     options.forEachIndexed { i, (p, label) ->
                         SegmentedButton(
@@ -271,11 +272,11 @@ fun EditorScreen(
 
             if (who.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Label(if (responsibleIds.size > 1) "Ответственные" else "Ответственный")
+                    Label(if (responsibleIds.size > 1) tr("Ответственные") else tr("Ответственный"))
                     val names = Assignments.namesOf(responsibleIds, who)
                     AssistChip(
                         onClick = { pickPerson = true },
-                        label = { Text(if (names.isEmpty()) "Не задан" else "👤 ${names.joinToString(", ")}") },
+                        label = { Text(if (names.isEmpty()) tr("Не задан") else "👤 ${names.joinToString(", ")}") },
                     )
                 }
             }
@@ -295,10 +296,10 @@ fun EditorScreen(
             if (entry != null) {
                 val originalDay = entry.originalDay
                 val info = buildList {
-                    if (originalDay != null && originalDay != entry.dueDay) add("изначально на ${RuText.relativeDay(originalDay, today)}")
+                    if (originalDay != null && originalDay != entry.dueDay) add(tr("изначально на {0}", RuText.relativeDay(originalDay, today)))
                     if (entry.rollovers > 0) add(RuText.rollovers(entry.rollovers))
-                    entry.completedDay?.let { add("выполнено ${RuText.relativeDay(it, today)}") }
-                    if (entry.entryStatus == TaskStatus.FAILED) add("не выполнено: закрыта, в списках задач не показывается")
+                    entry.completedDay?.let { add(tr("выполнено {0}", RuText.relativeDay(it, today))) }
+                    if (entry.entryStatus == TaskStatus.FAILED) add(tr("не выполнено: закрыта, в списках задач не показывается"))
                 }
                 if (info.isNotEmpty()) {
                     Text(
@@ -310,13 +311,13 @@ fun EditorScreen(
                 if (entry.rule != null && history != null) HistoryBlock(history, today)
                 val done = entry.entryStatus == TaskStatus.DONE
                 if (!done && onFocus != null && com.sonnik.pin.engine.Feature.FOCUS.on()) {
-                    TextButton(onClick = ::startFocus) { Text("⏱ Фокус на задаче — 25 минут") }
+                    TextButton(onClick = ::startFocus) { Text(tr("⏱ Фокус на задаче — 25 минут")) }
                 }
                 // Без дня задачу правила закрыть не могут: кнопка «Отметить выполненной» у неё не показывается —
                 // иначе редактор закрылся бы, задача осталась открытой, а плашка «Выполнено» всё равно встала бы.
                 if (done || entry.dueDay != null) {
                     TextButton(onClick = { markDone(!done) }) {
-                        Text(if (done) "Вернуть в невыполненные" else "Отметить выполненной")
+                        Text(if (done) tr("Вернуть в невыполненные") else tr("Отметить выполненной"))
                     }
                 }
             }
@@ -332,9 +333,9 @@ fun EditorScreen(
                 TextButton(onClick = {
                     state.selectedDateMillis?.let { day = Math.floorDiv(it, DAY_MILLIS) }
                     pickDate = false
-                }) { Text("Готово") }
+                }) { Text(tr("Готово")) }
             },
-            dismissButton = { TextButton(onClick = { pickDate = false }) { Text("Отмена") } },
+            dismissButton = { TextButton(onClick = { pickDate = false }) { Text(tr("Отмена")) } },
         ) {
             DatePicker(state = state, showModeToggle = false)
         }
@@ -345,13 +346,13 @@ fun EditorScreen(
         val state = rememberTimePickerState(initialHour = initial / 60, initialMinute = initial % 60, is24Hour = true)
         AlertDialog(
             onDismissRequest = { pickTime = false },
-            title = { Text("Время") },
+            title = { Text(tr("Время")) },
             text = { TimePicker(state = state) },
             confirmButton = {
-                TextButton(onClick = { time = state.hour * 60 + state.minute; pickTime = false }) { Text("Готово") }
+                TextButton(onClick = { time = state.hour * 60 + state.minute; pickTime = false }) { Text(tr("Готово")) }
             },
             dismissButton = {
-                TextButton(onClick = { time = null; pickTime = false }) { Text("Без времени") }
+                TextButton(onClick = { time = null; pickTime = false }) { Text(tr("Без времени")) }
             },
         )
     }
@@ -381,10 +382,10 @@ fun EditorScreen(
     if (pickPerson) {
         PeoplePickerDialog(
             people = who,
-            title = "Ответственные",
+            title = tr("Ответственные"),
             selected = responsibleIds.toSet(),
             onChange = { responsible = it.joinToString(",") },
-            none = "Без ответственных",
+            none = tr("Без ответственных"),
             onDismiss = { pickPerson = false },
         )
     }
@@ -392,12 +393,12 @@ fun EditorScreen(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Удалить задачу?") },
-            text = { Text("«${entry?.title}» исчезнет из списка. История выполнений в статистике сохранится.") },
+            title = { Text(tr("Удалить задачу?")) },
+            text = { Text(tr("«{0}» исчезнет из списка. История выполнений в статистике сохранится.", entry?.title)) },
             confirmButton = {
-                TextButton(onClick = { confirmDelete = false; onDelete(); onClose() }) { Text("Удалить") }
+                TextButton(onClick = { confirmDelete = false; onDelete(); onClose() }) { Text(tr("Удалить")) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
         )
     }
 }
@@ -420,18 +421,18 @@ private fun AdvanceDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> 
     val total = (num(days) * 24 * 60 + num(hours) * 60 + num(minutes)).coerceAtMost(Reminders.MAX_ADVANCE)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Напомнить") },
+        title = { Text(tr("Напомнить")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     presets.forEach { m ->
                         FilterChip(selected = !custom && m == current, onClick = { onPick(m) }, label = { Text(Reminders.describeAdvance(m)) })
                     }
-                    FilterChip(selected = custom, onClick = { custom = true }, label = { Text("Своё…") })
+                    FilterChip(selected = custom, onClick = { custom = true }, label = { Text(tr("Своё…")) })
                 }
                 if (custom) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(Triple("дн", days) { v: String -> days = v }, Triple("ч", hours) { v: String -> hours = v }, Triple("мин", minutes) { v: String -> minutes = v })
+                        listOf(Triple(tr("дн"), days) { v: String -> days = v }, Triple(tr("ч"), hours) { v: String -> hours = v }, Triple(tr("мин"), minutes) { v: String -> minutes = v })
                             .forEach { (label, value, set) ->
                                 OutlinedTextField(
                                     value = value,
@@ -444,7 +445,7 @@ private fun AdvanceDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> 
                             }
                     }
                     Text(
-                        if (total == 0) "Укажите, за сколько напомнить" else Reminders.describeAdvance(total) + " до срока",
+                        if (total == 0) tr("Укажите, за сколько напомнить") else tr("{0} до срока", Reminders.describeAdvance(total)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -452,9 +453,9 @@ private fun AdvanceDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> 
             }
         },
         confirmButton = {
-            if (custom) TextButton(onClick = { onPick(total) }, enabled = total > 0) { Text("Готово") }
+            if (custom) TextButton(onClick = { onPick(total) }, enabled = total > 0) { Text(tr("Готово")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
     )
 }
 
@@ -468,10 +469,10 @@ private fun RemindersSection(
     onAdd: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Label("Напоминания")
+        Label(tr("Напоминания"))
         if (!hasTime) {
             Text(
-                "Укажите время задачи — напоминания считаются от него.",
+                tr("Укажите время задачи — напоминания считаются от него."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -486,15 +487,15 @@ private fun RemindersSection(
                     )
                 }
                 IconButton(onClick = { onRemove(i) }) {
-                    Icon(Icons.Filled.Close, contentDescription = "Убрать напоминание")
+                    Icon(Icons.Filled.Close, contentDescription = tr("Убрать напоминание"))
                 }
             }
         }
         if (reminders.size < Reminders.MAX_REMINDERS) {
-            TextButton(onClick = onAdd, enabled = hasTime) { Text("+ Добавить напоминание") }
+            TextButton(onClick = onAdd, enabled = hasTime) { Text(tr("+ Добавить напоминание")) }
         }
     }
 }
 
 /** «Напомнить за 2 часа», «Напомнить в срок». */
-internal fun reminderLine(minutes: Int): String = "Напомнить " + Reminders.describeAdvance(minutes)
+internal fun reminderLine(minutes: Int): String = tr("Напомнить {0}", Reminders.describeAdvance(minutes))

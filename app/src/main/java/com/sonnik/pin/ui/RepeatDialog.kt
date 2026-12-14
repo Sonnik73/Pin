@@ -29,15 +29,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.RepeatRule
+import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.tr
 import java.time.DayOfWeek
 import java.time.LocalDate
 
 private enum class RepeatKind { NONE, DAILY, EVERY_N, WEEKLY, MONTHLY_DAY, MONTHLY_LAST, YEARLY }
 
-private val WEEK = listOf(
-    DayOfWeek.MONDAY to "пн", DayOfWeek.TUESDAY to "вт", DayOfWeek.WEDNESDAY to "ср", DayOfWeek.THURSDAY to "чт",
-    DayOfWeek.FRIDAY to "пт", DayOfWeek.SATURDAY to "сб", DayOfWeek.SUNDAY to "вс",
-)
+// Геттер, а не val: язык меняется в настройках при работающем приложении.
+private val WEEK: List<Pair<DayOfWeek, String>>
+    get() = listOf(
+        DayOfWeek.MONDAY to tr("пн"), DayOfWeek.TUESDAY to tr("вт"), DayOfWeek.WEDNESDAY to tr("ср"), DayOfWeek.THURSDAY to tr("чт"),
+        DayOfWeek.FRIDAY to tr("пт"), DayOfWeek.SATURDAY to tr("сб"), DayOfWeek.SUNDAY to tr("вс"),
+    )
 
 /** Выбор правила повтора. Число месяца и дата ежегодного берутся из текущего правила, а без него — из выбранного дня [day]. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -81,23 +85,23 @@ fun RepeatDialog(current: RepeatRule?, day: Long, onPick: (RepeatRule?) -> Unit,
     val valid = kind == RepeatKind.NONE || build() != null
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Повтор") },
+        title = { Text(tr("Повтор")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Option("Не повторять", kind == RepeatKind.NONE) { kind = RepeatKind.NONE }
-                Option("Каждый день", kind == RepeatKind.DAILY) { kind = RepeatKind.DAILY }
-                Option("Каждые N дней", kind == RepeatKind.EVERY_N) { kind = RepeatKind.EVERY_N }
+                Option(tr("Не повторять"), kind == RepeatKind.NONE) { kind = RepeatKind.NONE }
+                Option(tr("Каждый день"), kind == RepeatKind.DAILY) { kind = RepeatKind.DAILY }
+                Option(tr("Каждые N дней"), kind == RepeatKind.EVERY_N) { kind = RepeatKind.EVERY_N }
                 if (kind == RepeatKind.EVERY_N) {
                     OutlinedTextField(
                         value = everyN,
                         onValueChange = { v -> everyN = v.filter { it.isDigit() }.take(3) },
-                        label = { Text("Дней") },
+                        label = { Text(tr("Дней")) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.padding(start = 48.dp).width(120.dp),
                     )
                 }
-                Option("По дням недели", kind == RepeatKind.WEEKLY) { kind = RepeatKind.WEEKLY }
+                Option(tr("По дням недели"), kind == RepeatKind.WEEKLY) { kind = RepeatKind.WEEKLY }
                 if (kind == RepeatKind.WEEKLY) {
                     FlowRow(Modifier.padding(start = 40.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         WEEK.forEach { (d, label) ->
@@ -110,16 +114,18 @@ fun RepeatDialog(current: RepeatRule?, day: Long, onPick: (RepeatRule?) -> Unit,
                         }
                     }
                 }
-                Option("Каждый месяц, $monthDay-го числа", kind == RepeatKind.MONTHLY_DAY) { kind = RepeatKind.MONTHLY_DAY }
-                Option("В последний день месяца", kind == RepeatKind.MONTHLY_LAST) { kind = RepeatKind.MONTHLY_LAST }
+                Option(tr("Каждый месяц, {0}-го числа", monthDay), kind == RepeatKind.MONTHLY_DAY) { kind = RepeatKind.MONTHLY_DAY }
+                Option(tr("В последний день месяца"), kind == RepeatKind.MONTHLY_LAST) { kind = RepeatKind.MONTHLY_LAST }
+                // Дата — «8 марта» тем же RuText.dayMonth, что и внутри describe(): из готовой строки повтора её раньше вырезали
+                // по префиксу «ежегодно », а с переводом префикс уже не совпал бы.
                 Option(
-                    "Каждый год, " + RepeatRule.describe(RepeatRule.Yearly(yearDate.monthValue, yearDate.dayOfMonth)).removePrefix("ежегодно "),
+                    tr("Каждый год, {0}", RuText.dayMonth(yearDate.dayOfMonth, yearDate.monthValue)),
                     kind == RepeatKind.YEARLY,
                 ) { kind = RepeatKind.YEARLY }
             }
         },
-        confirmButton = { TextButton(onClick = { onPick(build()) }, enabled = valid) { Text("Готово") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        confirmButton = { TextButton(onClick = { onPick(build()) }, enabled = valid) { Text(tr("Готово")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
     )
 }
 

@@ -39,6 +39,7 @@ import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Holidays
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.tr
 
 /** Праздники: встроенные можно выключать, свои — добавлять, править и удалять. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,19 +58,18 @@ fun HolidaysScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Праздники") },
-                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                title = { Text(tr("Праздники")) },
+                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { editing = "" }) { Icon(Icons.Filled.Add, contentDescription = "Свой праздник") }
+            FloatingActionButton(onClick = { editing = "" }) { Icon(Icons.Filled.Add, contentDescription = tr("Свой праздник")) }
         },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 96.dp)) {
             item {
                 Text(
-                    "Праздники показываются в «Сегодня» и календаре, а за день до них приходит напоминание. " +
-                        "Свои — например, годовщину свадьбы — добавьте кнопкой «+».",
+                    tr("Праздники показываются в «Сегодня» и календаре, а за день до них приходит напоминание. Свои — например, годовщину свадьбы — добавьте кнопкой «+»."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -88,7 +88,7 @@ fun HolidaysScreen(
                         Text(h.title)
                         Text(
                             (rule?.let { RuText.dayMonth(it.day, it.month) } ?: "") +
-                                " · " + (Holidays.byEntryId(h.id)?.let { it.kind.emoji + " " + it.kind.title } ?: "свой"),
+                                " · " + (Holidays.byEntryId(h.id)?.let { it.kind.emoji + " " + it.kind.title } ?: tr("свой")),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -119,7 +119,7 @@ private fun HolidayDialog(holiday: EntryEntity?, onSave: (String, Int, Int) -> U
     val parsed = RuText.parseDayMonth(RuText.dateFromDigits(date))
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (holiday == null) "Свой праздник" else "Праздник") },
+        title = { Text(if (holiday == null) tr("Свой праздник") else tr("Праздник")) },
         // Окно учитывает клавиатуру: сжимается над ней, а поле прокручивается к курсору.
         properties = KeyboardAwareDialog,
         modifier = Modifier.keyboardAware(),
@@ -128,30 +128,30 @@ private fun HolidayDialog(holiday: EntryEntity?, onSave: (String, Int, Int) -> U
                 OutlinedTextField(
                     title,
                     { title = it },
-                    label = { Text("Название") },
-                    placeholder = { Text("Годовщина свадьбы") },
+                    label = { Text(tr("Название")) },
+                    placeholder = { Text(tr("Годовщина свадьбы")) },
                     singleLine = true,
                     keyboardOptions = SENTENCES,
                 )
-                DateField(date, { date = it }, "Дата", withYear = false, isError = date.length == 4 && parsed == null)
-                if (holiday != null) TextButton(onClick = { confirmDelete = true }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                DateField(date, { date = it }, tr("Дата"), withYear = false, isError = date.length == 4 && parsed == null)
+                if (holiday != null) TextButton(onClick = { confirmDelete = true }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             TextButton(enabled = title.isNotBlank() && parsed != null, onClick = { parsed?.let { onSave(title, it.month, it.day) } }) {
-                Text("Сохранить")
+                Text(tr("Сохранить"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
     )
     // Удаление — с вопросом, как у момента, списка и человека: своего праздника после удаления не вернуть.
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             // В вопросе — название праздника как оно сохранено, а не то, что успели набрать в поле.
-            title = { Text("Удалить праздник «${holiday?.title.orEmpty()}»?") },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Удалить", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+            title = { Text(tr("Удалить праздник «{0}»?", holiday?.title.orEmpty())) },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
         )
     }
 }

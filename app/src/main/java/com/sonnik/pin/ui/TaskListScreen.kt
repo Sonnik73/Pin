@@ -45,6 +45,7 @@ import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.Quadrant
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.TaskSnapshot
+import com.sonnik.pin.engine.tr
 import java.time.LocalDate
 
 /**
@@ -107,7 +108,7 @@ private fun ListFrame(
                         )
                     }
                 },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
             )
         },
     ) { padding ->
@@ -158,13 +159,13 @@ internal fun TaskListScreen(
     ListFrame(caption, title, shownSections.all.isEmpty(), emptyText, onBack, onFail) { padding, fail ->
         CompositionLocalProvider(LocalRowHold provides requestHold) {
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 96.dp)) {
-            section("Перенесённые", shownSections.rolledOver.map { it.task }, shownUi, onOpen, onToggle, onBodyChange, expandedIds, accent = true, onTomorrow = onTomorrow, onFail = fail)
-            section("На сегодня", shownSections.today.map { it.task }, shownUi, onOpen, onToggle, onBodyChange, expandedIds, onTomorrow = onTomorrow, onFail = fail)
+            section(tr("Перенесённые"), shownSections.rolledOver.map { it.task }, shownUi, onOpen, onToggle, onBodyChange, expandedIds, accent = true, onTomorrow = onTomorrow, onFail = fail)
+            section(tr("На сегодня"), shownSections.today.map { it.task }, shownUi, onOpen, onToggle, onBodyChange, expandedIds, onTomorrow = onTomorrow, onFail = fail)
             // «Скоро» здесь за любую дальность — день при каждой задаче. Выключатель «Скоро» про неделю внизу «Сегодня»
             // и на список не влияет: без будущих задач он не был бы всем, что открытых по этому списку.
-            section("Скоро", shownSections.upcoming.map { it.task }, shownUi, onOpen, onToggle, onBodyChange, expandedIds, showDay = true)
+            section(tr("Скоро"), shownSections.upcoming.map { it.task }, shownUi, onOpen, onToggle, onBodyChange, expandedIds, showDay = true)
             // Без дня задачу из списка не закрывают (правилам нечего закрывать) — строка открывает её и уносит «на завтра».
-            section("Без даты", shownSections.undated.map { it.task }, shownUi, onOpen, onToggle, onBodyChange, expandedIds, hint = NO_DATE_HINT, onTomorrow = onTomorrow)
+            section(tr("Без даты"), shownSections.undated.map { it.task }, shownUi, onOpen, onToggle, onBodyChange, expandedIds, hint = NO_DATE_HINT, onTomorrow = onTomorrow)
         }
         }
     }
@@ -230,8 +231,9 @@ internal fun RowListScreen(
     }
 }
 
-/** Под заголовком «Без даты»: почему у этих строк нет галочки. */
-internal const val NO_DATE_HINT = "День не поставлен — отметить нельзя. Откройте задачу и выберите день или смахните влево: на завтра."
+/** Под заголовком «Без даты»: почему у этих строк нет галочки. Геттер, а не const: язык меняется при работающем приложении. */
+internal val NO_DATE_HINT: String
+    get() = tr("День не поставлен — отметить нельзя. Откройте задачу и выберите день или смахните влево: на завтра.")
 
 /**
  * Стопка списков над экраном — то, что открыли из строк и заголовков: тег или список на «Сегодня» и в списке человека, метка
@@ -285,7 +287,7 @@ internal fun ListStack(
                                 val important = quadrant.important
                                 RowListScreen(
                                     ui = ui,
-                                    caption = "МАТРИЦА",
+                                    caption = tr("МАТРИЦА"),
                                     title = quadrant.title,
                                     groups = listOf(RowGroup(null, rows, showDay = true)),
                                     // Подсказка поля — как в матрице, с заглавной буквы.
@@ -294,11 +296,11 @@ internal fun ListStack(
                                     look = { task ->
                                         RowLook(
                                             canToggle = if (task.type == EntryType.PLAN) false else null,
-                                            notes = if (task.type == EntryType.PLAN) listOf("💡 план") else emptyList(),
+                                            notes = if (task.type == EntryType.PLAN) listOf(tr("💡 план")) else emptyList(),
                                             trailing = { ImportanceStar(important) { onImportant(task.id, it) } },
                                         )
                                     },
-                                    emptyText = if (quadrant == Quadrant.DO) "Пусто — хорошо." else "В этом поле матрицы ничего нет.",
+                                    emptyText = if (quadrant == Quadrant.DO) tr("Пусто — хорошо.") else tr("В этом поле матрицы ничего нет."),
                                     onBack = onBack,
                                     onOpen = onOpen,
                                     onToggle = onToggle,
@@ -312,15 +314,15 @@ internal fun ListStack(
                                 val otherYear = LocalDate.ofEpochDay(list.day).year != LocalDate.ofEpochDay(ui.today).year
                                 RowListScreen(
                                     ui = ui,
-                                    caption = "ДЕНЬ",
+                                    caption = tr("ДЕНЬ"),
                                     title = RuText.headline(list.day, year = otherYear),
                                     groups = listOf(
-                                        RowGroup("Задачи", rows.filter { it.line.entry.id !in projected }),
-                                        RowGroup("Будущие повторы", rows.filter { it.line.entry.id in projected }),
+                                        RowGroup(tr("Задачи"), rows.filter { it.line.entry.id !in projected }),
+                                        RowGroup(tr("Будущие повторы"), rows.filter { it.line.entry.id in projected }),
                                     ),
                                     // Повтор ещё не начался: строка только показывает его в этот день.
-                                    look = { task -> if (task.id in projected) RowLook(canToggle = false, notes = listOf("будущий повтор")) else RowLook() },
-                                    emptyText = "В этот день задач нет.",
+                                    look = { task -> if (task.id in projected) RowLook(canToggle = false, notes = listOf(tr("будущий повтор"))) else RowLook() },
+                                    emptyText = tr("В этот день задач нет."),
                                     onBack = onBack,
                                     onOpen = onOpen,
                                     onToggle = onToggle,
@@ -335,14 +337,14 @@ internal fun ListStack(
                             val sections = remember(ui, list) { list.sections(ui.entries.values, ui.today) }
                             val listName = ui.listsById[list.id]?.name
                             val emptyText = when {
-                                list.kind == EntryList.Kind.TAG -> "Задач с тегом #${list.id} нет.\nТеги ставят в задаче — поле «Теги через запятую»."
+                                list.kind == EntryList.Kind.TAG -> tr("Задач с тегом #{0} нет.\nТеги ставят в задаче — поле «Теги через запятую».", list.id)
                                 // Список удалили с другого устройства, пока его слой открыт: вместе с ним задачи лишились списка.
-                                listName == null -> "Этот список удалили — задач в нём больше нет."
-                                else -> "Задач в списке «$listName» нет.\nСписок выбирают в задаче — строка «Список»."
+                                listName == null -> tr("Этот список удалили — задач в нём больше нет.")
+                                else -> tr("Задач в списке «{0}» нет.\nСписок выбирают в задаче — строка «Список».", listName)
                             }
                             TaskListScreen(
                                 ui = ui,
-                                caption = if (list.kind == EntryList.Kind.TAG) "ТЕГ" else "СПИСОК",
+                                caption = if (list.kind == EntryList.Kind.TAG) tr("ТЕГ") else tr("СПИСОК"),
                                 title = list.title(listName),
                                 sections = sections,
                                 emptyText = emptyText,
