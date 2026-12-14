@@ -60,8 +60,48 @@ object RuText {
         else -> relativeDay(day, today)
     }
 
-    /** «09:05». */
-    fun time(minutes: Int): String = "%02d:%02d".format(minutes / 60, minutes % 60)
+    /** «09:05». Цифры — всегда обычные: строка уходит в .md-файл, а `format` без локали в арабской даёт другие цифры. */
+    fun time(minutes: Int): String = String.format(java.util.Locale.ROOT, "%02d:%02d", minutes / 60, minutes % 60)
+
+    /** Год, который принимается в дате: поле на телефоне, поле Windows и быстрое добавление — одно правило. */
+    const val MIN_YEAR = 1900
+    const val MAX_YEAR = 2100
+
+    fun yearAllowed(year: Int): Boolean = year in MIN_YEAR..MAX_YEAR
+
+    /**
+     * Имена — в нормальной форме Unicode (NFC): одна и та же буква может быть записана одним знаком или знаком и
+     * ударением, и такие два имени не совпадают ни при поиске, ни при переименовании. Импорт с iPhone приносит второе.
+     */
+    fun nfc(s: String): String = if (NeedsNfc.containsMatchIn(s)) java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFC) else s
+
+    /**
+     * Первые [max] знаков, но суррогатную пару (эмодзи, редкие иероглифы — два знака UTF-16) не режет: одинокий старший
+     * суррогат на конце имени файла или присланного текста превращается в «?».
+     */
+    fun cut(s: String, max: Int): String {
+        if (max <= 0) return ""
+        if (s.length <= max) return s
+        val end = if (s[max - 1].isHighSurrogate()) max - 1 else max
+        return s.substring(0, end)
+    }
+
+    /**
+     * Первые [n] символов — по кодовым точкам, а не по UTF-16-единицам: символ вне BMP (эмодзи, «𝐀») состоит из двух
+     * `Char`, и `take(n)` резал его пополам. Непарный суррогат в конце не трогается.
+     */
+    fun takeCodePoints(s: String, n: Int): String {
+        var end = 0
+        var left = n
+        while (end < s.length && left > 0) {
+            end += if (Character.isHighSurrogate(s[end]) && end + 1 < s.length && Character.isLowSurrogate(s[end + 1])) 2 else 1
+            left--
+        }
+        return s.substring(0, end)
+    }
+
+    /** Быстрая проверка: символы, которые могут отличаться в NFC/NFD (латиница с диакритикой, комбинирующие знаки). */
+    private val NeedsNfc = Regex("""[\u00C0-\u024F\u0300-\u036F]""")
 
     /** Число и месяц с необязательным годом: «05.03», «5.3.1996», «05/03/96» не принимается (год — 4 цифры). */
     data class DayMonth(val day: Int, val month: Int, val year: Int?)
@@ -72,7 +112,7 @@ object RuText {
         val month = m.groupValues[2].toInt()
         val year = m.groupValues[3].takeIf { it.isNotEmpty() }?.toInt()
         if (month !in 1..12 || day < 1 || day > java.time.Month.of(month).maxLength()) return null
-        if (year != null && (year < 1900 || year > 2100)) return null
+        if (year != null && !yearAllowed(year)) return null
         if (year != null && runCatching { LocalDate.of(year, month, day) }.isFailure) return null
         return DayMonth(day, month, year)
     }

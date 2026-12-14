@@ -80,7 +80,7 @@ object MdFiles {
         }
         if (e.rollovers > 0) f["rollovers"] = e.rollovers
         if (e.dueDay != null && e.entryType != EntryType.HOLIDAY) f["status"] = e.status.lowercase()
-        e.completedAt?.let { f["completed"] = MdDoc.formatInstant(it, zone) }
+        e.completedAt?.let { f["completed"] = MdDoc.formatInstant(it) }
         e.completedDay?.let { f["completed_day"] = MdDoc.formatDay(it) }
         e.completedBody?.let { f["completed_body"] = it }
         e.repeatRule?.let { f["repeat"] = it }
@@ -106,8 +106,8 @@ object MdFiles {
         e.planScope?.let { f["plan"] = it }
         if (e.disabled) f["disabled"] = "true"
         if (e.deleted) f["deleted"] = "true"
-        f["created"] = MdDoc.formatInstant(e.createdAt, zone)
-        f["updated"] = MdDoc.formatInstant(e.updatedAt, zone)
+        f["created"] = MdDoc.formatInstant(e.createdAt)
+        f["updated"] = MdDoc.formatInstant(e.updatedAt)
         decodeExtra(e.extra).forEach { (k, v) -> if (k !in f) f[k] = v }
         return MdDoc(f, e.body)
     }
@@ -240,8 +240,8 @@ object MdFiles {
         // Встроенная категория — именем enum маленькими буквами, своя — как есть.
         f["relation"] = Relation.known(p.relation)?.name?.lowercase() ?: p.relation
         if (p.deleted) f["deleted"] = "true"
-        f["created"] = MdDoc.formatInstant(p.createdAt, zone)
-        f["updated"] = MdDoc.formatInstant(p.updatedAt, zone)
+        f["created"] = MdDoc.formatInstant(p.createdAt)
+        f["updated"] = MdDoc.formatInstant(p.updatedAt)
         return MdDoc(f, p.note)
     }
 
@@ -272,8 +272,8 @@ object MdFiles {
         f["color"] = l.color.lowercase()
         f["order"] = l.sortOrder
         if (l.deleted) f["deleted"] = "true"
-        f["created"] = MdDoc.formatInstant(l.createdAt, zone)
-        f["updated"] = MdDoc.formatInstant(l.updatedAt, zone)
+        f["created"] = MdDoc.formatInstant(l.createdAt)
+        f["updated"] = MdDoc.formatInstant(l.updatedAt)
         return MdDoc(f, "")
     }
 

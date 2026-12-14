@@ -2,6 +2,7 @@ package com.sonnik.pin.engine
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AttachmentsTest {
@@ -21,6 +22,11 @@ class AttachmentsTest {
         assertEquals("a_b.txt", Attachments.safeName("a:b.txt"))
         assertNull(Attachments.parseOne("../x/y"))
         assertEquals(80, Attachments.safeName("я".repeat(100) + ".pdf").length)
+        // Эмодзи у границы длины не разрезается: одинокий суррогат в имени файла превращался в «?».
+        val emoji = "😀"
+        val cut = Attachments.safeName("a" + emoji.repeat(40) + ".pdf")
+        assertEquals("a" + emoji.repeat(37) + ".pdf", cut)
+        assertTrue(cut.codePoints().noneMatch { Character.isSurrogate(it.toChar()) })
         assertEquals("application/pdf", Attachment("1", "Скан.PDF").mime)
         assertEquals("🖼", Attachments.icon("x.jpeg"))
     }

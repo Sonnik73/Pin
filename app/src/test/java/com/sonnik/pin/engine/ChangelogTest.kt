@@ -16,6 +16,29 @@ class ChangelogTest {
     }
 
     @Test
+    fun `вложенные пункты остаются под своим пунктом`() {
+        val text = "## v1.10\n\n- Быстрее на большой базе:\n  - поиск отвечает на каждую букву;\n  - синхронизация мгновенная.\n- Другое\n* Третье\n"
+        assertEquals(
+            listOf(ChangelogEntry("1.10", listOf("Быстрее на большой базе:\n    - поиск отвечает на каждую букву;\n    - синхронизация мгновенная.", "Другое", "Третье"))),
+            Changelog.parse(text),
+        )
+        // В настоящем журнале у раздела 0.85 подпункты «быстрее на большой базе» — два пункта, а не шесть.
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "gradle.properties").exists() && File(it, "changelog").exists() }
+        val old = Changelog.parse(File(root, "changelog/changelog_ru.md").readText()).first { it.version == "0.85" }
+        val parent = old.items.first { it.startsWith("Быстрее на большой базе") }
+        assertEquals(4, parent.lines().count { it.trimStart().startsWith("- ") })
+        assertTrue(old.items.none { it.startsWith("поиск отвечает на каждую букву") })
+    }
+
+    @Test
+    fun `длинный пункт собирается по строкам, а не пересборкой строки`() {
+        // 50 000 строк продолжения: дописывать к готовой строке — каждый раз переписывать её целиком, время росло квадратично.
+        val lines = (1..50_000).map { "строка $it" }
+        val item = Changelog.parse("## 1.0\n- Начало\n" + lines.joinToString("\n") + "\n  - вложенный\n").single().items.single()
+        assertEquals("Начало " + lines.joinToString(" ") + "\n    - вложенный", item)
+    }
+
+    @Test
     fun `настоящий журнал начинается с текущей версии`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "gradle.properties").exists() && File(it, "changelog").exists() }
         val version = File(root, "gradle.properties").readLines().first { it.startsWith("appVersion=") }.substringAfter('=')

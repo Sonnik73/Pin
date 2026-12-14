@@ -79,6 +79,53 @@ class MarkdownTest {
         val text = "- [ ] Выключить автомат [[Аня]]\n- [ ] Позвонить [[аня|А.]]\nСсылка [[сайт]] и [[Аня Петрова]]"
         assertEquals("- [ ] Выключить автомат [[Мама]]\n- [ ] Позвонить [[Мама]]\nСсылка [[сайт]] и [[Аня Петрова]]", Markdown.renameMention(text, "Аня", "Мама"))
         assertNull(Markdown.renameMention(text, "Борис", "Боба"))
+        // Ссылка Obsidian с папкой и частью после «#» или «^»: меняется только имя.
+        assertEquals("[[Люди/Мама#Заметки]] и [[Мама^12]] и [[папа]]", Markdown.renameMention("[[Люди/аня#Заметки]] и [[Аня^12]] и [[папа]]", "аня", "Мама"))
+    }
+
+    @Test
+    fun `блок кода — не список`() {
+        val text = "Пример:\n```\n- [x] сделано\n- [ ] не сделано\n```\n- [x] настоящее"
+        // В предпросмотре одна задача — счётчик, снятие галочек и переключение видят то же.
+        assertEquals(1 to 1, Markdown.checklist(text))
+        assertTrue(Markdown.toggleTask(text, 2) === text)
+        // Снимается только настоящая задача, образец внутри забора не тронут.
+        assertEquals("Пример:\n```\n- [x] сделано\n- [ ] не сделано\n```\n- [ ] настоящее", Markdown.resetChecklist(text))
+        assertEquals("- [ ] настоящее", Markdown.toggleTask(text, 5).lines()[5])
+        // Забор из четырёх бэктиков не закрывается тремя изнутри; тильды — тоже забор.
+        val four = "````\n```\n- [x] пример\n```\n````\n- [ ] дело"
+        assertEquals(0 to 1, Markdown.checklist(four))
+        assertTrue(Markdown.resetChecklist(four) === four)
+        assertEquals(0 to 0, Markdown.checklist("~~~\n- [x] в тильдах\n~~~"))
+        val blocks = Markdown.parse(text)
+        assertEquals(1, blocks.count { it is Markdown.Block.Code })
+        assertEquals(1, blocks.count { it is Markdown.Block.Task })
+    }
+
+    @Test
+    fun `ссылка — сайт, почта, телефон или файл на компьютере, остальное — текст`() {
+        assertEquals("https://example.com/a", Markdown.safeUrl("https://example.com/a"))
+        assertEquals("mailto:a@b.ru", Markdown.safeUrl(" mailto:a@b.ru "))
+        assertEquals("TEL:+7900", Markdown.safeUrl("TEL:+7900"))
+        assertNull(Markdown.safeUrl("javascript:alert(1)"))
+        assertNull(Markdown.safeUrl("localhost:8080"))
+        assertNull(Markdown.safeUrl("notes/план.md"))
+        assertNull(Markdown.safeUrl(null))
+        // Файл на компьютере — ссылка: чем его открыть, решает платформа; сетевой file:// — нет.
+        assertEquals("file:///C:/Windows/notepad.exe", Markdown.safeUrl("file:///C:/Windows/notepad.exe"))
+        assertEquals("C:\\docs\\a.pdf", Markdown.safeUrl(" C:\\docs\\a.pdf "))
+        assertEquals("\\\\server\\share\\a.pdf", Markdown.safeUrl("\\\\server\\share\\a.pdf"))
+        assertNull(Markdown.safeUrl("file://server/share/a.pdf"))
+        // Адрес без схемы, если выглядит доменом, — сайт.
+        assertEquals("https://example.com/page", Markdown.safeUrl(" example.com/page "))
+        assertNull(Markdown.safeUrl("отчёт.pdf"))
+        val inlines = Markdown.inline("[скрипт](javascript:x) и [сайт](https://example.com), см. [страница](example.com/page) и [файл](file:///C:/secret.txt).")
+        assertEquals(3, inlines.count { it is Markdown.Inline.Link })
+        assertTrue(inlines.any { it is Inline.Plain && it.text.contains("[скрипт](javascript:x)") })
+        assertEquals(Inline.Link("страница", "https://example.com/page"), inlines.first { it is Inline.Link && it.text == "страница" })
+        assertEquals(Inline.Link("файл", "file:///C:/secret.txt"), inlines.first { it is Inline.Link && it.text == "файл" })
+        // Схема с заглавной буквы — та же ссылка.
+        assertEquals(listOf(Inline.Link("HTTPS://ya.ru/x", "HTTPS://ya.ru/x"), Inline.Plain(".")), Markdown.inline("HTTPS://ya.ru/x."))
     }
 
     @Test
@@ -98,6 +145,14 @@ class MarkdownTest {
         assertTrue(Markdown.setMention(text, 99, "Аня") === text)
         assertTrue(Markdown.setMention(text, 0, null) === text)
         assertTrue(Markdown.setMention(text, 0, "  ") === text)
+        // Несколько упоминаний: все остаются, новый человек добавляется в конец (прежде новая фамилия стирала их все).
+        assertEquals("- [ ] Позвонить [[Борис]] и [[Вика]] [[Дед]] [[Аня]]", Markdown.setMention("- [ ] Позвонить [[Борис]] и [[Вика]] [[Дед]]", 0, "Аня"))
+        assertEquals("- [ ] Позвонить [[Борис]] и [[Вика]] [[Аня]]", Markdown.setMention("- [ ] Позвонить [[Борис]] и [[Вика]]", 0, "Аня"))
+        // Уже упомянут в тексте пункта — вторая ссылка не нужна.
+        val both = "- [ ] Позвонить [[Борис]] и [[Вика]]"
+        assertTrue(Markdown.setMention(both, 0, "Вика") === both)
+        // Снятие убирает все (лишние пробелы схлопываются).
+        assertEquals("- [ ] Позвонить и", Markdown.setMention(both, 0, null))
     }
 
     @Test
@@ -139,5 +194,73 @@ class MarkdownTest {
         assertTrue(Markdown.resetChecklist(clean) === clean)
         assertEquals(4 to 4, Markdown.checklist(text))
         assertEquals(0 to 4, Markdown.checklist(Markdown.resetChecklist(text)))
+    }
+
+    /** Прежнее общее выражение (ссылка «[текст](адрес)» была одной из его веток) — сверка: новый разбор обязан давать то же самое. */
+    private fun formerInline(text: String): List<Inline> {
+        val former = Regex(
+            """\*\*\*(.+?)\*\*\*|\*\*(.+?)\*\*|__(.+?)__""" +
+                """|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)|(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)""" +
+                """|~~(.+?)~~|`([^`]+)`|\[([^\]]+)]\(([^)\s]+)\)""" +
+                """|((?i:https?)://[^\s<>()]+[^\s<>().,;:!?'"»])|\[\[([^\[\]|]+)(?:\|[^\[\]]*)?]]""",
+        )
+        val out = ArrayList<Inline>()
+        var pos = 0
+        for (m in former.findAll(text)) {
+            if (m.range.first > pos) out += Inline.Plain(text.substring(pos, m.range.first))
+            val g = m.groupValues
+            out += when {
+                g[1].isNotEmpty() -> Inline.BoldItalic(g[1])
+                g[2].isNotEmpty() -> Inline.Bold(g[2])
+                g[3].isNotEmpty() -> Inline.Bold(g[3])
+                g[4].isNotEmpty() -> Inline.Italic(g[4])
+                g[5].isNotEmpty() -> Inline.Italic(g[5])
+                g[6].isNotEmpty() -> Inline.Strike(g[6])
+                g[7].isNotEmpty() -> Inline.Code(g[7])
+                g[8].isNotEmpty() -> Markdown.safeUrl(g[9])?.let { Inline.Link(g[8], it) } ?: Inline.Plain(m.value)
+                g[10].isNotEmpty() -> Inline.Link(g[10], g[10])
+                else -> Inline.Mention(Markdown.mentionName(g[11]))
+            }
+            pos = m.range.last + 1
+        }
+        if (pos < text.length) out += Inline.Plain(text.substring(pos))
+        return out
+    }
+
+    @Test
+    fun `ссылки, люди и выделение — как в прежнем общем выражении`() {
+        val cases = listOf(
+            "[сайт](https://ya.ru)", "[[Аня]]", "[[Аня]](https://ya.ru)", "[[Аня|А.]]", "[[Люди/Аня#Заметки]](x)", "[a](b)[c](d)",
+            "*a [b](c) d*", "`[a](b)`", "**[a](b)**", "[*a*](b)", "[a [b](c) d](e)", "[](b)", "[a]()", "[a](b c)", "[a](b\n)",
+            " [a](b)", "x[a](b)", "[a](javascript:x)", "[файл](C:\\Docs\\a.pdf)", "[a](https://x/(y))", "[a](b)c](d)",
+            "см. [сайт](https://ya.ru) и https://x.org/a.", "[[a]]](b)", "[a](b]]", "~~[a](b)~~", "__[a](b)__", "_[a](b)_",
+            "[[a]](b)", "[a]](b)", "[a](b)[[a]]", "[[[a]]](b)", "[a\t](b)", "[a](b\t)", "[a](b\r\n)",
+        )
+        for (text in cases) assertEquals(text, formerInline(text), Markdown.inline(text))
+    }
+
+    @Test
+    fun `разбор строки тот же, что у прежнего выражения, на случайных скобках и звёздочках`() {
+        val r = kotlin.random.Random(7)
+        val tokens = listOf("[", "]", "(", ")", "a", " ", "*", "**", "***", "_", "__", "~", "`", "|", "1", "а", "\t", "\n", "https://x.y", "h", "[[", "]]")
+        repeat(30_000) {
+            val text = buildString { repeat(r.nextInt(0, 16)) { append(tokens[r.nextInt(tokens.size)]) } }
+            assertEquals(text, formerInline(text), Markdown.inline(text))
+        }
+    }
+
+    @Test
+    fun `строка из сотен тысяч скобок и звёздочек разбирается, а не зависает`() {
+        // Прежнее выражение на 50 000 «[» работало 15 секунд: от каждой скобки оно искало «]» до конца строки.
+        val brackets = "[".repeat(200_000)
+        assertEquals(listOf(Inline.Plain(brackets)), Markdown.inline(brackets))
+        val opened = "[".repeat(100_000) + "[сайт](https://ya.ru)"
+        assertEquals("https://ya.ru", Markdown.inline(opened).single().let { (it as Inline.Link).url })
+        // Незакрытый курсив: у закрывающего «*» есть условия, и каждый открывающий искал его до конца строки.
+        val stars = " *a".repeat(200_000)
+        assertEquals(listOf(Inline.Plain(stars)), Markdown.inline(stars))
+        // Пара находится и у открывающего, перед которым другие остались без пары.
+        assertEquals(listOf(Inline.Plain(" "), Inline.Italic("a *a b"), Inline.Plain(" c*")), Markdown.inline(" *a *a b* c*"))
+        assertEquals(listOf(Block.Paragraph(listOf(Inline.Plain(brackets)))), Markdown.parse(brackets))
     }
 }

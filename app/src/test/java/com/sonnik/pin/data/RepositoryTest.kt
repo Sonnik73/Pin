@@ -9,6 +9,7 @@ import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.RepeatRule
+import com.sonnik.pin.engine.Rollover
 import com.sonnik.pin.engine.StatEvent
 import com.sonnik.pin.engine.Stats
 import com.sonnik.pin.engine.TaskStatus
@@ -183,6 +184,27 @@ class RepositoryTest {
         assertEquals(day0, entry.dueDay)
         assertEquals("- [ ] пыль\n- [x] пол", entry.body)
         assertNull(entry.completedBody)
+    }
+
+    @Test
+    fun `черновик редактора и отметка «выполнено» — одной транзакцией`() = runBlocking {
+        val day0 = today()
+        val id = repo.create(TaskDraft("Уборка", "- [ ] пыль", day0, repeat = RepeatRule.Daily))
+        val draft = TaskDraft("Уборка", "- [x] пыль\n- [ ] пол", day0, repeat = RepeatRule.Daily)
+        repo.saveAndToggle(id, draft, done = true)
+        // В «completedBody» — уже поправленное описание с галочками на момент отметки; следующий повтор — с чистым списком.
+        val entry = repo.get(id)!!
+        assertEquals(day0 + 1, entry.dueDay)
+        assertEquals("- [ ] пыль\n- [ ] пол", entry.body)
+        assertEquals("- [x] пыль\n- [ ] пол", entry.completedBody)
+        assertEquals(1, db.journal().between(day0, day0).count { it.event == JournalEvent.DONE })
+        // Снятие отметки тем же способом: повтор вернулся.
+        now = now.plusMinutes(5)
+        repo.saveAndToggle(id, draft, done = false)
+        assertEquals(day0, repo.get(id)!!.dueDay)
+        // Записи нет — ничего не происходит.
+        repo.saveAndToggle("нет-такой", draft, done = true)
+        assertNull(repo.get("нет-такой"))
     }
 
     @Test
@@ -667,6 +689,11 @@ class RepositoryTest {
         // Задачи и статистика задач привычки не видят.
         assertTrue(repo.dayStats(today, today).single().done == 0)
         assertTrue(repo.exportFiles().any { it.path.startsWith("habits/") })
+        // Двойной тап по кружку — одно нажатие: второе переключение тут же игнорируется, отметка остаётся.
+        repo.toggleHabit(id, today)
+        assertEquals(setOf(today), repo.habitDone.first()[id])
+        // А через секунду — снимается как обычно.
+        now = now.plusSeconds(1)
         repo.toggleHabit(id, today)
         assertTrue(repo.habitDone.first()[id].isNullOrEmpty())
     }
@@ -901,6 +928,19 @@ class RepositoryTest {
     }
 
     @Test
+    fun `отметка, поставленная в ту же секунду, что снятие, не считается снятой`() = runBlocking {
+        val day0 = today()
+        val id = repo.create(TaskDraft("Отчёт", day = day0))
+        repo.setDone(id, true)
+        repo.setDone(id, false)
+        repo.setDone(id, true)
+        // В файлах время до секунды: у новой отметки тот же ключ, что у «надгробия», — прежде свои же файлы её удаляли.
+        repo.importFiles(repo.exportFiles(includeDeleted = true).map { it.path to it.text })
+        assertEquals(TaskStatus.DONE, repo.get(id)!!.entryStatus)
+        assertEquals(1, db.journal().between(day0, day0).count { it.entryId == id && it.event == JournalEvent.DONE })
+    }
+
+    @Test
     fun `«вернуть в работу» открывает и периодическую, застрявшую «выполненной»`() = runBlocking {
         val day0 = today()
         val id = repo.create(TaskDraft("Отчёт", day = day0, repeat = RepeatRule.Daily))
@@ -927,11 +967,83 @@ class RepositoryTest {
     }
 
     @Test
+    fun `правки двух устройств в одну секунду — решает файл, устройства сходятся`() = runBlocking {
+        val id = repo.create(TaskDraft("Отчёт", day = today()))
+        val other = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), PinDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val repoB = PinRepository(other) { Clock.fixed(now.atZone(zone).toInstant(), zone) }
+            repoB.importFiles(repo.exportFiles(includeDeleted = true).map { it.path to it.text })
+            val base = repo.get(id)!!.updatedAt
+            // Одна и та же секунда: на первом переименовали, на втором подняли важность (в файле время — с точностью до секунды).
+            db.entries().upsert(repo.get(id)!!.copy(title = "Отчёт за год", updatedAt = base + 900))
+            other.entries().upsert(other.entries().get(id)!!.copy(priority = Priority.HIGH.level, updatedAt = base + 100))
+            // Общий файл записан вторым. Первое устройство читает его: секунда та же, содержимое другое — принимается из файла.
+            val shared = repoB.exportFiles(includeDeleted = true).map { it.path to it.text }
+            val report = repo.importFiles(shared)
+            assertEquals(1, report.updated)
+            assertEquals(0, report.sameContent)
+            assertEquals("Отчёт", repo.get(id)!!.title)
+            assertEquals(Priority.HIGH.level, repo.get(id)!!.priority)
+            // Прежде такое «одновременное» не разрешалось никогда: каждое устройство держало своё и переписывало общий файл без конца.
+            // Теперь первое устройство выгружает то же, что в файле: повторное чтение — «то же содержимое», без записи.
+            val again = repoB.importFiles(repo.exportFiles(includeDeleted = true).map { it.path to it.text })
+            assertEquals(0, again.updated)
+            assertEquals(0, again.added)
+            assertTrue(again.sameContent > 0)
+            // Файл старее записи — по-прежнему не принимается.
+            db.entries().upsert(repo.get(id)!!.copy(title = "Свежая правка", updatedAt = base + 60_000))
+            assertEquals(0, repo.importFiles(shared).updated)
+            assertEquals("Свежая правка", repo.get(id)!!.title)
+        } finally {
+            other.close()
+        }
+    }
+
+    @Test
+    fun `удалённые в другом месте список и человек не остаются на записях`() = runBlocking {
+        val personId = repo.savePerson(null, "Аня", Relation.COLLEAGUE.name, "", null, emptyList())
+        val listId = repo.saveList(null, "Дом", com.sonnik.pin.engine.ListColor.GREEN)
+        val id = repo.create(TaskDraft("Позвонить", day = today(), personIds = listOf(personId)))
+        repo.setList(id, listId)
+        val other = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), PinDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val repoB = PinRepository(other) { Clock.fixed(now.atZone(zone).toInstant(), zone) }
+            repoB.importFiles(repo.exportFiles(includeDeleted = true).map { it.path to it.text })
+            // Здесь человека и список удалили, а там в это время правили задачу — запись новее удаления.
+            repo.deletePerson(personId)
+            repo.deleteList(listId)
+            other.entries().upsert(other.entries().get(id)!!.copy(title = "Позвонить завтра", updatedAt = now.atZone(zone).toInstant().toEpochMilli() + 60_000))
+            val report = repoB.importFiles(repo.exportFiles(includeDeleted = true).map { it.path to it.text })
+            val e = other.entries().get(id)!!
+            // Правка осталась, висячих ссылок нет.
+            assertEquals("Позвонить завтра", e.title)
+            assertNull(e.listId)
+            assertNull(e.personId)
+            assertEquals(2, report.updated) // удалённые человек и список приняты, задача не переписана
+        } finally {
+            other.close()
+        }
+    }
+
+    @Test
+    fun `после долгого отсутствия в журнале — последние ночи, счётчик — за все`() = runBlocking {
+        val id = repo.create(TaskDraft("Отчёт", day = today() - 100))
+        now = now.plusDays(1)
+        assertEquals(1, repo.rollover())
+        val rolled = db.journal().all().filter { it.entryId == id && it.event == JournalEvent.ROLLED }
+        assertEquals(Rollover.MAX_BACKFILL_NIGHTS, rolled.size.toLong())
+        assertEquals(today() - Rollover.MAX_BACKFILL_NIGHTS, rolled.first().day)
+        assertEquals(101, repo.get(id)!!.rollovers)
+        assertEquals(today(), repo.get(id)!!.dueDay)
+    }
+
+    @Test
     fun `снятая отметка не возвращается с другого устройства`() = runBlocking {
         val id = repo.saveHabit(null, "Зарядка", null)
         repo.toggleHabit(id, today())
         // Файл «другого телефона» — с этой отметкой.
         val withMark = repo.exportFiles(includeDeleted = true)
+        now = now.plusSeconds(1)
         repo.toggleHabit(id, today())
         assertTrue(repo.habitDone.first()[id].isNullOrEmpty())
         repo.importFiles(withMark.map { it.path to it.text })
@@ -944,6 +1056,10 @@ class RepositoryTest {
             assertEquals(setOf(today()), repoB.habitDone.first()[id])
             repoB.importFiles(repo.exportFiles(includeDeleted = true).map { it.path to it.text })
             assertTrue(repoB.habitDone.first()[id].isNullOrEmpty())
+            // Явное состояние — не переключение: двойной тап не мешает.
+            repoB.setHabit(id, today(), true)
+            repoB.setHabit(id, today(), true)
+            assertEquals(setOf(today()), repoB.habitDone.first()[id])
         } finally {
             other.close()
         }

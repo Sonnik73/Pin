@@ -10,7 +10,11 @@ import com.sonnik.pin.BuildConfigInfo
 import com.sonnik.pin.engine.ReleaseInfo
 import com.sonnik.pin.engine.Updates
 import java.io.File
+import java.io.IOException
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -58,12 +62,37 @@ class UpdateChecker(private val context: Context) {
             prefs.edit().putLong(KEY_LAST, System.currentTimeMillis()).apply()
             if (Updates.isNewer(r.version, currentVersion)) Result.Available(r) else Result.UpToDate(r)
         },
-        onFailure = { Result.Failed(it.message ?: it.javaClass.simpleName) },
+        onFailure = { Result.Failed(describeFailure(it)) },
     )
 
+    /** Понятный текст ошибки проверки: «нет связи» вместо имени узла и трассировки исключения. */
+    fun describeFailure(e: Throwable): String = when (e) {
+        is java.io.IOException -> "Нет связи — проверьте интернет и попробуйте ещё раз"
+        is org.json.JSONException -> "GitHub ответил неожиданно — попробуйте позже"
+        else -> e.message?.takeIf { it.isNotBlank() } ?: "Не получилось проверить обновления"
+    }
+
+    /**
+     * «Пропустить»: версию больше не предлагаем. Скачанное для неё убирается и ожидание установки снимается — иначе
+     * установщик открывался при каждом следующем запуске, уже без всякого окна Pin.
+     */
     fun skip(release: ReleaseInfo) {
         prefs.edit().putString(KEY_SKIPPED, release.version).apply()
+        val pending = pendingVersion ?: return
+        if (!Updates.isNewer(pending, release.version)) forgetPending()
     }
+
+    /** Снять ожидание установки и убрать скачанные файлы. */
+    fun forgetPending() {
+        pendingVersion = null
+        File(context.filesDir, UPDATES_DIR).listFiles()?.forEach { if (it.isFile) it.delete() }
+    }
+
+    /**
+     * Версия, ждущая установки, если пользователь её не пропустил (скачанную в фоне — в том числе). Проверки обновлений
+     * тут ни при чём: APK уже скачан, его предлагают и когда проверки потом выключили.
+     */
+    fun wantedPending(): String? = pendingVersion?.takeIf { it != prefs.getString(KEY_SKIPPED, null) }
 
     /** Скачанный файл версии [version], если он цел; битые и устаревшие файлы подчищает. */
     fun downloaded(version: String): File? {
@@ -76,49 +105,68 @@ class UpdateChecker(private val context: Context) {
 
     /**
      * Скачать APK в файлы приложения (фоном); прогресс — байтами в [onProgress].
-     * null — не скачалось (нет сети, оборвалось, размер не сошёлся с GitHub). Частичный файл удаляется.
+     * null — скачанное не сошлось с GitHub (размер или сумма): частичный файл удаляется. Нет связи, обрыв, нет такого файла —
+     * исключение ([IOException], [java.io.FileNotFoundException]): причина уходит вызывающему, и окно обновления называет её словами.
+     * «Пропустить» во время загрузки останавливает её: пометка «ждёт установки» не ставится у отменённого скачивания.
      */
     suspend fun download(release: ReleaseInfo, onProgress: (bytes: Long, total: Long?) -> Unit = { _, _ -> }): File? =
         withContext(Dispatchers.IO) {
-            val url = release.apkUrl ?: return@withContext null
+            val url = release.apkUrl ?: throw java.io.FileNotFoundException("у выпуска нет файла для телефона")
             val dir = File(context.filesDir, UPDATES_DIR).apply { mkdirs() }
             val target = File(dir, Updates.apkName(release.version))
-            val connection = URL(url).openConnection() as HttpURLConnection
+            // Под временным именем: оборванное скачивание не оставляет половину APK, которую установщик сочтёт целой.
+            val part = File(dir, target.name + ".part")
             try {
-                connection.connectTimeout = 15_000
-                connection.readTimeout = 30_000
-                connection.setRequestProperty("User-Agent", "Pin-Android")
-                if (connection.responseCode != 200) return@withContext null
-                val total = connection.contentLengthLong.takeIf { it > 0 }
+                val connection = URL(url).openConnection() as HttpURLConnection
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
                 try {
+                    connection.connectTimeout = 15_000
+                    connection.readTimeout = 30_000
+                    connection.setRequestProperty("User-Agent", "Pin-Android")
+                    if (connection.responseCode != 200) {
+                        if (connection.responseCode == 404) throw java.io.FileNotFoundException("файл обновления не найден на GitHub")
+                        throw IOException("GitHub ответил кодом ${connection.responseCode}")
+                    }
+                    val total = connection.contentLengthLong.takeIf { it > 0 }
                     connection.inputStream.use { input ->
-                        target.outputStream().use { out ->
+                        part.outputStream().use { out ->
                             val buf = ByteArray(64 * 1024)
                             var read = 0L
                             while (true) {
+                                ensureActive()
                                 val n = input.read(buf)
                                 if (n < 0) break
                                 out.write(buf, 0, n)
+                                digest.update(buf, 0, n)
                                 read += n
                                 onProgress(read, total)
                             }
                         }
                     }
-                } catch (e: Exception) {
-                    target.delete()
+                } finally {
+                    connection.disconnect()
+                }
+                // Целостность: размер из GitHub, а если GitHub назвал и сумму файла — она тоже.
+                val sizeOk = release.apkBytes == null || part.length() == release.apkBytes
+                val sum = digest.digest().joinToString("") { "%02x".format(it) }
+                val sumOk = release.apkSha256 == null || sum == release.apkSha256
+                if (!sizeOk || !sumOk || part.length() == 0L) {
+                    part.delete()
                     return@withContext null
                 }
-            } finally {
-                connection.disconnect()
+                if (!part.renameTo(target)) {
+                    part.copyTo(target, overwrite = true)
+                    part.delete()
+                }
+                ensureActive()
+                pendingVersion = release.version
+                target
+            } catch (e: Exception) {
+                // Недописанный файл — убрать и при отмене тоже; сама причина (нет сети, обрыв) уходит вызывающему:
+                // окно обновления ловит её и объясняет словами, приложение не падает.
+                part.delete()
+                throw e
             }
-            // Размер из GitHub — контроль целостности скачивания.
-            val sizeOk = release.apkBytes == null || target.length() == release.apkBytes
-            if (!sizeOk || target.length() == 0L) {
-                target.delete()
-                return@withContext null
-            }
-            pendingVersion = release.version
-            target
         }
 
     /** Открыть штатный установщик Android со скачанным APK. Без разрешения «неизвестные источники» — в настройки. */
@@ -177,8 +225,12 @@ class UpdateChecker(private val context: Context) {
             notes = Updates.cleanNotes(o.optString("body")),
             publishedDay = published,
             apkBytes = apkAsset?.optLong("size")?.takeIf { it > 0 },
+            // GitHub прикладывает к файлу выпуска его сумму («sha256:…») — сверяем скачанное.
+            apkSha256 = apkAsset?.optString("digest")?.removePrefix("sha256:")?.lowercase()?.takeIf { SHA256.matches(it) },
         )
     }
+
+    private val SHA256 = Regex("[0-9a-f]{64}")
 
     private companion object {
         const val KEY_ENABLED = "enabled"

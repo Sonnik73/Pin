@@ -46,7 +46,7 @@ object Attachments {
             .ifEmpty { "файл" }
         if (base.length <= 80) return base
         val ext = base.substringAfterLast('.', "").take(10)
-        return base.take(80 - ext.length - 1).trimEnd() + if (ext.isEmpty()) "" else ".$ext"
+        return RuText.cut(base, 80 - ext.length - 1).trimEnd() + if (ext.isEmpty()) "" else ".$ext"
     }
 
     fun mimeOf(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {

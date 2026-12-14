@@ -71,6 +71,48 @@ class QuickAddTest {
     }
 
     @Test
+    fun `дробь — не дата, «в 2 экземплярах» — не время`() {
+        // «1.5 кг» читалось как 1 мая: прошедшая дата уезжала на следующий год, а число пропадало из названия.
+        assertEquals(today, parse("купить 1.5 кг муки").day)
+        assertEquals("Купить 1.5 кг муки", parse("купить 1.5 кг муки").title)
+        assertEquals(today, parse("труба 1.2 м").day)
+        assertEquals("Труба 1.2 м", parse("труба 1.2 м").title)
+        // Две цифры хоть в одной части — дата как прежде.
+        assertEquals(d(11, 12), parse("12.11 сдать").day)
+        assertEquals(d(11, 1), parse("1.11 отчёт").day)
+        assertEquals(d(11, 5), parse("5.11 отчёт").day)
+        assertEquals(d(2, 1, 2027), parse("сдать 01.02.2027").day)
+
+        // «в 2 экземплярах», «в два раза», «в 3 слоя» — не время: число остаётся в названии.
+        assertNull(parse("распечатать договор в 2 экземплярах").timeMinutes)
+        assertEquals("Распечатать договор в 2 экземплярах", parse("распечатать договор в 2 экземплярах").title)
+        assertNull(parse("увеличить взнос в два раза").timeMinutes)
+        assertEquals("Увеличить взнос в два раза", parse("увеличить взнос в два раза").title)
+        assertNull(parse("покрасить в 3 слоя").timeMinutes)
+        assertNull(parse("оплата в 2 месяца").timeMinutes)
+        // Время — как прежде.
+        assertEquals(18 * 60, parse("в 18 позвонить").timeMinutes)
+        assertEquals(2 * 60, parse("в 2 часа разбудить").timeMinutes)
+    }
+
+    @Test
+    fun `два дня недели, 29 февраля, «12 ночи» и год вне диапазона`() {
+        // Воскресенье 1 ноября: «в пятницу или в понедельник» — пятница 6-го (первая по строке), а не понедельник 2-го.
+        assertEquals(d(11, 6), parse("в пятницу или в понедельник позвонить").day)
+        assertEquals("Или в понедельник позвонить", parse("в пятницу или в понедельник позвонить").title)
+        // 29 февраля набрали за два года до високосного — находится, а не остаётся в названии.
+        assertEquals(d(2, 29, 2028), parse("29 февраля открытка").day)
+        assertEquals("Открытка", parse("29 февраля открытка").title)
+        // «12 ночи» — полночь, а не полдень.
+        assertEquals(0, parse("в 12 ночи разбудить").timeMinutes)
+        assertEquals("Разбудить", parse("в 12 ночи разбудить").title)
+        // Год вне диапазона поля даты — не дата: задача на сегодня, число в названии.
+        assertEquals(today, parse("1.1.1899 забрать посылку").day)
+        assertEquals("1.1.1899 забрать посылку", parse("1.1.1899 забрать посылку").title)
+        assertEquals(d(1, 1, 1900), parse("1.1.1900 забрать посылку").day)
+    }
+
+    @Test
     fun `подсветка — позиции распознанного в исходной строке`() {
         val input = "завтра в 18:30 позвонить маме ! #семья"
         val q = parse(input)
@@ -133,5 +175,20 @@ class QuickAddTest {
         val input = "в шесть вечера позвонить"
         val marks = QuickAdd.marks(input, parse(input))
         assertEquals(listOf(QuickAdd.QuickMark(0, 14, QuickAdd.QuickMarkKind.TIME)), marks)
+    }
+
+    @Test
+    fun `тысячи тегов — один проход, и слитые «#а#б» режутся как раньше`() {
+        val input = (1..3_000).joinToString(" ") { "#тег$it" } + " купить хлеб"
+        val q = parse(input)
+        assertEquals((1..3_000).map { "тег$it" }, q.tags)
+        assertEquals("Купить хлеб", q.title)
+        // Слитые теги: когда первый вырезан, перед вторым оказывается пробел — он тоже тег, как и раньше.
+        assertEquals(listOf("а", "б", "в"), parse("#а#б#в купить").tags)
+        assertEquals("Купить", parse("#а#б#в купить").title)
+        // Цепочка обрывается там, где слова тега нет, — остаток остаётся в названии.
+        assertEquals(listOf("а"), parse("#а# купить").tags)
+        assertEquals("# купить", parse("#а# купить").title)
+        assertEquals(listOf("работа", "дом"), parse("завтра #работа #дом отчёт").tags)
     }
 }

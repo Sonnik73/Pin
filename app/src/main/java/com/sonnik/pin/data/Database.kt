@@ -113,14 +113,14 @@ interface JournalDao {
     @Query("DELETE FROM journal WHERE entryId = :entryId AND event = :event AND day = :day")
     suspend fun delete(entryId: String, event: String, day: Long)
 
-    @Query("SELECT * FROM journal ORDER BY at")
+    @Query("SELECT * FROM journal ORDER BY at, id")
     suspend fun all(): List<JournalEntity>
 
-    @Query("SELECT * FROM journal ORDER BY at")
+    @Query("SELECT * FROM journal ORDER BY at, id")
     fun observeAll(): Flow<List<JournalEntity>>
 
     /** Журнал с дня [from] включительно: «Итогам» больше не нужно, а весь журнал растёт бесконечно. */
-    @Query("SELECT * FROM journal WHERE day >= :from ORDER BY at")
+    @Query("SELECT * FROM journal WHERE day >= :from ORDER BY at, id")
     fun observeSince(from: Long): Flow<List<JournalEntity>>
 
     @Query("SELECT * FROM journal WHERE kind = 'HABIT' AND event = 'DONE' AND day >= :from")
@@ -132,17 +132,28 @@ interface JournalDao {
     @Query("SELECT * FROM journal WHERE kind = 'HABIT' AND event = 'DONE' AND day BETWEEN :from AND :to")
     suspend fun habitDoneBetween(from: Long, to: Long): List<JournalEntity>
 
-    @Query("SELECT * FROM journal WHERE day BETWEEN :from AND :to ORDER BY at")
+    @Query("SELECT * FROM journal WHERE day BETWEEN :from AND :to ORDER BY at, id")
     suspend fun between(from: Long, to: Long): List<JournalEntity>
 
-    @Query("SELECT * FROM journal WHERE entryId = :entryId AND event = 'DONE' ORDER BY at DESC LIMIT 1")
+    @Query("SELECT * FROM journal WHERE entryId = :entryId AND event = 'DONE' ORDER BY at DESC, id DESC LIMIT 1")
     suspend fun lastDone(entryId: String): JournalEntity?
 
-    @Query("SELECT * FROM journal WHERE entryId = :entryId AND event = 'FAILED' ORDER BY day DESC, at DESC LIMIT 1")
+    /** «Надгробия» — снятые отметки записи за день: новая отметка не должна попасть в ту же секунду (см. PinRepository.markAt). */
+    @Query("SELECT * FROM journal WHERE entryId = :entryId AND day = :day AND event LIKE '-%'")
+    suspend fun tombstonesOf(entryId: String, day: Long): List<JournalEntity>
+
+    /**
+     * События переноса записей, которые ночной перенос может посчитать снова: сверки с уже записанными перед вставкой.
+     * `ROLLED` — только с дня [from] (старше переноса не считаются), `MISSED` — все (повтор мог начаться давно).
+     */
+    @Query("SELECT * FROM journal WHERE entryId IN (:ids) AND ((event = 'ROLLED' AND day >= :from) OR event = 'MISSED')")
+    suspend fun rolloverEventsOf(ids: List<String>, from: Long): List<JournalEntity>
+
+    @Query("SELECT * FROM journal WHERE entryId = :entryId AND event = 'FAILED' ORDER BY day DESC, at DESC, id DESC LIMIT 1")
     suspend fun lastFailed(entryId: String): JournalEntity?
 
     /** Выполнения, пропуски и «не получилось» одной записи — «История повторов», новые сверху. */
-    @Query("SELECT * FROM journal WHERE entryId = :entryId AND event IN ('DONE', 'MISSED', 'FAILED') ORDER BY day DESC, at DESC")
+    @Query("SELECT * FROM journal WHERE entryId = :entryId AND event IN ('DONE', 'MISSED', 'FAILED') ORDER BY day DESC, at DESC, id DESC")
     fun observeHistory(entryId: String): Flow<List<JournalEntity>>
 
     @Upsert

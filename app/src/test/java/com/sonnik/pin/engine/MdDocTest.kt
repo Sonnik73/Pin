@@ -53,12 +53,77 @@ class MdDocTest {
     }
 
     @Test
+    fun `рукописный YAML — как его пишут люди и другие инструменты`() {
+        // Прежде такие поля читались пустыми или искажёнными, а следующим экспортом Pin записывал уже искажённое.
+        val doc = MdDoc.parse(
+            "--- \nid: x\ntitle: \"Купить\" # комментарий\ntags:\n- дом\n- сад # это комментарий\nkitchen: [дом, сад] # летом\n" +
+                "person: [[Аня]]\npeople: [[[Борис]], [[Аня]]]\ncompleted_body: |-\n  - [x] первый\n  - [ ] второй\n" +
+                "note: >-\n  Внимание: важно\nsubject: Очень длинный\n  заголовок\n---\nтекст\n",
+        )
+        assertEquals("x", doc.string("id")) // разделитель с пробелом в конце — тоже шапка
+        assertEquals("Купить", doc.string("title")) // комментарий после закрывающей кавычки
+        assertEquals(listOf("дом", "сад"), doc.list("tags")) // элементы без отступа, комментарий у элемента
+        assertEquals(listOf("дом", "сад"), doc.list("kitchen")) // комментарий после поток-списка
+        assertEquals("[[Аня]]", doc.string("person")) // одиночная ссылка — не список «[Имя]»
+        assertEquals(listOf("[[Борис]]", "[[Аня]]"), doc.list("people"))
+        assertEquals("- [x] первый\n- [ ] второй", doc.string("completed_body")) // блок «|-»
+        assertEquals("Внимание: важно", doc.string("note")) // блок «>-»
+        assertEquals("Очень длинный заголовок", doc.string("subject")) // продолжение на строке с отступом
+        assertEquals("текст\n", doc.body)
+    }
+
+    @Test
+    fun `кавычка или апостроф в элементе списка не склеивает соседние`() {
+        // «запись → чтение» самого Pin: теги 3" и дом писались как [3", дом] и читались одним тегом.
+        for (tags in listOf(listOf("3\"", "дом"), listOf("don't", "дом"), listOf("о'к", "дача"), listOf("a,b", "c]d"))) {
+            val text = MdDoc(linkedMapOf("id" to "q", "tags" to tags), "").render()
+            assertEquals(tags, MdDoc.parse(text).list("tags"))
+        }
+        assertEquals(listOf("3\"", "дом"), MdDoc.parse("---\nid: q\ntags: [3\", дом]\n---\n").list("tags"))
+        assertEquals(listOf("don't", "дом"), MdDoc.parse("---\nid: q\ntags: [don't, дом]\n---\n").list("tags"))
+    }
+
+    @Test
+    fun `скобка внутри элемента списка не ломает список`() {
+        // Фуззинг: из 5 000 записей 151 возвращалась из файла с тегами «[monthly,last,…]» одним значением.
+        val tags = listOf("monthly", "last", "ы[[", "’ц4ymxэ", "5l]д}")
+        val text = MdDoc(linkedMapOf("id" to "q", "tags" to tags), "").render()
+        assertTrue("в файле: $text", text.contains("tags: [monthly, last, \"ы[[\", ’ц4ymxэ, \"5l]д}\"]\n"))
+        assertEquals(tags, MdDoc.parse(text).list("tags"))
+        // Так писали руки и старые версии: элемент со скобкой — без кавычек.
+        assertEquals(listOf("a[b"), MdDoc.parse("---\nid: q\ntags: [a[b]\n---\n").list("tags"))
+        assertEquals(tags, MdDoc.parse("---\nid: q\ntags: [monthly,last,ы[[, ’ц4ymxэ, \"5l]д}\"] # комментарий\n---\n").list("tags"))
+        // Ссылка на человека одним значением — не список.
+        assertEquals("[[Имя]]", MdDoc.parse("---\nid: q\nperson: [[Имя]]\n---\n").string("person"))
+        assertEquals(listOf("[[Борис]]", "[[Аня]]"), MdDoc.parse("---\nid: q\npeople: [\"[[Борис]]\", \"[[Аня]]\"]\n---\n").list("people"))
+        // Управляющий знак, непарный суррогат и разделитель строк перед «#» (фуззинг): без кавычек «#» читался комментарием.
+        val odd = listOf("\u0001ъ", "д\udc00\u2029#", "ш7z0шweekly", "sun")
+        val rendered = MdDoc(linkedMapOf("id" to "q", "tags" to odd), "").render()
+        assertTrue("в файле: $rendered", rendered.contains("tags: [\"\u0001ъ\", \"д\udc00\u2029#\", ш7z0шweekly, sun]\n"))
+        assertEquals(odd, MdDoc.parse(rendered).list("tags"))
+    }
+
+    @Test
+    fun `одиночный CR в описании не склеивает строки`() {
+        // Концы строк CRLF становятся LF, последний перевод строки убирается (как читает MdFiles); одиночный CR в середине
+        // описания остаётся собой — строки не склеиваются.
+        for (body in listOf("a\rb", "\r", "a\r\nb\rc\n", "строка\r\n")) {
+            val back = MdDoc.parse(MdDoc(linkedMapOf("id" to "q"), body).render()).body.trimEnd('\n')
+            val expected = (body + if (body.endsWith("\n")) "" else "\n").replace("\r\n", "\n").trimEnd('\n')
+            assertEquals(expected, back)
+        }
+        assertEquals("a\rb", MdDoc.parse(MdDoc(linkedMapOf("id" to "q"), "a\rb").render()).body.trimEnd('\n'))
+    }
+
+    @Test
     fun `файл без шапки и даты`() {
         assertEquals("просто текст", MdDoc.parse("просто текст").body)
         assertTrue(MdDoc.parse("просто текст").fields.isEmpty())
         val at = LocalDateTime.of(2026, 11, 5, 8, 12, 44).atZone(zone).toInstant().toEpochMilli()
-        assertEquals("2026-11-05T08:12:44+03:00", MdDoc.formatInstant(at, zone))
+        // Момент пишется в UTC на любом устройстве: одинаковые данные — одинаковые байты в любом поясе.
+        assertEquals("2026-11-05T05:12:44Z", MdDoc.formatInstant(at))
         assertEquals(at, MdDoc.parseInstant("2026-11-05T08:12:44+03:00", zone))
+        assertEquals(at, MdDoc.parseInstant("2026-11-05T05:12:44Z", zone))
         assertEquals(at, MdDoc.parseInstant("2026-11-05T08:12:44", zone))
         assertEquals("Отчёт за 05 11", MdDoc.fileName("Отчёт: за 05/11"))
         assertEquals("без названия", MdDoc.fileName("  ...  "))

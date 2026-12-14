@@ -5,6 +5,7 @@ import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.GiftStatus
 import com.sonnik.pin.engine.Holidays
+import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.ImportAction
 import com.sonnik.pin.engine.ListColor
 import com.sonnik.pin.engine.Lists
@@ -65,18 +66,23 @@ object RecordEdits {
         val c = Change()
         val personId = personInto(c, book, id, name, relation, note, birthday, remindDays, today, now, newId)
         val was = book.person(personId)?.name
-        if (was != null && !Markdown.sameName(was, name)) renameMentionsInto(c, entries, was, name.trim(), now)
+        if (was != null && !Markdown.sameName(was, name)) renameMentionsInto(c, entries, was, name.trim())
         return c to personId
     }
 
-    /** Имя человека сменилось: в описаниях живых записей «[[Старое имя]]» → «[[Новое имя]]»; записи без прежнего имени не трогаются. */
-    private fun renameMentionsInto(c: Change, entries: List<EntryEntity>, was: String, became: String, now: Long) {
+    /**
+     * Имя человека сменилось: в описаниях живых записей «[[Старое имя]]» → «[[Новое имя]]»; записи без прежнего имени не трогаются.
+     * Время правки записей не двигается: это следствие переименования, а не правка задачи. Записи с новым временем
+     * у устройства, отставшего от синхронизации, перебивали бы настоящие правки, сделанные на другом («позднее побеждает»).
+     * На другие устройства новое имя уезжает с самой записью человека, а упоминания в задачах — с их текстом при слиянии.
+     */
+    private fun renameMentionsInto(c: Change, entries: List<EntryEntity>, was: String, became: String) {
         for (e in entries) {
             if (e.deleted) continue
             val body = Markdown.renameMention(e.body, was, became)
             val done = e.completedBody?.let { Markdown.renameMention(it, was, became) }
             if (body == null && done == null) continue
-            c.put(e.copy(body = body ?: e.body, completedBody = done ?: e.completedBody, updatedAt = now))
+            c.put(e.copy(body = body ?: e.body, completedBody = done ?: e.completedBody))
         }
     }
 
@@ -86,9 +92,11 @@ object RecordEdits {
         today: Long, now: Long, newId: () -> String,
     ): String {
         val personId = id ?: newId()
+        // Одно написание для всех: «е» одним знаком и «е» с ударением — одна и та же буква.
+        val clean = RuText.nfc(name).trim()
         c.put(
-            (book.person(personId) ?: PersonEntity(personId, name, Relation.key(relation), createdAt = now, updatedAt = now))
-                .copy(name = name.trim(), relation = Relation.key(relation), note = note, updatedAt = now, deleted = false),
+            (book.person(personId) ?: PersonEntity(personId, clean, Relation.key(relation), createdAt = now, updatedAt = now))
+                .copy(name = clean, relation = Relation.key(relation), note = note, updatedAt = now, deleted = false),
         )
         val existing = book.birthdayOf(personId)
         if (birthday == null) {
@@ -104,7 +112,7 @@ object RecordEdits {
             )
             c.put(
                 base.copy(
-                    title = "Поздравить: ${name.trim()}",
+                    title = "Поздравить: ${RuText.nfc(name).trim()}",
                     dueDay = if (sameDate) base.dueDay else first,
                     originalDay = if (sameDate) base.originalDay else first,
                     repeatRule = ruleText,
@@ -124,13 +132,16 @@ object RecordEdits {
      * Удалить человека. Его день рождения и подарки удаляются (пометкой). Задачи остаются — он снимается
      * с ответственных, другие ответственные остаются: дело никуда не делось, пусть и без его имени.
      * [own] — всё человека, включая удалённое; уже удалённое не трогается.
+     *
+     * С записей человека снимает без нового времени правки: у устройства, отставшего от синхронизации, записи старые
+     * (ещё «открытые», когда на другом их уже выполнили), и с новым временем они перебивали бы настоящие правки.
      */
     fun deletePerson(person: PersonEntity, own: List<EntryEntity>, now: Long): Change {
         val c = Change().put(person.copy(deleted = true, updatedAt = now))
         for (e in own) {
             if (e.deleted) continue
             val ownRecord = e.entryType == EntryType.BIRTHDAY || e.entryType == EntryType.GIFT
-            c.put(if (ownRecord) e.copy(deleted = true, updatedAt = now) else e.withResponsible(e.personIdList - person.id).copy(updatedAt = now))
+            c.put(if (ownRecord) e.copy(deleted = true, updatedAt = now) else e.withResponsible(e.personIdList - person.id))
         }
         return c
     }
@@ -282,6 +293,10 @@ object RecordEdits {
     /**
      * Встроенные праздники РФ, которых ещё нет ([have] — id существующих записей, включая удалённые и выключенные).
      * Напоминание — за день, чтобы оно не зависело от того, какое устройство добавило праздник первым.
+     *
+     * Время у посеянного праздника — постоянное и древнее ([SEEDED_AT]), а не «сейчас»: с «сейчас» праздник, посеянный
+     * при первом старте нового устройства, оказывался новее копии из файла и включал обратно то, что на прежнем
+     * устройстве выключили, — и расходился с ним. Теперь любая копия из файла новее посева.
      */
     fun seedHolidays(have: Set<String>, today: Long, now: Long): Change {
         val c = Change()
@@ -298,13 +313,16 @@ object RecordEdits {
                     repeatRule = RepeatRule.format(h.rule),
                     repeatAnchor = first,
                     remindDays = "1",
-                    createdAt = now,
-                    updatedAt = now,
+                    createdAt = SEEDED_AT,
+                    updatedAt = SEEDED_AT,
                 ),
             )
         }
         return c
     }
+
+    /** Время записи, созданной не пользователем, а посевом: раньше любой настоящей правки. */
+    const val SEEDED_AT = 0L
 
     // ---------- Списки (проекты) ----------
 
@@ -327,10 +345,15 @@ object RecordEdits {
         return c to id
     }
 
-    /** Удалить список: записи остаются, просто без списка. [members] — записи списка, включая удалённые. */
+    /**
+     * Удалить список: записи остаются, просто без списка. [members] — записи списка, включая удалённые.
+     * С записей список снимается без нового времени правки: у устройства, отставшего от синхронизации, записи старые
+     * (ещё «открытые», когда на другом телефоне задача уже выполнена), и с новым временем они возвращали бы
+     * выполненные задачи в открытые. На другие устройства «без списка» уезжает с текстом самих записей при слиянии.
+     */
     fun deleteList(old: ListEntity, members: List<EntryEntity>, now: Long): Change {
         val c = Change().put(old.copy(deleted = true, updatedAt = now))
-        for (e in members) c.put(e.copy(listId = null, updatedAt = now))
+        for (e in members) if (e.listId != null) c.put(e.copy(listId = null))
         return c
     }
 
@@ -346,8 +369,21 @@ object RecordEdits {
      * Отметить привычку за [day] или снять отметку ([existing] — отметка за этот день из журнала, null — её нет).
      * Будущие дни не отмечаются: null — делать нечего.
      */
-    fun toggleHabit(habit: EntryEntity, day: Long, today: Long, existing: JournalEntity?, now: Long): Change? {
+    fun toggleHabit(habit: EntryEntity, day: Long, today: Long, existing: JournalEntity?, now: Long): Change? =
+        setHabit(habit, day, today, existing == null, existing, now)
+
+    /** Второй тап по тому же кружку привычки раньше этого срока после первого — двойное нажатие, а не «снять отметку». */
+    const val HABIT_TAP_GUARD_MS = 600L
+
+    fun isDoubleHabitTap(lastTapAt: Long, now: Long): Boolean = now - lastTapAt in 0 until HABIT_TAP_GUARD_MS
+
+    /**
+     * Привести отметку привычки за [day] к состоянию [done]: отметка уже такая — null (без записи в базу и лишнего
+     * обновления экрана). Переключение «поставить и тут же снять» двумя быстрыми тапами так не теряется.
+     */
+    fun setHabit(habit: EntryEntity, day: Long, today: Long, done: Boolean, existing: JournalEntity?, now: Long): Change? {
         if (day > today) return null
+        if (done == (existing != null)) return null
         if (existing != null) return Change().removeEvent(existing)
         return Change().add(
             JournalEntity(

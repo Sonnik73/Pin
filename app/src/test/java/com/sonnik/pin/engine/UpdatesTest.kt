@@ -15,6 +15,9 @@ class UpdatesTest {
         assertFalse(Updates.isNewer("v0.33", "0.34"))
         assertFalse(Updates.isNewer("ночная", "0.34"))
         assertEquals(listOf(1, 2, 3), Updates.parts("v1.2.3-beta"))
+        // Компонент вне Int («Pin-99999999999.msi» в общей папке) — «не наше имя», а не исключение.
+        assertTrue(Updates.parts("99999999999.1").isEmpty())
+        assertFalse(Updates.isNewer("99999999999", "0.34"))
     }
 
     @Test

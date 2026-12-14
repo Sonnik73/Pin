@@ -56,9 +56,30 @@ class RolloverTest {
     }
 
     @Test
-    fun `планы без даты и периодические не переносятся этим правилом`() {
+    fun `планы без даты не переносятся этим правилом`() {
         assertNull(Rollover.apply(task(type = EntryType.PLAN), today = 101))
-        assertNull(Rollover.apply(task(type = EntryType.RECURRING), today = 101))
+        // Периодическая без расписания — как разовая: правило не разобралось (опечатка, файл другой версии), и без
+        // переноса задача навсегда оставалась бы на прошедшем дне.
+        val broken = Rollover.apply(task(type = EntryType.RECURRING), today = 103)!!
+        assertEquals(103L, broken.task.currentDay)
+        assertEquals(3, broken.task.rollovers)
+        assertTrue(broken.missed.isEmpty())
+    }
+
+    @Test
+    fun `после долгого отсутствия события — только за последние ночи, счётчик — за все`() {
+        val result = Rollover.apply(task(day = 100), today = 500)!!
+        assertEquals(500L, result.task.currentDay)
+        assertEquals(100L, result.task.originalDay)
+        assertEquals(400, result.task.rollovers)
+        assertEquals((500 - Rollover.MAX_BACKFILL_NIGHTS until 500).toList(), result.events.map { it.fromDay })
+        // Обычный пропуск — целиком.
+        val short = Rollover.apply(task(day = 100), today = 100 + Rollover.MAX_BACKFILL_NIGHTS)!!
+        assertEquals(Rollover.MAX_BACKFILL_NIGHTS.toInt(), short.events.size)
+        assertEquals(100L, short.events.first().fromDay)
+        // Счётчик не переполняется.
+        val absurd = Rollover.apply(task(day = 100, rollovers = Int.MAX_VALUE - 1), today = 500)!!
+        assertEquals(Int.MAX_VALUE, absurd.task.rollovers)
     }
 
     @Test

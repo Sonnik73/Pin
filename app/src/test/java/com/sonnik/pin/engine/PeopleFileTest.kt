@@ -38,4 +38,40 @@ class PeopleFileTest {
         val plain = PeopleFile.parse(VCard.write(listOf(anna)).toByteArray(), 2026)
         assertEquals("Аня", plain.people.single().name)
     }
+
+    @Test
+    fun `UTF-16 из Блокнота читается по BOM`() {
+        val text = "Аня 29.11.1975\n"
+        val le = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + text.toByteArray(Charsets.UTF_16LE)
+        val be = byteArrayOf(0xFE.toByte(), 0xFF.toByte()) + text.toByteArray(Charsets.UTF_16BE)
+        assertEquals(text, PeopleFile.decode(le))
+        assertEquals(text, PeopleFile.decode(be))
+        assertEquals(text, PeopleFile.decode(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + text.toByteArray(Charsets.UTF_8)))
+        assertEquals(text, PeopleFile.decode(text.toByteArray(charset("windows-1251"))))
+    }
+
+    @Test
+    fun `верный UTF-8 со знаком «�» не перекодируется в cp1251`() {
+        // Раньше один такой знак (он легален в UTF-8) перекидывал весь файл в cp1251: «Аня» превращалась в «РђРЅСЏ».
+        val text = "Аня 29.11.1975 �\n"
+        assertEquals(text, PeopleFile.decode(text.toByteArray(Charsets.UTF_8)))
+    }
+
+    @Test
+    fun `zip-бомба не разжимается целиком`() {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { z ->
+            z.putNextEntry(ZipEntry("книга.vcf"))
+            val block = ByteArray(1024 * 1024)
+            repeat(40) { z.write(block) } // 40 МБ нулей — больше предела одной записи
+            z.closeEntry()
+            z.putNextEntry(ZipEntry("ещё.txt"))
+            z.write("Аня 29.11.1975\n".toByteArray())
+            z.closeEntry()
+        }
+        val bytes = out.toByteArray()
+        assertTrue("архив маленький: ${bytes.size}", bytes.size < 1024 * 1024)
+        // Запись больше предела — архив дальше не читают: не разжимают остаток «бомбы» ради перехода к следующей записи.
+        assertEquals(emptyList<String>(), PeopleFile.texts(bytes))
+    }
 }

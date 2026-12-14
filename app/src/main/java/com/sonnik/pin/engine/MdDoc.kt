@@ -4,6 +4,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 /**
@@ -58,8 +59,13 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
     companion object {
         private val ISO_OFFSET: DateTimeFormatter = DateTimeFormatter.ISO_OFFSET_DATE_TIME
 
-        fun formatInstant(millis: Long, zone: ZoneId): String =
-            OffsetDateTime.ofInstant(Instant.ofEpochMilli(millis), zone).withNano(0).format(ISO_OFFSET)
+        /**
+         * Момент — всегда в UTC. Писать в поясе устройства нельзя: одна и та же запись в Москве и в Берлине давала
+         * разные байты, и устройства в разных поясах на каждой синхронизации перезаписывали общий файл (а в режиме папки —
+         * все файлы туда и обратно). Читается как раньше — смещение у момента своё.
+         */
+        fun formatInstant(millis: Long): String =
+            OffsetDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneOffset.UTC).withNano(0).format(ISO_OFFSET)
 
         fun formatDay(day: Long): String = LocalDate.ofEpochDay(day).toString()
 
@@ -69,53 +75,176 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
                 ?: runCatching { LocalDate.parse(text.take(10)).atStartOfDay(zone).toInstant().toEpochMilli() }.getOrNull()
 
         private val NEEDS_QUOTES = Regex("""^\s|\s$|^[\[{>|*&!%@`#'"-]|: | #|^(true|false|yes|no|null|~)$|^[\d.:+-]+$""", RegexOption.IGNORE_CASE)
+        private val PLAIN = Regex("""^-?\d+$|^\d{4}-\d{2}-\d{2}(T[\d:.+-]+Z?)?$""")
 
-        /** Числа, даты и время записываются как есть; строки, похожие на что-то другое, — в кавычках. */
+        /**
+         * Числа, даты и время записываются как есть; строки, похожие на что-то другое, — в кавычках. Элемент списка — ещё
+         * и с запятой, скобкой списка или кавычкой внутри: `[3", дом]` иначе читался бы как один тег «3", дом», а `[a[b]` —
+         * как значение «[a[b]» целиком. Управляющие знаки и разделители строк (U+2028, U+2029) — тоже в кавычках: без них
+         * `#` после такого знака читался как начало комментария.
+         */
         private fun quoteIfNeeded(s: String, inList: Boolean): String {
             if (s.isEmpty()) return "\"\""
-            val plainNumberOrDate = Regex("""^-?\d+$|^\d{4}-\d{2}-\d{2}(T[\d:.+-]+Z?)?$""").matches(s)
-            val needs = !plainNumberOrDate && (NEEDS_QUOTES.containsMatchIn(s) || s.contains('\n') || (inList && (s.contains(',') || s.contains(']'))))
+            val needs = !PLAIN.matches(s) &&
+                (NEEDS_QUOTES.containsMatchIn(s) || s.contains('\n') || s.any(::unusual) ||
+                    (inList && s.any { it in ",[]{}\"'" }))
             return if (needs) "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"" else s
         }
 
-        /** Разбор файла. Файл без шапки — только тело (заголовок можно взять из первой строки `# …`). */
+        /** Знак, которому не место в открытом (без кавычек) значении: управляющий, непарный суррогат, разделитель строк Unicode. */
+        private fun unusual(c: Char): Boolean =
+            Character.isISOControl(c) || Character.isSurrogate(c) || c == '\u0085' || c == '\u2028' || c == '\u2029'
+
+        private val HEADER_START = Regex("""^---[ \t]*\n""")
+        private val HEADER_END = Regex("""\n---[ \t]*(\n|$)""")
+        private val ITEM = Regex("""^\s+-\s+(.*)$""")
+        /** Элемент списка без отступа — только после ключа-списка (так пишет libyaml). */
+        private val ITEM_FLAT = Regex("""^-\s+(.*)$""")
+        private val WIKILINK = Regex("""^\[\[[^\[\]]*\]\]$""")
+        private val BLOCK_SCALARS = setOf("|", "|-", "|+", ">", ">-", ">+")
+
+        /**
+         * Разбор файла. Файл без шапки — только тело (заголовок можно взять из первой строки `# …`).
+         * Помимо того, что пишет сам Pin, читается то, что пишут люди и другие YAML-инструменты: элементы списка без
+         * отступа, комментарии после значения (в том числе в кавычках и после списка), блоки `|` и `>`, продолжение
+         * значения на следующей строке с отступом. Прежде такое поле читалось пустым или искажённым — и в следующем
+         * экспорте Pin записывал уже искажённое.
+         */
         fun parse(text: String): MdDoc {
-            val normalized = text.replace("\r\n", "\n").removePrefix("﻿")
+            val normalized = text.replace("\r\n", "\n").removePrefix("\uFEFF")
             val fields = LinkedHashMap<String, Any>()
-            if (!normalized.startsWith("---\n")) return MdDoc(fields, normalized)
-            val end = Regex("""\n---[ \t]*(\n|$)""").find(normalized, 3) ?: return MdDoc(fields, normalized)
-            val header = normalized.substring(4, end.range.first + 1)
-            val body = normalized.substring(end.range.last + 1)
+            val start = HEADER_START.find(normalized) ?: return MdDoc(fields, normalized)
+            val end = HEADER_END.find(normalized, start.range.last + 1) ?: return MdDoc(fields, normalized)
+            val lines = normalized.substring(start.range.last + 1, end.range.first + 1).split('\n')
             var lastKey: String? = null
-            for (raw in header.split('\n')) {
+            // Блок «|» или «>»: дальше идут строки с отступом, пока не кончатся.
+            var blockKey: String? = null
+            var blockIndent = -1
+            var blockFolded = false
+            val blockLines = ArrayList<String>()
+            fun closeBlock() {
+                val key = blockKey ?: return
+                val indent = blockIndent.coerceAtLeast(0)
+                fields[key] = blockLines.joinToString(if (blockFolded) " " else "\n") { if (it.length >= indent) it.substring(indent) else it.trimStart() }.trimEnd()
+                blockKey = null
+                blockLines.clear()
+            }
+            for (raw in lines) {
+                if (blockKey != null) {
+                    if (raw.isBlank()) {
+                        blockLines += ""
+                        continue
+                    }
+                    if (raw.startsWith(" ") || raw.startsWith("\t")) {
+                        if (blockIndent < 0) blockIndent = raw.takeWhile { it == ' ' || it == '\t' }.length
+                        blockLines += raw
+                        continue
+                    }
+                    closeBlock()
+                }
                 if (raw.isBlank() || raw.trimStart().startsWith("#")) continue
-                val item = Regex("""^\s+-\s+(.*)$""").matchEntire(raw)
+                val openList = lastKey != null && fields[lastKey] is List<*>
+                val item = ITEM.matchEntire(raw) ?: if (openList) ITEM_FLAT.matchEntire(raw) else null
                 if (item != null && lastKey != null) {
                     @Suppress("UNCHECKED_CAST")
                     val list = (fields[lastKey] as? MutableList<String>) ?: ArrayList<String>().also { fields[lastKey!!] = it }
-                    list += unquote(item.groupValues[1].trim())
+                    list += unquote(stripComment(item.groupValues[1].trim()))
                     continue
                 }
                 val colon = raw.indexOf(':')
-                if (colon <= 0) continue
-                val key = raw.substring(0, colon).trim()
+                val indented = raw.startsWith(" ") || raw.startsWith("\t")
+                val name = if (colon > 0) raw.substring(0, colon).trim() else null
+                // Продолжение значения на следующей строке с отступом: «title: Очень длинный» и ниже «  заголовок».
+                val previous = lastKey?.let { fields[it] }
+                if (indented && name != null && previous is String && previous.isNotEmpty()) {
+                    fields[lastKey!!] = previous.trimEnd() + " " + raw.trim()
+                    continue
+                }
+                if (colon <= 0) {
+                    if (indented && previous is String && raw.isNotBlank()) fields[lastKey!!] = previous.trimEnd() + " " + raw.trim()
+                    continue
+                }
+                val key = name!!
                 val value = raw.substring(colon + 1).trim()
                 lastKey = key
+                if (value in BLOCK_SCALARS) {
+                    blockKey = key
+                    blockFolded = value.startsWith(">")
+                    blockIndent = -1
+                    blockLines.clear()
+                    fields[key] = ""
+                    continue
+                }
+                val flow = flowList(value)
                 fields[key] = when {
                     value.isEmpty() -> ArrayList<String>() // может продолжиться списком «- »; пустой список читается как пустое значение
-                    value.startsWith("[") && value.endsWith("]") -> splitList(value.substring(1, value.length - 1))
+                    flow != null -> splitList(flow)
                     else -> unquote(stripComment(value))
                 }
             }
+            closeBlock()
             // Пустые значения, за которыми не последовал список, — пустые строки.
             for ((k, v) in fields) if (v is List<*> && v.isEmpty()) fields[k] = ""
-            return MdDoc(fields, body.removePrefix("\n"))
+            return MdDoc(fields, normalized.substring(end.range.last + 1).removePrefix("\n"))
         }
 
+        /**
+         * Содержимое поток-списка «[a, b]» или null — значение не список. Одиночная ссылка «[[Имя]]» списком не считается
+         * (иначе у неё срезались внешние скобки и оставалось «[Имя]»); за закрывающей скобкой может стоять комментарий.
+         * Конец списка — последняя закрывающая скобка вне кавычек: скобка внутри элемента («[a[b]», «[ы[[, b]» — так пишут
+         * руки и старые версии) не закрывает список, иначе всё значение читалось одним тегом.
+         */
+        private fun flowList(value: String): String? {
+            if (!value.startsWith("[") || WIKILINK.matches(value)) return null
+            var quote: Char? = null
+            var escape = false
+            var start = true
+            var afterSpace = true
+            var end = -1
+            for (i in value.indices) {
+                val c = value[i]
+                when {
+                    escape -> escape = false
+                    quote != null -> when {
+                        c == '\\' && quote == '"' -> escape = true
+                        c == quote -> quote = null
+                    }
+                    // Кавычка открывает элемент только в его начале; «3"» в середине — обычный знак.
+                    (c == '"' || c == '\'') && start -> quote = c
+                    // Комментарий «# …» после списка.
+                    c == '#' && afterSpace -> break
+                    c == ']' -> end = i
+                    c == '[' -> start = true
+                    c == ',' -> start = true
+                    !c.isWhitespace() -> start = false
+                }
+                afterSpace = c.isWhitespace()
+            }
+            if (quote != null || end <= 0) return null
+            return value.substring(1, end)
+        }
+
+        /** Комментарий «# …» после значения — в том числе после закрывающей кавычки. */
         private fun stripComment(value: String): String {
-            if (value.startsWith("\"") || value.startsWith("'")) return value
-            val i = value.indexOf(" #")
-            return if (i >= 0) value.substring(0, i).trimEnd() else value
+            val q = value.firstOrNull()?.takeIf { it == '"' || it == '\'' } ?: return value.substringBefore(" #").trimEnd()
+            var i = 1
+            while (i < value.length) {
+                val c = value[i]
+                if (q == '"' && c == '\\') {
+                    i += 2
+                    continue
+                }
+                if (c == q) {
+                    // «''» внутри одинарных кавычек — апостроф, а не конец.
+                    if (q == '\'' && value.getOrNull(i + 1) == '\'') {
+                        i += 2
+                        continue
+                    }
+                    return value.substring(0, i + 1)
+                }
+                i++
+            }
+            return value
         }
 
         private fun splitList(inner: String): MutableList<String> {
@@ -128,7 +257,8 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
                     escape -> { cur.append('\\').append(c); escape = false }
                     c == '\\' && quote == '"' -> escape = true
                     quote != null -> { cur.append(c); if (c == quote) quote = null }
-                    c == '"' || c == '\'' -> { cur.append(c); quote = c }
+                    // Кавычка открывает элемент только в его начале; в середине («3"», «don't») — обычный знак.
+                    (c == '"' || c == '\'') && cur.isBlank() -> { cur.append(c); quote = c }
                     c == ',' -> { out += unquote(cur.toString().trim()); cur.clear() }
                     else -> cur.append(c)
                 }
@@ -153,7 +283,7 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
         /** Безопасное имя файла: без запрещённых в Windows/Android символов, не длиннее 80 знаков. */
         fun fileName(base: String): String {
             val cleaned = base.replace(Regex("""[\\/:*?"<>|\u0000-\u001f]"""), " ").replace(Regex("""\s+"""), " ").trim().trimEnd('.')
-            return cleaned.take(80).trim().ifEmpty { "без названия" }
+            return RuText.cut(cleaned, 80).trim().ifEmpty { "без названия" }
         }
     }
 }
@@ -183,7 +313,7 @@ object JournalTable {
         append("|").append(COLUMNS.joinToString("|") { "---" }).append("|\n")
         for (r in rows.sortedBy { it.at }) {
             val cells = listOf(
-                MdDoc.formatDay(r.day), r.event, r.entryId, MdDoc.formatInstant(r.at, zone), r.kind.lowercase(),
+                MdDoc.formatDay(r.day), r.event, r.entryId, MdDoc.formatInstant(r.at), r.kind.lowercase(),
                 r.priority.toString(), r.rollovers.toString(), if (r.event == "DONE") r.onTime.toString() else "",
                 r.occurrence?.let { MdDoc.formatDay(it) } ?: "",
                 r.itemsDone?.toString() ?: "", r.itemsTotal?.toString() ?: "",

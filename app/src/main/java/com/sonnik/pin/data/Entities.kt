@@ -193,8 +193,9 @@ fun EntryEntity.withoutLeftoverChecks(): EntryEntity {
  */
 fun EntryEntity.revived(today: Long): EntryEntity {
     if (entryType != EntryType.RECURRING || entryStatus != TaskStatus.DONE) return this
-    val first = schedule?.let { s -> s.rule.nextAfter(today - 1, s.anchor) }
-    return copy(status = TaskStatus.OPEN.name, originalDay = first ?: originalDay, dueDay = first ?: dueDay, rollovers = 0)
+    // Правило не разбирается — открывать не на что: такая задача закрывается отметкой как разовая и остаётся выполненной.
+    val first = schedule?.let { s -> s.rule.nextAfter(today - 1, s.anchor) } ?: return this
+    return copy(status = TaskStatus.OPEN.name, originalDay = first, dueDay = first, rollovers = 0)
 }
 
 /**

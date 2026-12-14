@@ -10,6 +10,8 @@ data class ReleaseInfo(
     val publishedDay: Long? = null,
     /** Размер APK, байт. */
     val apkBytes: Long? = null,
+    /** Сумма APK (SHA-256, hex) из выпуска GitHub; null — GitHub её не назвал. */
+    val apkSha256: String? = null,
 )
 
 /** Проверка обновлений — чистая часть: сравнение версий и когда пора проверять снова. */
@@ -20,13 +22,15 @@ object Updates {
     /** Не чаще раза в 6 часов — при каждом входе в приложение не дёргаем GitHub. */
     const val INTERVAL_MS = 6 * 60 * 60 * 1000L
 
-    /** «v0.35» → [0, 35]; «1.2.3-beta» → [1, 2, 3]. Непонятное — пустой список. */
-    fun parts(version: String): List<Int> =
-        version.trim().removePrefix("v").removePrefix("V").substringBefore('-').split('.')
-            .map { it.takeWhile(Char::isDigit) }
-            .takeIf { list -> list.isNotEmpty() && list.all { it.isNotEmpty() } }
-            ?.map { it.toInt() }
-            .orEmpty()
+    /**
+     * «v0.35» → [0, 35]; «1.2.3-beta» → [1, 2, 3]. Непонятное — пустой список. Компонент, не влезающий в Int
+     * («Pin-99999999999.msi» в общей папке), — тоже «непонятное», а не исключение в цикле проверки обновлений.
+     */
+    fun parts(version: String): List<Int> {
+        val digits = version.trim().removePrefix("v").removePrefix("V").substringBefore('-').split('.').map { it.takeWhile(Char::isDigit) }
+        val numbers = digits.map { it.toIntOrNull() ?: return emptyList() }
+        return numbers.takeIf { it.isNotEmpty() && digits.all { it.isNotEmpty() } }.orEmpty()
+    }
 
     /** Новее ли [candidate], чем [current]. «0.10» новее «0.9»: сравниваем числа, а не строки. */
     fun isNewer(candidate: String, current: String): Boolean {

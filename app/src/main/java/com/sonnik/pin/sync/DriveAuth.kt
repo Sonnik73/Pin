@@ -34,12 +34,19 @@ object DriveAuth {
     fun resultFromIntent(context: Context, data: Intent?): AuthorizationResult =
         Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(data)
 
-    /** Токен в фоне (не на главном потоке). Если нужен экран входа — [NeedsSignInException]. */
+    /**
+     * Токен в фоне (не на главном потоке). Если нужен экран входа — [NeedsSignInException]. Нет связи или Google
+     * не ответил — [java.io.IOException]: это не «войдите заново», синхронизация просто повторится.
+     */
     fun tokenBlocking(context: Context): String {
         val result = try {
             Tasks.await(Identity.getAuthorizationClient(context).authorize(request), 30, TimeUnit.SECONDS)
+        } catch (e: java.util.concurrent.TimeoutException) {
+            throw java.io.IOException("Google не ответил — проверьте связь и попробуйте ещё раз")
         } catch (e: java.util.concurrent.ExecutionException) {
-            throw NeedsSignInException(describe(e.cause ?: e))
+            val cause = e.cause ?: e
+            if ((cause as? ApiException)?.statusCode == 7) throw java.io.IOException(describe(cause))
+            throw NeedsSignInException(describe(cause))
         }
         if (result.hasResolution()) throw NeedsSignInException()
         return result.accessToken ?: throw NeedsSignInException()

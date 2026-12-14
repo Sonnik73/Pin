@@ -77,8 +77,9 @@ object Printout {
                 listOf(inline) + (if (details.isEmpty()) emptyList() else listOf(Markdown.Inline.Plain(" · " + details.joinToString(" · "))))
             val mine = (if (item.owner) checklist else item.items).filterNot { it.checked }.map { it.copy(inlines = withoutSelf(it.inlines, person)) }
             when {
-                // Задача без списка — сама квадратом под ручку.
-                item.owner && checklist.isEmpty() -> {
+                // Задача без списка — сама квадратом под ручку. С полностью отмеченным списком — тоже: иначе на листе
+                // оставался один заголовок, и отметить её выполнение ручкой было нечем.
+                item.owner && (checklist.isEmpty() || mine.isEmpty()) -> {
                     blocks += Markdown.Block.Task(0, false, line(Markdown.Inline.Plain(title)), -1)
                     lines++
                 }

@@ -64,11 +64,15 @@ object Reminders {
         return if (before <= 0) "Пора: на $time" else "В $time — через " + describeAdvance(before).removePrefix("за ")
     }
 
-    /** Момент времени [minutes] логического дня [day] (время раньше границы дня — уже следующая дата). */
+    /**
+     * Момент времени [minutes] логического дня [day] (время раньше границы дня — уже следующая дата).
+     * Момент собирается из даты и времени по часам, а не «полночь плюс минуты»: в сутках перевода часов 23 или 25 часов,
+     * и «полночь + 18 часов» уходило бы на час — напоминание в 19:00 вместо 18:00.
+     */
     fun dayAt(day: Long, minutes: Int, zone: ZoneId, boundaryMinutes: Int): Long {
         var date = LocalDate.ofEpochDay(day)
         if (minutes < boundaryMinutes) date = date.plusDays(1)
-        return date.atStartOfDay(zone).plusMinutes(minutes.toLong()).toInstant().toEpochMilli()
+        return date.atTime(minutes / 60, minutes % 60).atZone(zone).toInstant().toEpochMilli()
     }
 
     /**
@@ -125,11 +129,11 @@ object Reminders {
             .filter { it > now }
             .minOrNull()
 
-    /** Момент утренней сводки для логического дня [day]. */
+    /** Момент утренней сводки для логического дня [day] — по часам, как и [dayAt] (см. там про перевод часов). */
     fun morningAt(day: Long, morningMinutes: Int, zone: ZoneId, boundaryMinutes: Int): Long {
         var date = LocalDate.ofEpochDay(day)
         if (morningMinutes < boundaryMinutes) date = date.plusDays(1)
-        return date.atStartOfDay(zone).plusMinutes(morningMinutes.toLong()).toInstant().toEpochMilli()
+        return date.atTime(morningMinutes / 60, morningMinutes % 60).atZone(zone).toInstant().toEpochMilli()
     }
 
     /**

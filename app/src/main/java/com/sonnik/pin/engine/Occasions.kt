@@ -61,8 +61,18 @@ data class Occasion(
     val age: Int? = null,
 )
 
-/** Подарок для расчёта напоминаний. */
-data class GiftInfo(val id: String, val occasionId: String?, val personId: String?, val status: GiftStatus)
+/**
+ * Подарок для расчёта напоминаний. [updatedAt] — момент последней правки записи (мс): повод у подарка один на все годы,
+ * и по нему видно, этот подарок или остался с прошлого года. Обязательный: без него подаренная в прошлом году «Книга»
+ * выключает напоминание на все следующие. Явный null — время неизвестно, считается подарком этого повода.
+ */
+data class GiftInfo(
+    val id: String,
+    val occasionId: String?,
+    val personId: String?,
+    val status: GiftStatus,
+    val updatedAt: Long?,
+)
 
 /** Напоминание о поводе: «через 7 дней — день рождения Маши». */
 data class OccasionNotice(val occasion: Occasion, val daysLeft: Long, val needGift: Boolean)
@@ -105,9 +115,26 @@ object Occasions {
     const val GIFT_LEAD_DAYS = 7
 
     /**
+     * Подарок относится к ближайшему поводу: поводы повторяются каждый год, и если от последней правки записи до повода
+     * больше полугода, правка была к прошлогоднему. Подаренная в прошлом году «Книга» иначе выключала напоминание на все
+     * следующие годы; купленный в прошлом году позже праздника и не помеченный подаренным — тоже.
+     */
+    const val GIFT_LOOKBACK_DAYS = 182
+
+    private const val DAY_MS = 86_400_000L
+
+    /**
+     * Подарок куплен или подарен к [o], а не к прошедшему поводу. Купленный в январе к мартовскому дню рождения считается;
+     * купленный к прошлому году даже в марте (праздновали позже) — нет: скорее напомнить лишний раз, чем молчать.
+     */
+    fun giftIsFor(gift: GiftInfo, o: Occasion): Boolean {
+        val at = gift.updatedAt ?: return true
+        return at >= (o.day - GIFT_LOOKBACK_DAYS) * DAY_MS
+    }
+
+    /**
      * Напоминания на сегодня: повод через ровно N дней из его списка напоминаний; праздники — за день.
-     * Если до повода неделя или меньше, а купленного (или подаренного) подарка для него нет, но есть идеи
-     * или это день рождения — нужен подарок.
+     * Если до повода неделя или меньше, а купленного к нему подарка нет, но есть идеи или это день рождения — нужен подарок.
      */
     fun notices(
         occasions: List<Occasion>,
@@ -118,7 +145,7 @@ object Occasions {
         val left = o.day - today
         if (left <= 0) return@mapNotNull null
         val forOccasion = gifts.filter { it.occasionId == o.entryId }
-        val hasGift = forOccasion.any { it.status != GiftStatus.IDEA }
+        val hasGift = forOccasion.any { it.status != GiftStatus.IDEA && giftIsFor(it, o) }
         val wantsGift = forOccasion.isNotEmpty() || o.type == EntryType.BIRTHDAY
         val needGift = left <= GIFT_LEAD_DAYS && wantsGift && !hasGift
         val remind = left.toInt() in remindDaysOf(o)
@@ -168,7 +195,8 @@ sealed interface PlanScope {
 
         fun format(scope: PlanScope): String = when (scope) {
             Someday -> "someday"
-            is Month -> "%04d-%02d".format(scope.year, scope.month)
+            // Цифры всегда латинские: от локали системы они зависеть не должны — горизонт читается на другом устройстве.
+            is Month -> String.format(java.util.Locale.ROOT, "%04d-%02d", scope.year, scope.month)
             is Year -> scope.year.toString()
         }
 

@@ -63,8 +63,17 @@ object Archive {
         return isComplete(tail)
     }
 
-    /** Содержимое архива: .md-файлы и вложения. */
-    data class Content(val files: List<Pair<String, String>>, val blobs: List<Pair<String, ByteArray>>)
+    /**
+     * Содержимое архива: .md-файлы и вложения. [skipped] — что не прочитано (больше предела): не теряется молча,
+     * попадает в отчёт импорта.
+     */
+    data class Content(val files: List<Pair<String, String>>, val blobs: List<Pair<String, ByteArray>>, val skipped: List<String> = emptyList())
+
+    /**
+     * Предел одного .md-файла в архиве. Описание задачи — килобайты, а месячный файл журнала на большой базе — мегабайты:
+     * при прежних 2 МБ журнал самого месяца молча не доезжал.
+     */
+    const val MAX_FILE_BYTES: Int = 32 * 1024 * 1024
 
     /**
      * .md и вложения (attachments/…, до [maxBlobBytes] каждое) за один проход.
@@ -72,12 +81,13 @@ object Archive {
      */
     fun readContent(
         input: InputStream,
-        maxFileBytes: Int = 2 * 1024 * 1024,
+        maxFileBytes: Int = MAX_FILE_BYTES,
         maxBlobBytes: Int = com.sonnik.pin.engine.Attachments.MAX_BYTES,
         onBlob: ((String, InputStream) -> Unit)? = null,
     ): Content {
         val md = ArrayList<Pair<String, String>>()
         val blobs = ArrayList<Pair<String, ByteArray>>()
+        val skipped = ArrayList<String>()
         ZipInputStream(input).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
@@ -91,26 +101,40 @@ object Archive {
                     null
                 }
                 when {
-                    attachment != null && onBlob != null -> onBlob(attachment.path, LimitedStream(zip, maxBlobBytes.toLong()))
+                    // Слишком большое или не записавшееся вложение не рушит весь архив: пропускается и попадает в отчёт.
+                    attachment != null && onBlob != null -> try {
+                        onBlob(attachment.path, LimitedStream(zip, maxBlobBytes.toLong()))
+                    } catch (e: java.io.IOException) {
+                        skipped += name
+                    }
                     attachment != null -> {
                         val bytes = zip.readNBytesCompat(maxBlobBytes + 1)
-                        if (bytes.size <= maxBlobBytes) blobs += attachment.path to bytes
+                        // Больше предела — не обрезается, а пропускается и попадает в отчёт.
+                        if (bytes.size <= maxBlobBytes) blobs += attachment.path to bytes else skipped += name
                     }
                     name.endsWith(".md", ignoreCase = true) -> {
                         val bytes = zip.readNBytesCompat(maxFileBytes + 1)
-                        if (bytes.size <= maxFileBytes) md += name to bytes.toString(Charsets.UTF_8)
+                        if (bytes.size <= maxFileBytes) md += name to bytes.toString(Charsets.UTF_8) else skipped += name
                     }
                 }
             }
         }
-        return Content(stripCommonRoot(md), blobs)
+        return Content(stripCommonRoot(md), blobs, skipped)
     }
 
-    /** Поток не длиннее [limit] байт и не закрывающий архив под собой. */
+    /**
+     * Поток не длиннее [limit] байт и не закрывающий архив под собой. За пределом — ошибка, а не конец файла:
+     * обрезанное вложение иначе сохранялось и дальше считалось «уже есть».
+     */
     private class LimitedStream(private val src: InputStream, private var left: Long) : InputStream() {
-        override fun read(): Int = if (left <= 0) -1 else src.read().also { if (it >= 0) left-- }
+        private fun beyond(): Int {
+            if (src.read() >= 0) throw java.io.IOException("вложение больше предела")
+            return -1
+        }
+
+        override fun read(): Int = if (left <= 0) beyond() else src.read().also { if (it >= 0) left-- }
         override fun read(b: ByteArray, off: Int, len: Int): Int {
-            if (left <= 0) return -1
+            if (left <= 0) return beyond()
             val n = src.read(b, off, minOf(len.toLong(), left).toInt())
             if (n > 0) left -= n
             return n

@@ -55,6 +55,6 @@ object Focus {
     /** «24:59». */
     fun format(ms: Long): String {
         val total = (ms + 999) / 1000
-        return "%02d:%02d".format(total / 60, total % 60)
+        return String.format(java.util.Locale.ROOT, "%02d:%02d", total / 60, total % 60)
     }
 }

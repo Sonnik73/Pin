@@ -24,17 +24,35 @@ import kotlinx.serialization.json.putJsonObject
  * Google Drive REST v3 без сторонних библиотек. Область `drive.file`: приложение видит только свои файлы,
  * поэтому папка «Pin» и всё в ней создаются самим Pin. Подпапки — по типам записей.
  */
-class DriveRest(private val token: String) : DriveStore {
+/**
+ * [refresh] — взять новый токен, когда старый истёк посреди синхронизации (401): первая загрузка тысяч файлов длится
+ * дольше жизни токена. Без [refresh] 401 — как раньше, «нужно войти заново».
+ */
+class DriveRest(token: String, private val refresh: (suspend () -> String)? = null) : DriveStore {
     private val json = Json { ignoreUnknownKeys = true }
+    private var current: String = token
+    private var renewed = false
     private var rootId: String? = null
     private val folderIds = HashMap<String, String>()
 
-    private suspend fun request(method: String, url: String, body: ByteArray? = null, contentType: String? = null): String =
+    private suspend fun request(method: String, url: String, body: ByteArray? = null, contentType: String? = null): String {
+        try {
+            return send(method, url, body, contentType)
+        } catch (e: NeedsSignInException) {
+            // 401 значит, что запрос даже не начали выполнять, — повторить его безопасно. Один раз за синхронизацию.
+            if (refresh == null || renewed) throw e
+            renewed = true
+            current = refresh()
+            return send(method, url, body, contentType)
+        }
+    }
+
+    private suspend fun send(method: String, url: String, body: ByteArray? = null, contentType: String? = null): String =
         withContext(Dispatchers.IO) {
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = if (method == "PATCH") "POST" else method
                 if (method == "PATCH") setRequestProperty("X-HTTP-Method-Override", "PATCH")
-                setRequestProperty("Authorization", "Bearer $token")
+                setRequestProperty("Authorization", "Bearer $current")
                 connectTimeout = 20_000
                 readTimeout = 60_000
                 if (body != null) {

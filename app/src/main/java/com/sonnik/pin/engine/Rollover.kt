@@ -43,21 +43,30 @@ object Rollover {
     /** Типы с расписанием: переносятся по правилу повтора. */
     val SCHEDULED_TYPES = setOf(EntryType.RECURRING, EntryType.BIRTHDAY, EntryType.HOLIDAY)
 
+    /**
+     * Насколько далеко в прошлое досчитываются события журнала. Обычный пропуск (отпуск, болезнь) — целиком; дольше —
+     * только последние ночи: после года без приложения иначе каждой открытой задаче писалась бы сотня-другая событий,
+     * а задаче с датой-опечаткой (год 26) — 730 тысяч одной транзакцией. Счётчик переносов считает все ночи как прежде.
+     */
+    const val MAX_BACKFILL_NIGHTS = 31L
+
     fun needsRollover(task: TaskSnapshot, today: Long, schedule: Schedule? = null): Boolean =
         task.status == TaskStatus.OPEN && task.currentDay < today &&
-            (task.type == EntryType.ONE_TIME || (task.type in SCHEDULED_TYPES && schedule != null))
+            (task.type == EntryType.ONE_TIME || task.type == EntryType.RECURRING || (task.type in SCHEDULED_TYPES && schedule != null))
 
     /** Переносит одну задачу; null — переносить нечего. */
     fun apply(task: TaskSnapshot, today: Long, schedule: Schedule? = null): RolloverResult? {
         if (!needsRollover(task, today, schedule)) return null
-        if (task.type in SCHEDULED_TYPES && schedule != null) {
+        // Правило периодической не разобралось (файл другой версии, опечатка): переносится как разовая — иначе она навсегда
+        // осталась бы на прошедшем дне, и её не закрывал бы даже перенос.
+        if (schedule != null && task.type in SCHEDULED_TYPES) {
             return if (schedule.rollsOver) applyRecurring(task, today, schedule) else applyExpiring(task, today, schedule)
         }
         val nights = today - task.currentDay
-        val events = (task.currentDay until today).map { RolloverEvent(task.id, it) }
+        val from = maxOf(task.currentDay, today - MAX_BACKFILL_NIGHTS)
         return RolloverResult(
-            task = task.copy(currentDay = today, rollovers = task.rollovers + nights.toInt()),
-            events = events,
+            task = task.copy(currentDay = today, rollovers = (task.rollovers + nights).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),
+            events = (from until today).map { RolloverEvent(task.id, it) },
         )
     }
 
@@ -65,22 +74,25 @@ object Rollover {
         var occurrence = task.originalDay
         var current = task.currentDay
         var rollovers = task.rollovers
+        val horizon = today - MAX_BACKFILL_NIGHTS
         val events = ArrayList<RolloverEvent>()
         val missed = ArrayList<MissedEvent>()
         while (current < today) {
             val next = schedule.rule.nextAfter(occurrence, schedule.anchor)
+            if (next <= occurrence) break
             if (next <= today) {
                 // Повтор висит до дня перед следующим, а в ночь на следующий закрывается как пропущенный.
+                // События — только внутри горизонта: закрытые раньше повторы и ночи счётчиком учтены, в журнал не пишутся.
                 for (d in current until next - 1) {
-                    events += RolloverEvent(task.id, d)
+                    if (d >= horizon) events += RolloverEvent(task.id, d)
                     rollovers++
                 }
-                missed += MissedEvent(task.id, occurrence, closedOn = next, rollovers = rollovers)
+                if (next > horizon) missed += MissedEvent(task.id, occurrence, closedOn = next, rollovers = rollovers)
                 occurrence = next
                 current = next
                 rollovers = 0
             } else {
-                for (d in current until today) events += RolloverEvent(task.id, d)
+                for (d in current until today) if (d >= horizon) events += RolloverEvent(task.id, d)
                 rollovers += (today - current).toInt()
                 current = today
             }
@@ -95,10 +107,14 @@ object Rollover {
     /** Повтор без переноса: каждый прошедший невыполненный повтор — пропущен, задача встаёт на ближайший с сегодняшнего. */
     private fun applyExpiring(task: TaskSnapshot, today: Long, schedule: Schedule): RolloverResult {
         val missed = ArrayList<MissedEvent>()
+        val horizon = today - MAX_BACKFILL_NIGHTS
         var occurrence = task.originalDay
         while (occurrence < today) {
-            missed += MissedEvent(task.id, occurrence, closedOn = maxOf(occurrence, task.currentDay) + 1, rollovers = task.rollovers)
-            occurrence = schedule.rule.nextAfter(occurrence, schedule.anchor)
+            val closedOn = maxOf(occurrence, task.currentDay) + 1
+            if (closedOn > horizon) missed += MissedEvent(task.id, occurrence, closedOn = closedOn, rollovers = task.rollovers)
+            val next = schedule.rule.nextAfter(occurrence, schedule.anchor)
+            if (next <= occurrence) break
+            occurrence = next
         }
         return RolloverResult(
             task = task.copy(originalDay = occurrence, currentDay = occurrence, rollovers = 0),

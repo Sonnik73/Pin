@@ -70,7 +70,7 @@ internal fun PinData.occasionTexts(today: Long): Pair<List<String>, List<String>
         )
     }
     val byId = list.associateBy { it.id }
-    val gifts = entries.filter { !it.deleted && it.entryType == EntryType.GIFT }.map { GiftInfo(it.id, it.occasionId, it.personId, GiftStatus.parse(it.giftStatus)) }
+    val gifts = entries.filter { !it.deleted && it.entryType == EntryType.GIFT }.map { GiftInfo(it.id, it.occasionId, it.personId, GiftStatus.parse(it.giftStatus), it.updatedAt) }
     val notices = Occasions.notices(occasions, { Occasions.parseRemindDays(byId[it.entryId]?.remindDays) }, gifts, today)
     return holidaysToday to notices.map { n -> Occasions.describe(n) + if (n.needGift) " — подарок ещё не куплен" else "" }
 }

@@ -113,4 +113,21 @@ class RemindersTest {
         assertEquals("за 3 дня", Reminders.describeAdvance(3 * 24 * 60))
         assertEquals("за 1 дн 2 ч", Reminders.describeAdvance(26 * 60))
     }
+
+    @Test
+    fun `в поясе с переводом часов напоминание — в назначённый час по часам`() {
+        val berlin = ZoneId.of("Europe/Berlin")
+        fun wall(date: LocalDate, hour: Int, minute: Int = 0) = date.atTime(hour, minute).atZone(berlin).toInstant().toEpochMilli()
+        // 29 марта 2026 часы ушли вперёд: в сутках 23 часа. Задача на 18:00 — напоминание в 18:00, а не в 19:00.
+        val spring = LocalDate.of(2026, 3, 29).toEpochDay()
+        assertEquals(wall(LocalDate.of(2026, 3, 29), 18), Reminders.reminderAt(task("a", 18 * 60, dueDay = spring), berlin, boundary))
+        assertEquals(wall(LocalDate.of(2026, 3, 29), 8), Reminders.morningAt(spring, 8 * 60, berlin, boundary))
+        assertEquals(wall(LocalDate.of(2026, 3, 30), 1), Reminders.reminderAt(task("night", 60, dueDay = spring), berlin, boundary))
+        // 25 октября часы вернулись: 25 часов в сутках — тоже по часам, а не на час раньше.
+        val autumn = LocalDate.of(2026, 10, 25).toEpochDay()
+        assertEquals(wall(LocalDate.of(2026, 10, 25), 18), Reminders.reminderAt(task("b", 18 * 60, dueDay = autumn), berlin, boundary))
+        assertEquals(wall(LocalDate.of(2026, 10, 25), 8), Reminders.morningAt(autumn, 8 * 60, berlin, boundary))
+        // В поясе без перевода часов всё как прежде.
+        assertEquals(at(2, 18, 30), Reminders.reminderAt(task("c", 18 * 60 + 30), zone, boundary))
+    }
 }

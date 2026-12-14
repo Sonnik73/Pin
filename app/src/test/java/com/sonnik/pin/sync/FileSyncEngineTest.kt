@@ -2,6 +2,7 @@ package com.sonnik.pin.sync
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.sonnik.pin.data.Archive
 import com.sonnik.pin.data.PinDatabase
 import com.sonnik.pin.data.PinRepository
 import com.sonnik.pin.data.TaskDraft
@@ -47,7 +48,8 @@ class FileSyncEngineTest {
     private var file: ByteArray? = null
     private var writes = 0
 
-    private suspend fun sync(repo: PinRepository) = FileSyncEngine.sync(repo, { file }, { file = it; writes++ })
+    /** Оборванный архив перечитывается без паузы — проверкам ждать нечего. */
+    private suspend fun sync(repo: PinRepository) = FileSyncEngine.sync(repo, { file }, { file = it; writes++ }, repairDelayMs = 0)
 
     @Test
     fun `два телефона через один файл`() = runBlocking {
@@ -173,7 +175,64 @@ class FileSyncEngineTest {
         file = good.copyOf(good.size / 2)
         val report = sync(a)
         assertTrue(report.written)
+        assertTrue(report.repaired)
         assertTrue(file!!.contentEquals(good))
+    }
+
+    @Test
+    fun `файл, который другой ещё пишет, не чинится, а перечитывается`() = runBlocking {
+        val a = device()
+        val b = device()
+        val today = a.logicalDay().today()
+        a.create(TaskDraft("Своя", day = today))
+        val id = b.create(TaskDraft("Чужая", day = today))
+        sync(b)
+        val whole = file!!
+        var reads = 0
+        val tmp = java.nio.file.Files.createTempDirectory("pin-growing").toFile().also { dirs += it }
+        val report = FileSyncEngine.syncFiles(
+            a, tmp,
+            // Первый раз читается половина — другой телефон пишет прямо сейчас, — а через паузу файл уже целый.
+            readInto = { f -> reads++; f.writeBytes(if (reads == 1) whole.copyOf(whole.size / 2) else whole); true },
+            write = { f -> file = f.readBytes() },
+            readBack = { FileSyncEngine.md5(file!!) },
+            repairDelayMs = 10,
+        )
+        assertEquals(2, reads)
+        assertFalse("файл был целый — только его ещё писали", report.repaired)
+        assertEquals("Чужая", a.get(id)!!.title)
+        assertTrue(report.written)
+        assertTrue(Archive.isComplete(file!!))
+        now = now.plusMinutes(1)
+        sync(b)
+        assertTrue(b.exportFiles().any { it.text.contains("Своя") })
+    }
+
+    @Test
+    fun `в файл успел записать другой — он перечитывается и сливается`() = runBlocking {
+        val a = device()
+        val b = device()
+        val today = a.logicalDay().today()
+        a.create(TaskDraft("От А", day = today))
+        val idB = b.create(TaskDraft("От Б", day = today))
+        var remote: ByteArray? = null
+        val tmp = java.nio.file.Files.createTempDirectory("pin-race").toFile().also { dirs += it }
+        var writesA = 0
+        val report = FileSyncEngine.syncFiles(
+            a, tmp,
+            readInto = { f -> remote?.let { f.writeBytes(it); true } ?: false },
+            // А записывает — и следом в тот же файл пишет Б (своё, об А не знающее): сверка после записи не сходится.
+            write = { f -> writesA++; remote = if (writesA == 1) Archive.toBytes(b.exportFiles(includeDeleted = true)) else f.readBytes() },
+            readBack = { remote?.let { FileSyncEngine.md5(it) } },
+            repairDelayMs = 0,
+        )
+        assertTrue(report.written)
+        assertEquals(2, writesA)
+        assertEquals("От Б", a.get(idB)!!.title)
+        // В файле — объединение: обе задачи.
+        val content = Archive.readContent(java.io.ByteArrayInputStream(remote!!))
+        assertTrue(content.files.any { it.second.contains("От А") })
+        assertTrue(content.files.any { it.second.contains("От Б") })
     }
 
     @Test

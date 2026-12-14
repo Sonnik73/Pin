@@ -34,7 +34,10 @@ import com.sonnik.pin.engine.TaskStatus
 import java.time.Clock
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Данные на телефоне: источник истины — Room. Правила правок общие с Windows ([TaskEdits]); здесь остаётся
@@ -75,20 +78,22 @@ class PinRepository(
 
     val habitDone: Flow<Map<String, Set<Long>>> = habitDoneSince(Long.MIN_VALUE)
 
-    val settings: Flow<SettingsEntity> = settingsDao.observe().map { it ?: SettingsEntity() }
+    // distinctUntilChanged: строка настроек одна на всё, и служебные записи в неё не должны перезапускать тяжёлый расчёт экрана.
+    val settings: Flow<SettingsEntity> = settingsDao.observe().map { it ?: SettingsEntity() }.distinctUntilChanged()
 
     fun doneBetween(from: Long, to: Long): Flow<List<JournalEntity>> = journal.observeDone(from, to)
 
     suspend fun settings(): SettingsEntity = settingsDao.get() ?: SettingsEntity()
 
+    /** Чтение и запись строки настроек — одной транзакцией: строка одна на всё, и две правки подряд не должны затирать друг друга. */
     suspend fun updateSettings(change: (SettingsEntity) -> SettingsEntity) {
-        settingsDao.put(change(settings()))
+        db.withTransaction { settingsDao.put(change(settings())) }
         onChanged?.invoke()
     }
 
-    /** Служебные отметки (когда что показано) — без [onChanged], чтобы не зациклить уведомления. */
+    /** Служебные отметки (когда что показано) — без [onChanged], чтобы не зациклить уведомления. Тоже транзакцией. */
     suspend fun updateSettingsQuietly(change: (SettingsEntity) -> SettingsEntity) {
-        settingsDao.put(change(settings()))
+        db.withTransaction { settingsDao.put(change(settings())) }
     }
 
     suspend fun logicalDay(): LogicalDay = LogicalDay(clock(), settings().dayBoundaryMinutes)
@@ -133,15 +138,27 @@ class PinRepository(
                         byId.getValue(r.task.id).atOccurrence(r.task)
                     },
                 )
-                // Журнал: событие на каждую ночь и на каждый повтор, закрытый следующим.
-                journal.insertAll(results.flatMap { r -> byId.getValue(r.task.id).rolloverEvents(r, day::startOf) })
+                // Журнал: событие на каждую ночь и на каждый повтор, закрытый следующим. События детерминированы (ключ — запись,
+                // тип, день и момент границы), поэтому уже записанные не вставляются вторично: иначе возврат задачи
+                // на прошедший день (редактор, «На дату» в разборе) считал бы те же ночи ещё раз — и в «Итогах» перенос удваивался.
+                val events = results.flatMap { r -> byId.getValue(r.task.id).rolloverEvents(r, day::startOf) }
+                val ids = results.map { it.task.id }
+                val known = HashSet<String>()
+                val since = today - Rollover.MAX_BACKFILL_NIGHTS - 1
+                for (chunk in ids.chunked(500)) journal.rolloverEventsOf(chunk, since).forEach { known += MdFiles.journalKey(it.entryId, it.event, it.day, it.at) }
+                val fresh = events.filter { known.add(MdFiles.journalKey(it.entryId, it.event, it.day, it.at)) }
+                if (fresh.isNotEmpty()) journal.insertAll(fresh)
             }
             // Галочки, унесённые на новый повтор прежними версиями, снимаются тем же расчётом — без правки времени.
             val settled = entries.openWithoutCompletedBody().mapNotNull { e -> e.withoutLeftoverChecks().takeIf { it != e } }
             if (settled.isNotEmpty()) entries.upsertAll(settled)
-            val s = settings()
             val changed = results.isNotEmpty() || settled.isNotEmpty() || revived.isNotEmpty()
-            settingsDao.put(s.copy(lastRolloverDay = today, lastChangedAt = if (changed) at else s.lastChangedAt))
+            // Строку настроек пишет только реальное изменение или смена дня: запись в таблицу перезапускает поток настроек,
+            // а по нему — весь расчёт экрана. Перенос запускается после каждой правки и каждой отрисовки виджета.
+            val s = settings()
+            if (changed || s.lastRolloverDay != today) {
+                settingsDao.put(s.copy(lastRolloverDay = today, lastChangedAt = if (changed) at else s.lastChangedAt))
+            }
             results.size + settled.size + revived.size
         }
         if (moved > 0) onChanged?.invoke()
@@ -190,13 +207,19 @@ class PinRepository(
     /** Правка из редактора: смена дня или правила повтора — новый план (правило общее, [TaskEdits.update]). */
     suspend fun update(id: String, draft: TaskDraft) {
         val today = logicalDay().today()
+        var changed = false
         db.withTransaction {
             val old = entries.get(id) ?: return@withTransaction
             val at = now()
-            apply(TaskEdits.update(old, draft, today, at))
-            touch(at)
+            val c = TaskEdits.update(old, draft, today, at)
+            // Сохранение без изменений: ни записи, ни отметки времени, ни пересборки экрана и файла.
+            if (!c.isEmpty) {
+                apply(c)
+                touch(at)
+                changed = true
+            }
         }
-        rollover()
+        if (changed) rollover()
         onChanged?.invoke()
     }
 
@@ -217,11 +240,10 @@ class PinRepository(
     suspend fun setDone(id: String, done: Boolean) {
         val changed = db.withTransaction {
             val old = entries.get(id) ?: return@withTransaction false
-            val at = now()
-            val day = logicalDay().dayOf(at)
-            // Последнее выполнение из журнала нужно только для снятия отметки.
-            val last = if (done) null else journal.lastDone(id)
-            val c = TaskEdits.setDone(old, done, day, at, last) ?: return@withTransaction false
+            val day = logicalDay().today()
+            val at = markAt(id, day)
+            // Последнее выполнение из журнала: для снятия отметки и для защиты от двойного нажатия ([TaskEdits.isDoubleDone]).
+            val c = TaskEdits.setDone(old, done, day, at, journal.lastDone(id)) ?: return@withTransaction false
             apply(c)
             touch(at)
             true
@@ -230,6 +252,51 @@ class PinRepository(
             rollover()
             onChanged?.invoke()
         }
+    }
+
+    /**
+     * Черновик редактора и отметка «выполнено» — одной транзакцией: у периодической задачи в `completedBody` уходит уже
+     * поправленное описание, и подписчики не видят состояния «правка записана, отметки ещё нет».
+     */
+    suspend fun saveAndToggle(id: String, draft: TaskDraft?, done: Boolean) {
+        val changed = db.withTransaction {
+            val at = now()
+            var any = false
+            if (draft != null) {
+                val old = entries.get(id) ?: return@withTransaction false
+                val c = TaskEdits.update(old, draft, logicalDay().today(), at)
+                if (!c.isEmpty) {
+                    apply(c)
+                    touch(at)
+                    any = true
+                }
+            }
+            val current = entries.get(id) ?: return@withTransaction any
+            val day = logicalDay().today()
+            val mark = markAt(id, day)
+            val c = TaskEdits.setDone(current, done, day, mark, journal.lastDone(id))
+            if (c != null) {
+                apply(c)
+                touch(mark)
+                any = true
+            }
+            any
+        }
+        if (changed) {
+            rollover()
+            onChanged?.invoke()
+        }
+    }
+
+    /**
+     * Момент новой отметки. В файлах время — с точностью до секунды, и отметка, поставленная в ту же секунду, что снятие
+     * предыдущей (отметить → снять → отметить за одну секунду), получала ключ «надгробия» — и при следующем импорте
+     * удалялась как снятая. Такая отметка сдвигается на следующую секунду.
+     */
+    private suspend fun markAt(entryId: String, day: Long): Long {
+        val at = now()
+        val sameSecond = journal.tombstonesOf(entryId, day).any { it.at / 1000 == at / 1000 }
+        return if (sameSecond) (at / 1000 + 1) * 1000 else at
     }
 
     suspend fun setDayBoundary(minutes: Int) =
@@ -453,37 +520,67 @@ class PinRepository(
     /** Файл вложения на диске (может не существовать, если ещё не пришёл с другого телефона). */
     fun attachmentFile(a: com.sonnik.pin.engine.Attachment): java.io.File? = attachmentsDir?.let { java.io.File(it, "${a.id}/${a.name}") }
 
-    /** Приложить файл к записи. Больше [com.sonnik.pin.engine.Attachments.MAX_BYTES] — ошибка. Файл пишет не поток интерфейса. */
+    /**
+     * Файлы вложений — по одному: добавить, убрать, почистить и записать пришедшее не мешают друг другу. Без него чистка
+     * (её запускает синхронизация) могла удалить папку только что добавленного файла — в момент, когда он уже записан, а записи о нём ещё нет.
+     */
+    private val attachmentMutex = Mutex()
+
+    /**
+     * Приложить файл к записи. Больше [com.sonnik.pin.engine.Attachments.MAX_BYTES] — ошибка. Файл пишет не поток интерфейса.
+     * Запись читается уже после записи файла и в транзакции: за эти секунды задачу могли изменить, удалить или перенести
+     * на другом устройстве — правка накладывается на свежую запись, а не на устаревшую копию, прочитанную до записи файла.
+     */
     suspend fun addAttachment(entryId: String, name: String, bytes: ByteArray): com.sonnik.pin.engine.Attachment = withContext(Dispatchers.IO) {
-        val used = attachmentsBytes()
-        val at = now()
-        val old = entries.get(entryId) ?: error("запись не найдена")
-        val (c, a) = RecordEdits.addAttachment(old, name, bytes.size, used, UUID.randomUUID().toString().take(8), at)
-        // Файл — первым: запись в базе не должна ссылаться на то, чего нет на диске.
-        attachmentFile(a)?.let { f ->
-            f.parentFile?.mkdirs()
-            f.writeBytes(bytes)
+        attachmentMutex.withLock {
+            require(bytes.size <= com.sonnik.pin.engine.Attachments.MAX_BYTES) { "файл больше 10 МБ" }
+            val id = UUID.randomUUID().toString().take(8)
+            val a = com.sonnik.pin.engine.Attachment(id, com.sonnik.pin.engine.Attachments.safeName(name))
+            // Файл — первым и под временным именем: запись в базе не должна ссылаться на то, чего нет на диске,
+            // а недобавленное (лимит, удалённая задача) не должно оставаться на диске.
+            val target = attachmentFile(a)
+            val tmp = target?.let { java.io.File(it.parentFile, it.name + ".part") }
+            try {
+                target?.parentFile?.mkdirs()
+                tmp?.writeBytes(bytes)
+                db.withTransaction {
+                    val at = now()
+                    val old = entries.get(entryId) ?: error("запись не найдена")
+                    // Лимит считается здесь же, под взаимным исключением: два одновременных вложения не проходят его оба.
+                    apply(RecordEdits.addAttachment(old, name, bytes.size, attachmentsBytes(), id, at).first)
+                    touch(at)
+                }
+            } catch (e: Throwable) {
+                tmp?.delete()
+                throw e
+            }
+            if (tmp != null && target != null && !tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
+            onChanged?.invoke()
+            a
         }
-        db.withTransaction {
-            apply(c)
-            touch(at)
-        }
-        onChanged?.invoke()
-        a
     }
 
     suspend fun removeAttachment(entryId: String, attachmentId: String) {
         withContext(Dispatchers.IO) {
-            val old = entries.get(entryId) ?: return@withContext
-            val at = now()
-            val (c, gone) = RecordEdits.removeAttachment(old, attachmentId, at)
-            if (gone == null) return@withContext
-            db.withTransaction {
-                apply(c)
-                touch(at)
+            attachmentMutex.withLock {
+                var gone: com.sonnik.pin.engine.Attachment? = null
+                db.withTransaction {
+                    val old = entries.get(entryId) ?: return@withTransaction
+                    val at = now()
+                    val (c, g) = RecordEdits.removeAttachment(old, attachmentId, at)
+                    gone = g
+                    if (g != null) {
+                        apply(c)
+                        touch(at)
+                    }
+                }
+                val g = gone ?: return@withLock
+                attachmentFile(g)?.parentFile?.deleteRecursively()
+                onChanged?.invoke()
             }
-            attachmentFile(gone)?.parentFile?.deleteRecursively()
-            onChanged?.invoke()
         }
     }
 
@@ -508,18 +605,27 @@ class PinRepository(
         if (f.isFile && f.length() > 0) return false
         f.parentFile?.mkdirs()
         val tmp = java.io.File(f.parentFile, f.name + ".part")
-        tmp.outputStream().use { input.copyTo(it) }
+        try {
+            // Сначала под временным именем: оборванное или слишком большое (Archive бросит за пределом) не останется на диске половиной.
+            tmp.outputStream().use { input.copyTo(it) }
+        } catch (e: Throwable) {
+            tmp.delete()
+            throw e
+        }
         if (!tmp.renameTo(f)) { tmp.copyTo(f, overwrite = true); tmp.delete() }
         return true
     }
 
     /** Убрать файлы вложений, которых нет ни у одной записи (сняли на другом устройстве). Возвращает, сколько убрано. */
-    suspend fun pruneAttachments(): Int {
-        val dir = attachmentsDir ?: return 0
-        val wanted = entries.all().flatMap { com.sonnik.pin.engine.Attachments.parse(it.attachments) }.mapTo(HashSet()) { it.id }
-        val stale = dir.listFiles()?.filter { it.isDirectory && it.name !in wanted }.orEmpty()
-        stale.forEach { it.deleteRecursively() }
-        return stale.size
+    suspend fun pruneAttachments(): Int = withContext(Dispatchers.IO) {
+        attachmentMutex.withLock {
+            val dir = attachmentsDir ?: return@withLock 0
+            val wanted = entries.all().flatMap { com.sonnik.pin.engine.Attachments.parse(it.attachments) }.mapTo(HashSet()) { it.id }
+            // Папка, где ещё пишется файл (остался «.part»), не трогается: записи о вложении пока нет — оно в пути.
+            val stale = dir.listFiles()?.filter { it.isDirectory && it.name !in wanted && it.listFiles()?.none { f -> f.name.endsWith(".part") } != false }.orEmpty()
+            stale.forEach { it.deleteRecursively() }
+            stale.size
+        }
     }
 
     /** Записать пришедшие вложения, которых ещё нет на этом телефоне. Возвращает, сколько записано. */
@@ -538,11 +644,17 @@ class PinRepository(
     }
 
     /** Описание задачи целиком — отметка подпунктов прямо из списка. */
-    suspend fun setBody(entryId: String, body: String) {
+    suspend fun setBody(entryId: String, body: String) = setBody(entryId) { body }
+
+    /**
+     * Описание задачи — правка поверх свежей записи: [change] применяется в транзакции к описанию из базы.
+     * Так два быстрых тапа по разным пунктам не затирают друг друга: второй не считается от устаревшего снимка экрана.
+     */
+    suspend fun setBody(entryId: String, change: (oldBody: String) -> String) {
         db.withTransaction {
             val old = entries.get(entryId) ?: return@withTransaction
             val at = now()
-            val c = TaskEdits.setBody(old, body, at) ?: return@withTransaction
+            val c = TaskEdits.setBody(old, change(old.body), at) ?: return@withTransaction
             apply(c)
             touch(at)
         }
@@ -673,17 +785,40 @@ class PinRepository(
 
     /** Отметить привычку за [day], если ещё не отмечена (кнопка в уведомлении). */
     suspend fun markHabit(id: String, day: Long) {
-        if (journal.habitDoneOn(id, day) == null) toggleHabit(id, day)
+        if (journal.habitDoneOn(id, day) == null) setHabit(id, day, true)
     }
 
-    /** Отметить привычку за [day] или снять отметку. Будущие дни не отмечаются. */
+    /** Последнее переключение отметки по (привычка, день) → момент: тапы по одному кружку подряд — одно нажатие. */
+    private val habitTaps = HashMap<Pair<String, Long>, Long>()
+
+    /**
+     * Отметить привычку за [day] или снять отметку. Будущие дни не отмечаются. Двойной тап по кружку — одно нажатие:
+     * второе переключение того же дня раньше [RecordEdits.HABIT_TAP_GUARD_MS] после первого игнорируется, только что
+     * поставленная отметка не снимается тут же. Явное состояние — [setHabit] (уведомление, виджет): там переключать нечего.
+     */
     suspend fun toggleHabit(id: String, day: Long) {
+        val key = id to day
+        val at = now()
+        synchronized(habitTaps) {
+            val last = habitTaps[key]
+            if (last != null && RecordEdits.isDoubleHabitTap(last, at)) return
+            habitTaps[key] = at
+            if (habitTaps.size > 256) habitTaps.entries.removeAll { at - it.value > RecordEdits.HABIT_TAP_GUARD_MS }
+        }
+        setHabit(id, day, journal.habitDoneOn(id, day) == null)
+    }
+
+    /**
+     * Поставить отметку привычки за [day] в состояние [done] (не переключать): два быстрых тапа по одному кружку
+     * оставляют отметку «поставлена», а не «поставлена и снята». Будущие дни не отмечаются.
+     */
+    suspend fun setHabit(id: String, day: Long, done: Boolean) {
         val today = logicalDay().today()
         if (day > today) return
-        val at = now()
+        val at = markAt(id, day)
         db.withTransaction {
             val habit = entries.get(id) ?: return@withTransaction
-            val c = RecordEdits.toggleHabit(habit, day, today, journal.habitDoneOn(id, day), at) ?: return@withTransaction
+            val c = RecordEdits.setHabit(habit, day, today, done, journal.habitDoneOn(id, day), at) ?: return@withTransaction
             apply(c)
             touch(at)
         }
@@ -714,16 +849,22 @@ class PinRepository(
 
     /**
      * Задача остаётся на [day] осознанно: новый план — исходный день = [day], счётчик переносов обнуляется
-     * (история переносов остаётся в журнале). У периодической день повтора не меняется.
+     * (история переносов остаётся в журнале). У периодической день повтора не меняется. План дню не подлежит
+     * (свайп «на завтра» по плану в списке квадранта): для него ничего не происходит.
      */
     suspend fun reschedule(id: String, day: Long) {
+        var changed = false
         db.withTransaction {
             val old = entries.get(id) ?: return@withTransaction
             val at = now()
-            apply(TaskEdits.reschedule(old, day, at))
-            touch(at)
+            val c = TaskEdits.reschedule(old, day, at)
+            if (!c.isEmpty) {
+                apply(c)
+                touch(at)
+                changed = true
+            }
         }
-        rollover()
+        if (changed) rollover()
         onChanged?.invoke()
     }
 
@@ -831,7 +972,11 @@ class PinRepository(
 
     // ---------- Файлы .md: экспорт, импорт (0.4), синхронизация (0.6) ----------
 
-    data class ImportReport(val added: Int, val updated: Int, val unchanged: Int, val journal: Int, val skipped: List<String>) {
+    data class ImportReport(
+        val added: Int, val updated: Int, val unchanged: Int, val journal: Int, val skipped: List<String>,
+        /** Записи, которые в файле те же, что в базе, только с другим временем изменения (та же секунда иначе записана): приняты из файла без счёта. */
+        val sameContent: Int = 0,
+    ) {
         fun describe(): String = buildString {
             append("Новых записей: $added, обновлено: $updated, без изменений: $unchanged")
             if (journal > 0) append(", событий журнала: $journal")
@@ -860,14 +1005,40 @@ class PinRepository(
         data + "|" + clock().zone.id
     }
 
+    /** Одним снимком: за чтением четырёх таблиц запись не должна поменяться между ними — иначе файл вышел бы половиной от одной правки. */
     suspend fun exportFiles(includeDeleted: Boolean = false): List<MdFiles.File> {
         val zone = clock().zone
-        return MdFiles.export(entries.allWithDeleted(), peopleDao.allWithDeleted(), journal.all(), zone, includeDeleted, listDao.allWithDeleted())
+        var out: List<MdFiles.File> = emptyList()
+        db.withTransaction {
+            out = MdFiles.export(entries.allWithDeleted(), peopleDao.allWithDeleted(), journal.all(), zone, includeDeleted, listDao.allWithDeleted())
+        }
+        return out
     }
+
+    /** Кого больше нет: удалённые списки и люди — их id не должны оставаться на живых записях. */
+    private suspend fun deadReferences(): Pair<Set<String>, Set<String>> =
+        listDao.allWithDeleted().filter { it.deleted }.mapTo(HashSet()) { it.id } to
+            peopleDao.allWithDeleted().filter { it.deleted }.mapTo(HashSet()) { it.id }
+
+    /** Следствие удалений — без правки времени записи: удалённого списка и удалённого человека на живой записи не остаётся, даже если сама запись новее (правилась на устройстве, которое удаления ещё не видело). */
+    private fun detachDead(all: List<EntryEntity>, deadLists: Set<String>, deadPeople: Set<String>): List<EntryEntity> =
+        if (deadLists.isEmpty() && deadPeople.isEmpty()) emptyList() else all.mapNotNull { e ->
+            if (e.deleted) return@mapNotNull null
+            val listGone = e.listId != null && e.listId in deadLists
+            val peopleGone = e.personIdList.any { it in deadPeople }
+            if (!listGone && !peopleGone) return@mapNotNull null
+            val noList = if (listGone) e.copy(listId = null) else e
+            if (peopleGone) noList.withResponsible(noList.personIdList - deadPeople) else noList
+        }
 
     /**
      * Слияние файлов с базой: запись побеждает, если её `updated` новее; события журнала добавляются без дублей.
      * Люди читаются первыми, чтобы ссылки `person: [[Имя]]` нашлись.
+     *
+     * Время в файле — с точностью до секунды, и одна секунда считается «одновременно»: правки с разных устройств
+     * (или правка файла руками) в одну секунду иначе оставались бы неразрешёнными — каждое устройство держало бы своё
+     * и переписывало общий файл без конца. При равенстве решает содержимое: то же самое — «без изменений», другое —
+     * принимается из файла. Так все устройства сходятся к одной версии.
      */
     suspend fun importFiles(files: List<Pair<String, String>>): ImportReport {
         val zone = clock().zone
@@ -875,8 +1046,11 @@ class PinRepository(
         var added = 0
         var updated = 0
         var unchanged = 0
+        var same = 0
         var journalAdded = 0
+        var detached = 0
         val skipped = ArrayList<String>()
+        fun sec(ms: Long) = ms / 1000
         db.withTransaction {
             val docs = files.map { (path, text) -> Triple(path, text, runCatching { MdDoc.parse(text) }.getOrNull()) }
             val people = peopleDao.allWithDeleted().associateBy { it.id }.toMutableMap()
@@ -887,7 +1061,8 @@ class PinRepository(
                 if (incoming == null) { skipped += path; continue }
                 when {
                     existing == null -> { peopleDao.upsert(incoming); added++ }
-                    incoming.updatedAt > existing.updatedAt -> { peopleDao.upsert(incoming); updated++ }
+                    sec(incoming.updatedAt) > sec(existing.updatedAt) -> { peopleDao.upsert(incoming); updated++ }
+                    sec(incoming.updatedAt) == sec(existing.updatedAt) && incoming != existing -> { peopleDao.upsert(incoming); updated++ }
                     else -> unchanged++
                 }
                 people[incoming.id] = incoming
@@ -900,7 +1075,8 @@ class PinRepository(
                 if (incoming == null) { skipped += path; continue }
                 when {
                     existing == null -> { listDao.upsert(incoming); added++ }
-                    incoming.updatedAt > existing.updatedAt -> { listDao.upsert(incoming); updated++ }
+                    sec(incoming.updatedAt) > sec(existing.updatedAt) -> { listDao.upsert(incoming); updated++ }
+                    sec(incoming.updatedAt) == sec(existing.updatedAt) && incoming != existing -> { listDao.upsert(incoming); updated++ }
                     else -> unchanged++
                 }
                 lists[incoming.id] = incoming
@@ -924,16 +1100,26 @@ class PinRepository(
                 if (MdFiles.isJournal(path, doc)) continue
                 if (path.startsWith(".pin/")) continue
                 val existing = doc.string("id")?.let { byId[it] }
-                // Файл не новее записи — разбирать его целиком незачем (так и было бы «без изменений»).
+                // Файл старше записи — разбирать его целиком незачем (так и было бы «без изменений»).
                 val fileUpdated = if (existing != null) doc.instant("updated", zone) else null
-                if (existing != null && fileUpdated != null && fileUpdated <= existing.updatedAt) { unchanged++; continue }
+                if (existing != null && fileUpdated != null && sec(fileUpdated) < sec(existing.updatedAt)) { unchanged++; continue }
+                val tie = existing != null && fileUpdated != null && sec(fileUpdated) == sec(existing.updatedAt)
                 val incoming = MdFiles.docToEntry(doc, existing, peopleList, zone, at, listList)
                 if (incoming == null) { skipped += path; continue }
                 when {
                     existing == null -> { entries.upsert(incoming); byId[incoming.id] = incoming; added++ }
-                    incoming.updatedAt > existing.updatedAt -> { entries.upsert(incoming); byId[incoming.id] = incoming; updated++ }
+                    tie && sameContent(incoming, existing) -> same++
+                    incoming.updatedAt > existing.updatedAt || tie -> { entries.upsert(incoming); byId[incoming.id] = incoming; updated++ }
                     else -> unchanged++
                 }
+            }
+            // У удалённых списков и людей записей не остаётся — даже у записей новее удаления (правка с устройства, которое его ещё не видело).
+            val (deadLists, deadPeople) = deadReferences()
+            val freed = detachDead(byId.values.toList(), deadLists, deadPeople)
+            if (freed.isNotEmpty()) {
+                entries.upsertAll(freed)
+                freed.forEach { byId[it.id] = it }
+                detached = freed.size
             }
             val fresh = incomingRows.filter { e ->
                 val key = MdFiles.journalKey(e.entryId, e.event, e.day, e.at)
@@ -941,15 +1127,19 @@ class PinRepository(
             }
             journal.insertAll(fresh)
             journalAdded += fresh.size
-            if (added + updated + journalAdded > 0) touch(at)
+            if (added + updated + journalAdded + detached > 0) touch(at)
         }
         // Ничего нового — без уведомления об изменении (иначе синхронизация с файлом зациклится).
-        if (added + updated + journalAdded > 0) {
+        if (added + updated + journalAdded + detached > 0) {
             rollover()
             onChanged?.invoke()
         }
-        return ImportReport(added, updated, unchanged, journalAdded, skipped)
+        return ImportReport(added, updated, unchanged, journalAdded, skipped, same)
     }
+
+    /** Одна и та же запись из файла и из базы: поля, которые хранит файл, равны (время создания и правки — не в счёт: в файле оно с точностью до секунды). */
+    private fun sameContent(a: EntryEntity, b: EntryEntity): Boolean =
+        a.copy(createdAt = 0, updatedAt = 0, snoozeUntil = null) == b.copy(createdAt = 0, updatedAt = 0, snoozeUntil = null)
 
     companion object {
         fun JournalEntity.toStatEvent() = StatEvent(
@@ -975,7 +1165,7 @@ class PinRepository(
             }
             val byId = occasionEntries.associateBy { it.id }
             val gifts = all.filter { !it.deleted && it.entryType == EntryType.GIFT }
-                .map { GiftInfo(it.id, it.occasionId, it.personId, GiftStatus.parse(it.giftStatus)) }
+                .map { GiftInfo(it.id, it.occasionId, it.personId, GiftStatus.parse(it.giftStatus), it.updatedAt) }
             val notices = Occasions.notices(occasions, { Occasions.parseRemindDays(byId[it.entryId]?.remindDays) }, gifts, today)
             return holidaysToday to notices
         }

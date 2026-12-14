@@ -28,12 +28,22 @@ class LogicalDay(
     /** Логический день момента [epochMillis]. */
     fun dayOf(epochMillis: Long): Long = dayOf(epochMillis, zone, boundaryMinutes)
 
-    /** Момент начала логического дня [day] (в epoch millis). */
+    /**
+     * Момент начала логического дня [day] (в epoch millis) — граница по часам. Не «полночь плюс минуты»: осенней ночью
+     * перевода часов полночь плюс четыре часа попадает на час раньше — на второй проход трёх часов.
+     */
     fun startOf(day: Long): Long =
-        LocalDate.ofEpochDay(day).atStartOfDay(zone).plusMinutes(boundaryMinutes.toLong()).toInstant().toEpochMilli()
+        LocalDate.ofEpochDay(day).atTime(boundaryMinutes / 60, boundaryMinutes % 60).atZone(zone).toInstant().toEpochMilli()
 
-    /** Момент начала следующего логического дня — когда произойдёт следующий перенос. */
-    fun nextBoundary(): Long = startOf(today() + 1)
+    /**
+     * Момент начала следующего логического дня — когда произойдёт следующий перенос. Всегда в будущем: будильник на прошедшее
+     * время срабатывает тут же, и получался бы круг — транзакция, чтение, запись настроек, виджеты — каждую секунду.
+     */
+    fun nextBoundary(): Long {
+        val at = startOf(today() + 1)
+        val now = clock.millis()
+        return if (at > now) at else now + 60_000
+    }
 
     companion object {
         const val DEFAULT_BOUNDARY_MINUTES = 4 * 60

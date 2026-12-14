@@ -1,6 +1,7 @@
 package com.sonnik.pin.data
 
 import com.sonnik.pin.engine.Attachment
+import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RepeatRule
@@ -13,6 +14,23 @@ import org.junit.Test
 class PrintoutTest {
     /** Понедельник, 7 декабря 2026. */
     private val today = LocalDate.of(2026, 12, 7).toEpochDay()
+
+    @Test
+    fun `лист человека — задача с полностью отмеченным списком печатается сама квадратом`() {
+        val anna = PersonEntity("p", "Аня", "WIFE", createdAt = 1, updatedAt = 1)
+        fun task(id: String, body: String) = EntryEntity(id = id, type = EntryType.ONE_TIME.name, title = id, body = body, dueDay = today, createdAt = 1, updatedAt = 1)
+        val sheet = Printout.forPerson(
+            anna,
+            listOf(
+                Assignments.Item(task("Ремонт", "- [x] всё сделано"), owner = true, items = emptyList()),
+                Assignments.Item(task("Отчёт", "- [ ] сводка"), owner = true, items = emptyList()),
+            ),
+            today,
+        )
+        // «Ремонт»: всё отмечено — сама квадратом, иначе на листе один заголовок без квадрата. «Отчёт» — своими пунктами.
+        val squares = sheet.blocks.filterIsInstance<Markdown.Block.Task>()
+        assertEquals(listOf("Ремонт", "сводка"), squares.map { (it.inlines.first() as Markdown.Inline.Plain).text })
+    }
 
     @Test
     fun `лист простой задачи`() {

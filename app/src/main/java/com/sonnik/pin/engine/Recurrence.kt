@@ -120,12 +120,15 @@ sealed interface RepeatRule {
             is EveryNDays -> if (rule.n == 1) "daily" else "every ${rule.n} days"
             is Weekly -> "weekly " + DAY_CODES.filter { it.first in rule.days }.joinToString(",") { it.second }
             is Monthly -> "monthly " + (rule.dayOfMonth?.toString() ?: "last")
-            is Yearly -> "yearly %02d-%02d".format(rule.month, rule.day)
+            // Цифры всегда латинские: правило пишется в файл и читается на другом устройстве, а `format` без локали берёт локаль системы.
+            is Yearly -> String.format(java.util.Locale.ROOT, "yearly %02d-%02d", rule.month, rule.day)
         }
+
+        private val SPACES = Regex("\\s+")
 
         /** Разбор строки правила; null — правило не распознано (такую запись читаем как одноразовую). */
         fun parse(text: String?): RepeatRule? {
-            val parts = text?.trim()?.lowercase()?.split(Regex("\\s+"))?.filter { it.isNotEmpty() } ?: return null
+            val parts = text?.trim()?.lowercase()?.split(SPACES)?.filter { it.isNotEmpty() } ?: return null
             if (parts.isEmpty()) return null
             return runCatching {
                 when (parts[0]) {

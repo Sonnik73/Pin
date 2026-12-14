@@ -143,7 +143,9 @@ object Stats {
             missed = days.sumOf { it.missed },
             currentStreak = current,
             bestStreak = best,
-            byKind = done.groupingBy { it.kind }.eachCount().toList().sortedByDescending { it.second },
+            // При равных числах порядок устойчив — по имени типа, а не по тому, чьё первое событие раньше попалось.
+            byKind = done.groupingBy { it.kind }.eachCount().toList()
+                .sortedWith(compareByDescending<Pair<EntryType, Int>> { it.second }.thenBy { it.first }),
             byTag = done.flatMap { e -> tagsOf(e.entryId).ifEmpty { listOf("") }.map { it } }
                 .groupingBy { it }.eachCount().toList()
                 .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first }),

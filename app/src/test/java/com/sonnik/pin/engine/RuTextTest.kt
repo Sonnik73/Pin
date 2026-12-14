@@ -49,4 +49,16 @@ class RuTextTest {
         assertEquals("05.03.1996", RuText.formatDayMonth(5, 3, 1996))
         assertEquals("5 марта", RuText.dayMonth(5, 3))
     }
+
+    @Test
+    fun `обрезка не режет суррогатную пару`() {
+        // Эмодзи — два знака UTF-16: обрезка ровно между ними оставляла одинокий старший суррогат, в файле — «?».
+        val emoji = "😀"
+        assertEquals(2, emoji.length)
+        assertEquals("ab", RuText.cut("ab$emoji", 3))
+        assertEquals("ab$emoji", RuText.cut("ab${emoji}c", 4))
+        assertEquals("ab$emoji", RuText.cut("ab$emoji", 10))
+        assertEquals("", RuText.cut("abc", 0))
+        assertEquals("", RuText.cut(emoji, 1))
+    }
 }

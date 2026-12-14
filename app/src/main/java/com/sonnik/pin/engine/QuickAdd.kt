@@ -45,6 +45,22 @@ object QuickAdd {
 
     private fun rx(p: String) = Regex(p, setOf(RegexOption.IGNORE_CASE))
 
+    private val TAG = Regex("""(?<=\s)#([\p{L}\d_-]+)""")
+    private val LIST = Regex("""(?<=\s)@([\p{L}\d_-]+)""")
+    private val IMPORTANT = Regex("""(?<=\s)!{1,3}(?=\s)""")
+    private val SPACES = Regex("""\s+""")
+    private val MONTH_STARTS = MONTHS.map { Regex("^(?:$it)") }
+
+    /** Дата с месяцем словом: «12 ноября», «1 янв 2027». */
+    private val MONTH_ALTERNATIVES = MONTHS.joinToString("|") { "(?:$it)[\\p{L}]*" }
+
+    /**
+     * Слова после «в N», из-за которых N — не время: «в 2 экземплярах», «в два раза», «в 3 слоя», «в 5 месяцев».
+     * «час» сюда не входит: «в 2 часа» — время.
+     */
+    private val NOT_TIME = MONTHS.joinToString("|") { "(?:$it)" } +
+        "|дн|день|недел|раз|сло|экземпляр|месяц|мес|год|человек|людей|штук|шт|литр|кг|км|см|мм|мин|страниц|стр|руб|процент|%"
+
     fun parse(input: String, today: Long): QuickDraft {
         var text = " " + input.trim() + " "
         val recognized = ArrayList<String>()
@@ -61,50 +77,67 @@ object QuickAdd {
             }
         }
 
-        // Теги и важность.
+        // Теги и важность. Теги собираются за один проход, и строка перечитывается один раз: вырезание по одному писало
+        // её заново на каждый тег — тысяча тегов шла квадратично.
+        val cuts = ArrayList<IntRange>()
+        var from = 0
         while (true) {
-            val m = Regex("""(?<=\s)#([\p{L}\d_-]+)""").find(text) ?: break
+            val m = TAG.find(text, from) ?: break
+            var end = m.range.last + 1
             tags += m.groupValues[1].lowercase()
-            text = text.removeRange(m.range)
+            // «#а#б»: когда «#а» вырезан, перед «#б» уже пробел — вырезается и он, как было и раньше.
+            while (end + 1 < text.length && text[end] == '#') {
+                val word = tagEnd(text, end + 1)
+                if (word == end + 1) break
+                tags += text.substring(end + 1, word).lowercase()
+                end = word
+            }
+            cuts += m.range.first until end
+            from = end
+        }
+        if (cuts.isNotEmpty()) {
+            val kept = StringBuilder(text.length)
+            var at = 0
+            for (r in cuts) {
+                kept.append(text, at, r.first)
+                at = r.last + 1
+            }
+            kept.append(text, at, text.length)
+            text = kept.toString()
         }
         var list: String? = null
-        Regex("""(?<=\s)@([\p{L}\d_-]+)""").find(text)?.let {
+        LIST.find(text)?.let {
             list = it.groupValues[1]
             text = text.removeRange(it.range)
         }
-        Regex("""(?<=\s)!{1,3}(?=\s)""").find(text)?.let {
+        IMPORTANT.find(text)?.let {
             priority = Priority.HIGH
             text = text.removeRange(it.range)
         }
 
         val todayDate = LocalDate.ofEpochDay(today)
 
-        // Дата с месяцем словом: «12 ноября», «1 янв 2027».
-        val monthAlternatives = MONTHS.joinToString("|") { "(?:$it)[\\p{L}]*" }
-        take(rx("""$L$PREP(\d{1,2})\s+($monthAlternatives)(?:\s+(\d{4}))?$R""")) { m ->
+        take(DAY_MONTH) { m ->
             val d = m.groupValues[1].toInt()
             val word = m.groupValues[2].lowercase()
-            val month = MONTHS.indexOfFirst { Regex("^(?:$it)").containsMatchIn(word) } + 1
+            val month = MONTH_STARTS.indexOfFirst { it.containsMatchIn(word) } + 1
             val year = m.groupValues[3].toIntOrNull()
             resolveDate(d, month, year, todayDate)?.also { day = it } != null
         }
-        // Дата цифрами: «12.11», «12.11.2027».
+        // Дата цифрами: «12.11», «12.11.2027». «1.5 кг», «2.5 литра» — не дата: «цифра.цифра» без года — дробь.
         if (day == null) {
-            take(rx("""$L$PREP(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?$R""")) { m ->
-                resolveDate(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toIntOrNull(), todayDate)?.also { day = it } != null
+            take(DOTS_DATE) { m ->
+                val d = m.groupValues[1]
+                val mo = m.groupValues[2]
+                val fraction = m.groupValues[3].isEmpty() && d.length == 1 && mo.length == 1
+                !fraction && resolveDate(d.toInt(), mo.toInt(), m.groupValues[3].toIntOrNull(), todayDate)?.also { day = it } != null
             }
         }
+        if (day == null) take(AFTER_TOMORROW) { day = today + 2; true }
+        if (day == null) take(TOMORROW) { day = today + 1; true }
+        if (day == null) take(TODAY_WORD) { day = today; true }
         if (day == null) {
-            take(rx("""$L${PREP}послезавтра$R""")) { day = today + 2; true }
-        }
-        if (day == null) {
-            take(rx("""$L${PREP}завтра$R""")) { day = today + 1; true }
-        }
-        if (day == null) {
-            take(rx("""$L${PREP}сегодня$R""")) { day = today; true }
-        }
-        if (day == null) {
-            take(rx("""${L}через\s+(\d{1,3})\s+(дн[яей]|день|недел[юиь]|месяц[аев]*)$R""")) { m ->
+            take(IN_N_UNITS) { m ->
                 val n = m.groupValues[1].toLong()
                 val unit = m.groupValues[2].lowercase()
                 day = when {
@@ -116,46 +149,48 @@ object QuickAdd {
             }
         }
         if (day == null) {
-            take(rx("""${L}через\s+(неделю|месяц)$R""")) { m ->
+            take(IN_A_UNIT) { m ->
                 day = if (m.groupValues[1].lowercase() == "неделю") today + 7 else todayDate.plusMonths(1).toEpochDay()
                 true
             }
         }
         if (day == null) {
-            for ((dow, words) in WEEKDAYS) {
-                take(rx("""${L}(?:(?:в|во)\s+)?(?:$words)$R""")) { _ ->
-                    val shift = (dow.value - todayDate.dayOfWeek.value + 7) % 7
-                    day = today + shift
+            // Несколько дней недели в строке — берётся первый по положению, а не первый по списку: «в пятницу или в понедельник» — пятница.
+            val first = WEEKDAYS.map { (dow, _) -> dow to WEEKDAY_RX.getValue(dow).find(text) }
+                .filter { it.second != null }.minByOrNull { it.second!!.range.first }?.first
+            if (first != null) {
+                take(WEEKDAY_RX.getValue(first)) { _ ->
+                    day = today + (first.value - todayDate.dayOfWeek.value + 7) % 7
                     true
                 }
-                if (day != null) break
             }
         }
 
         // Время: «в 18:30», «в 9», «18:30», а также словами — «в шесть вечера», «в полдень», «6 утра».
-        take(rx("""${L}в\s+полдень$R""")) { time = 12 * 60; true }
-        if (time == null) take(rx("""${L}в\s+полночь$R""")) { time = 0; true }
+        take(NOON) { time = 12 * 60; true }
+        if (time == null) take(MIDNIGHT) { time = 0; true }
         if (time == null) {
-            take(rx("""$L(?:в\s+)?(\d{1,2})\s*(утра|дня|вечера|ночи)$R""")) { m ->
+            take(HOUR_OF_DAY) { m ->
                 dayPartTime(m.groupValues[1].toInt(), m.groupValues[2])?.also { time = it } != null
             }
         }
         if (time == null) {
-            // Час словами — только с «в», иначе «купить три банана» станет временем.
-            take(rx("""${L}в\s+($NUMWORDS)(?:\s+(утра|дня|вечера|ночи))?$R""")) { m ->
+            // Час словами — только с «в», иначе «купить три банана» станет временем. «в два раза», «в три слоя» — не время.
+            take(WORD_HOUR) { m ->
                 dayPartTime(WORD_HOURS.getValue(m.groupValues[1].lowercase()), m.groupValues[2])?.also { time = it } != null
             }
         }
         if (time == null) {
-            take(rx("""${L}в\s+(\d{1,2})(?::(\d{2}))?$R(?!\s*(?:$monthAlternatives|дн|день|недел))""")) { m ->
+            // «в 2 экземплярах», «в 5 месяцев» — не время; «в 18 позвонить» — время.
+            take(AT_HOUR) { m ->
                 parseTime(m.groupValues[1], m.groupValues[2])?.also { time = it } != null
             }
         }
         if (time == null) {
-            take(rx("""$L(\d{1,2}):(\d{2})$R""")) { m -> parseTime(m.groupValues[1], m.groupValues[2])?.also { time = it } != null }
+            take(CLOCK) { m -> parseTime(m.groupValues[1], m.groupValues[2])?.also { time = it } != null }
         }
 
-        val title = text.replace(Regex("""\s+"""), " ").trim().trim(',', '-', '—', ' ').replaceFirstChar { it.uppercase() }
+        val title = text.replace(SPACES, " ").trim().trim(',', '-', '—', ' ').replaceFirstChar { it.uppercase() }
         return QuickDraft(title, day ?: today, time, priority, tags, list, recognized)
     }
 
@@ -169,12 +204,40 @@ object QuickAdd {
     )
     private val NUMWORDS = WORD_HOURS.keys.joinToString("|") { Regex.escape(it) }
 
-    /** Час с частью суток: «6 вечера» → 18:00, «2 ночи» → 02:00, «полдень»-стиль — без части. */
+    /** Выражения разбора собраны заранее: разбор идёт на каждое нажатие клавиши в строке быстрого добавления. */
+    private val DAY_MONTH = rx("""$L$PREP(\d{1,2})\s+($MONTH_ALTERNATIVES)(?:\s+(\d{4}))?$R""")
+    private val DOTS_DATE = rx("""$L$PREP(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?$R""")
+    private val AFTER_TOMORROW = rx("""$L${PREP}послезавтра$R""")
+    private val TOMORROW = rx("""$L${PREP}завтра$R""")
+    private val TODAY_WORD = rx("""$L${PREP}сегодня$R""")
+    private val IN_N_UNITS = rx("""${L}через\s+(\d{1,3})\s+(дн[яей]|день|недел[юиь]|месяц[аев]*)$R""")
+    private val IN_A_UNIT = rx("""${L}через\s+(неделю|месяц)$R""")
+    private val WEEKDAY_RX = WEEKDAYS.associate { (day, words) -> day to rx("""${L}(?:(?:в|во)\s+)?(?:$words)$R""") }
+    private val NOON = rx("""${L}в\s+полдень$R""")
+    private val MIDNIGHT = rx("""${L}в\s+полночь$R""")
+    private val HOUR_OF_DAY = rx("""$L(?:в\s+)?(\d{1,2})\s*(утра|дня|вечера|ночи)$R""")
+    private val WORD_HOUR = rx("""${L}в\s+($NUMWORDS)(?:\s+(утра|дня|вечера|ночи))?$R(?!\s*(?:$NOT_TIME))""")
+    private val AT_HOUR = rx("""${L}в\s+(\d{1,2})(?::(\d{2}))?$R(?!\s*(?:$NOT_TIME))""")
+    private val CLOCK = rx("""$L(\d{1,2}):(\d{2})$R""")
+    private val EXCLAIMS = Regex("!{1,3}")
+
+    /** Конец слова тега после «#» ([from] — первый знак слова): первый знак, который в тег не входит, — как у [TAG]. */
+    private fun tagEnd(text: String, from: Int): Int {
+        var i = from
+        while (i < text.length && text[i].let { it.isLetter() || it in '0'..'9' || it == '_' || it == '-' }) i++
+        return i
+    }
+
+    /** Час с частью суток: «6 вечера» → 18:00, «2 ночи» → 02:00, «12 ночи» → 00:00 (иначе «в 12» читалось как полдень). */
     private fun dayPartTime(hour: Int, part: String): Int? {
         val h = when (part.lowercase()) {
             "утра" -> hour
             "дня", "вечера" -> if (hour == 12) 12 else hour + 12
-            "ночи" -> if (hour >= 7) hour + 12 else hour
+            "ночи" -> when {
+                hour == 12 -> 0
+                hour >= 7 -> hour + 12
+                else -> hour
+            }
             else -> hour
         }
         return if (h in 0..23) h * 60 else null
@@ -186,13 +249,20 @@ object QuickAdd {
         return if (hours in 0..23 && minutes in 0..59) hours * 60 + minutes else null
     }
 
-    /** Дата без года — ближайшая с сегодняшнего (прошедшая в этом году — значит в следующем). */
+    /**
+     * Дата без года — ближайшая с сегодняшнего (прошедшая в этом году — значит в следующем). Год — в пределах [RuText.MIN_YEAR]..
+     * [RuText.MAX_YEAR], как в поле даты: опечатка в годе («1.1.1900») иначе задаёт задачу на век назад. Ищем до четырёх лет вперёд,
+     * чтобы «29 февраля», набранное за два-три года до високосного, тоже находилось.
+     */
     private fun resolveDate(d: Int, month: Int, year: Int?, today: LocalDate): Long? {
         if (month !in 1..12) return null
         fun at(y: Int) = runCatching { LocalDate.of(y, month, d) }.getOrNull()
-        if (year != null) return at(year)?.toEpochDay()
-        val thisYear = at(today.year) ?: at(today.year + 1) ?: return null
-        return (if (thisYear.isBefore(today)) at(today.year + 1) ?: at(today.year + 4) else thisYear)?.toEpochDay()
+        if (year != null) return at(year)?.takeIf { RuText.yearAllowed(year) }?.toEpochDay()
+        for (y in today.year..today.year + 4) {
+            val date = at(y) ?: continue
+            if (!date.isBefore(today)) return date.toEpochDay()
+        }
+        return null
     }
 
     /** «завтра, 18:30, важная, #дом» — что поняли из строки. */
@@ -237,9 +307,18 @@ object QuickAdd {
                 from = i + 1
             }
         }
-        draft.tags.forEach { place("#$it", QuickMarkKind.TAG) }
+        // Теги стоят в строке слева направо, как их собрал разбор: следующий ищется с конца предыдущего, а не с начала строки —
+        // иначе строка с тысячами тегов на каждое нажатие клавиши перебирается квадратично. С уже взятыми они пересечься не могут.
+        var after = 0
+        for (tag in draft.tags) {
+            val i = input.indexOf("#$tag", after, ignoreCase = true)
+            if (i < 0) continue
+            taken += i to i + tag.length + 1
+            result += QuickMark(i, i + tag.length + 1, QuickMarkKind.TAG)
+            after = i + tag.length + 1
+        }
         draft.list?.let { place("@$it", QuickMarkKind.LIST) }
-        if (draft.priority == Priority.HIGH) Regex("!{1,3}").findAll(input).firstOrNull()?.let { place(it.value, QuickMarkKind.PRIORITY) }
+        if (draft.priority == Priority.HIGH) EXCLAIMS.findAll(input).firstOrNull()?.let { place(it.value, QuickMarkKind.PRIORITY) }
         // Фразы даты и времени из recognized: «в 18», «18:30» — время, остальное — дата.
         draft.recognized.forEach { phrase -> place(phrase, if (TIME_PHRASE.matches(phrase.trim())) QuickMarkKind.TIME else QuickMarkKind.DATE) }
         return result.sortedBy { it.start }

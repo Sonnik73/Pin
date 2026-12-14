@@ -134,7 +134,9 @@ class RecordEditsTest {
             assertNull(e.personId)
             assertEquals("Отчёт", e.title)
             assertEquals("- [ ] сводка [[Аня]]", e.body)
-            assertEquals(t0 + 1, e.updatedAt)
+            // Время записи не меняется: снятие ответственного — следствие удаления, а не правка. С новым временем запись
+            // перебила бы в общем файле более позднюю правку с другого устройства, которое удаления ещё не видело.
+            assertEquals(t0, e.updatedAt)
         }
         assertEquals(TaskStatus.DONE.name, c.entries.getValue("t2").status)
         assertTrue(c.lists.isEmpty())
@@ -145,10 +147,10 @@ class RecordEditsTest {
         val anya = person("a", "Аня")
         val two = TaskEdits.create(TaskDraft("Отчёт", day = today, personIds = listOf("a", "b")), t0, "t").entries.getValue("t")
         val left = RecordEdits.deletePerson(anya, listOf(two), t0 + 1).entries.getValue("t")
-        // Остался один — снова в прежнем поле.
+        // Остался один — снова в прежнем поле; время записи — прежнее (следствие удаления, не правка).
         assertEquals("b", left.personId)
         assertNull(left.personIds)
-        assertEquals(t0 + 1, left.updatedAt)
+        assertEquals(t0, left.updatedAt)
 
         val three = two.withResponsible(listOf("a", "b", "c"))
         val rest = RecordEdits.deletePerson(anya, listOf(three), t0 + 1).entries.getValue("t")
@@ -199,7 +201,9 @@ class RecordEditsTest {
         assertEquals("Мама", c.people.getValue("a").name)
         val renamed = c.entries.getValue("t1")
         assertEquals("- [ ] Выключить автомат [[Мама]]\n- [ ] Позвонить [[Борис]]", renamed.body)
-        assertEquals(t0 + 1, renamed.updatedAt)
+        // Описание переписано, а время записи — прежнее: это следствие переименования. Иначе каждая такая запись
+        // перебивала бы в общем файле более позднюю правку с другого устройства.
+        assertEquals(t0, renamed.updatedAt)
         assertEquals("- [ ] Новый повтор", c.entries.getValue("t4").body)
         assertEquals("- [x] Прежний [[Мама]]", c.entries.getValue("t4").completedBody)
         assertFalse("запись без прежнего имени не правится", "t2" in c.entries)
@@ -332,8 +336,12 @@ class RecordEditsTest {
             assertEquals("1", e.remindDays)
             assertTrue(e.dueDay!! >= today)
             assertEquals(e.dueDay, e.originalDay!!)
-            assertEquals(t0, e.createdAt)
+            // Встроенные — «всегда были»: фиксированное древнее время, одно на всех устройствах. С временем создания
+            // у каждого устройства своё, и два телефона месяцами спорили бы, чей праздник новее.
+            assertEquals(RecordEdits.SEEDED_AT, e.createdAt)
+            assertEquals(RecordEdits.SEEDED_AT, e.updatedAt)
         }
+        assertTrue(RecordEdits.SEEDED_AT < LocalDate.of(2000, 1, 1).toEpochDay() * 86_400_000L)
     }
 
     @Test
@@ -380,7 +388,8 @@ class RecordEditsTest {
         assertEquals(t0 + 1, c.lists.getValue("l1").updatedAt)
         assertEquals(setOf("a", "b"), c.entries.keys)
         assertNull(c.entries.getValue("a").listId)
-        assertEquals(t0 + 1, c.entries.getValue("a").updatedAt)
+        // Время записи прежнее: следствие удаления, а не правка.
+        assertEquals(t0, c.entries.getValue("a").updatedAt)
         assertNull(c.entries.getValue("b").listId)
         assertTrue(c.entries.getValue("b").deleted)
         assertTrue(c.people.isEmpty())

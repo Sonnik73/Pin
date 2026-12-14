@@ -108,6 +108,10 @@ object TaskEdits {
      *
      * Правило у периодической задачи сменили, а день в поле не трогали: в поле стоял прежний день отсчёта, часто давно
      * прошедший. Новый план начинается с [today] — иначе прошедшие недели запись посчитала бы пропусками.
+     *
+     * Сохранение без изменений (черновик равен записи) возвращает пустой `Change`: время правки не двигается. Иначе на другом
+     * устройстве «позднее побеждает» отбросило бы настоящую правку, которую это устройство ещё не прочитало, — а общий файл
+     * перезаписывался бы от каждого лишнего «Сохранить».
      */
     fun update(old: EntryEntity, draft: TaskDraft, today: Long, now: Long): Change {
         val rule = draft.repeat
@@ -119,50 +123,81 @@ object TaskEdits {
         val start = if (ruleChanged && !dayChanged && old.repeatRule != null) today else draft.day
         val replanned = dayChanged || ruleChanged
         val becameRecurring = rule != null && old.entryType != EntryType.RECURRING
-        val first = rule?.let { firstOccurrence(it, start) } ?: start
+        val first = rule?.let { firstOccurrence(it, start, old, today) } ?: start
         val (person, people) = responsibleFields(draft.personIds)
-        return Change().put(
-            old.copy(
-                type = when {
-                    rule != null -> EntryType.RECURRING.name
-                    old.entryType == EntryType.RECURRING -> EntryType.ONE_TIME.name
-                    else -> old.type
-                },
-                status = if (becameRecurring || (old.entryStatus == TaskStatus.FAILED && replanned)) TaskStatus.OPEN.name else old.status,
-                title = draft.title.trim(),
-                body = draft.body,
-                dueDay = if (replanned) first else old.dueDay,
-                originalDay = if (replanned) first else old.originalDay,
-                rollovers = if (replanned) 0 else old.rollovers,
-                timeMinutes = draft.timeMinutes,
-                priority = draft.priority.level,
-                tags = Tags.normalize(draft.tags),
-                repeatRule = ruleText,
-                repeatAnchor = rule?.let { start },
-                remindBefore = Reminders.normalize(draft.reminders).firstOrNull() ?: 0,
-                reminders = Reminders.format(draft.reminders),
-                snoozeUntil = null,
-                listId = draft.listId,
-                personId = person,
-                personIds = people,
-                updatedAt = now,
-            ),
+        val next = old.copy(
+            type = when {
+                rule != null -> EntryType.RECURRING.name
+                old.entryType == EntryType.RECURRING -> EntryType.ONE_TIME.name
+                else -> old.type
+            },
+            status = if (becameRecurring || (old.entryStatus == TaskStatus.FAILED && replanned)) TaskStatus.OPEN.name else old.status,
+            title = draft.title.trim(),
+            body = draft.body,
+            dueDay = if (replanned) first else old.dueDay,
+            originalDay = if (replanned) first else old.originalDay,
+            rollovers = if (replanned) 0 else old.rollovers,
+            timeMinutes = draft.timeMinutes,
+            priority = draft.priority.level,
+            tags = Tags.normalize(draft.tags),
+            repeatRule = ruleText,
+            repeatAnchor = rule?.let { start },
+            remindBefore = Reminders.normalize(draft.reminders).firstOrNull() ?: 0,
+            reminders = Reminders.format(draft.reminders),
+            snoozeUntil = null,
+            listId = draft.listId,
+            personId = person,
+            personIds = people,
+            updatedAt = now,
         )
+        if (next.copy(updatedAt = old.updatedAt, snoozeUntil = old.snoozeUntil) == old) {
+            // Единственное, что меняет пустое сохранение, — снятое «отложить»: оно и раньше снималось любым сохранением.
+            return if (old.snoozeUntil == null) Change() else Change().put(old.copy(snoozeUntil = null))
+        }
+        return Change().put(next)
+    }
+
+    /**
+     * Первый повтор нового плана — в день [start] или первый после него. Повтор задали закрытой задаче (выполненной или
+     * «не получилось»): её день уже закрыт событием журнала, и повтор на нём же ночным переносом закрылся бы как пропущенный —
+     * в день, когда задача на самом деле сделана. Серия начинается после закрытого дня: закрыта сегодня — с завтрашнего,
+     * раньше — не раньше сегодняшнего, без пропусков за прошлое.
+     */
+    private fun firstOccurrence(rule: RepeatRule, start: Long, old: EntryEntity, today: Long): Long {
+        val closed = when (old.entryStatus) {
+            TaskStatus.DONE -> old.completedDay ?: start
+            TaskStatus.FAILED -> old.dueDay ?: start
+            else -> return rule.nextAfter(start - 1, start)
+        }
+        if (old.entryType == EntryType.RECURRING) return rule.nextAfter(start - 1, start)
+        return if (closed >= today) rule.nextAfter(closed, closed) else rule.nextAfter(today - 1, today)
     }
 
     /** Удаление пометкой — нужно для синхронизации. */
     fun delete(old: EntryEntity, now: Long): Change = Change().put(old.copy(deleted = true, updatedAt = now))
 
+    /** Второе «Выполнено» по той же записи раньше этого срока после предыдущего — двойное нажатие, а не новое выполнение. */
+    const val DONE_REPEAT_GUARD_MS = 1_500L
+
+    /** Двойное нажатие: выполнение той же записи записано только что ([lastDone] моложе [DONE_REPEAT_GUARD_MS]). */
+    fun isDoubleDone(lastDone: JournalEntity?, now: Long): Boolean =
+        lastDone != null && lastDone.event == JournalEvent.DONE && now - lastDone.at in 0..DONE_REPEAT_GUARD_MS
+
     /**
      * Отметить выполнение или снять отметку. У периодической задачи выполнение закрывает текущий повтор
-     * и ставит следующий; снятие отметки возвращает выполненный повтор. [lastDone] — последнее выполнение
-     * из журнала; нужно только для снятия отметки, поэтому при `done = true` передают null. null — делать нечего.
+     * и ставит следующий; снятие отметки возвращает выполненный повтор. [lastDone] — последнее выполнение из журнала:
+     * нужно для снятия отметки, а при `done = true` защищает от двойного нажатия ([isDoubleDone]: иначе у периодической
+     * закрывались бы два повтора подряд). null — делать нечего.
      * Задача, закрытая как «Не выполнено», отмечается выполненной как есть, а снятие отметки возвращает её в работу
-     * ([reopen]).
+     * ([reopen]). Снятие отметки у задачи, день которой прошёл, ставит её на сегодня: прошедшие ночи не достаются переносами
+     * задним числом. Праздник — событие дня, а не задача: не выполняется; день рождения — только в свой день.
      */
     fun setDone(old: EntryEntity, done: Boolean, today: Long, now: Long, lastDone: JournalEntity?): Change? {
         val schedule = old.schedule
         return when {
+            // Праздник не задача: отметка писала бы в журнал событие DONE и уводила запись на следующий год.
+            done && (old.entryType == EntryType.HOLIDAY || (old.entryType == EntryType.BIRTHDAY && old.dueDay != today)) -> null
+            done && isDoubleDone(lastDone, now) -> null
             done && (old.entryStatus == TaskStatus.OPEN || old.entryStatus == TaskStatus.FAILED) -> {
                 val snapshot = old.toSnapshot() ?: return null
                 // Пункты списка на момент выполнения — «История повторов» и «Подпункты» в «Итогах».
@@ -192,9 +227,12 @@ object TaskEdits {
             !done && schedule != null && old.completedDay != null -> {
                 val last = lastDone ?: return null
                 val occurrence = last.occurrenceDay ?: last.day
-                // Галочки выполненного повтора возвращаются, только если с отметки запись не правили:
-                // иначе в описании — уже работа над следующим повтором, её не затираем.
-                val restored = if (old.updatedAt == old.completedAt) old.completedBody ?: old.body else old.body
+                // Галочки выполненного повтора возвращаются, только если описание с отметки не правили: иначе в нём — уже работа
+                // над следующим повтором, её не затираем. «Не правили» — текущее описание и есть чистый список выполненного:
+                // правка названия, важности, списка или имени человека (упоминание переименовывается и в сохранённом описании)
+                // возврату не мешает — прежде такая правка времени записи его отключала.
+                val stored = old.completedBody
+                val restored = if (stored != null && Markdown.resetChecklist(stored) == old.body) stored else old.body
                 Change()
                     .put(
                         old.copy(
@@ -215,9 +253,21 @@ object TaskEdits {
             !done && old.entryStatus == TaskStatus.FAILED -> reopen(old, today, now)
             !done && old.entryStatus == TaskStatus.DONE -> {
                 val last = lastDone
-                val change = Change().put(old.copy(status = TaskStatus.OPEN.name, completedAt = null, completedDay = null, updatedAt = now))
-                // Если день выполнения уже прошёл, задача вернётся на сегодня при следующем переносе.
-                if (last == null) change else change.removeEvent(last)
+                // День задачи прошёл (сняли отметку в архиве у задачи недельной давности): задача возвращается на сегодня.
+                // Оставь её на прошедшем дне — ночной перенос досчитает все ночи задним числом: у задачи месячной давности
+                // в журнале появилось бы тридцать переносов, а у задачи с датой-опечаткой — сотни тысяч.
+                val stale = old.dueDay != null && old.dueDay < today
+                Change()
+                    .put(
+                        old.copy(
+                            status = TaskStatus.OPEN.name,
+                            dueDay = if (stale) today else old.dueDay,
+                            completedAt = null,
+                            completedDay = null,
+                            updatedAt = now,
+                        ),
+                    )
+                    .let { if (last == null) it else it.removeEvent(last) }
             }
             else -> null
         }
@@ -226,8 +276,10 @@ object TaskEdits {
     /**
      * Задача остаётся на [day] осознанно: новый план — исходный день = [day], счётчик переносов обнуляется
      * (история переносов остаётся в журнале). У периодической день повтора не меняется.
+     * План дню не подлежит («на завтра» из списка квадранта не должен превращать его в задачу): пустой `Change`.
      */
     fun reschedule(old: EntryEntity, day: Long, now: Long): Change {
+        if (old.entryType == EntryType.PLAN) return Change()
         val recurring = old.schedule != null
         return Change().put(
             old.copy(
@@ -359,6 +411,12 @@ object TaskEdits {
 
     /** Перенести запись в список (или убрать из списка). */
     fun setList(old: EntryEntity, listId: String?, now: Long): Change = Change().put(old.copy(listId = listId, updatedAt = now))
+
+    /**
+     * Отложить напоминания о задаче до [until] («Через 10 мин» в окне напоминаний Windows, «+15 мин» в уведомлении телефона).
+     * Меняется только время напоминания, без отметки времени правки: отложенное на одном устройстве не спорит с файлом на другом.
+     */
+    fun snooze(old: EntryEntity, until: Long): Change = Change().put(old.copy(snoozeUntil = until))
 
     /** План становится одноразовой задачей на [day] (запись та же — история и id сохраняются); задача из плана — открытая. */
     fun planToTask(old: EntryEntity, day: Long, timeMinutes: Int?, now: Long): Change = Change().put(

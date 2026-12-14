@@ -4,7 +4,8 @@ package com.sonnik.pin.engine
 data class SharedTask(val line: String, val body: String)
 
 object ShareText {
-    private val URL = Regex("""https?://[^\s<>"]+""")
+    // Схема — без учёта регистра: «HTTPS://» письма тоже ссылка.
+    private val URL = Regex("""https?://[^\s<>"]+""", RegexOption.IGNORE_CASE)
 
     /**
      * Заголовок — тема письма/страницы, иначе первая строка текста без ссылок (до 120 знаков);
@@ -18,9 +19,13 @@ object ShareText {
             ?: withoutUrls.firstOrNull()
             ?: urls.firstOrNull()?.let { "Посмотреть: " + host(it) }
             ?: ""
-        val restLines = if (subject.isNullOrBlank()) withoutUrls.drop(1) else withoutUrls
-        val body = (restLines + urls).joinToString("\n")
-        return SharedTask(title.take(120).trim(), body)
+        // Тема письма часто повторена первой строкой текста — в описании она не нужна.
+        val lines = when {
+            subject.isNullOrBlank() || withoutUrls.firstOrNull()?.equals(title, ignoreCase = true) == true -> withoutUrls.drop(1)
+            else -> withoutUrls
+        }
+        val body = (lines + urls).joinToString("\n")
+        return SharedTask(RuText.cut(title, 120).trim(), body)
     }
 
     fun host(url: String): String = url.substringAfter("://").substringBefore('/').removePrefix("www.")

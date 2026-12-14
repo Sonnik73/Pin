@@ -91,7 +91,7 @@ object Moments {
 
     /** Название группы без лишних пробелов, с большой буквы; пустое — без группы. */
     fun groupName(text: String?): String? =
-        text?.trim()?.replace(Regex("""\s+"""), " ")?.take(40)?.takeIf { it.isNotEmpty() }?.replaceFirstChar { it.uppercase() }
+        text?.trim()?.replace(Regex("""\s+"""), " ")?.let { RuText.takeCodePoints(it, 40) }?.takeIf { it.isNotEmpty() }?.replaceFirstChar { it.uppercase() }
 
     /** Группы в порядке частоты, без учёта регистра (одна «Отпуска» на «отпуска» и «Отпуска»). */
     fun groups(names: List<String?>): List<String> =
