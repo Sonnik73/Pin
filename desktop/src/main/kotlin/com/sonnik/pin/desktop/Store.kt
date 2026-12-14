@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.tr
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.RandomAccessFile
@@ -23,11 +24,35 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Прочитанный файл: содержимое и время изменения файла. */
 data class Loaded(val data: PinData?, val modified: Long)
 
+/**
+ * Отпечаток файла — время изменения и размер: по ним узнают, что файл менялся снаружи. Одного времени мало: у файловой
+ * системы шаг — от миллисекунды до двух секунд (флешка), и запись другого компьютера в ту же секунду оставалась незамеченной.
+ */
+data class FileStamp(val modified: Long, val size: Long) {
+    companion object {
+        /** Файла нет или папка не отвечает. */
+        val NONE = FileStamp(0L, 0L)
+
+        /** Ещё не читали и не писали в этом поколении. */
+        val UNKNOWN = FileStamp(-1L, -1L)
+    }
+}
+
 /** Сколько ждать ответа общей папки перед обращением к файлу: выключенный компьютер с ней отвечает отказом лишь через десятки секунд, а то и не отвечает вовсе. */
 internal const val FOLDER_TIMEOUT_MS = 10_000L
 
 /** Потолок одного чтения или записи: большое вложение по медленной сети тянется долго, но кончается. */
 internal const val FILE_TIMEOUT_MS = 5 * 60_000L
+
+/**
+ * Как часто сверять содержимое файла, когда время и размер те же: запись другого компьютера в ту же секунду и тем же
+ * размером (флешка, сетевая папка с шагом в секунду) отличается только содержимым. Сверка — чтение всего файла: на 31 МБ
+ * это десятые доли секунды с диска и секунды по медленной сети, поэтому чаще раза в десять минут её не делают.
+ */
+internal const val CONTENT_CHECK_MS = 10 * 60_000L
+
+/** Сколько общий файл ждёт готовую упаковку от полосы копии, прежде чем упаковать сам. */
+internal const val PACK_WAIT_MS = 30_000L
 
 /** Сколько подряд неудач одного рода (тиков по 3 секунды) значит, что файл испорчен, а не недокачан. */
 internal const val REPAIR_AFTER = 20
@@ -46,12 +71,23 @@ internal fun PinData?.hasRecords(): Boolean =
     this != null && (entries.isNotEmpty() || people.isNotEmpty() || lists.isNotEmpty() || journal.isNotEmpty())
 
 /**
+ * Почему правку применить не к чему: данных ещё нет. Копия читается — о ней и говорят; иначе файл ещё не поддался
+ * ([fileProblem] — о беде с ним уже сказано плашкой) или связи с ним нет ([offline]).
+ */
+internal fun notSavedReason(copyReading: Boolean, offline: Boolean, fileProblem: Boolean): String = when {
+    copyReading -> tr("копия на этом компьютере ещё читается")
+    fileProblem -> tr("файл не читается")
+    offline -> tr("нет связи с файлом")
+    else -> tr("файл ещё читается")
+}
+
+/**
  * Обращения к общему файлу — за одной дверью: так хранилище не зависит от диска, а тест подставляет медленный
  * или висящий.
  */
 open class FileGate {
-    /** Время изменения файла; 0 — файла нет или папка не отвечает. */
-    open fun modified(file: File): Long = if (file.isFile) file.lastModified() else 0L
+    /** Отпечаток файла ([FileStamp.NONE] — файла нет или папка не отвечает). */
+    open fun stamp(file: File): FileStamp = if (file.isFile) FileStamp(file.lastModified(), file.length()) else FileStamp.NONE
     open fun read(file: File): ByteArray = PinFileIo.readLocked(file)
     open fun <T> update(file: File, transform: (ByteArray) -> Pair<T, ByteArray>): T = PinFileIo.update(file, transform)
 
@@ -65,6 +101,9 @@ open class FileGate {
  * - Правка применяется к данным сразу, в момент [commit], и тут же пишется в копию на этом компьютере; общий файл
  *   обслуживается следом, одной очередью (исполнитель): недоступная папка не держит ни экран, ни состояние.
  *   Чтение, начатое до правки, её не затирает: правка сливается с файлом при записи.
+ * - Упаковка архива одна на правку: её делает полоса копии, а общий файл берёт готовые байты, если файл с тех пор
+ *   не менялся и слияние с ним ничего не меняет. Копия записывается раньше общей попытки, и после записи в файл
+ *   архив копии не переписывается — меняется только пометка «ждёт записи».
  * - Перед записью файл перечитывается и сливается с правками (новее — побеждает), чтобы не затереть
  *   то, что телефон успел записать.
  * - Файл перезаписывается на месте, как это делает телефон: Google Диск сохраняет у него тот же идентификатор,
@@ -73,6 +112,8 @@ open class FileGate {
  *   повторяются каждые несколько секунд, а несохранённые правки остаются в памяти и не теряются при
  *   перечитывании. Сообщение появляется, только если беда не проходит.
  * - Смена файла — новое поколение: результат чтения или записи прежнего файла, вернувшийся позже, отбрасывается.
+ * - Копия при старте и смене файла читается в фоне: окно показывают сразу, данные приходят, когда прочитались;
+ *   правка, пришедшая раньше ([commitWhenRead]), ждёт данных.
  */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class PinStore(
@@ -88,6 +129,10 @@ class PinStore(
     private val notify: (title: String, text: String) -> Unit = { title, text -> Notifier.show(title, text) },
     private val folderTimeoutMs: Long = FOLDER_TIMEOUT_MS,
     private val fileTimeoutMs: Long = FILE_TIMEOUT_MS,
+    /** Часы — подменяются в тестах (сверка содержимого раз в [CONTENT_CHECK_MS]). */
+    private val now: () -> Long = System::currentTimeMillis,
+    /** Упаковка архива из данных; подменяется, чтобы сосчитать упаковки на одну правку. */
+    private val pack: (PinData, ZoneId) -> ByteArray = { d, z -> Edits.toBytes(d, z) },
     /** Запоминание файла — последним параметром: его подменяют замыкающей фигурной скобкой, не называя. */
     private val rememberPath: (String) -> Unit = { DesktopPrefs.path = it },
 ) {
@@ -97,8 +142,14 @@ class PinStore(
         private set
     var loaded by mutableStateOf<Loaded?>(null)
         private set
-    /** Сообщение о затянувшейся беде с файлом; null — всё хорошо. */
+    /** Сообщение о затянувшейся беде с файлом; null — всё хорошо. Только о файле: у плашки есть «Повторить» (перечитать). */
     var problem by mutableStateOf<String?>(null)
+        private set
+    /**
+     * Краткое сообщение о правке, которая не применилась: правило отказало (предел вложений) или данных ещё нет.
+     * Это не беда с файлом — без «Повторить», уходит само или при следующем действии.
+     */
+    var editNotice by mutableStateOf<String?>(null)
         private set
     /** Беда с копией на этом компьютере: не записалась или не читается. Копия — последняя защита правок, поэтому о ней говорят отдельно. */
     var copyProblem by mutableStateOf<String?>(null)
@@ -112,12 +163,23 @@ class PinStore(
     /** С какого момента нет связи с файлом. */
     var offlineSince by mutableStateOf<Long?>(null)
         private set
+    /** Копия на этом компьютере читается в фоне: на экране пока ничего нет, данные придут, когда прочитаются. */
+    var readingCopy by mutableStateOf(false)
+        private set
+    /** Идёт ли работа с файлом или копией (исполнитель или запись копии) — для замера нагрузкой. */
+    internal val busy: Boolean get() = locked { copyJob?.isActive == true || worker?.isActive == true }
+    /** Данные на экране есть: правку можно применить. */
+    internal val hasData: Boolean get() = locked { loaded?.data != null }
 
     /** Состояние ниже меняется только под ним — коротко, без обращений к диску: исполнитель, правки и смена файла не мешают друг другу. */
     private val stateLock = Any()
-    private var knownModified = -1L
+    private var knownStamp = FileStamp.UNKNOWN
+    /** Когда содержимое файла сверяли или читали (записывали) в последний раз — сверку повторяют не чаще раза в [CONTENT_CHECK_MS]. */
+    private var checkedAt = 0L
     /** Байты файла, прочитанные или записанные последними, и данные в них: если файл с тех пор не менялся, не разбираем его снова. */
     private var lastFile: Pair<ByteArray, PinData>? = null
+    /** Общий файл в этом поколении уже читался или писался — позднейшая копия его данные не подменяют. */
+    private var fileRead = false
     /** Правки, которые не удалось записать: данные целиком и снятые отметки журнала. */
     private var pending: PinData? = null
     private var readFailure: ReadFailure? = null
@@ -134,10 +196,23 @@ class PinStore(
     private var copyBytes: ByteArray? = null
     /** Что лежит в копии на диске: данные и ждут ли они записи. */
     private var copyHolds: Pair<PinData, Boolean>? = null
+    /** Байты, которые лежат в архиве копии прямо сейчас (записаны нами или прочитаны при старте), если известны. */
+    private var copyWritten: ByteArray? = null
     /** Готовый архив с данными файла — чтобы не упаковывать копию второй раз; null — упаковать из данных. */
     private var copyEncoded: ByteArray? = null
+    /** Упакованная правка — общий файл берёт эти байты вместо своей упаковки. */
+    private class Packed(val data: PinData, val bytes: ByteArray, val zone: ZoneId)
+    private var packed: Packed? = null
+    /** Какую правку полоса копии упаковывает прямо сейчас. */
+    private var packing: PinData? = null
     private var worker: Job? = null
     private var copyJob: Job? = null
+    /** Поколение чтения копии: меняется при смене файла и перечитывании копии — результат прежнего не принимается. */
+    private var copyGen = 0
+    /** Копия какого файла читается прямо сейчас: пока читают, копию этого файла не переписывают ([copyLoop]). */
+    private var readingPath: String? = null
+    /** Правки, пришедшие раньше данных ([commitWhenRead]): применяются, как только данные появятся; сбрасываются при смене файла. */
+    private val queued = ArrayList<(PinData) -> PinData>()
 
     /** Очередь обращений к общему файлу: одна операция за другой, даже прежняя истекла по таймауту и ещё не вернулась. */
     @Volatile private var fileLane: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
@@ -148,14 +223,14 @@ class PinStore(
 
     init {
         // Сразу — то, что было на экране в прошлый раз: задачи видны, даже если общий файл сейчас недоступен.
-        // Несохранённые тогда правки снова ждут записи.
-        path?.let(::showCopy)
+        // Несохранённые тогда правки снова ждут записи. Чтение — в фоне: на 31 МБ это семь секунд, и первый кадр их не ждёт.
+        path?.let(::readCopy)
     }
 
     private fun goOffline() {
         if (!offline) {
             offline = true
-            offlineSince = System.currentTimeMillis()
+            offlineSince = now()
         }
     }
 
@@ -166,18 +241,55 @@ class PinStore(
 
     private inline fun <T> locked(block: () -> T): T = synchronized(stateLock, block)
 
-    /** Данные копии файла [p] — на экран, пока общий файл не прочитан. */
-    private fun showCopy(p: String) {
-        val copy = local.load(p, zoneAt())
-        locked {
+    /** Прочитать копию файла [p] в фоне и показать, когда прочитается. Результат копии прежнего файла, вернувшийся позже, не принимается. */
+    private fun readCopy(p: String) {
+        readingCopy = true
+        val mine = locked {
+            readingPath = p
+            copyGen to editSeq
+        }
+        scope.launch {
+            // Чтение и разбор — со всеми вложениями — не в потоке интерфейса.
+            val (copy, unreadable) = withContext(Dispatchers.IO) {
+                val loaded = local.load(p, zoneAt())
+                loaded to local.unreadable
+            }
+            locked { if (copyGen == mine.first) copyShown(copy, unreadable, mine.second) }
+        }
+    }
+
+    /**
+     * Копия прочитана — на экран, пока общий файл не прочитан; несохранённые тогда правки снова ждут записи.
+     * Вызывается под [stateLock]. [editsAtStart] — счётчик правок на начало чтения: изменился — за время чтения правили и здесь.
+     */
+    private fun copyShown(copy: LocalCopy.Copy?, unreadable: String?, editsAtStart: Long) {
+        readingPath = null
+        if (!fileRead) {
+            // Общий файл с тех пор не читали и не писали: копия — то, что показывают.
             copyBytes = copy?.bytes
             pending = if (copy?.unsaved == true) copy.data else null
             copyHolds = copy?.let { it.data to it.unsaved }
             copyEncoded = null
+            copyWritten = copy?.bytes
+            loaded = copy?.let { Loaded(it.data, -1L) }
+            unsaved = copy?.unsaved == true
+        } else if (copy?.unsaved == true) {
+            // Общий файл успел прочитаться (или записаться) раньше копии: его данные остаются на экране, а правки из копии
+            // встают в очередь к файлу. За время чтения правили и здесь — обе правки сливаются, иначе потерялась бы одна из них.
+            val mine = pending
+            val merged = if (mine != null && editSeq != editsAtStart) Edits.merge(mine, copy.data) else copy.data
+            pending = merged
+            unsaved = true
+            copyEncoded = null
+            // Что теперь в копии на диске — неизвестно (её могли успеть переписать данными файла): копия пишется заново.
+            copyHolds = null
+            loaded = loaded?.copy(data = merged)
         }
-        loaded = copy?.let { Loaded(it.data, -1L) }
-        unsaved = copy?.unsaved == true
-        local.unreadable?.let { copyProblem = "Копия на этом компьютере не читается ($it): задачи появятся из общего файла, и копия запишется заново." }
+        readingCopy = false
+        unreadable?.let { copyProblem = "Копия на этом компьютере не читается ($it): задачи появятся из общего файла, и копия запишется заново." }
+        applyQueued()
+        keepCopy()
+        poke()
     }
 
     /** Сменить файл: новое поколение — чтение и запись прежнего, вернувшиеся позже, отбрасываются. */
@@ -194,21 +306,33 @@ class PinStore(
         val old = locked { path to pending }
         locked {
             nextGeneration()
+            // Чтение копии прежнего файла, вернувшееся позже, отбрасывается.
+            copyGen++
             path = newPath
-            knownModified = -1L
+            knownStamp = FileStamp.UNKNOWN
             lastFile = null
+            fileRead = false
             pending = null
             unsaved = false
             problem = null
+            editNotice = null
             repairing = null
             readFailure = null
             readFailures = 0
             writeFailures = 0
+            // Данные прежнего файла не показываются под новым путём, пока не прочитана копия нового.
+            loaded = null
+            copyBytes = null
+            copyHolds = null
+            copyEncoded = null
+            copyWritten = null
+            packed = null
+            queued.clear()
             goOnline()
         }
         old.first?.let { p -> old.second?.let { spareCopy(p, it) } }
         // У каждого файла своя копия: у этого файла — подхватываем его собственные.
-        showCopy(newPath)
+        readCopy(newPath)
         poke()
     }
 
@@ -233,9 +357,9 @@ class PinStore(
                         if (!file.exists()) {
                             file.parentFile?.mkdirs()
                             // Новый файл — сразу с праздниками России, как у телефона (те же id: телефон их не задвоит).
-                            val now = System.currentTimeMillis()
+                            val at = now()
                             val today = DesktopPrefs.logicalDay().today()
-                            file.writeBytes(Edits.toBytes(Edits.seedHolidays(PinData.EMPTY, today, now), zoneAt()))
+                            file.writeBytes(Edits.toBytes(Edits.seedHolidays(PinData.EMPTY, today, at), zoneAt()))
                         }
                     }.exceptionOrNull()
                 }
@@ -248,11 +372,12 @@ class PinStore(
     fun reload() {
         locked {
             nextGeneration()
-            knownModified = -1L
+            knownStamp = FileStamp.UNKNOWN
             lastFile = null
             problem = null
             readFailure = null
             readFailures = 0
+            packed = null
         }
         poke()
     }
@@ -260,6 +385,11 @@ class PinStore(
     /** Скрыть сообщение до следующей беды. */
     fun dismissProblem() {
         problem = null
+    }
+
+    /** Скрыть краткое сообщение о правке; оно уходит и само, и при следующем действии. */
+    fun dismissEditNotice() {
+        editNotice = null
     }
 
     /** Попытаться записать копию снова (кнопка «Повторить» у плашки о копии); скрыть её — [dismissCopyProblem]. */
@@ -334,32 +464,42 @@ class PinStore(
         return attempt.result
     }
 
-    /** Состояние на начало чтения. */
-    private class ReadStart(val zone: ZoneId, val known: Pair<ByteArray, PinData>?, val edits: Long, val copy: ByteArray?, val have: PinData?)
+    /**
+     * Состояние на начало чтения; [verify] — это сверка содержимого при тех же времени и размере: ответа не дождались —
+     * не в счёт неудач (о файле это ничего не говорит).
+     */
+    private class ReadStart(val zone: ZoneId, val known: Pair<ByteArray, PinData>?, val edits: Long, val copy: ByteArray?, val have: PinData?, val stamp: FileStamp, val verify: Boolean = false)
 
     /** Перечитать, если файл изменился или прошлое чтение не удалось. */
     private suspend fun poll(gen: Int): Boolean {
         val file = path?.let(::File) ?: return false
-        val modified = onFile(folderTimeoutMs) { gate.modified(file) }?.getOrNull() ?: return locked { gen == generation && missing(file) }
+        val stamp = onFile(folderTimeoutMs) { gate.stamp(file) }?.getOrNull() ?: return locked { gen == generation && missing(file) }
         val start = locked {
             when {
                 gen != generation -> return false
-                modified == 0L -> return missing(file)
-                modified == knownModified && readFailure == null -> return true
-                else -> ReadStart(zoneAt(), lastFile, editSeq, copyBytes, loaded?.data)
+                stamp.modified == 0L -> return missing(file)
+                // Время и размер те же: файл мог измениться в ту же секунду и тем же размером — изредка сверяют содержимое.
+                stamp == knownStamp && readFailure == null -> if (contentCheckDue()) readStart(stamp, verify = true) else return true
+                else -> readStart(stamp)
             }
         }
         var got: ByteArray? = null
         val result = onFile(fileTimeoutMs) {
             val bytes = gate.read(file).also { got = it }
-            // Пустой файл — не пустой Pin, кроме первого запуска по пустому файлу без данных: там показывать нечего.
-            val data = if (bytes.isEmpty() && !start.have.hasRecords()) PinData.EMPTY else PinData.read(bytes, start.zone)
+            val known = start.known
+            val data = when {
+                // Файл тот же, что уже разобран (сверка содержимого: время и размер не изменились), — данные не разбирают заново.
+                known != null && known.first.contentEquals(bytes) -> known.second
+                // Пустой файл — не пустой Pin, кроме первого запуска по пустому файлу без данных: там показывать нечего.
+                bytes.isEmpty() && !start.have.hasRecords() -> PinData.EMPTY
+                else -> PinData.read(bytes, start.zone)
+            }
             bytes to data
         }
-        if (result == null) return locked { gen == generation && missing(file) }
+        if (result == null) return locked { gen == generation && !start.verify && missing(file) }
         val error = result.exceptionOrNull()
         if (error == null) {
-            val again = locked { if (gen != generation) return false else readDone(start, result.getOrThrow(), modified) }
+            val again = locked { if (gen != generation) return false else readDone(start, result.getOrThrow()) }
             keepCopy()
             return again
         }
@@ -370,8 +510,23 @@ class PinStore(
         return again
     }
 
+    private fun readStart(stamp: FileStamp, verify: Boolean = false) = ReadStart(zoneAt(), lastFile, editSeq, copyBytes, loaded?.data, stamp, verify)
+
+    /**
+     * Пора сверить содержимое файла, хотя время и размер те же (не чаще раза в [CONTENT_CHECK_MS]). Сверку отсчитывают
+     * с момента, как за неё взялись: не ответила — следующая не раньше чем через тот же срок, а не каждый тик.
+     * Вызывается под [stateLock].
+     */
+    private fun contentCheckDue(): Boolean {
+        if (now() - checkedAt < CONTENT_CHECK_MS) return false
+        checkedAt = now()
+        return true
+    }
+
     /** Файла нет или папка не ответила. */
     private fun missing(file: File): Boolean {
+        // Копия ещё читается: показать нечего — не значит «файла нет». О беде скажут, когда копия прочтётся или окажется, что её нет.
+        if (readingCopy && loaded?.data == null) return false
         failRead(ReadFailure.MISSING)
         // Есть копия на этом компьютере — тихо работаем с ней; без копии показать нечего — говорим прямо.
         if (loaded?.data != null) {
@@ -388,14 +543,16 @@ class PinStore(
     }
 
     /** Файл прочитан. true — шаг удался. */
-    private fun readDone(start: ReadStart, read: Pair<ByteArray, PinData>, modified: Long): Boolean {
+    private fun readDone(start: ReadStart, read: Pair<ByteArray, PinData>): Boolean {
         val (bytes, data) = read
-        knownModified = modified
+        knownStamp = start.stamp
+        checkedAt = now()
         readFailure = null
         readFailures = 0
         problem = null
         goOnline()
         copyBytes = null
+        fileRead = true
         // Содержимое то же, что уже разобрано (Диск трогает файл, сосед записал то же) — данные не пересобираем, копию не переписываем.
         val same = start.known?.first?.contentEquals(bytes) == true || (start.copy?.contentEquals(bytes) == true && pending == null)
         if (same) {
@@ -405,8 +562,9 @@ class PinStore(
         lastFile = bytes to data
         // За время чтения появилась своя правка: файл не подменяет данные — правка уйдёт в него, слитая с прочитанным.
         if (editSeq != start.edits) return true
-        loaded = Loaded(data, modified)
+        loaded = Loaded(data, start.stamp.modified)
         copyEncoded = if (bytes.isEmpty()) null else bytes
+        applyQueued()
         return true
     }
 
@@ -445,20 +603,29 @@ class PinStore(
             (pending ?: return false) to lastFile
         }
         val z = zoneAt()
+        // Упаковка одна на правку: её делает полоса копии (та же правка ждёт и там), и копия записывается прежде, чем байты
+        // уходят сюда — общий файл берёт готовый архив. Не дождались или копия упаковывает другое — упаковывает сам.
+        val ready = packedFor(edited, z, gen)
+        if (locked { gen != generation }) return false
         val result = onFile(fileTimeoutMs) {
             val (merged, bytes) = gate.update<Pair<PinData, ByteArray>>(file) { current ->
                 // Испорченный файл (оборванная запись) не мешает: в памяти полные данные — они его и заменят.
                 // Файл тот же, что мы читали или писали последним, — его данные уже в памяти, разбирать незачем.
+                val unchanged = known != null && known.first.contentEquals(current)
+                // Наша же попытка дописала файл уже после того, как мы перестали её ждать: в нём ровно наши байты.
+                val ours = ready != null && ready.contentEquals(current)
                 val onDisk = when {
                     current.isEmpty() -> PinData.EMPTY
-                    known != null && known.first.contentEquals(current) -> known.second
+                    unchanged -> known!!.second
+                    ours -> edited
                     else -> readOrEmpty(current, z)
                 }
                 val merged = Edits.merge(edited, onDisk)
-                val bytes = Edits.toBytes(merged, z)
+                // Готовые байты годятся, только если файл с тех пор не менялся и слияние ничего не меняет: тогда архив тот же.
+                val bytes = if (ready != null && (unchanged || ours) && sameArchive(merged, edited)) ready else pack(merged, z)
                 (merged to bytes) to bytes
             }
-            Triple(merged, bytes, gate.modified(file))
+            Triple(merged, bytes, gate.stamp(file))
         }
         if (result == null) return locked { gen == generation && failedWrite(file, null, reachable = false) }
         val error = result.exceptionOrNull()
@@ -479,26 +646,55 @@ class PinStore(
         return ok
     }
 
+    /**
+     * Готовая упаковка правки [edited] от полосы копии: ждать, пока копия её упаковывает (и записывает), — не дольше
+     * [PACK_WAIT_MS]. null — копия её больше не упаковывает (не начинала, кончила или взялась за другую) или время вышло.
+     */
+    private suspend fun packedFor(edited: PinData, zone: ZoneId, gen: Int): ByteArray? {
+        val deadline = now() + PACK_WAIT_MS
+        while (true) {
+            locked {
+                if (gen != generation) return null
+                packed?.let { if (it.data === edited && it.zone == zone) return it.bytes }
+                val busy = copyJob?.isActive == true
+                if (!busy || (packing !== edited && packing != null)) return null
+            }
+            if (now() >= deadline) return null
+            delay(20)
+        }
+    }
+
+    /**
+     * Слияние с файлом ничего не меняет: те же записи, люди, списки, журнал и вложения — значит, архив правки и есть архив
+     * слитых данных ([Edits.toBytes] зависит только от них и пояса). Сравнение быстрое: нетронутые записи — те же объекты.
+     */
+    private fun sameArchive(a: PinData, b: PinData): Boolean =
+        a.entries == b.entries && a.people == b.people && a.lists == b.lists && a.journal == b.journal &&
+            a.blobs.size == b.blobs.size && a.blobs.all { (k, v) -> b.blobs[k] === v || b.blobs[k]?.contentEquals(v) == true }
+
     /** Запись удалась: в файле — слитые данные; правка, пришедшая за время записи, остаётся и ждёт своего шага. Возвращает текст уведомления, если закончилась починка. */
-    private fun saved(file: File, edited: PinData, written: Triple<PinData, ByteArray, Long>): String? {
-        val (merged, bytes, modified) = written
+    private fun saved(file: File, edited: PinData, written: Triple<PinData, ByteArray, FileStamp>): String? {
+        val (merged, bytes, stamp) = written
         lastFile = bytes to merged
-        knownModified = modified
+        knownStamp = stamp
+        checkedAt = now()
+        fileRead = true
         writeFailures = 0
         problem = null
         goOnline()
         copyBytes = null
+        packed = null
         val newer = pending
         if (newer == null || newer === edited) {
             pending = null
             unsaved = false
-            loaded = Loaded(merged, modified)
+            loaded = Loaded(merged, stamp.modified)
             copyEncoded = bytes
         } else {
             // На экране — правка поверх того, что теперь в файле (с телефонными изменениями в придачу).
             val combined = Edits.merge(newer, merged)
             pending = combined
-            loaded = Loaded(combined, modified)
+            loaded = Loaded(combined, stamp.modified)
             copyEncoded = null
         }
         val done = repairing ?: return null
@@ -546,58 +742,126 @@ class PinStore(
         val me = coroutineContext[Job]
         try {
             while (true) {
-                val job = locked {
+                val (gen, job) = locked {
                     val p = path ?: return
                     val data = pending ?: loaded?.data ?: return
                     val waits = pending != null
                     val holds = copyHolds
                     if (holds != null && holds.first === data && holds.second == waits) return
-                    CopyWrite(p, data, waits, copyEncoded?.takeIf { !waits && lastFile?.second === data })
+                    val encoded = copyEncoded?.takeIf { !waits && lastFile?.second === data }
+                    // Готовых байтов нет: эту правку упаковывает полоса копии, а общий файл их ждёт ([packedFor]).
+                    packing = if (encoded == null) data else null
+                    generation to CopyWrite(p, data, waits, encoded)
                 }
-                val error = withContext(copyLane) { runCatching { local.save(job.path, job.data, job.waits, zoneAt(), job.encoded) }.exceptionOrNull() }
+                val zone = zoneAt()
+                // Упаковка одна на правку: здесь правка упаковывается целиком, с вложениями, — и этот же архив уйдёт в общий файл.
+                val encoded = job.encoded ?: pack(job.data, zone)
+                val sameZip = locked { copyWritten === encoded || copyWritten?.contentEquals(encoded) == true }
+                // Пока копию этого файла читают (старт, смена файла), её не переписывают: запись данных файла подменила бы копию
+                // с несохранёнными правками прежнего запуска прежде, чем их прочтут.
+                while (locked { readingPath == job.path }) delay(20)
+                var stale = false
+                val error = withContext(copyLane) {
+                    // Очередь могла быть занята другой записью: за это время правка, ради которой упаковывали, могла смениться или уйти —
+                    // устаревшее не записывают (иначе копия без ждущей правки легла бы поверх той, что её держит).
+                    val still = locked { path == job.path && (pending ?: loaded?.data) === job.data && (pending != null) == job.waits }
+                    if (still) runCatching { local.save(job.path, job.data, job.waits, zone, encoded, sameZip = sameZip) }.exceptionOrNull()
+                    else {
+                        stale = true
+                        null
+                    }
+                }
                 val again = locked {
+                    packing = null
+                    if (stale) return@locked true
                     if (copyEncoded === job.encoded) copyEncoded = null
                     if (error == null) {
                         copyHolds = job.data to job.waits
+                        copyWritten = encoded
                         copyProblem = null
                     } else {
                         copyProblem = "Не удалось записать копию на этом компьютере (${error.reason()}). " +
                             "Не закрывайте Pin, пока правки не уедут в файл: пока они только в памяти."
                     }
+                    // Общему файлу — готовые байты правки, что ждала записи: копия уже записана (не записалась — байты всё равно верны).
+                    if (job.waits && gen == generation) packed = Packed(job.data, encoded, zone)
                     error == null
                 }
                 if (!again) return
             }
         } finally {
-            locked { if (copyJob === me) copyJob = null }
+            locked {
+                if (copyJob === me) copyJob = null
+                packing = null
+            }
         }
     }
 
     /**
+     * Сама правка: на экране и в ожидание записи. Вызывается под [stateLock]. false — правило отказало (причина — в
+     * [editNotice]) или правка ничего не меняет.
+     */
+    private fun applyEdit(change: (PinData) -> PinData): Boolean {
+        val current = loaded?.data ?: return false
+        // Правка, которая не удалась (например, лимит вложений), — кратким сообщением, а не бедой с файлом и не падением программы.
+        val edited = try {
+            change(current)
+        } catch (e: IllegalArgumentException) {
+            editNotice = e.message
+            return false
+        }
+        if (edited === current) return false
+        pending = edited
+        unsaved = true
+        editSeq++
+        loaded = loaded?.copy(data = edited)
+        copyBytes = null
+        copyEncoded = null
+        return true
+    }
+
+    /** Правки, ждавшие данных ([commitWhenRead]), применяются к появившимся. Вызывается под [stateLock]. */
+    private fun applyQueued() {
+        if (queued.isEmpty() || loaded?.data == null) return
+        val changes = queued.toList()
+        queued.clear()
+        changes.forEach { applyEdit(it) }
+    }
+
+    /**
      * Применить правку: сразу на экране и в копию на этом компьютере, затем — в файл (при неудаче — повтор каждую секунду).
-     * Возвращает false, когда применить нечего: данных ещё нет, правило отказало (причина — в [problem]) или правка ничего не меняет.
+     * Возвращает false, когда применить нечего: правило отказало или правка ничего не меняет (причина отказа — в
+     * [editNotice]), либо данных ещё нет — тогда тоже сказано в [editNotice] («Правка не сохранена: …»).
      */
     fun commit(change: (PinData) -> PinData): Boolean {
-        synchronized(stateLock) {
-            val current = loaded?.data ?: return false
-            // Правка, которая не удалась (например, лимит вложений), — сообщением, а не падением программы.
-            val edited = try {
-                change(current)
-            } catch (e: IllegalArgumentException) {
-                problem = e.message
+        val ok = locked {
+            if (loaded?.data == null) {
+                // Данных ещё нет (файл и копия читаются): правка не применена — говорят почему, а не молчат.
+                editNotice = tr("Правка не сохранена: {0}", notSavedReason(readingCopy, offline, problem != null))
                 return false
             }
-            if (edited === current) return false
-            pending = edited
-            unsaved = true
-            editSeq++
-            loaded = loaded?.copy(data = edited)
-            copyBytes = null
-            copyEncoded = null
+            editNotice = null // сообщение прежней неудачной правки уходит при следующем действии
+            applyEdit(change)
         }
-        keepCopy()
-        poke()
-        return true
+        if (ok) {
+            keepCopy()
+            poke()
+        }
+        return ok
+    }
+
+    /**
+     * Правка, которую нельзя потерять, пока данные ещё не прочитаны (файл и копия читаются — на большом файле это секунды):
+     * ждёт и применяется, как только данные появятся. Очередь сбрасывается при смене файла. false — правило отказало
+     * (причина — в [editNotice]) или правка ничего не меняет.
+     */
+    fun commitWhenRead(change: (PinData) -> PinData): Boolean {
+        val deferred = locked {
+            if (loaded?.data != null) return false
+            queued += change
+            true
+        }
+        return deferred || commit(change)
     }
 
     /**
@@ -605,9 +869,9 @@ class PinStore(
      * Правка не применена, и окно правки не закрывают молча: набранное ещё можно забрать.
      */
     fun commitEdit(id: String?, change: (PinData) -> PinData): Boolean {
-        synchronized(stateLock) {
-            if (id != null && loaded?.data?.byId?.get(id)?.deleted != false) return false
-        }
+        val data = locked { loaded?.data }
+        // Записи нет — только когда данные есть; данных нет (ещё читаются) — правка сама объяснит, почему не сохранена.
+        if (id != null && data != null && data.byId[id]?.deleted != false) return false
         return commit(change)
     }
 
@@ -621,7 +885,8 @@ class PinStore(
      */
     fun commitEditOrNotice(id: String?, change: (PinData) -> PinData): Boolean {
         val ok = commitEdit(id, change)
-        if (!ok && gone(id)) Notifier.show("Записи больше нет", "Этой записи нет в файле — её удалили на другом устройстве. Изменения не сохранены.")
+        // Данных ещё нет — записи не «нет», она просто не прочитана: о ней не говорят, а правка объяснит сама.
+        if (!ok && hasData && gone(id)) Notifier.show("Записи больше нет", "Этой записи нет в файле — её удалили на другом устройстве. Изменения не сохранены.")
         return ok
     }
 
@@ -630,17 +895,18 @@ class PinStore(
      * наполовину переписанным), несохранённые правки — в копию. true — всё записано и в файл.
      */
     suspend fun drain(timeoutMs: Long): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        fun left() = (deadline - System.currentTimeMillis()).coerceAtLeast(0L)
+        val deadline = now() + timeoutMs
+        fun left() = (deadline - now()).coerceAtLeast(0L)
         locked { closing = true }
         try {
             locked { worker }?.takeIf { it.isActive }?.let { withTimeoutOrNull(left()) { it.join() } }
             locked { copyJob }?.takeIf { it.isActive }?.let { withTimeoutOrNull(left()) { it.join() } }
-            copyLoop()
+            // Очередь копии может держать её фоновое чтение (большой файл читается секундами) — и его ждём не дольше положенного.
+            withTimeoutOrNull(left()) { copyLoop() }
             val gen = locked { generation }
             // Без связи с файлом последнюю попытку не делаем: она висела бы до ответа системы, а правки уже в копии.
             val done = locked { pending == null || offline } || (withTimeoutOrNull(left()) { flush(gen) } ?: false)
-            copyLoop()
+            withTimeoutOrNull(left()) { copyLoop() }
             return done && locked { pending == null }
         } finally {
             locked { closing = false }
@@ -744,12 +1010,16 @@ object PinFileIo {
  * Лежит вне папки самой программы: установщик обновления при переходе на новую версию вычищает папку программы
  * дочиста, и копия с несохранёнными правками пропадала бы.
  */
-class LocalCopy(private val dir: File = defaultDir()) {
+open class LocalCopy(private val dir: File = defaultDir()) {
     /** [bytes] — архив копии, как он лежит на диске: общий файл с тем же содержимым не пересобирает данные заново. */
     data class Copy(val data: PinData, val unsaved: Boolean, val bytes: ByteArray? = null)
 
     /** Почему последняя попытка [load] не удалась; null — копии нет или она прочиталась. */
     var unreadable: String? = null
+        private set
+
+    /** Сколько раз [save] переписывала архив копии — проверяют и замеряют: на одну правку архив копии пишется один раз. */
+    var zipWrites: Int = 0
         private set
 
     private fun key(path: String): String =
@@ -759,12 +1029,23 @@ class LocalCopy(private val dir: File = defaultDir()) {
     private fun metaOf(path: String) = File(dir, "copy-${key(path)}.properties")
     private fun blobsOf(path: String) = File(dir, "copy-${key(path)}-attachments")
 
-    fun save(path: String, data: PinData, unsaved: Boolean, zone: ZoneId, encoded: ByteArray? = null) {
+    /**
+     * Записать копию. [encoded] — готовый архив (без него копия упаковывается сама, без вложений — они лежат рядом файлами).
+     * [sameZip] — в копии уже лежит ровно этот архив: его не переписывают (три десятка мегабайт ради новой пометки
+     * «ждёт записи»), меняется только описание.
+     */
+    fun save(path: String, data: PinData, unsaved: Boolean, zone: ZoneId, encoded: ByteArray? = null, sameZip: Boolean = false) {
         dir.mkdirs()
+        val zip = zipOf(path)
+        // В копии уже лежит этот архив — переписывать его ради новой пометки не нужно.
+        val rewrite = !sameZip || !zip.isFile
         // Сначала во временные файлы, потом подменяем: при сбое посреди записи старая копия остаётся целой.
-        val tmpZip = File(dir, zipOf(path).name + ".tmp")
-        // Готовый Pin.zip (может быть и с вложениями — при чтении они просто окажутся в памяти) или упаковать заново.
-        tmpZip.writeBytes(encoded ?: Edits.toBytes(PinData(data.entries, data.people, data.lists, data.journal, emptyMap()), zone))
+        val tmpZip = File(dir, zip.name + ".tmp")
+        if (rewrite) {
+            // Готовый Pin.zip (может быть и с вложениями — при чтении они просто окажутся в памяти) или упаковать заново.
+            tmpZip.writeBytes(encoded ?: Edits.toBytes(PinData(data.entries, data.people, data.lists, data.journal, emptyMap()), zone))
+            zipWrites++
+        }
         val props = java.util.Properties().apply {
             setProperty("path", path)
             setProperty("unsaved", unsaved.toString())
@@ -783,12 +1064,12 @@ class LocalCopy(private val dir: File = defaultDir()) {
         }
         val ids = wanted.mapTo(HashSet()) { it.id }
         blobs.listFiles()?.filter { it.isDirectory && it.name !in ids }?.forEach { it.deleteRecursively() }
-        java.nio.file.Files.move(tmpZip.toPath(), zipOf(path).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        if (rewrite) java.nio.file.Files.move(tmpZip.toPath(), zip.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         java.nio.file.Files.move(tmpMeta.toPath(), metaOf(path).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
     }
 
     /** Копия для файла [path] (своя у каждого файла); null — копии нет или она не читается (тогда [unreadable] называет причину). */
-    fun load(path: String, zone: ZoneId): Copy? {
+    open fun load(path: String, zone: ZoneId): Copy? {
         unreadable = null
         return runCatching {
             val zip = zipOf(path).takeIf { it.isFile } ?: legacyZip(path) ?: return null

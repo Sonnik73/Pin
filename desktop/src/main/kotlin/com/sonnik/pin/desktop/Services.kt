@@ -84,8 +84,24 @@ internal fun PinData.occasionTexts(today: Long): Pair<List<String>, List<String>
  * пока Pin запущен (можно в трее). Каждое — ровно один раз: помним, до какого момента уже показали.
  */
 /** Что показать: напоминание о задаче (можно «Готово» и «Отложить»), о привычке (можно отметить) или просто сообщение. */
-data class Alert(val title: String, val text: String, val taskId: String? = null, val kind: Kind = Kind.INFO, val stamp: Stamp? = null) {
+data class Alert(
+    val title: String,
+    val text: String,
+    val taskId: String? = null,
+    val kind: Kind = Kind.INFO,
+    val stamp: Stamp? = null,
+    val source: Source? = null,
+    val day: Long? = null,
+) {
     enum class Kind { TASK, HABIT, INFO }
+
+    /**
+     * Из каких данных собрано сообщение без задачи: утренняя сводка, поводы (день рождения, праздник, «подарок ещё не
+     * куплен»), важные даты. Такое сообщение в силе, пока из нынешних данных для того же дня ([day]) получается то же
+     * сообщение: задачи выполнены, подарок куплен, повод переименован, наступила другая ночь — карточка устарела и уходит,
+     * не ждя шести часов. null — по данным не проверить (карточка, возвращённая после обновления): живёт по времени.
+     */
+    enum class Source { SUMMARY, OCCASION, MOMENT }
 
     /**
      * Срез записи на момент напоминания. Пока запись та же, карточка в силе; изменилась (отмечена в окне, выполнена
@@ -97,10 +113,10 @@ data class Alert(val title: String, val text: String, val taskId: String? = null
     /**
      * Карточка устарела для данных [data]: записи нет (удалена на другом устройстве или файл другой), она выключена,
      * изменилась с момента напоминания или отметка за день уже стоит. По такой «Готово» снимало бы отметку привычки
-     * или закрывало следующий повтор периодической задачи.
+     * или закрывало следующий повтор периодической задачи. Сообщение без задачи — [staleInfo].
      */
     fun staleIn(data: PinData, today: Long): Boolean {
-        val id = taskId ?: return false
+        val id = taskId ?: return staleInfo(data, today)
         val e = data.byId[id]
         if (e == null || e.deleted || e.disabled) return true
         val s = stamp ?: return false
@@ -112,6 +128,17 @@ data class Alert(val title: String, val text: String, val taskId: String? = null
             Kind.TASK -> e.entryStatus != TaskStatus.OPEN || e.dueDay != s.day || e.originalDay != s.originalDay
             Kind.INFO -> false
         }
+    }
+
+    /**
+     * Сообщение без задачи устарело: настал другой день или из нынешних данных уже не получается то же сообщение
+     * ([DesktopReminders.info] пересобирает сводку, поводы и даты заново и сверяет текст). Сообщение без источника
+     * ([source] = null) не устаревает никогда — его убирает только время.
+     */
+    fun staleInfo(data: PinData, today: Long): Boolean {
+        val from = source ?: return false
+        if (day != null && day != today) return true
+        return DesktopReminders.info(data, today, from).none { it.title == title && it.text == text }
     }
 
     /** Когда карточка встала на экран (обновляется, когда её показывают снова); в сравнении карточек не участвует. */
@@ -171,18 +198,31 @@ object DesktopReminders {
         val lastMoments = prefs.getLong("moments_last_day", Long.MIN_VALUE)
         if (com.sonnik.pin.engine.Feature.MOMENTS.on() && Reminders.morningDue(today, lastMoments, now, morningMinutes, zone, boundary)) {
             prefs.putLong("moments_last_day", today)
-            com.sonnik.pin.engine.Moments.notices(data.entries.mapNotNull { it.toMoment() }, today).forEach { result += Alert(it.title, it.text) }
+            info(data, today, Alert.Source.MOMENT).forEach { result += it }
         }
         val lastMorning = prefs.getLong("morning_last_day", Long.MIN_VALUE)
         if (Reminders.morningDue(today, lastMorning, now, morningMinutes, zone, boundary)) {
             prefs.putLong("morning_last_day", today)
             val (holidays, occasions) = data.occasionTexts(today)
-            MorningSummary.of(data.board(today), holidays)?.let { result += Alert(it.title, it.text) }
-            occasions.forEach { result += Alert("Pin — скоро", it) }
+            // Карточка помнит, из каких данных собрана, и уходит, как только данные перестали совпадать (Alert.Source).
+            MorningSummary.of(data.board(today), holidays)?.let { result += Alert(it.title, it.text, source = Alert.Source.SUMMARY, day = today) }
+            occasions.forEach { result += Alert("Pin — скоро", it, source = Alert.Source.OCCASION, day = today) }
         }
         prefs.putLong("remind_last", now)
         flush()
         return result
+    }
+
+    /**
+     * Сообщения без задачи рода [source], какие получаются из данных [data] на день [today]. Ими напоминают утром и ими же
+     * сверяют карточки на экране ([Alert.staleIn]): текст карточки среди них не нашёлся — данные перестали совпадать.
+     */
+    internal fun info(data: PinData, today: Long, source: Alert.Source): List<Alert> = when (source) {
+        Alert.Source.MOMENT -> com.sonnik.pin.engine.Moments.notices(data.entries.mapNotNull { it.toMoment() }, today)
+            .map { Alert(it.title, it.text, source = source, day = today) }
+        Alert.Source.SUMMARY -> MorningSummary.of(data.board(today), data.occasionTexts(today).first)
+            ?.let { listOf(Alert(it.title, it.text, source = source, day = today)) }.orEmpty()
+        Alert.Source.OCCASION -> data.occasionTexts(today).second.map { Alert("Pin — скоро", it, source = source, day = today) }
     }
 
     /**
@@ -229,36 +269,87 @@ object TrayMode {
     }
 }
 
-/** Запуск вместе с Windows: строка в HKCU\…\Run на установленную программу (в трее, без окна). */
+/** Запуск вместе с Windows: строка в HKCU\…\Run на установленную программу (в трее, без окна) — и пометка Диспетчера задач, которой он эту строку выключает, не трогая саму строку. */
 object Autostart {
     private const val KEY = """HKCU\Software\Microsoft\Windows\CurrentVersion\Run"""
+
+    /** «Автозагрузка» Диспетчера задач: здесь Windows помечает программу, выключенную в его списке. */
+    private const val APPROVED = """HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"""
+
+    /** Как обстоит автозапуск: включён; выключен в Диспетчере задач (строка в Run стоит, но Windows её не запускает); не задан. */
+    enum class State { ON, OFF_IN_TASK_MANAGER, NOT_SET }
+
+    /** Что лежит в реестре: есть ли строка в Run ([run]) и что написал Диспетчер задач ([approved]; null — ничего не писал). */
+    internal data class Registry(val run: Boolean, val approved: ByteArray?)
 
     /** Путь к Pin.exe — есть только у установленной программы (его передаёт jpackage свойством). */
     val exe: String? = appPath()
 
     fun appPath(): String? = System.getProperty("jpackage.app-path")?.takeIf { it.isNotBlank() }
 
-    /** Включено ли — по самому реестру (его могли поменять руками или в «Автозагрузке» Windows). */
-    var enabled by mutableStateOf(exe != null && registered())
+    /** Включено ли: строка в Run стоит, и Диспетчер задач её не выключал. */
+    val enabled: Boolean get() = state == State.ON
+
+    /** Состояние — по самому реестру (его могли поменять руками или в Диспетчере задач). */
+    var state by mutableStateOf(if (exe == null) State.NOT_SET else autostartState(read()))
         private set
 
-    private fun registered(): Boolean = runCatching {
-        val p = ProcessBuilder("reg", "query", KEY, "/v", "Pin").redirectErrorStream(true).start()
+    /** Прочесть оба ключа; не вышло — как пустой реестр. */
+    internal fun read(): Registry = runCatching {
+        Registry(query(KEY)?.contains("Pin") == true, query(APPROVED)?.let(::parseRegBinary))
+    }.getOrDefault(Registry(false, null))
+
+    /** Перечитать реестр и запомнить: Диспетчером задач могли воспользоваться и пока программа работает. Не из потока интерфейса — это два процесса `reg`. */
+    fun refresh(): State = autostartState(read()).also { state = it }
+
+    /** Ответ `reg query` (null — команды не вышло или значения нет). */
+    private fun query(key: String): String? = runCatching {
+        val p = ProcessBuilder(regExe(), "query", key, "/v", "Pin").redirectErrorStream(true).start()
         val out = p.inputStream.bufferedReader().readText()
-        p.waitFor() == 0 && out.contains("Pin")
-    }.getOrDefault(false)
+        if (p.waitFor() == 0) out else null
+    }.getOrNull()
 
     fun set(on: Boolean): Boolean {
         val path = exe ?: return false
         val cmd = if (on) {
-            listOf("reg", "add", KEY, "/v", "Pin", "/t", "REG_SZ", "/d", "\"$path\" --tray", "/f")
+            listOf(regExe(), "add", KEY, "/v", "Pin", "/t", "REG_SZ", "/d", "\"$path\" --tray", "/f")
         } else {
-            listOf("reg", "delete", KEY, "/v", "Pin", "/f")
+            listOf(regExe(), "delete", KEY, "/v", "Pin", "/f")
         }
         val ok = runCatching { ProcessBuilder(cmd).redirectErrorStream(true).start().waitFor() == 0 }.getOrDefault(false)
-        enabled = registered()
+        // Включая, снимают и пометку Диспетчера задач: строку в Run она не стирает, и запуск остался бы выключенным.
+        // Значения могло не быть — отказ не в счёт.
+        if (ok && on) runCatching { ProcessBuilder(regExe(), "delete", APPROVED, "/v", "Pin", "/f").redirectErrorStream(true).start().waitFor() }
+        state = refresh()
         return ok
     }
+}
+
+/** `reg.exe` по полному пути: по короткому имени берут первый попавшийся в PATH, а там может оказаться чужой `reg`. */
+internal fun regExe(root: String? = System.getenv("SystemRoot")): String =
+    root?.takeIf { it.isNotBlank() }?.trimEnd('\\', '/')?.plus("\\System32\\reg.exe") ?: "reg"
+
+/**
+ * Байты двоичного значения из ответа `reg query` («Pin    REG_BINARY    030000000000000000000000»). null — ответ не
+ * разобрался: значения нет (об ошибке `reg` пишет словами) или вместо шестнадцатичных чисел что-то другое.
+ */
+internal fun parseRegBinary(out: String): ByteArray? {
+    val hex = out.lineSequence().firstOrNull { it.contains("REG_BINARY") }?.substringAfter("REG_BINARY")?.trim() ?: return null
+    if (hex.isEmpty() || hex.any { it.lowercaseChar() !in "0123456789abcdef" }) return null
+    return hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+}
+
+/**
+ * Что значит пометка Диспетчера задач: первый байт 02 или 06 — запуск включён, 03 — выключен; значения нет — Windows
+ * ничего не отмечала, строка из Run запускается. Незнакомый байт не считается запретом: выключен — только явный 03.
+ */
+internal fun startupApproved(approved: ByteArray?): Boolean = approved?.firstOrNull() != 3.toByte()
+
+/** Состояние автозапуска по реестру: строки в Run нет — не задано (что бы ни писал Диспетчер); есть, но выключена им — выключен в Диспетчере задач. */
+internal fun autostartState(registry: Autostart.Registry): Autostart.State = when {
+    !registry.run -> Autostart.State.NOT_SET
+    startupApproved(registry.approved) -> Autostart.State.ON
+    else -> Autostart.State.OFF_IN_TASK_MANAGER
 }
 
 /**

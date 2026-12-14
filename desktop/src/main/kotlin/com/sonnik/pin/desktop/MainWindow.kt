@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -51,6 +52,7 @@ import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.SearchState
+import com.sonnik.pin.engine.tr
 import com.sonnik.pin.ui.PinIcons
 import java.awt.FileDialog
 import java.io.File
@@ -63,6 +65,9 @@ import kotlinx.coroutines.launch
  * Главное окно: панели вкладок и всё, что открывается поверх них, — окна правки, список задач человека, разбор перенесённых.
  * Отдельно от служебной части ([App]: значок в трее, напоминания, обновление, уборка мусора в фоне) — так его можно
  * открыть в настоящем окне на пробных данных и пройти как пользователя.
+ *
+ * [quitAsk] — просьбы выхода от значка и крестика: только здесь известно, что не сохранено (окна правки, строка быстрого
+ * добавления), поэтому здесь и спрашивают «Закрыть Pin?».
  */
 @Composable
 internal fun PinMainWindow(
@@ -72,6 +77,7 @@ internal fun PinMainWindow(
     focusTimer: FocusTimer,
     visible: () -> Boolean,
     onQuit: () -> Unit,
+    quitAsk: QuitAsk,
 ) {
     var tab by remember { mutableStateOf(Tab.TODAY) }
     var today by remember { mutableLongStateOf(currentDay()) }
@@ -95,6 +101,22 @@ internal fun PinMainWindow(
     /** Какие списки задач открыты окном (TaskListsWindow), снизу вверх: задачи человека из карточки (строка «Задачи»), тег или список
      * из строки задачи; метка человека, тег или список в строке окна ведёт другим списком здесь же; пусто — окно закрыто. */
     var listStack by remember { mutableStateOf(listOf<String>()) }
+
+    // «Выход» спрашивает, что потеряется. Открытые окна правки задачи главное окно считает с несохранённым: само окно пока
+    // не сообщает, меняли ли в нём что-нибудь (см. отчёт, Editor.kt). Строка быстрого добавления и фокус-таймер — здесь же.
+    SideEffect { Drafts.taskWindows(editors.map { it.key }) }
+    DisposableEffect(Unit) {
+        quitAsk.probe = {
+            quitRisk(store.unsaved, store.copyProblem != null, Drafts.count, QuickAddLine.text.value.isNotBlank(), focusTimer.state != null)
+                .takeIf { it.losses.isNotEmpty() }
+        }
+        onDispose { quitAsk.probe = null }
+    }
+    if (quitAsk.asking) {
+        EditDialog(tr("Закрыть Pin?"), 320, onClose = { quitAsk.answer(false) }) {
+            QuitContent(quitAsk.risk?.let(::quitLines).orEmpty(), onQuit = { quitAsk.answer(true) }, onStay = { quitAsk.answer(false) })
+        }
+    }
 
     // Новый логический день — без перезапуска программы.
     LaunchedEffect(Unit) { looping(pauseMs = 30_000) { delay(30_000); today = currentDay() } }
@@ -231,6 +253,8 @@ internal fun PinMainWindow(
         Column(Modifier.weight(1f).fillMaxHeight()) {
             store.problem?.let { ProblemBanner(it, onRetry = store::reload, onDismiss = store::dismissProblem) }
             store.copyProblem?.let { ProblemBanner(it, onRetry = store::retryCopy, onDismiss = store::dismissCopyProblem) }
+            // Правка, которая не применилась (правило отказало, данных ещё нет), — кратко и без «Повторить»: это не беда с файлом.
+            store.editNotice?.let { EditNotice(it, onDismiss = store::dismissEditNotice) }
             UpdateCheck.available?.let { release ->
                 UpdateBanner(
                     state = updateBannerState(release),
@@ -441,7 +465,8 @@ private fun MainWindowPane(
                 data = data, store = store, today = today, offlineSince = store.offlineSince,
             )
             store.path == null -> Welcome(onChoose = onChoose, onCreate = onCreate)
-            !panes -> Centered(store.problem ?: "Читаю файл…")
+            // Копия на этом компьютере читается в фоне (на большом файле — секунды): говорят, что именно читается.
+            !panes -> Centered(store.problem ?: if (store.readingCopy) tr("Читаю копию на этом компьютере…") else "Читаю файл…")
         }
     }
 }
@@ -575,11 +600,23 @@ private fun chooseFile(window: ComposeWindow, store: PinStore) {
     store.choose(File(dialog.directory, name).path)
 }
 
+/** Как Google Диск называет свою папку на корне диска — по-русски и по-английски. */
+private val DRIVE_FOLDERS = listOf("Мой диск", "My Drive")
+
+/**
+ * Где предлагать новый Pin.zip: папка Google Диска на любом из дисков ([roots] — как [File.listRoots]: Диск ставят
+ * не только на G:), затем «Документы» и домашняя папка. Первый из тех, что есть на диске; ничего нет — null.
+ */
+internal fun newFileFolder(roots: Array<File>, home: File): File? =
+    roots.asSequence().flatMap { root -> DRIVE_FOLDERS.asSequence().map { File(root, it) } }
+        .plus(File(home, "Documents"))
+        .plus(home)
+        .firstOrNull { it.isDirectory }
+
 /** Диалог «где хранить задачи»: новый Pin.zip. */
 private fun createNewFile(window: ComposeWindow, store: PinStore) {
     // Лучше сразу в папку Google Диска: тогда этот же файл потом подключит телефон.
-    val home = File(System.getProperty("user.home"))
-    val suggested = listOf(File("G:\\Мой диск"), File("G:\\My Drive"), File(home, "Documents"), home).firstOrNull { it.isDirectory }
+    val suggested = newFileFolder(File.listRoots(), File(System.getProperty("user.home")))
     val dialog = FileDialog(window, "Где хранить задачи — новый Pin.zip", FileDialog.SAVE).apply {
         file = "Pin.zip"
         suggested?.let { directory = it.path }

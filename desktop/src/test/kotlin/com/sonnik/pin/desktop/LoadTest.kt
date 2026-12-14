@@ -11,7 +11,11 @@ import com.sonnik.pin.engine.TaskStatus
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
@@ -103,5 +107,109 @@ class LoadTest {
 
         report.write(File("build/load-report.md"))
         report.assertWithinLimits()
+    }
+
+    /**
+     * Профиль вчетверо больше «пяти лет» — тот же стресс-стенд, на котором одна правка в 31,7 МБ стоила 3,8 с: четыре копии
+     * тех же данных, у второй–четвёртой с префиксом «k1»…«k3» id записей, людей и событий журнала (списки общие). Префикс, а не
+     * суффикс: одноимённые файлы записей в архиве различают по первым восьми знакам id. Те же дни — вчетверо плотнее.
+     */
+    private fun stress(now: Long): PinData {
+        val gen = LoadData.generate(today, now)
+        val copies = 0 until 4
+        return PinData(
+            entries = copies.flatMap { k -> gen.entries.map { e -> if (k == 0) e else e.copy(id = "k$k${e.id}", personId = e.personId?.let { "k$k$it" }) } },
+            people = copies.flatMap { k -> gen.people.map { p -> if (k == 0) p else p.copy(id = "k$k${p.id}") } },
+            lists = gen.lists,
+            journal = copies.flatMap { k -> gen.journal.map { j -> if (k == 0) j else j.copy(entryId = "k$k${j.entryId}") } },
+            blobs = emptyMap(),
+        )
+    }
+
+    /**
+     * Профиль через хранилище целиком ([PinStore]): старт — чтение общего файла и запись копии на компьютере; одна правка —
+     * от commit до «записано в файл» и до конца записи копии. Считает упаковки архива (подмена [PinStore.pack]) и записи
+     * архива копии ([LocalCopy.zipWrites]): на одну правку должна быть одна упаковка и одна запись копии. Сумма архива в
+     * файле и в копии — в отчёт: тот же архив для тех же данных, каким бы путём его ни собирали.
+     */
+    @Test
+    fun `Pin для Windows — одна правка через хранилище (пять лет и стресс-стенд)`() {
+        assumeTrue(System.getenv("PIN_LOAD") == "1")
+        val report = LoadReport("Pin для Windows: хранилище")
+        val gen = LoadData.generate(today, now)
+        throughStore(report, "пять лет", PinData(gen.entries, gen.people, gen.lists, gen.journal, emptyMap()), checkArchive = true)
+        System.gc()
+        throughStore(report, "стресс-стенд", stress(now), checkArchive = false)
+        report.write(File("build/load-report-store.md"))
+    }
+
+    private fun throughStore(report: LoadReport, profile: String, start: PinData, checkArchive: Boolean) {
+        val later = today + 14
+        val root = java.nio.file.Files.createTempDirectory("pin-load-store").toFile()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default + kotlinx.coroutines.SupervisorJob())
+        try {
+            val share = File(root, "share").apply { mkdirs() }
+            val file = File(share, "Pin.zip")
+            file.writeBytes(Edits.toBytes(start, zone))
+            val local = LocalCopy(File(root, "local"))
+            var packs = 0
+            val store = PinStore(
+                scope, zone, local, file.path, rememberPath = {},
+                pack = { data, z -> packs++; Edits.toBytes(data, z) },
+            )
+            var at = System.nanoTime()
+            fun spent() = (System.nanoTime() - at) / 1_000_000
+            suspend fun waitUntil(what: String, condition: () -> Boolean) {
+                repeat(12_000) { if (condition()) return; delay(25) }
+                error("не дождались: $what")
+            }
+            /** Ждёт ли копия записи — по её описанию (маленький файл), не разбирая сам архив. */
+            fun copyWaits(): Boolean? = runCatching {
+                File(root, "local").listFiles { f -> f.name.endsWith(".properties") }!!.single().inputStream().use { s ->
+                    java.util.Properties().apply { load(s) }.getProperty("unsaved") == "true"
+                }
+            }.getOrNull()
+            fun sha(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            fun copyZip() = File(root, "local").listFiles { f -> f.name.endsWith(".zip") }!!.single()
+            suspend fun measure(what: String, block: suspend () -> Unit) {
+                at = System.nanoTime()
+                block()
+                report.add("$profile: $what", spent(), 600_000)
+            }
+            runBlocking {
+                measure("старт — чтение Pin.zip из общей папки") {
+                    store.tick()
+                    waitUntil("файл прочитан") { store.loaded?.data != null }
+                }
+                measure("старт — копия на компьютере") { waitUntil("копия записана") { !store.busy && copyWaits() == false } }
+                // Эталон — как писал прежний путь: прочитанные данные, правка, слияние с файлом, упаковка.
+                val base = store.loaded!!.data!!
+                val open = base.entries.first { it.entryStatus == TaskStatus.OPEN && it.id.startsWith("open") }
+                val edited = Edits.setDone(base, open.id, true, later, now)
+                report.line("$profile: записей ${edited.entries.size}, событий журнала ${edited.journal.size}; Pin.zip: ${file.length() / 1024} КБ")
+                val zipWrites = local.zipWrites
+                val written = local.zipWrites
+                packs = 0
+                measure("правка — от commit до «записано в файл»") {
+                    assertTrue(store.commit { Edits.setDone(it, open.id, true, later, now) })
+                    waitUntil("правка записана в файл") { !store.unsaved }
+                }
+                measure("правка — от «записано в файл» до конца записи копии") { waitUntil("копия дописана") { !store.busy && copyWaits() == false } }
+                val onDisk = file.readBytes()
+                val copy = copyZip().readBytes()
+                report.line("$profile: на одну правку — упаковок архива: $packs, записей архива копии: ${local.zipWrites - written}; в файле ${onDisk.size / 1024} КБ, в копии ${copy.size / 1024} КБ")
+                report.line("$profile: sha256 Pin.zip после правки: ${sha(onDisk)}")
+                report.line("$profile: sha256 копии после правки: ${sha(copy)}")
+                if (checkArchive) {
+                    val expected = Edits.toBytes(Edits.merge(edited, base), zone)
+                    report.line("$profile: sha256 эталона (правило + слияние + упаковка): ${sha(expected)}")
+                    assertEquals("в файле — тот же архив, что пишет правило", expected.toList(), onDisk.toList())
+                    assertEquals("в копии — тот же архив", expected.toList(), copy.toList())
+                }
+            }
+        } finally {
+            scope.cancel()
+            root.deleteRecursively()
+        }
     }
 }

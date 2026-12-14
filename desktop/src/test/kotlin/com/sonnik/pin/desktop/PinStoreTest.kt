@@ -6,6 +6,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,7 +29,7 @@ import org.junit.rules.Timeout
  * компьютер с папкой или Диск, держащий файл. Держать можно все обращения рода или только к одному файлу.
  */
 private class StuckGate : FileGate() {
-    enum class Call { MODIFIED, READ, UPDATE }
+    enum class Call { STAMP, READ, UPDATE }
 
     private class Held(val call: Call, val file: File?, val latch: CountDownLatch)
 
@@ -36,6 +37,12 @@ private class StuckGate : FileGate() {
 
     /** Сколько обращений стоит прямо сейчас. */
     val waiting = AtomicInteger()
+
+    /** Время изменения, которое gate сообщает вместо настоящего: файл «менялся в ту же секунду» (флешка: шаг времени — две секунды). Размер — настоящий. */
+    var fixedModified: Long? = null
+
+    /** Отпечаток целиком, который gate сообщает вместо настоящего: та же секунда и тот же размер. */
+    var fixed: FileStamp? = null
 
     /** Держать обращения [call] (только к файлу [file], если назван), пока их не отпустят. */
     fun hold(call: Call, file: File? = null) = synchronized(held) { held += Held(call, file, CountDownLatch(1)) }
@@ -51,9 +58,10 @@ private class StuckGate : FileGate() {
         }
     }
 
-    override fun modified(file: File): Long {
-        pass(Call.MODIFIED, file)
-        return super.modified(file)
+    override fun stamp(file: File): FileStamp {
+        pass(Call.STAMP, file)
+        val real = super.stamp(file)
+        return fixed ?: fixedModified?.let { real.copy(modified = it) } ?: real
     }
 
     override fun read(file: File): ByteArray {
@@ -64,6 +72,24 @@ private class StuckGate : FileGate() {
     override fun <T> update(file: File, transform: (ByteArray) -> Pair<T, ByteArray>): T {
         pass(Call.UPDATE, file)
         return super.update(file, transform)
+    }
+}
+
+/** Копия, чьё чтение длится, сколько скажет тест: задержанные копии читаются только после [release]. */
+private class SlowCopy(dir: File) : LocalCopy(dir) {
+    private val held = HashMap<String, CountDownLatch>()
+
+    /** Сколько раз начинали читать. */
+    val entered = AtomicInteger()
+
+    fun hold(path: String) = synchronized(held) { held[path] = CountDownLatch(1) }
+
+    fun release(path: String? = null) = synchronized(held) { held.filterKeys { path == null || it == path }.values.forEach { it.countDown() } }
+
+    override fun load(path: String, zone: ZoneId): Copy? {
+        entered.incrementAndGet()
+        synchronized(held) { held[path] }?.await()
+        return super.load(path, zone)
     }
 }
 
@@ -95,9 +121,11 @@ class PinStoreTest {
         notify: (String, String) -> Unit = { _, _ -> },
         folderTimeoutMs: Long = 2_000,
         fileTimeoutMs: Long = 10_000,
+        now: () -> Long = System::currentTimeMillis,
+        pack: (PinData, ZoneId) -> ByteArray = { d, z -> Edits.toBytes(d, z) },
     ) = PinStore(
         scope, zone, copy, path, rememberPath = {}, gate = gate, notify = notify,
-        folderTimeoutMs = folderTimeoutMs, fileTimeoutMs = fileTimeoutMs,
+        folderTimeoutMs = folderTimeoutMs, fileTimeoutMs = fileTimeoutMs, now = now, pack = pack,
     )
 
     private suspend fun waitUntil(what: String, condition: () -> Boolean) {
@@ -108,9 +136,15 @@ class PinStoreTest {
         throw AssertionError("не дождались: $what")
     }
 
+    /** Копия на компьютере читается в фоне: дожидаемся её, прежде чем судить о состоянии. */
+    private suspend fun copyRead(s: PinStore) = waitUntil("копия прочитана") { !s.readingCopy }
+
     private fun onDisk(f: File = file): PinData = PinData.read(f.readBytes(), zone)
 
     private fun titles(d: PinData?) = d?.entries?.map { it.title }
+
+    /** Архив копии, как он лежит на диске. */
+    private fun copyBytes(): ByteArray = File(root, "local").listFiles { f -> f.name.endsWith(".zip") }!!.single().readBytes()
 
     private fun task(name: String, day: Long = today) = Edits.create(PinData.EMPTY, Draft(name, day = day), 1L).first
 
@@ -160,8 +194,9 @@ class PinStoreTest {
         assertTrue("правка ждёт записи", s.unsaved)
         assertEquals(null, s.problem)
 
-        // Программу закрыли и открыли снова, файла всё ещё нет: копия на компьютере.
+        // Программу закрыли и открыли снова, файла всё ещё нет: копия на компьютере (читается в фоне — дожидаемся).
         val restarted = store()
+        copyRead(restarted)
         assertEquals("после перезапуска задачи на месте", 1, restarted.loaded?.data?.entries?.size)
         assertTrue("после перезапуска правка ждёт записи", restarted.unsaved)
 
@@ -198,7 +233,7 @@ class PinStoreTest {
         waitUntil("файл прочитан") { s.loaded?.data != null }
 
         // «Выключили компьютер с общей папкой»: каждое обращение стоит, сколько ни жди.
-        gate.hold(StuckGate.Call.MODIFIED)
+        gate.hold(StuckGate.Call.STAMP)
         gate.hold(StuckGate.Call.UPDATE)
         val at = System.currentTimeMillis()
         assertTrue(s.commit { Edits.create(it, Draft("Купить хлеб", day = today), 1L).first })
@@ -472,14 +507,22 @@ class PinStoreTest {
         assertNull("с общим файлом всё хорошо", s.problem)
         assertFalse("и правка в него уезжает", s.unsaved)
 
-        // Копия есть, но не читается — об этом тоже говорят, а не молчат.
+        // Копия есть, но не читается — об этом тоже говорят, а не молчат. Общий файл на это время «не читается»: иначе копия
+        // тут же перезапишется данными из него, и плашка уйдёт, не успев появиться.
         val ok = store()
         ok.tick()
         waitUntil("копия записана") { local.load(file.path, zone)?.data != null }
         File(root, "local").listFiles { f -> f.name.endsWith(".zip") }!!.single().writeBytes(byteArrayOf(1, 2, 3))
-        val restarted = store()
-        assertTrue(restarted.copyProblem.orEmpty(), restarted.copyProblem.orEmpty().contains("не читается"))
-        assertNull("показывать нечего, пока общий файл не прочитан", restarted.loaded)
+        val gate = StuckGate()
+        gate.hold(StuckGate.Call.READ)
+        val restarted = store(gate = gate)
+        try {
+            copyRead(restarted)
+            assertTrue(restarted.copyProblem.orEmpty(), restarted.copyProblem.orEmpty().contains("не читается"))
+            assertNull("показывать нечего, пока общий файл не прочитан", restarted.loaded)
+        } finally {
+            gate.release(StuckGate.Call.READ)
+        }
         restarted.tick()
         waitUntil("общий файл прочитан") { restarted.loaded?.data != null }
         waitUntil("копия перезаписана читаемой") { local.load(file.path, zone) != null }
@@ -538,9 +581,10 @@ class PinStoreTest {
         assertEquals(0, asked)
         assertTrue(s.commitEdit(id) { Edits.reschedule(it, id, today + 1, 2L) })
         waitUntil("правка записана") { !s.unsaved }
-        // Ошибка правила (лимит вложений) — сообщением, а не падением программы.
+        // Ошибка правила (лимит вложений) — кратким сообщением о правке, а не падением программы и не бедой с файлом.
         assertFalse(s.commitEdit(id) { throw IllegalArgumentException("вложения уже занимают 50,0 МБ, а всего в Pin.zip помещается 50 МБ") })
-        assertEquals("вложения уже занимают 50,0 МБ, а всего в Pin.zip помещается 50 МБ", s.problem)
+        assertEquals("вложения уже занимают 50,0 МБ, а всего в Pin.zip помещается 50 МБ", s.editNotice)
+        assertNull("ошибка правила — не беда с файлом: «Повторить» (перечитать файл) тут ни при чём", s.problem)
         assertFalse(s.unsaved)
         assertTrue(s.commitEdit(id) { Edits.delete(it, id, 3L) })
         waitUntil("удаление записано") { !s.unsaved }
@@ -574,6 +618,319 @@ class PinStoreTest {
         // Новая запись (id нет) правится как обычно, и окно закрывается.
         assertTrue(s.commitEditOrNotice(null) { Edits.create(it, Draft("Новое", day = today), 3L).first })
         waitUntil("правка записана") { !s.unsaved }
+    }
+
+    // ---------- Одна упаковка архива и одна запись копии на правку ----------
+
+    /** Архив в файле и в копии — байт-в-байт тот, что даёт правило («прочитать → слить → упаковать»), а упаковка и запись копии — по одной. */
+    @Test
+    fun `одна правка — одна упаковка архива, копия после записи в файл не переписывается`() = runBlocking {
+        start()
+        var packs = 0
+        val s = store(pack = { d, z -> packs++; Edits.toBytes(d, z) })
+        s.tick()
+        waitUntil("файл прочитан") { s.loaded?.data != null }
+        waitUntil("копия записана") { !s.busy }
+        // Эталон — как писал прежний путь: данные до правки, сама правка, слияние и упаковка. У новой задачи случайный id,
+        // поэтому правку берут ту, что применил store, а не создают такую же заново.
+        val read = s.loaded!!.data!!
+        var written = local.zipWrites
+        packs = 0
+
+        assertTrue(s.commit { Edits.create(it, Draft("Купить хлеб", day = today), 1L).first })
+        val edited = s.loaded!!.data!!
+        waitUntil("правка записана") { !s.unsaved && runCatching { onDisk().entries.size == 1 }.getOrDefault(false) }
+        waitUntil("копия дописана") { !s.busy }
+        assertEquals("упаковка одна: правку упаковывает полоса копии, общий файл берёт готовые байты", 1, packs)
+        assertEquals("архив копии написан один раз: после записи в файл меняется только пометка «ждёт записи»", 1, local.zipWrites - written)
+        val expected = Edits.toBytes(Edits.merge(edited, read), zone)
+        assertTrue("в файле — тот же архив, что писал прежний путь", expected.contentEquals(file.readBytes()))
+        assertTrue("и в копии — он же", expected.contentEquals(copyBytes()))
+        assertFalse("копия больше не ждёт записи", local.load(file.path, zone)!!.unsaved)
+
+        // Правка с вложением: архив копии — с вложением, и он тот же, что в файле.
+        val id = onDisk().entries.single().id
+        written = local.zipWrites
+        packs = 0
+        assertTrue(s.commit { Edits.addAttachment(it, id, "Счёт.pdf", byteArrayOf(1, 2, 3), 2L) })
+        waitUntil("вложение записано") { !s.unsaved && runCatching { onDisk().blobs.isNotEmpty() }.getOrDefault(false) }
+        waitUntil("копия дописана") { !s.busy }
+        assertEquals("упаковка одна", 1, packs)
+        assertEquals("архив копии написан один раз", 1, local.zipWrites - written)
+        assertTrue("в файле и в копии — один архив, с вложением", file.readBytes().contentEquals(copyBytes()))
+    }
+
+    /** Пока общая запись висит, копия уже записана (правка видна сразу), и упаковка одна: когда папка ответит, общий файл возьмёт те же байты. */
+    @Test
+    fun `общий файл берёт упаковку копии, а правка ложится в копию раньше общей попытки`() = runBlocking {
+        start()
+        val gate = StuckGate()
+        var packs = 0
+        val s = store(gate = gate, folderTimeoutMs = 500, fileTimeoutMs = 500, pack = { d, z -> packs++; Edits.toBytes(d, z) })
+        s.tick()
+        waitUntil("файл прочитан") { s.loaded?.data != null }
+        waitUntil("копия записана") { !s.busy }
+        gate.hold(StuckGate.Call.STAMP)
+        gate.hold(StuckGate.Call.UPDATE)
+        packs = 0
+        assertTrue(s.commit { Edits.create(it, Draft("Купить хлеб", day = today), 1L).first })
+        waitUntil("копия на компьютере записана") { local.load(file.path, zone)?.let { it.unsaved && it.data.entries.size == 1 } == true }
+        // Общая попытка висела и кончилась отказом — упаковала только копия.
+        s.tick()
+        assertTrue("запись висела — нет связи", s.offline)
+        assertEquals("пока запись висит — упаковка одна", 1, packs)
+
+        StuckGate.Call.entries.forEach(gate::release)
+        s.tick()
+        waitUntil("правка записана") { !s.unsaved && runCatching { onDisk().entries.size == 1 }.getOrDefault(false) }
+        assertEquals("общий файл взял готовые байты — второй упаковки не было", 1, packs)
+        assertTrue("архив в файле — тот, что лежит в копии", file.readBytes().contentEquals(copyBytes()))
+    }
+
+    // ---------- Внешнее изменение с той же секундой ----------
+
+    /** Размер входит в отпечаток файла: другая запись в ту же секунду (время изменения для хранилища застыло) замечается сразу. */
+    @Test
+    fun `внешнее изменение с той же секундой, но другим размером замечается сразу`() = runBlocking {
+        share.mkdirs()
+        val first = Edits.toBytes(task("Важное"), zone)
+        file.writeBytes(first)
+        val gate = StuckGate()
+        val s = store(gate = gate)
+        s.tick()
+        waitUntil("файл прочитан") { titles(s.loaded?.data) == listOf("Важное") }
+        // Флешка: время изменения идёт шагом в две секунды — для хранилища оно не меняется, размер меняется.
+        gate.fixedModified = gate.stamp(file).modified
+        val other = Edits.toBytes(Edits.create(task("Важное"), Draft("Ещё дело", day = today), 1L).first, zone)
+        file.writeBytes(other)
+        assertTrue(other.size != first.size)
+        s.tick()
+        waitUntil("изменение замечено") { titles(s.loaded?.data)?.size == 2 }
+    }
+
+    /** Та же секунда и тот же размер, другое содержимое: выдаёт только сверка — не чаще раза в [CONTENT_CHECK_MS]; то же содержимое она не пересобирает. */
+    @Test
+    fun `внешнее изменение с той же секундой и размером замечается сверкой содержимого`() = runBlocking {
+        share.mkdirs()
+        val first = Edits.toBytes(task("Важное"), zone)
+        // Другой компьютер записал другую версию той же записи в ту же секунду и тем же размером. Архив сжат, и его размер
+        // зависит от содержимого: версию подбирают с архивом ровно того же размера.
+        val same = (2L..5_000L).asSequence().map { t ->
+            val d = task("Важное")
+            Edits.toBytes(PinData(d.entries.map { it.copy(updatedAt = t, createdAt = t) }, d.people, d.lists, d.journal, d.blobs), zone)
+        }.first { it.size == first.size }
+        assertFalse(same.contentEquals(first))
+        file.writeBytes(first)
+        val gate = StuckGate()
+        val clock = AtomicLong(1_000_000L)
+        val s = store(gate = gate, now = clock::get)
+        s.tick()
+        waitUntil("файл прочитан") { titles(s.loaded?.data) == listOf("Важное") }
+        waitUntil("копия записана") { !s.busy }
+        // Ни время, ни размер перемену не выдают.
+        gate.fixed = gate.stamp(file)
+        val shown = s.loaded
+        val written = local.zipWrites
+        file.writeBytes(same)
+        repeat(4) { s.tick() }
+        assertSame("до сверки — прежние данные (сверка не раньше срока)", shown, s.loaded)
+        assertEquals("копия не переписана", written, local.zipWrites)
+
+        clock.set(clock.get() + CONTENT_CHECK_MS + 1)
+        s.tick()
+        assertEquals("сверка прочла файл — изменение замечено", PinData.read(same, zone).entries, s.loaded!!.data!!.entries)
+        waitUntil("копия переписана новыми данными") { !s.busy }
+        assertEquals(written + 1, local.zipWrites)
+
+        val after = s.loaded
+        val writtenAgain = local.zipWrites
+        clock.set(clock.get() + CONTENT_CHECK_MS + 1)
+        s.tick()
+        assertSame("то же содержимое — те же данные", after, s.loaded)
+        assertEquals("копия не переписана", writtenAgain, local.zipWrites)
+    }
+
+    /** Сверка, на которую папка не ответила, — не неудача чтения: связь не рвут и о беде с файлом не говорят. */
+    @Test
+    fun `сверка содержимого, на которую не ответили, не считается неудачей`() = runBlocking {
+        share.mkdirs()
+        file.writeBytes(Edits.toBytes(task("Важное"), zone))
+        val gate = StuckGate()
+        val clock = AtomicLong(1_000_000L)
+        val s = store(gate = gate, folderTimeoutMs = 500, fileTimeoutMs = 500, now = clock::get)
+        s.tick()
+        waitUntil("файл прочитан") { titles(s.loaded?.data) == listOf("Важное") }
+        gate.hold(StuckGate.Call.READ)
+        try {
+            clock.set(clock.get() + CONTENT_CHECK_MS + 1)
+            s.tick()
+            assertFalse("сверка не ответила — это не «нет связи»", s.offline)
+            assertNull("и не беда с файлом", s.problem)
+            assertEquals(listOf("Важное"), titles(s.loaded?.data))
+        } finally {
+            gate.release(StuckGate.Call.READ)
+        }
+    }
+
+    // ---------- Копия читается в фоне ----------
+
+    /** Копия читается не в потоке интерфейса: пока читается — данных нет, и об этом говорят; прочиталась — данные пришли. */
+    @Test
+    fun `копия читается в фоне — данные приходят, когда прочитались`() = runBlocking {
+        // Копия есть, общего файла нет: компьютер с папкой выключен.
+        val slow = SlowCopy(File(root, "local"))
+        slow.save(file.path, task("Важное"), unsaved = false, zone = zone)
+        slow.hold(file.path)
+        val s = store(copy = slow)
+        try {
+            waitUntil("чтение копии началось") { slow.entered.get() > 0 }
+            assertNull("пока копия читается, данных нет: окно показывают сразу", s.loaded)
+            assertTrue("и говорят, что читают копию", s.readingCopy)
+            assertFalse("правку применять не к чему", s.commit { Edits.create(it, Draft("Успеть", day = today), 1L).first })
+            assertEquals("Правка не сохранена: копия на этом компьютере ещё читается", s.editNotice)
+            assertNull("это не беда с файлом", s.problem)
+            // Файла нет, но о беде молчат, пока копия читается: нечего показать, только если копии не окажется.
+            repeat(3) { s.tick() }
+            assertNull(s.problem)
+        } finally {
+            slow.release()
+        }
+        waitUntil("копия прочитана") { s.loaded?.data != null }
+        assertFalse(s.readingCopy)
+        assertEquals(listOf("Важное"), titles(s.loaded?.data))
+        s.tick()
+        assertTrue("файла нет — тихо работают с копией", s.offline)
+        assertNull(s.problem)
+    }
+
+    /** Общий файл прочитался раньше копии: копия не подменяет его данные, а её несохранённые правки уезжают в файл. */
+    @Test
+    fun `копия, прочитанная позже общего файла, не подменяет его данные, а её правки уезжают в файл`() = runBlocking {
+        share.mkdirs()
+        // Та же запись в файле и в копии (id один и тот же), в копии — ещё и несохранённая правка.
+        val base = task("Из файла")
+        file.writeBytes(Edits.toBytes(base, zone))
+        val slow = SlowCopy(File(root, "local"))
+        slow.save(file.path, Edits.create(base, Draft("Из копии", day = today), 5L).first, unsaved = true, zone = zone)
+        slow.hold(file.path)
+        val s = store(copy = slow)
+        try {
+            waitUntil("чтение копии началось") { slow.entered.get() > 0 }
+            s.tick()
+            waitUntil("файл прочитан") { s.loaded?.data != null }
+            assertEquals(listOf("Из файла"), titles(s.loaded?.data))
+        } finally {
+            slow.release()
+        }
+        waitUntil("правка из копии уехала в файл") { !s.unsaved && runCatching { onDisk().entries.size == 2 }.getOrDefault(false) }
+        assertEquals(setOf("Из файла", "Из копии"), onDisk().entries.map { it.title }.toSet())
+        waitUntil("копия дописана") { !s.busy }
+        assertFalse("копия больше не ждёт записи", local.load(file.path, zone)!!.unsaved)
+    }
+
+    /** Смена файла, пока читается копия прежнего: данные прежней копии не попадают под новый путь. */
+    @Test
+    fun `смена файла во время чтения копии прежнего — копия прежнего не попадает под новый путь`() = runBlocking {
+        val a = File(root, "a").apply { mkdirs() }.resolve("Pin.zip")
+        val b = File(root, "b").apply { mkdirs() }.resolve("Pin.zip")
+        val slow = SlowCopy(File(root, "local"))
+        slow.save(a.path, task("Из копии A"), unsaved = false, zone = zone)
+        slow.save(b.path, task("Из копии B"), unsaved = false, zone = zone)
+        slow.hold(a.path)
+        val s = store(a.path, copy = slow)
+        try {
+            waitUntil("чтение копии A началось") { slow.entered.get() > 0 }
+            s.choose(b.path)
+            waitUntil("копия B прочитана") { titles(s.loaded?.data) == listOf("Из копии B") }
+        } finally {
+            slow.release()
+        }
+        delay(300)
+        assertEquals("на экране — только B", listOf("Из копии B"), titles(s.loaded?.data))
+    }
+
+    // ---------- Правка без данных ----------
+
+    /** Данных нет (файл и копия ещё читаются): правка не пропадает молча, а «Записи больше нет» об этом не говорят. */
+    @Test
+    fun `правка без данных не пропадает молча`() = runBlocking {
+        // Ни копии, ни файла.
+        val s = store()
+        copyRead(s)
+        var applied = 0
+        assertFalse(s.commit { Edits.create(it, Draft("Успеть", day = today), 1L).first })
+        assertEquals("Правка не сохранена: файл ещё читается", s.editNotice)
+        assertNull("это не беда с файлом — у плашки о файле есть «Повторить»", s.problem)
+        // Без значка в трее сообщение падало бы в динамик — подставляем пустой значок.
+        val tray = Notifier.tray
+        Notifier.tray = TrayState()
+        try {
+            assertFalse(s.commitEditOrNotice("нет-такой") { applied++; it })
+            assertEquals(0, applied)
+            assertTrue("запись не «исчезнула» — данных просто ещё нет", s.editNotice.orEmpty().startsWith("Правка не сохранена"))
+        } finally {
+            Notifier.tray = tray
+        }
+        // Файл появился: правка применяется, сообщение ушло при следующем действии.
+        start()
+        s.tick()
+        waitUntil("файл прочитан") { s.loaded?.data != null }
+        assertTrue(s.commit { Edits.create(it, Draft("Успеть", day = today), 1L).first })
+        assertNull("сообщение о прежней неудаче ушло", s.editNotice)
+        waitUntil("правка записана") { !s.unsaved }
+    }
+
+    /** Что говорят, когда правку применять не к чему: копия читается, файла не прочитать, связи нет. */
+    @Test
+    fun `причина «правка не сохранена» называет настоящую беду`() {
+        assertEquals("копия на этом компьютере ещё читается", notSavedReason(copyReading = true, offline = true, fileProblem = true))
+        assertEquals("файл не читается", notSavedReason(copyReading = false, offline = true, fileProblem = true))
+        assertEquals("нет связи с файлом", notSavedReason(copyReading = false, offline = true, fileProblem = false))
+        assertEquals("файл ещё читается", notSavedReason(copyReading = false, offline = false, fileProblem = false))
+    }
+
+    /** Минуты фокус-таймера и «через 10 мин» приходят и раньше данных: правка ждёт и применяется, как только данные появятся. */
+    @Test
+    fun `правка, пришедшая раньше данных, ждёт и записывается, когда данные появятся`() = runBlocking {
+        start()
+        val slow = SlowCopy(File(root, "local"))
+        slow.save(file.path, PinData.EMPTY, unsaved = false, zone = zone)
+        slow.hold(file.path)
+        val gate = StuckGate()
+        gate.hold(StuckGate.Call.READ)
+        val s = store(gate = gate, copy = slow)
+        try {
+            waitUntil("чтение копии началось") { slow.entered.get() > 0 }
+            assertTrue("данных нет — правка ждёт", s.commitWhenRead { Edits.logFocus(it, null, 25, 1_000L, today) })
+            assertTrue(s.commitWhenRead { Edits.create(it, Draft("Успеть", day = today), 1L).first })
+            assertNull("ждущая правка — не неудача: сообщений нет", s.editNotice)
+            assertFalse("и «не сохранено» не горит: правка ещё не применена", s.unsaved)
+        } finally {
+            slow.release()
+        }
+        waitUntil("очередь применена к данным копии") { s.loaded?.data?.journal?.size == 1 }
+        assertTrue(s.unsaved)
+        // Общий файл прочитался следом — очередь не применяется второй раз, правки сливаются с ним.
+        gate.release(StuckGate.Call.READ)
+        waitUntil("правки записаны") { !s.unsaved && runCatching { onDisk().entries.size == 1 && onDisk().journal.size == 1 }.getOrDefault(false) }
+        waitUntil("копия дописана") { !s.busy }
+        assertEquals(1, local.load(file.path, zone)!!.data.journal.size)
+    }
+
+    /** Очередь правок, пришедших раньше данных, сбрасывается при смене файла: правка прежнего файла не попадает в новый. */
+    @Test
+    fun `очередь правок сбрасывается при смене файла`() = runBlocking {
+        val s = store()
+        copyRead(s)
+        assertTrue(s.commitWhenRead { Edits.create(it, Draft("Успеть", day = today), 1L).first })
+        val b = File(root, "b").apply { mkdirs() }.resolve("Pin.zip")
+        b.writeBytes(Edits.toBytes(task("Из файла B"), zone))
+        s.choose(b.path)
+        waitUntil("файл B прочитан") { titles(s.loaded?.data) == listOf("Из файла B") }
+        waitUntil("запись закончена") { !s.busy }
+        delay(200)
+        assertEquals("правка прежнего файла не попала в новый", listOf("Из файла B"), titles(PinData.read(b.readBytes(), zone)))
+        assertFalse(s.unsaved)
     }
 
     @Test

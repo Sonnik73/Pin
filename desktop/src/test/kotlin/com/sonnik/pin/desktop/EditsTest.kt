@@ -508,6 +508,21 @@ class EditsTest {
         val (_, notices) = d2.occasionTexts(today)
         assertTrue(notices.single().startsWith("Завтра — день рождения: Аня"))
         assertTrue(pid.isNotEmpty())
+        // Карточки помнят, из каких данных собраны: сводка — пока на «Сегодня» те же задачи, повод — пока подарок не куплен.
+        val summary = DesktopReminders.info(d2, today, Alert.Source.SUMMARY).single()
+        assertFalse("те же задачи — сводка в силе", summary.staleIn(d2, today))
+        assertTrue("задачу выполнили — из данных выходит другая сводка", summary.staleIn(Edits.setDone(d2, id, true, today, t0 + 1000), today))
+        assertTrue("наступил другой день", summary.staleIn(d2, today + 1))
+        val occasion = DesktopReminders.info(d2, today, Alert.Source.OCCASION).single()
+        assertEquals("Pin — скоро", occasion.title)
+        assertEquals(notices.single(), occasion.text)
+        assertTrue(occasion.text.endsWith("подарок ещё не куплен"))
+        assertFalse(occasion.staleIn(d2, today))
+        val birthday = d2.byId.values.single { it.entryType == EntryType.BIRTHDAY && it.personId == pid }
+        val (withGift, giftId) = Edits.saveGift(d2, null, RecordEdits.GiftDraft("Шарф", pid, birthday.id, "", "", com.sonnik.pin.engine.GiftStatus.IDEA), t0 + 1000)
+        assertFalse("подарок только придуман — «подарок ещё не куплен» в силе", occasion.staleIn(withGift, today))
+        assertTrue("подарок купили", occasion.staleIn(Edits.setGiftStatus(withGift, giftId, com.sonnik.pin.engine.GiftStatus.BOUGHT, t0 + 2000), today))
+        assertTrue("повод переименовали", occasion.staleIn(Edits.savePerson(d2, pid, "Аня и Маша", "жена", "", RecordEdits.Birthday(11, 5, 1990), listOf(1), today, t0 + 1000).first, today))
     }
 
     @Test
@@ -577,6 +592,16 @@ class EditsTest {
             Alerts.items += Alerts.onScreen(morning, 500_000L)
             assertEquals(0, Alerts.dropStaleInfo(now = 500_000L + Alerts.INFO_TTL_MS - 1))
             assertEquals(1, Alerts.dropStaleInfo(now = 500_000L + Alerts.INFO_TTL_MS))
+            assertTrue(Alerts.items.isEmpty())
+            // Сообщение, собранное из данных, по времени не уходит: его убирают, когда данные перестанут совпадать (Alerts.stale),
+            // а в другой день — даже при тех же данных.
+            val fromData = Alert("Pin — сводка", "Сегодня 3 задачи", source = Alert.Source.SUMMARY, day = 100L).apply { shownAt = 1_000L }
+            val back = Alert("Pin — сводка", "Сегодня 3 задачи").apply { shownAt = 1_000L }
+            Alerts.items += listOf(fromData, back)
+            assertEquals("по времени уходит только то, что по данным не проверить", 1, Alerts.dropStaleInfo(now = 1_000L + Alerts.INFO_TTL_MS))
+            assertEquals(listOf(fromData), Alerts.items.toList())
+            assertEquals(0, Alerts.dropOtherDay(100L))
+            assertEquals("наступил другой день", 1, Alerts.dropOtherDay(101L))
             assertTrue(Alerts.items.isEmpty())
         } finally {
             Alerts.items.clear()
@@ -754,8 +779,10 @@ class EditsTest {
         assertTrue("отметили в окне — «Отметить» по старой карточке сняло бы отметку", habitCard.staleIn(Edits.toggleHabit(h, hid, today, today, t0 + 1000), today))
         assertTrue("переименовали", habitCard.staleIn(Edits.saveHabit(h, hid, "Зарядка и бег", null, 8 * 60, today, t0 + 1000).first, today))
         assertFalse("отметка другого дня не мешает", habitCard.copy(stamp = Alert.Stamp(h.byId.getValue(hid).updatedAt, today - 1, null)).staleIn(h, today))
-        // Сводка и поводы — не о задаче: им устаревать не с чего.
+        // Сводка и поводы — не о задаче: устаревать по записи им не с чего.
         assertFalse(Alert("Pin — сводка", "Сегодня 3 задачи").staleIn(data(), today))
+        // Сводка, собранная из данных, устаревает, когда из данных выходит другая.
+        assertTrue(Alert("Pin — сводка", "Сегодня 3 задачи", source = Alert.Source.SUMMARY, day = today).staleIn(data(), today))
     }
 
     @Test

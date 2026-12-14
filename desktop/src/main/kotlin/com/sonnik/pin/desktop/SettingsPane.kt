@@ -28,7 +28,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -138,8 +140,17 @@ internal sealed interface FolderCheck {
     data class Problem(val text: String) : FolderCheck
 }
 
-/** Путь, как его пишут в поле: без пробелов и кавычек по краям («Копировать как путь» в проводнике даёт путь в кавычках). */
-internal fun cleanFolderPath(raw: String): String = raw.trim().trim('"', '“', '”').trim()
+/**
+ * Путь, как его пишут в поле: без пробелов и кавычек по краям («Копировать как путь» в проводнике даёт путь в кавычках).
+ * Голая буква диска («X:», так проводник копирует адрес диска) — это корень диска: без косой черты File считает её
+ * текущей папкой этого диска, и сохранялась бы то «X:/», то папка, из которой запустили программу.
+ */
+internal fun cleanFolderPath(raw: String): String {
+    val path = raw.trim().trim('"', '“', '”').trim()
+    // Буква диска — латинская: у Windows других не бывает.
+    val drive = path.length == 2 && path[1] == ':' && (path[0] in 'A'..'Z' || path[0] in 'a'..'z')
+    return if (drive) "$path\\" else path
+}
 
 /** Что не так с путём общей папки ([exists] — есть ли такая папка; для сети это обращение к сети, зовут не из главного потока). */
 internal fun folderPathProblem(raw: String, exists: (String) -> Boolean): String? {
@@ -228,6 +239,10 @@ internal fun ListContent(data: PinData, id: String?, onSave: (String, ListColor)
     var color by remember(id) { mutableStateOf(list?.let { ListColor.parse(it.color) } ?: ListColor.next(data.lists.filter { !it.deleted }.map { it.color })) }
     // «Сохранить» недоступен, пока ничего не менялось; удаление списка — в два шага.
     val unchanged = list != null && list.name == name.trim() && list.color == color.name
+    // «Выход» спрашивает о набранном: окно списка отмечает себя, пока «Сохранить» есть чем нажать.
+    val draft = remember(id) { Any() }
+    DisposableEffect(draft) { onDispose { Drafts.forget(draft) } }
+    SideEffect { if (name.isNotBlank() && !unchanged) Drafts.set(draft) else Drafts.forget(draft) }
     val askDelete = rememberAsk(id) { onDelete() }
     DialogBody(
         buttons = {

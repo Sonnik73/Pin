@@ -114,9 +114,11 @@ private fun runApp(args: Array<String>, instance: SingleInstance, bootAt: Long) 
     val place = remember { openingPlace(DesktopPrefs.window, screens()) }
     val windowState = rememberWindowState(position = WindowPosition(place.x.dp, place.y.dp), size = DpSize(place.width.dp, place.height.dp))
     var quitting by remember { mutableStateOf(false) }
+    // «Выход» спрашивает, что будет потеряно; что не сохранено, знает главное окно — оно задаёт [QuitAsk.probe].
+    val quitAsk = remember { QuitAsk() }
 
-    /** Выйти: сначала хранилищу дают закончить запись — правка, сделанная за секунду до выхода, не теряется, а общий файл не остаётся наполовину переписанным. */
-    fun quit() {
+    /** Выйти сейчас: сначала хранилищу дают закончить запись — правка, сделанная за секунду до выхода, не теряется, а общий файл не остаётся наполовину переписанным. */
+    fun quitNow() {
         if (quitting) return
         quitting = true
         scope.launch {
@@ -137,6 +139,17 @@ private fun runApp(args: Array<String>, instance: SingleInstance, bootAt: Long) 
         showTick++
         mainWindow?.let(::bringToFront)
     }
+
+    /**
+     * Выйти: есть что терять (набранное в окне правки, строка быстрого добавления…) — спрашивают в главном окне, и его
+     * показывают: могло быть в трее. Терять нечего — сразу. Выход после установки обновления идёт минуя вопрос ([quitNow]):
+     * обновление уже подтверждено и ставится, только когда ничего не открыто.
+     */
+    fun quit() {
+        if (quitting) return
+        if (quitAsk.ask()) openWindow() else quitNow()
+    }
+    quitAsk.onAnswer = { if (it) quitNow() }
 
     Alerts.onOpen = { openWindow() }
     LaunchedEffect(Unit) {
@@ -214,7 +227,9 @@ private fun runApp(args: Array<String>, instance: SingleInstance, bootAt: Long) 
                     place,
                     visible = { visible },
                     minimized = { windowState.isMinimized },
-                    onQuit = { quit() },
+                    // Сюда приходит выход после установки обновления — без вопроса.
+                    onQuit = { quitNow() },
+                    quitAsk,
                 )
             }
         }
@@ -368,15 +383,24 @@ object Notifier {
 }
 
 /**
- * [visible] — открыто ли окно (false — Pin в трей); [minimized] — свёрнуто ли; [onQuit] — выйти совсем, как через
- * «Выход» в меню значка.
+ * [visible] — открыто ли окно (false — Pin в трее); [minimized] — свёрнуто ли; [onQuit] — выйти совсем (так выходят после
+ * установки обновления, без вопроса); [quitAsk] — просьбы выхода от значка и крестика: главное окно оценивает потери и спрашивает.
  */
 @Composable
-private fun App(window: ComposeWindow, store: PinStore, opening: WindowPlace, visible: () -> Boolean, minimized: () -> Boolean, onQuit: () -> Unit) {
+private fun App(
+    window: ComposeWindow,
+    store: PinStore,
+    opening: WindowPlace,
+    visible: () -> Boolean,
+    minimized: () -> Boolean,
+    onQuit: () -> Unit,
+    quitAsk: QuitAsk,
+) {
     val scope = rememberCoroutineScope()
     val focusTimer = remember {
+        // Минуты отрезка не теряются, если данные ещё не прочитаны (старт программы, большой файл): правка ждёт их.
         FocusTimer { taskId, minutes, startedAt ->
-            store.commit { Edits.logFocus(it, taskId, minutes, startedAt, FocusTimer.dayOf(startedAt)) }
+            store.commitWhenRead { Edits.logFocus(it, taskId, minutes, startedAt, FocusTimer.dayOf(startedAt)) }
         }
     }
     // Положение, размер и «на весь экран» главного окна — в настройках: в следующий раз оно откроется как оставили.
@@ -405,23 +429,29 @@ private fun App(window: ComposeWindow, store: PinStore, opening: WindowPlace, vi
                 a.kind == Alert.Kind.HABIT -> Edits.toggleHabit(this, id, a.stamp?.day ?: day, day, now)
                 else -> Edits.setDone(this, id, true, day, now)
             }
-            a.taskId?.let { id -> store.commit { it.mark(id) } }
+            // Данных ещё нет (файл и копия читаются): правку применить не к чему — карточка остаётся на экране, а почему не вышло,
+            // говорят уведомлением: главного окна может не быть на экране.
+            val waiting = a.taskId != null && !store.commit { it.mark(a.taskId) } && !store.hasData
+            if (waiting) store.editNotice?.let { Notifier.show("Pin", it) }
+            !waiting
         }
         // «Через 10 мин»: у задачи — время, до которого о ней не напоминают (как «+15 мин» в уведомлении телефона).
         // Карточка, отложенная лишь в окне, возвращалась бы и из следующего прохода напоминаний.
-        Alerts.onSnooze = { id, until -> store.commit { Edits.snooze(it, id, until) } }
+        // Данных ещё нет — правка ждёт их: молча потерять её нельзя.
+        Alerts.onSnooze = { id, until -> store.commitWhenRead { Edits.snooze(it, id, until) } }
         onDispose {
             Alerts.onDone = null
             Alerts.onSnooze = null
         }
     }
     // Запись изменилась (отметили в окне, правка пришла с телефона, запись удалена) — её карточка неактуальна сию же минуту,
-    // а не в следующий проход напоминаний.
+    // а не в следующий проход напоминаний. Сообщение (сводка, повод) уходит, когда из данных получается уже другое:
+    // сводку пересобирают из всей доски задач, поэтому сверка — не в потоке интерфейса.
     LaunchedEffect(store) {
         snapshotFlow { store.loaded?.data }.collect { data ->
             if (data != null) {
-                val day = currentDay()
-                Alerts.items.removeAll { it.taskId != null && it.staleIn(data, day) }
+                val stale = withContext(Dispatchers.Default) { Alerts.stale(data, currentDay()) }
+                if (stale.isNotEmpty()) Alerts.items.removeAll(stale.toSet())
             }
         }
     }
@@ -442,7 +472,9 @@ private fun App(window: ComposeWindow, store: PinStore, opening: WindowPlace, vi
                 // окно рисует три карточки и «Ещё N», а раньше седьмое и следующие за один проход терялись навсегда.
                 if (DesktopReminders.sticky) Alerts.push(alerts) else alerts.forEach { Notifier.show(it.title, it.text) }
                 Alerts.push(Alerts.dueSnoozed(now))
-                // Сообщения (сводка, поводы) не копятся в трее днями.
+                // Наступила другая ночь — вчерашние сводка и поводы не в силе, даже если данные не менялись.
+                Alerts.dropOtherDay(day)
+                // Сообщения, которые по данным не проверить (вернулись после обновления), не копятся в трее днями.
                 Alerts.dropStaleInfo(now)
                 // Спим до ближайшего события (задача, привычка, сводка, граница дня, отложенная карточка),
                 // но просыпаемся хотя бы раз в 5 минут — данные могли прийти с телефона или правкой в окне.
@@ -497,7 +529,7 @@ private fun App(window: ComposeWindow, store: PinStore, opening: WindowPlace, vi
     // Лишняя память возвращается системе, когда программой не пользуются: в трее, свёрнуто или без фокуса.
     TrimWhenIdle(hidden = { !visible() || minimized() }, cards = { Alerts.items.isNotEmpty() }, activity = { activity })
     // Само окно с вкладками и окнами правки — отдельно: так его открывают в настоящем окне на пробных данных.
-    PinMainWindow(window, store, scope, focusTimer, visible, onQuit)
+    PinMainWindow(window, store, scope, focusTimer, visible, onQuit, quitAsk)
 }
 
 /** Какой сегодня логический день — по границе дня из настроек; берётся заново при каждом обращении. Нужен и запуску программы ([App]), и главному окну ([PinMainWindow]). */
@@ -514,6 +546,31 @@ internal fun ProblemBanner(text: String, onRetry: () -> Unit, onDismiss: () -> U
         ) {
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
             TextButton(onClick = onRetry) { Text("Повторить") }
+            IconButton(onClick = onDismiss) { Text("✕", color = MaterialTheme.colorScheme.onErrorContainer) }
+        }
+    }
+}
+
+/** Сколько висит краткое сообщение о правке, которое никто не закрыл, — потом уходит само. */
+internal const val EDIT_NOTICE_MS = 8_000L
+
+/**
+ * Краткое сообщение о правке, которая не применилась (правило отказало, данных ещё нет), — не о беде с файлом. Без
+ * «Повторить»: повторять нечего. Уходит само, при следующем действии или крестиком.
+ */
+@Composable
+internal fun EditNotice(text: String, onDismiss: () -> Unit) {
+    LaunchedEffect(text) {
+        delay(EDIT_NOTICE_MS)
+        onDismiss()
+    }
+    Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
             IconButton(onClick = onDismiss) { Text("✕", color = MaterialTheme.colorScheme.onErrorContainer) }
         }
     }

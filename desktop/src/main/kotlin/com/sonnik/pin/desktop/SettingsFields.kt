@@ -218,13 +218,15 @@ internal fun ReminderSettings() {
     }
 }
 
-/** Состояние автозапуска: [installed] — есть установленный Pin.exe (настройка имеет смысл), [enabled] — стоит ли запуск. */
-private data class AutostartState(val installed: Boolean, val enabled: Boolean)
+/** Состояние автозапуска: [installed] — есть установленный Pin.exe (настройка имеет смысл), [autostart] — что в реестре, включая «Автозагрузку» Диспетчера задач. */
+private data class AutostartState(val installed: Boolean, val autostart: Autostart.State)
 
 /**
  * «Запускать при входе в Windows». Реестр читают и меняют команды `reg` — процесс с ожиданием выхода: всё это в фоновой
  * корутине ([Dispatchers.IO]). Раньше первое чтение шло в композиции (при первом открытии настроек окно ждало `reg query`),
  * а переключатель запускал два процесса в главном потоке и при отказе системы молча откатывался — теперь об отказе сказано.
+ * Программу, выключенную в Диспетчере задач, показывают выключенной и говорят, что делать: строка в реестре стоит,
+ * а Windows её не запускает.
  */
 @Composable
 private fun AutostartLine() {
@@ -232,17 +234,19 @@ private fun AutostartLine() {
     var state by remember { mutableStateOf<AutostartState?>(null) }
     var switching by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
-    suspend fun read(): AutostartState = withContext(Dispatchers.IO) { AutostartState(Autostart.exe != null, Autostart.enabled) }
+    suspend fun read(): AutostartState = withContext(Dispatchers.IO) { AutostartState(Autostart.exe != null, Autostart.refresh()) }
     LaunchedEffect(Unit) { state = read() }
     val shown = state
     SwitchLine(
         "Запускать при входе в Windows",
         when {
             shown == null -> "Читаю настройку…"
-            shown.installed -> "Сразу в трей, без окна — чтобы напоминания приходили с утра"
-            else -> "Доступно в установленной программе"
+            !shown.installed -> "Доступно в установленной программе"
+            shown.autostart == Autostart.State.OFF_IN_TASK_MANAGER ->
+                tr("Выключено в Диспетчере задач → Автозагрузка. Включите переключатель — Pin пропишет запуск заново и снимет пометку. Или включите Pin в самом Диспетчере задач (Ctrl+Shift+Esc → Автозагрузка).")
+            else -> "Сразу в трей, без окна — чтобы напоминания приходили с утра"
         },
-        shown?.enabled == true,
+        shown?.autostart == Autostart.State.ON,
         enabled = shown?.installed == true && !switching,
     ) { on ->
         switching = true

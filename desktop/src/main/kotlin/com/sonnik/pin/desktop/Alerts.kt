@@ -47,7 +47,9 @@ object Alerts {
     const val INFO_TTL_MS = 6 * 60 * 60_000L
 
     val items = mutableStateListOf<Alert>()
-    var onDone: ((Alert) -> Unit)? = null
+
+    /** «Готово» / «Отметить» выполняет окно Pin ([onDone] задаёт App). false — правку применить не удалось (данных ещё нет): карточку не закрывают. */
+    var onDone: ((Alert) -> Boolean)? = null
     /** «Через 10 мин»: окно Pin запоминает у задачи время, до которого о ней не напоминают (id задачи и этот момент). */
     var onSnooze: ((String, Long) -> Unit)? = null
     private val snoozed = mutableListOf<Pair<Alert, Long>>()
@@ -64,15 +66,40 @@ object Alerts {
         java.awt.Toolkit.getDefaultToolkit().beep()
     }
 
-    /** Убрать с экрана сообщения, которые висят дольше положенного (сколько убрало). Карточки о задачах не трогает — те уступают только отметке. */
+    /**
+     * Убрать с экрана сообщения, которые висят дольше положенного (сколько убрало), — только те, что по данным не
+     * проверить ([Alert.source] = null, например возвращённые после обновления). Сообщения, собранные из данных, уходят
+     * по данным ([stale]) или в другой день ([dropOtherDay]). Карточки о задачах не трогает — те уступают только отметке.
+     */
     fun dropStaleInfo(now: Long): Int {
-        val stale = items.filter { it.kind == Alert.Kind.INFO && it.taskId == null && now - it.shownAt >= INFO_TTL_MS }
+        val stale = items.filter { it.kind == Alert.Kind.INFO && it.taskId == null && it.source == null && now - it.shownAt >= INFO_TTL_MS }
         items.removeAll(stale.toSet())
         return stale.size
     }
 
+    /**
+     * Карточки на экране, устаревшие для данных [data] на день [today] (не убирает): запись изменилась, сообщение больше
+     * не получается из данных, настал другой день. Сводку пересобирают из всей доски задач — зовут не из потока интерфейса.
+     */
+    fun stale(data: PinData, today: Long): List<Alert> = items.toList().filter { it.staleIn(data, today) }
+
+    /** Убрать сообщения, собранные для другого дня (наступила новая ночь, а данные не менялись); сколько убрало. */
+    fun dropOtherDay(today: Long): Int {
+        val other = items.filter { it.day != null && it.day != today }
+        items.removeAll(other.toSet())
+        return other.size
+    }
+
     fun dismiss(a: Alert) {
         items.remove(a)
+    }
+
+    /**
+     * «Готово» / «Отметить»: карточку закрывают, только когда правка применилась (или карточка уже неактуальна). Применить
+     * не к чему — данных ещё нет (файл и копия читаются), — и карточка остаётся: закрытая молча, она уносила бы действие.
+     */
+    fun done(a: Alert) {
+        if (onDone?.invoke(a) != false) dismiss(a)
     }
 
     /** Убрать карточку и вернуть её через [SNOOZE_MINUTES] минут; о задаче до этого времени и не напоминают. */
@@ -161,10 +188,10 @@ private fun AlertCard(a: Alert) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 when (a.kind) {
                     Alert.Kind.TASK -> {
-                        Button(onClick = { Alerts.onDone?.invoke(a); Alerts.dismiss(a) }) { Text("Готово") }
+                        Button(onClick = { Alerts.done(a) }) { Text("Готово") }
                         OutlinedButton(onClick = { Alerts.snooze(a, System.currentTimeMillis()) }) { Text("Через ${Alerts.SNOOZE_MINUTES} мин") }
                     }
-                    Alert.Kind.HABIT -> Button(onClick = { Alerts.onDone?.invoke(a); Alerts.dismiss(a) }) { Text("Отметить") }
+                    Alert.Kind.HABIT -> Button(onClick = { Alerts.done(a) }) { Text("Отметить") }
                     Alert.Kind.INFO -> OutlinedButton(onClick = { Alerts.onOpen?.invoke(); Alerts.dismiss(a) }) { Text("Открыть Pin") }
                 }
                 Spacer(Modifier.weight(1f).width(0.dp))

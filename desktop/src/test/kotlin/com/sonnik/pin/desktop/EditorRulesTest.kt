@@ -287,6 +287,34 @@ class EditorRulesTest {
         assertEquals("Такой папки нет — проверьте путь, имя компьютера и доступ к папке", folderPathProblem("\\\\nas\\family\\Pin") { false })
         // «Копировать как путь» даёт кавычки: раньше на них отвечали «Такой папки нет».
         assertNull(folderPathProblem("\"C:\\Pin\"") { it == "C:\\Pin" })
+        // Голая буква диска (так проводник копирует адрес диска) — корень диска: без косой черты File считал её текущей
+        // папкой этого диска, и сохранялось то «X:/», то папка, откуда запустили программу.
+        assertEquals("X:\\", cleanFolderPath("X:"))
+        assertEquals("x:\\", cleanFolderPath(" \"x:\" "))
+        assertEquals("X:\\Pin", cleanFolderPath("X:\\Pin"))
+        assertEquals("кириллическая «Х» — не диск", "\u0425:", cleanFolderPath("\u0425:"))
+        assertEquals("буква без двоеточия — не диск", "C", cleanFolderPath("C"))
+        assertNull("голая буква — настоящий корень диска", folderPathProblem("X:") { it == "X:\\" })
+    }
+
+    /** Новый Pin.zip предлагают в папке Google Диска — на любом диске, не только на G:; нет её — в «Документах», нет и их — дома. */
+    @Test
+    fun `новый файл предлагают в папке Диска на любом диске, затем в документах и дома`() {
+        val temp = temp.newFolder("new-file")
+        val g = File(temp, "G")
+        val d = File(temp, "D")
+        val home = File(temp, "home")
+        val docs = File(home, "Documents")
+        home.mkdirs()
+        assertEquals("ни Диска, ни «Документов» — домашняя папка", home, newFileFolder(arrayOf(g, d), home))
+        docs.mkdirs()
+        assertEquals(docs, newFileFolder(arrayOf(g, d), home))
+        File(d, "My Drive").mkdirs()
+        assertEquals("Диск на D:, а не на G:", File(d, "My Drive"), newFileFolder(arrayOf(g, d), home))
+        File(g, "Мой диск").mkdirs()
+        assertEquals("на обоих дисках — первый из корней", File(g, "Мой диск"), newFileFolder(arrayOf(g, d), home))
+        assertEquals("порядок корней — как у списка", File(d, "My Drive"), newFileFolder(arrayOf(d, g), home))
+        assertNull("нет ни Диска, ни «Документов», ни домашней папки", newFileFolder(arrayOf(File(temp, "E")), File(temp, "nowhere")))
     }
 
     // ---------- Файлы вне главного потока ----------
