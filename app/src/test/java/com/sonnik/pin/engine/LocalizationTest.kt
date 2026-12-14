@@ -112,16 +112,23 @@ class LocalizationTest {
     /**
      * Полное покрытие: каждая русская строка в исходниках — аргумент `tr("…")` с переводом, либо явно разрешена ([Allowed]).
      * Включается, когда перевод всех строк закончен; до того печатает, сколько осталось.
+     *
+     * Переменная `PIN_L10N_FILES` (части пути через запятую, например `ui/,widget/`) сужает отчёт выбранными файлами —
+     * и перечисляет в нём все их строки целиком: так удобнее переводить по частям.
      */
     @Test
     fun `каждая русская строка интерфейса переведена`() {
-        val left = Source.ruLiterals().filter { (file, literal) -> !literal.wrapped && !Allowed.isAllowed(file, literal.value) }
+        val only = System.getenv("PIN_L10N_FILES")?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)
+        val all = Source.ruLiterals().filter { (file, literal) -> !literal.wrapped && !Allowed.isAllowed(file, literal.value) }
+        val left = all.filter { (file, _) -> only == null || only.any { file.replace('\\', '/').contains(it) } }
         val byFile = left.groupBy({ it.first }, { it.second })
         val report = buildString {
-            append("Непереведённых русских строк: ").append(left.size).append(" в ").append(byFile.size).append(" файлах.\n")
-            byFile.entries.sortedBy { it.key }.take(INTO_REPORT).forEach { (file, literals) ->
+            append("Непереведённых русских строк: ").append(left.size).append(" в ").append(byFile.size).append(" файлах")
+            if (only != null) append(" (всего в исходниках: ").append(all.size).append(')')
+            append(".\n")
+            byFile.entries.sortedBy { it.key }.take(if (only == null) INTO_REPORT else Int.MAX_VALUE).forEach { (file, literals) ->
                 append(file).append(" — ").append(literals.size).append('\n')
-                literals.take(LINES_PER_FILE).forEach { append("    ").append(it.line + 1).append(": ").append(it.value.take(100)).append('\n') }
+                literals.take(if (only == null) LINES_PER_FILE else Int.MAX_VALUE).forEach { append("    ").append(it.line + 1).append(": ").append(it.value.take(160)).append('\n') }
             }
         }
         println(report)
