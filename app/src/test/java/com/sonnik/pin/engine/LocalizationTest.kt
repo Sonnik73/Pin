@@ -111,7 +111,8 @@ class LocalizationTest {
 
     /**
      * Полное покрытие: каждая русская строка в исходниках — аргумент `tr("…")` с переводом, либо явно разрешена ([Allowed]).
-     * Включается, когда перевод всех строк закончен; до того печатает, сколько осталось.
+     * Включается, когда перевод всех строк закончен; до того печатает, сколько осталось. Формы `RuText.plural` не считаются:
+     * английские даёт таблица ядра, и свой тест следит, чтобы у каждой тройки форм был английский вариант.
      *
      * Переменная `PIN_L10N_FILES` (части пути через запятую, например `ui/,widget/`) сужает отчёт выбранными файлами —
      * и перечисляет в нём все их строки целиком: так удобнее переводить по частям.
@@ -119,7 +120,9 @@ class LocalizationTest {
     @Test
     fun `каждая русская строка интерфейса переведена`() {
         val only = System.getenv("PIN_L10N_FILES")?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)
-        val all = Source.ruLiterals().filter { (file, literal) -> !literal.wrapped && !Allowed.isAllowed(file, literal.value) }
+        val all = Source.ruLiterals().filter { (file, literal) ->
+            !literal.wrapped && !literal.pluralForm && !Allowed.isAllowed(file, literal.value)
+        }
         val left = all.filter { (file, _) -> only == null || only.any { file.replace('\\', '/').contains(it) } }
         val byFile = left.groupBy({ it.first }, { it.second })
         val report = buildString {
@@ -178,8 +181,8 @@ private val CYRILLIC = '\u0400'..'\u04FF'
 private fun placeholders(template: String): Set<Int> =
     Regex("""\{(\d+)}""").findAll(template).map { it.groupValues[1].toInt() }.toSet()
 
-/** Одна строка в исходнике: значение, есть ли в ней подстановка «\$», обёрнута ли в `tr(`, и на какой она строке. */
-internal class RuLiteral(val value: String, val template: Boolean, val wrapped: Boolean, val line: Int)
+/** Одна строка в исходнике: значение, есть ли в ней подстановка «\$», обёрнута ли в `tr(`, форма ли она `RuText.plural`, и на какой она строке. */
+internal class RuLiteral(val value: String, val template: Boolean, val wrapped: Boolean, val line: Int, val pluralForm: Boolean = false)
 
 /** Чтение Kotlin-исходников: строковые литералы без комментариев — так же, как их видит компилятор. */
 internal object KotlinLiterals {
@@ -314,6 +317,14 @@ internal object Allowed {
     private const val ALL = "<весь файл>"
 
     private val files: Map<String, Set<String>> = mapOf(
+        // Словарь разбора русских дат импорта («каждый», «день», «неделя»…) — не надписи: по ним узнают слова в чужом файле.
+        "app/src/main/java/com/sonnik/pin/engine/Import.kt" to setOf(
+            "кажд", "ежедневно", "дн,ден", "недел", "месяц", "год", "лет", "через", "назад", "последн", "будн", "выходн", "рабоч",
+        ),
+        // Шаблон «, N лет» — запятая и число перед формой множественного числа: русского текста в нём нет.
+        "app/src/main/java/com/sonnik/pin/ui/CalendarScreen.kt" to setOf(
+            ", \$it \${RuText.plural(it, \"год\", \"года\", \"лет\")}",
+        ),
     )
 
     fun isAllowed(file: String, literal: String): Boolean = files[file]?.let { ALL in it || literal in it } ?: false
@@ -328,6 +339,8 @@ internal object Source {
     private val dirs = listOf("app/src/main/java", "desktop/src/main/kotlin")
 
     private val beforeTr = Regex("""(?<!\w)tr\s*\(\s*$""")
+    /** Аргумент-форма в `RuText.plural(n, "день", "дня", "дней")`: английские формы даёт таблица ядра, переводить литерал не нужно. */
+    private val beforePlural = Regex("""(?<!\w)RuText\s*\.\s*plural\s*\([^()]*,\s*$""")
     private val cyrillic = Regex("""[\u0400-\u04FF]""")
 
     private val all: List<Pair<String, RuLiteral>> by lazy {
@@ -340,11 +353,14 @@ internal object Source {
                 for (raw in KotlinLiterals.scan(text)) {
                     if (!cyrillic.containsMatchIn(raw.value)) continue
                     val before = text.substring(maxOf(0, raw.start - 40), raw.start)
+                    // Перед формой множественного числа стоят её сестры и первый аргумент — окно шире.
+                    val beforeForm = text.substring(maxOf(0, raw.start - 200), raw.start)
                     out += path to RuLiteral(
                         value = raw.value,
                         template = raw.template,
                         wrapped = beforeTr.containsMatchIn(before),
                         line = text.substring(0, raw.start).count { it == '\n' },
+                        pluralForm = beforePlural.containsMatchIn(beforeForm),
                     )
                 }
             }
