@@ -131,6 +131,45 @@ class SecretArchiveTest {
             Strings.setLang(was)
         }
     }
+
+    @Test
+    fun `общий файл открывают и закрывают по паролю устройства — одни правила для телефона и Windows`() {
+        val plain = Archive.toBytes(files, emptyList())
+        val secret = MemorySharedFileSecret()
+        val was = Strings.lang
+        try {
+            Strings.setLang(Lang.RU)
+            // Без пароля открытый файл остаётся открытым.
+            assertArrayEquals(plain, SharedFile.open(plain, secret))
+            assertArrayEquals(plain, SharedFile.seal(plain, secret))
+            // Задали пароль: пишется закрытым, читается тем же паролем.
+            secret.set("пароль-длинный")
+            val sealed = SharedFile.seal(plain, secret)
+            assertTrue(SecretArchive.isEncrypted(sealed))
+            assertArrayEquals(plain, SharedFile.open(sealed, secret))
+            // Закрытый файл, а на устройстве пароля нет, — причина «пароль» и объяснение, что делать.
+            val stranger = MemorySharedFileSecret()
+            val locked = assertThrows(SecretArchive.Problem::class.java) { SharedFile.open(sealed, stranger) }
+            assertEquals(SecretArchive.Problem.Reason.PASSWORD, locked.reason)
+            assertEquals("Общий файл защищён паролем — введите его в настройках, в разделе «Защита»", locked.message)
+            // Пароль не тот — другое объяснение.
+            stranger.set("совсем другой пароль")
+            assertEquals(
+                "Неверный пароль к общему файлу — смените его в настройках, в разделе «Защита»",
+                assertThrows(SecretArchive.Problem::class.java) { SharedFile.open(sealed, stranger) }.message,
+            )
+            // Убрали пароль: снова пишется открытым, а закрытый файл ещё раскрывается — старым паролем.
+            secret.remove()
+            assertArrayEquals("убрали пароль — пишут открытым", plain, SharedFile.seal(plain, secret))
+            assertArrayEquals("закрытый файл ещё раскрывается", plain, SharedFile.open(sealed, secret))
+            // Прочитали открытый файл — пароль больше не нужен; закрытый файл теперь — «введите пароль».
+            assertArrayEquals(plain, SharedFile.open(plain, secret))
+            assertNull("пароль забыт", secret.password())
+            assertEquals(SecretArchive.Problem.Reason.PASSWORD, assertThrows(SecretArchive.Problem::class.java) { SharedFile.open(sealed, secret) }.reason)
+        } finally {
+            Strings.setLang(was)
+        }
+    }
 }
 
 /** Секреты в памяти — то, на чём проверяют логику синхронизации без хранилища ключей. */

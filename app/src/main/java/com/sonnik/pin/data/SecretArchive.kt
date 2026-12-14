@@ -79,6 +79,23 @@ object SecretArchive {
         }
     }
 
+    /** Байты закрытого файла → открытый архив (в памяти — для Windows, которая держит файл байтами); не раскрылся — [Problem]. */
+    fun decrypt(bytes: ByteArray, password: CharArray): ByteArray {
+        val out = java.io.ByteArrayOutputStream(maxOf(1, bytes.size - 256))
+        try {
+            AesZip.open(bytes, password).use { input ->
+                input.copyTo(out)
+                input.verify()
+            }
+        } catch (e: Exception) {
+            throw Problem.of(e)
+        }
+        return out.toByteArray()
+    }
+
+    /** Открытый архив → байты закрытого файла. */
+    fun seal(bytes: ByteArray, password: CharArray): ByteArray = AesZip.toBytes(ENTRY_NAME, password) { it.write(bytes) }
+
     /** Что показать человеку, если общий файл с паролем не раскрылся; [hasPassword] — на этом устройстве пароль задан (значит, он не тот). */
     fun lockedMessage(problem: Problem, hasPassword: Boolean): String = when (problem.reason) {
         Problem.Reason.PASSWORD ->
@@ -212,5 +229,39 @@ class MemorySharedFileSecret : SharedFileSecret {
 
     override fun forget() {
         if (!sealing) value = null
+    }
+}
+
+/**
+ * Как общий файл открывают и закрывают на устройстве — одни правила для телефона и Windows.
+ *
+ * - Читать: закрытый паролем файл раскрывается паролем устройства; пароля нет или он не тот — [SecretArchive.Problem] с
+ *   объяснением, что делать. Открытый файл при убранном пароле — пароль больше не нужен ([SharedFileSecret.forget]).
+ * - Писать: устройство с паролем закрывает файл шифром, без пароля пишет открытым. Сверки «файл тот же» идут по открытому
+ *   архиву: закрытые байты каждый раз новые (случайная соль).
+ */
+object SharedFile {
+    /** Байты общего файла → байты открытого `Pin.zip`. */
+    fun open(bytes: ByteArray, secret: SharedFileSecret): ByteArray {
+        if (!SecretArchive.isEncrypted(bytes)) {
+            secret.forget()
+            return bytes
+        }
+        val password = secret.password()
+            ?: throw SecretArchive.Problem(
+                SecretArchive.Problem.Reason.PASSWORD,
+                tr("Общий файл защищён паролем — введите его в настройках, в разделе «Защита»"),
+            )
+        return try {
+            SecretArchive.decrypt(bytes, password.toCharArray())
+        } catch (e: SecretArchive.Problem) {
+            throw SecretArchive.Problem(e.reason, SecretArchive.lockedMessage(e, hasPassword = true))
+        }
+    }
+
+    /** Байты открытого `Pin.zip` → байты общего файла — закрытые шифром, если устройство закрывает. */
+    fun seal(plain: ByteArray, secret: SharedFileSecret): ByteArray {
+        val password = secret.password()
+        return if (!secret.encrypt() || password == null) plain else SecretArchive.seal(plain, password.toCharArray())
     }
 }
