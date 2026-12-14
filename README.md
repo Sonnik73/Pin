@@ -117,7 +117,7 @@ Three ways, and none of them needs an account:
 
 ## Build from source
 
-JDK 17 and the Android SDK; Gradle downloads the rest.
+JDK 21 and the Android SDK; Gradle downloads the rest.
 
 ```
 ./gradlew assembleRelease                          # APK → app/build/outputs/apk/release/

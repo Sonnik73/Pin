@@ -10,10 +10,10 @@ plugins {
 val appVersion = providers.gradleProperty("appVersion").get()
 val appVersionCode = providers.gradleProperty("appVersionCode").get().toInt()
 
-// Тёмная системная планка окна (TitleBar.kt) вызывает dwmapi и user32 модулем самой JDK 17 — без библиотек. Безымянному модулю
-// программы нужны сам модуль и разрешение вызывать из него в систему: без второго ключа JDK отказывает (IllegalCallerException).
-// Ключи — во всех запусках (окно разработки, проба в тестах, установщик), модуль — в образе установщика.
-val titleBarJvmArgs = listOf("--add-modules=jdk.incubator.foreign", "--enable-native-access=ALL-UNNAMED")
+// Тёмная системная планка окна (TitleBar.kt) вызывает dwmapi и user32 механизмом самой JDK 21 — без библиотек. Безымянному
+// модулю программы нужно разрешение вызывать из него в систему (`--enable-native-access`): без ключа JDK 21 печатает
+// предупреждение при каждом запуске. Ключ — во всех запусках (окно разработки, проба в тестах, установщик).
+val titleBarJvmArgs = listOf("--enable-native-access=ALL-UNNAMED")
 
 // Общий код с телефоном: ядро (engine), сущности, правила правок (Change, TaskEdits, RecordEdits), формат .md и архив Pin.zip — те же файлы, без копий в репозитории.
 val sharedSources = tasks.register<Sync>("sharedSources") {
@@ -60,7 +60,7 @@ tasks.named<ProcessResources>("processResources") {
 }
 
 kotlin {
-    jvmToolchain(17)
+    jvmToolchain(21)
     sourceSets.named("main") {
         kotlin.srcDir(sharedSources)
         kotlin.srcDir(versionSource)
@@ -98,7 +98,7 @@ compose.desktop {
             // Только латиница: WiX собирает установщик в кодовой странице 1252.
             description = "Pin - tasks, birthdays and plans"
             vendor = "Sonnik"
-            modules("java.prefs", "java.desktop", "java.net.http", "jdk.incubator.foreign")
+            modules("java.prefs", "java.desktop", "java.net.http")
             windows {
                 // Постоянный код обновления: новая версия ставится поверх старой, а не рядом.
                 upgradeUuid = "3251eb79-fbe8-4753-8106-858bf6ff3367"

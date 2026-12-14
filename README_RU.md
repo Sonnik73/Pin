@@ -121,7 +121,7 @@ SmartScreen при первом запуске спросит подтвержд
 
 ## Сборка из исходников
 
-Нужны JDK 17 и Android SDK, остальное скачает Gradle.
+Нужны JDK 21 и Android SDK, остальное скачает Gradle.
 
 ```
 ./gradlew assembleRelease                          # APK → app/build/outputs/apk/release/

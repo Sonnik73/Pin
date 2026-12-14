@@ -1,6 +1,8 @@
 package com.sonnik.pin.desktop
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /** Системная планка окна: что, когда и сколько раз она просит у рамки — вместо настоящей рамки запись в подставке. */
@@ -52,5 +54,17 @@ class TitleBarTest {
         handle = 7L
         bar.set(true)
         assertEquals(listOf(Call(7, true, true)), frame.calls)
+    }
+
+    /** Сам вызов в систему — не подстановка: библиотеки загружаются, механизм JDK готовит вызовы и доходит до Windows. */
+    @Test
+    fun `вызовы системы идут через саму JDK — библиотеки найдены, вызов выполняется`() {
+        assumeTrue("только Windows", System.getProperty("os.name").startsWith("Windows"))
+        assertTrue(
+            "dwmapi и user32 не загрузились или JDK не даёт вызывать в систему: нужны ключи запуска из desktop/build.gradle.kts",
+            NativeFrame.available,
+        )
+        // Окна с дескриптором 0 нет: система ответит отказом, а вызов дойдёт до неё и вернётся без исключения.
+        NativeFrame.setDark(0L, dark = true, shown = false)
     }
 }

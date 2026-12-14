@@ -7,15 +7,13 @@ import androidx.compose.ui.awt.ComposeDialog
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.window.WindowScope
 import java.awt.Window
+import java.lang.foreign.Arena
+import java.lang.foreign.FunctionDescriptor
+import java.lang.foreign.Linker
+import java.lang.foreign.MemorySegment
+import java.lang.foreign.SymbolLookup
+import java.lang.foreign.ValueLayout
 import java.lang.invoke.MethodHandle
-import java.lang.invoke.MethodType
-import jdk.incubator.foreign.CLinker
-import jdk.incubator.foreign.FunctionDescriptor
-import jdk.incubator.foreign.MemoryAccess
-import jdk.incubator.foreign.MemoryAddress
-import jdk.incubator.foreign.MemorySegment
-import jdk.incubator.foreign.ResourceScope
-import jdk.incubator.foreign.SymbolLookup
 
 /**
  * Системная планка окна — та, где крестик, квадратик и дефис, — того же режима, что и тема Pin: в тёмной теме она тёмная.
@@ -61,10 +59,10 @@ internal class TitleBar(private val handle: () -> Long, private val shown: () ->
 
 /**
  * Системная рамка Windows — без библиотек: несколько функций dwmapi и user32 вызваны через механизм самой JDK
- * (модуль jdk.incubator.foreign, JDK 17; ключи запуска и модуль в образе установщика — `desktop/build.gradle.kts`).
+ * (`java.lang.foreign`, JDK 21; ключи запуска — `desktop/build.gradle.kts`).
  * Планка становится тёмной по атрибуту DWM, но рамку показанного окна он само не перерисовывает — её обновляет пара
  * сообщений «неактивно → активно» (WM_NCACTIVATE). Атрибут, поставленный до показа окна, светлой вспышки не даёт.
- * Где вызвать нечем — не Windows, образ без модуля, запуск без ключа — планка остаётся системной.
+ * Где вызвать нечем — не Windows, не та JDK, запуск без ключа — планка остаётся системной.
  */
 internal object NativeFrame : WindowFrame {
     private const val DARK_MODE = 20 // DWMWA_USE_IMMERSIVE_DARK_MODE — Windows 10 2004 и Windows 11
@@ -77,34 +75,34 @@ internal object NativeFrame : WindowFrame {
         Calls()
     }.getOrNull()
 
+    /** Подготовились ли вызовы системы: Windows, библиотеки на месте, JDK разрешает вызывать в систему (ключи запуска). */
+    internal val available: Boolean get() = calls != null
+
     override fun setDark(handle: Long, dark: Boolean, shown: Boolean) {
         calls?.setDark(handle, dark, shown)
     }
 
     private class Calls {
-        private val linker = CLinker.getInstance()
+        private val linker = Linker.nativeLinker()
         private val lookup = SymbolLookup.loaderLookup()
-        private val scope = ResourceScope.newImplicitScope()
-        private val flag = MemorySegment.allocateNative(4, scope)
-        private val argument = Array(2) { MemoryAddress.ofLong(it.toLong()) } // [0] — ноль (ложь), [1] — единица (истина)
+        // Память под два числа живёт столько же, сколько программа: они нужны всё время, пока открыты окна.
+        private val arena = Arena.ofShared()
+        private val flag = arena.allocate(ValueLayout.JAVA_INT, 1)
+        private val argument = Array(2) { arena.allocate(ValueLayout.JAVA_LONG, it.toLong()) } // [0] — ноль (ложь), [1] — единица (истина)
         private val setAttribute: MethodHandle = linker.downcallHandle(
-            lookup.lookup("DwmSetWindowAttribute").orElseThrow(),
-            MethodType.methodType(
-                Int::class.javaPrimitiveType, MemoryAddress::class.java, Int::class.javaPrimitiveType, MemoryAddress::class.java, Int::class.javaPrimitiveType,
-            ),
-            FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_INT, CLinker.C_POINTER, CLinker.C_INT),
+            lookup.find("DwmSetWindowAttribute").orElseThrow(),
+            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT),
         )
         private val sendMessage: MethodHandle = linker.downcallHandle(
-            lookup.lookup("SendMessageW").orElseThrow(),
-            MethodType.methodType(MemoryAddress::class.java, MemoryAddress::class.java, Int::class.javaPrimitiveType, MemoryAddress::class.java, MemoryAddress::class.java),
-            FunctionDescriptor.of(CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_INT, CLinker.C_POINTER, CLinker.C_POINTER),
+            lookup.find("SendMessageW").orElseThrow(),
+            FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS),
         )
 
         fun setDark(handle: Long, dark: Boolean, shown: Boolean) {
-            val window = MemoryAddress.ofLong(handle)
-            MemoryAccess.setIntAtOffset(flag, 0, if (dark) 1 else 0)
-            val result = setAttribute.invoke(window, DARK_MODE, flag.address(), 4) as Int
-            if (result != 0) setAttribute.invoke(window, DARK_MODE_OLD, flag.address(), 4)
+            val window = MemorySegment.ofAddress(handle)
+            flag.set(ValueLayout.JAVA_INT, 0, if (dark) 1 else 0)
+            val result = setAttribute.invoke(window, DARK_MODE, flag, 4) as Int
+            if (result != 0) setAttribute.invoke(window, DARK_MODE_OLD, flag, 4)
             if (shown) {
                 sendMessage.invoke(window, WM_NCACTIVATE, argument[0], argument[0])
                 sendMessage.invoke(window, WM_NCACTIVATE, argument[1], argument[0])
