@@ -3,6 +3,9 @@ package com.sonnik.pin.engine
 /**
  * Небольшой разбор markdown для предпросмотра: заголовки, списки, чекбоксы, цитаты, код, жирный/курсив, ссылки,
  * человек в тексте — «[[Аня]]». Не стремится к полной CommonMark — только то, что пишут в заметках к задачам. Отрисовка — в Compose.
+ *
+ * Вложенность списков — два пробела на уровень, как пишет сам Pin (в CommonMark — три-четыре): отступ в три пробела
+ * здесь не поддерживается сознательно, это закреплено тестами.
  */
 object Markdown {
     sealed interface Inline {
@@ -25,14 +28,18 @@ object Markdown {
         data class Paragraph(val inlines: List<Inline>) : Block
         /** Пункт списка; [marker] — «•» или «1.». [indent] — уровень вложенности. */
         data class Item(val indent: Int, val marker: String, val inlines: List<Inline>) : Block
-        /** Чекбокс `- [ ]` / `- [x]`; [line] — номер строки в исходном тексте, чтобы отметить его. */
-        data class Task(val indent: Int, val checked: Boolean, val inlines: List<Inline>, val line: Int) : Block
+        /**
+         * Чекбокс `- [ ]` / `- [x]` или нумерованный `1. [ ]`; [line] — номер строки в исходном тексте, чтобы отметить его.
+         * [number] — маркер нумерованного пункта как в исходнике («1.», «12)»); null — маркированный «-», «*», «+».
+         */
+        data class Task(val indent: Int, val checked: Boolean, val inlines: List<Inline>, val line: Int, val number: String? = null) : Block
         data class Quote(val inlines: List<Inline>) : Block
         data class Code(val text: String) : Block
         data object Rule : Block
     }
 
-    private val TASK = Regex("""^(\s*)[-*+]\s+\[([ xXхХ])]\s?(.*)$""")
+    /** Чекбокс: маркированный `- [ ]` или нумерованный `1. [ ]` (число до трёх знаков, «.» или «)») — «[/]» и «[!]» не считаются. */
+    private val TASK = Regex("""^(\s*)([-*+]|\d{1,3}[.)])\s+\[([ xXхХ])]\s?(.*)$""")
     private val BULLET = Regex("""^(\s*)[-*+]\s+(.*)$""")
     private val ORDERED = Regex("""^(\s*)(\d{1,3})[.)]\s+(.*)$""")
     private val HEADING = Regex("""^(#{1,6})\s+(.*?)\s*#*\s*$""")
@@ -100,8 +107,8 @@ object Markdown {
                 line.isBlank() -> flush()
                 task != null -> {
                     flush()
-                    val (indent, mark, rest) = task.destructured
-                    blocks += Block.Task(level(indent), mark != " ", inline(rest), i)
+                    val (indent, marker, mark, rest) = task.destructured
+                    blocks += Block.Task(level(indent), mark != " ", inline(rest), i, marker.takeIf { it[0].isDigit() })
                 }
                 RULE.matches(line) -> { flush(); blocks += Block.Rule }
                 heading != null -> {
@@ -141,34 +148,44 @@ object Markdown {
     private val MENTION = Regex(MENTION_PATTERN)
 
     /**
-     * Выражение без ссылки «[текст](адрес)» и без курсива: их ищут [LinkScan] и [ItalicScan]. В общем выражении обе работали
-     * квадратично — на строке из тысяч «[» без «](» или из тысяч незакрытых «*» каждый знак искал свою пару до конца строки
-     * (50 000 знаков — 15 секунд): такое описание, вставленное из чужого файла, замораживало приложение.
+     * Выражение без ссылки «[текст](адрес)», без курсива и без жирного «__текст__»: их ищут [LinkScan], [ItalicScan]
+     * и [BoldScan]. В общем выражении ссылки и курсив работали квадратично — на строке из тысяч «[» без «](» или из тысяч
+     * незакрытых «*» каждый знак искал свою пару до конца строки (50 000 знаков — 15 секунд): такое описание,
+     * вставленное из чужого файла, замораживало приложение.
      */
     private val INLINE = Regex(
         """\*\*\*(.+?)\*\*\*""" + // 1 жирный курсив
-            """|\*\*(.+?)\*\*|__(.+?)__""" + // 2, 3 жирный
-            """|~~(.+?)~~""" + // 4 зачёркнутый
-            """|`([^`]+)`""" + // 5 код
-            """|((?i:https?)://[^\s<>()]+[^\s<>().,;:!?'"»])""" + // 6 голая ссылка — и «HTTPS://»
-            "|" + MENTION_PATTERN, // 7 человек «[[Аня]]»
+            """|\*\*(.+?)\*\*""" + // 2 жирный
+            """|~~(.+?)~~""" + // 3 зачёркнутый
+            """|`([^`]+)`""" + // 4 код
+            """|((?i:https?)://[^\s<>()]+[^\s<>().,;:!?'"»])""" + // 5 голая ссылка — и «HTTPS://»
+            "|" + MENTION_PATTERN, // 6 человек «[[Аня]]»
     )
 
     fun inline(text: String): List<Inline> {
         val out = ArrayList<Inline>()
         val links = LinkScan(text)
         val italics = ItalicScan(text)
+        val bolds = BoldScan(text)
         var link = links.next(0)
         var italic = italics.next(0)
+        var bold = bolds.next(0)
         var pos = 0
         var m = INLINE.find(text)
-        // Берётся то, что начинается раньше. Начала совпали — решает порядок веток прежнего выражения: жирный и жирный курсив
-        // раньше курсива, ссылка раньше человека «[[Аня]]». Курсив и ссылка начинаются разными знаками — в одном месте не встречаются.
-        while (m != null || link != null || italic != null) {
+        // Берётся то, что начинается раньше. Начала совпали — решает порядок веток прежнего общего выражения: жирный
+        // (в том числе «__текст__») и жирный курсив раньше курсива, ссылка раньше человека «[[Аня]]». Ссылка начинается
+        // не тем знаком, что жирный и курсив, — в одном месте с ними не встречается.
+        while (m != null || link != null || italic != null || bold != null) {
             val regexAt = m?.range?.first ?: Int.MAX_VALUE
-            val at = minOf(regexAt, link?.start ?: Int.MAX_VALUE, italic?.start ?: Int.MAX_VALUE)
+            val at = minOf(regexAt, link?.start ?: Int.MAX_VALUE, italic?.start ?: Int.MAX_VALUE, bold?.start ?: Int.MAX_VALUE)
             val end: Int
             when {
+                bold != null && bold.start == at -> {
+                    if (bold.start > pos) out += Inline.Plain(text.substring(pos, bold.start))
+                    out += Inline.Bold(text.substring(bold.start + 2, bold.end - 2))
+                    end = bold.end
+                    bold = bolds.next(end)
+                }
                 italic != null && italic.start == at && regexAt != at -> {
                     if (italic.start > pos) out += Inline.Plain(text.substring(pos, italic.start))
                     out += Inline.Italic(text.substring(italic.start + 1, italic.end - 1))
@@ -195,11 +212,10 @@ object Markdown {
                     out += when {
                         g[1].isNotEmpty() -> Inline.BoldItalic(g[1])
                         g[2].isNotEmpty() -> Inline.Bold(g[2])
-                        g[3].isNotEmpty() -> Inline.Bold(g[3])
-                        g[4].isNotEmpty() -> Inline.Strike(g[4])
-                        g[5].isNotEmpty() -> Inline.Code(g[5])
-                        g[6].isNotEmpty() -> Inline.Link(g[6], g[6])
-                        else -> Inline.Mention(mentionName(g[7]))
+                        g[3].isNotEmpty() -> Inline.Strike(g[3])
+                        g[4].isNotEmpty() -> Inline.Code(g[4])
+                        g[5].isNotEmpty() -> Inline.Link(g[5], g[5])
+                        else -> Inline.Mention(mentionName(g[6]))
                     }
                     end = match.range.last + 1
                 }
@@ -209,13 +225,17 @@ object Markdown {
             if (m != null && m.range.first < pos) m = INLINE.find(text, pos)
             if (link != null && link.start < pos) link = links.next(pos)
             if (italic != null && italic.start < pos) italic = italics.next(pos)
+            if (bold != null && bold.start < pos) bold = bolds.next(pos)
         }
         if (pos < text.length) out += Inline.Plain(text.substring(pos))
         return out
     }
 
-    /** Как `\w` в выражениях: буквы и цифры ASCII с «_». */
-    private fun isWord(c: Char): Boolean = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_'
+    /** Буква или цифра — любая, не только латиница (так же считает CommonMark). */
+    private fun isLetterOrDigit(c: Char): Boolean = Character.isLetterOrDigit(c)
+
+    /** Граница слова для курсива и жирного «__»: буква или цифра (любой алфавит) и «_». */
+    private fun isWord(c: Char): Boolean = c == '_' || isLetterOrDigit(c)
 
     /** Как `\s` в выражениях: пробел и остальные пробельные знаки ASCII. */
     private fun isSpace(c: Char): Boolean = c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u000B' || c == '\u000C'
@@ -224,10 +244,10 @@ object Markdown {
     private fun isLineEnd(c: Char): Boolean = c == '\n' || c == '\r' || c == '\u0085' || c == '\u2028' || c == '\u2029'
 
     /**
-     * Ссылки «[текст](адрес)» по очереди, слева направо — то же правило, что у ветки прежнего общего выражения
-     * `\[([^\]]+)]\(([^)\s]+)\)`: текст — до первой «]» и не пустой, за ней «(», адрес — до «)» или пробела и не пустой,
-     * закрывающая скобка сразу за адресом. Где стоит первая «]» и где кончается адрес, запоминается, а не ищется заново
-     * от каждой «[».
+     * Ссылки «[текст](адрес)» по очереди, слева направо: текст — до первой «]» и не пустой, за ней «(», адрес не пустой,
+     * закрывающая скобка сразу за адресом. Адрес — до первой непарной «)» или пробела (скобки считаются парами, как в
+     * CommonMark: `https://x/(y)`) либо в угловых скобках — `[a](<https://x/(y)>)`, до «>». Где стоит первая «]» и где
+     * кончается пробелами адрес, запоминается, а не ищется заново от каждой «[».
      */
     private class LinkScan(private val text: String) {
         /** Границы: [start] — «[», [textEnd] — «]», [urlStart]..[urlEnd] — адрес, [end] — сразу после «)». */
@@ -240,9 +260,13 @@ object Markdown {
         private var close = -1
         private var seenClose = 0
 
-        /** То же для конца адреса — первой «)» или пробела. */
-        private var stop = -1
-        private var seenStop = 0
+        /** Первый пробельный знак (или конец строки) не меньше запроса — адрес не может его пересечь. */
+        private val spaceEnd = Seek(text) { isSpace(text[it]) }
+
+        /** Слово, в котором уже найдены пары скобок: [wordFrom]..[wordTo]; [matchOf] — для «(» на [i] индекс её «)» + 1, 0 — пары нет. */
+        private var wordFrom = -1
+        private var wordTo = -1
+        private var matchOf = IntArray(0)
 
         /** Следующая ссылка, начинающаяся не раньше [at]: взятая целиком — после неё, накрытая — с места, где кончилось накрывшее. */
         fun next(at: Int): Found? {
@@ -250,10 +274,10 @@ object Markdown {
             while (p >= 0) {
                 val c = closing(p)
                 if (c >= p + 2 && c + 1 < text.length && text[c + 1] == '(') {
-                    val e = urlEnd(c + 2)
-                    if (e >= c + 3 && e < text.length && text[e] == ')') {
+                    val d = destination(c + 1)
+                    if (d != null) {
                         from = p + 1
-                        return Found(p, c, c + 2, e, e + 1)
+                        return Found(p, c, d[0], d[1], d[2])
                     }
                 }
                 p = text.indexOf('[', p + 1)
@@ -275,19 +299,105 @@ object Markdown {
             return close
         }
 
-        /** Первая «)» или пробел не раньше [q] (длина строки — дальше таких знаков нет). */
-        private fun urlEnd(q: Int): Int {
-            if (stop in 0 until q) {
-                stop = -1
-                seenStop = maxOf(seenStop, q)
+        /**
+         * Адрес после «(» на [open]: [urlStart], [urlEnd] и место сразу после «)»; null — адреса нет. В угловых скобках —
+         * до «>» без пробелов; иначе до парной скобки, и раньше не должно встретиться ни одного пробела.
+         */
+        private fun destination(open: Int): IntArray? {
+            if (open + 1 < text.length && text[open + 1] == '<') {
+                var i = open + 2
+                while (i < text.length && text[i] != '>' && !isSpace(text[i])) i++
+                return if (i > open + 2 && i + 1 < text.length && text[i] == '>' && text[i + 1] == ')') intArrayOf(open + 2, i, i + 2) else null
             }
-            if (stop < 0) {
-                var i = maxOf(seenStop, q)
-                while (i < text.length && text[i] != ')' && !isSpace(text[i])) i++
-                stop = i
-                seenStop = i + 1
+            val e = closeParen(open)
+            return if (e > open + 1 && e < text.length && e < spaceEnd.first(open + 1)) intArrayOf(open + 1, e, e + 1) else null
+        }
+
+        /** «)», парная «(» на [open], или длина строки (пары нет: «[a]((b)» — не ссылка). */
+        private fun closeParen(open: Int): Int {
+            if (open !in wordFrom until wordTo) scanParens(open)
+            val m = matchOf[open - wordFrom]
+            return if (m == 0) text.length else m - 1
+        }
+
+        /**
+         * Пары скобок слова с «(» на [at] (слова — отрезки без пробелов, адрес слова не пересекает) — один проход со стеком.
+         * Запросы идут по словам слева направо, поэтому каждое слово разбирается один раз, а не заново от каждой «[».
+         */
+        private fun scanParens(at: Int) {
+            var s = at
+            while (s > 0 && !isSpace(text[s - 1])) s--
+            var e = at
+            while (e < text.length && !isSpace(text[e])) e++
+            val match = IntArray(e - s)
+            val stack = IntArray(e - s)
+            var top = 0
+            for (i in s until e) {
+                when (text[i]) {
+                    '(' -> { stack[top++] = i }
+                    ')' -> if (top > 0) match[stack[--top] - s] = i + 1
+                }
             }
-            return stop
+            wordFrom = s
+            wordTo = e
+            matchOf = match
+        }
+    }
+
+    /**
+     * Первый знак не меньше [q], удовлетворяющий [test] (длина строки — такого нет). Запросы идут по возрастанию,
+     * поэтому поиск продолжается с места прошлой находки, а не с начала строки.
+     */
+    private class Seek(private val text: String, private val test: (Int) -> Boolean) {
+        private var found = -1
+        private var seen = 0
+
+        fun first(q: Int): Int {
+            if (found in 0 until q) {
+                found = -1
+                seen = maxOf(seen, q)
+            }
+            if (found < 0) {
+                var i = maxOf(seen, q)
+                while (i < text.length && !test(i)) i++
+                found = i
+                seen = i + 1
+            }
+            return found
+        }
+    }
+
+    /**
+     * Жирный «__текст__» по очереди, слева направо — только по границам слова, как в CommonMark: открывающий «__» не стоит
+     * сразу после буквы или цифры, закрывающий — сразу перед ними (любой алфавит); между ними хотя бы один знак на той же
+     * строке. Без границ «foo__bar__baz» распадался на «foo», жирный «bar» и «baz». В выражении с такими границами
+     * (взгляд назад и вперёд) строка из тысяч «x __a» работала квадратично — каждый открывающий искал закрывающий до конца
+     * строки; здесь закрывающие знаки и конец строки запоминаются, а не ищутся заново.
+     */
+    private class BoldScan(private val text: String) {
+        /** [start] — открывающий «__», [end] — сразу после закрывающего. */
+        class Found(val start: Int, val end: Int)
+
+        /** Откуда искать следующий открывающий знак. */
+        private var from = 0
+        private val close = Seek(text) { q -> q + 1 < text.length && text[q] == '_' && text[q + 1] == '_' && (q + 2 == text.length || !isLetterOrDigit(text[q + 2])) }
+        private val lineEnd = Seek(text) { isLineEnd(text[it]) }
+
+        /** Следующий жирный, начинающийся не раньше [at] (взятый целиком — после него; накрытый — с места, где кончилось накрывшее). */
+        fun next(at: Int): Found? {
+            var p = maxOf(from, at)
+            while (p + 2 < text.length) {
+                if (text[p] == '_' && text[p + 1] == '_' && (p == 0 || !isLetterOrDigit(text[p - 1]))) {
+                    val q = close.first(p + 3)
+                    if (q < text.length && q + 1 < lineEnd.first(p + 2)) {
+                        from = p + 1
+                        return Found(p, q + 2)
+                    }
+                }
+                p++
+            }
+            from = text.length
+            return null
         }
     }
 
@@ -295,8 +405,9 @@ object Markdown {
      * Курсив «*текст*» и «_текст_» по очереди, слева направо — то же правило, что у веток прежнего общего выражения
      * `(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)` и `(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)`: открывающий знак — не после буквы,
      * цифры или «_» (для «*» — ещё и не после «*») и не перед пробелом; закрывающий — не после пробела и не перед буквой
-     * или цифрой, на той же строке; между ними хотя бы один знак. Открывающий без пары был бедой: на строке из тысяч
-     * « *a» каждый искал закрывающий до конца строки. Здесь закрывающий знак и конец строки запоминаются, а не ищутся заново.
+     * или цифрой, на той же строке; между ними хотя бы один знак. Буквы и цифры — любого алфавита ([isWord]): «слово*курсив*слово»
+     * остаётся текстом, как и «word*italic*word». Открывающий без пары был бедой: на строке из тысяч « *a» каждый искал
+     * закрывающий до конца строки. Здесь закрывающий знак и конец строки запоминаются, а не ищутся заново.
      */
     private class ItalicScan(private val text: String) {
         /** [start] — открывающий знак, [end] — сразу после закрывающего; [underscore] — «_текст_», иначе «*текст*». */
@@ -304,9 +415,9 @@ object Markdown {
 
         /** Откуда искать следующий открывающий знак. */
         private var from = 0
-        private val starClose = Seek { closes(it, '*') }
-        private val underClose = Seek { closes(it, '_') }
-        private val lineEnd = Seek { isLineEnd(text[it]) }
+        private val starClose = Seek(text) { closes(it, '*') }
+        private val underClose = Seek(text) { closes(it, '_') }
+        private val lineEnd = Seek(text) { isLineEnd(text[it]) }
 
         /** Следующий курсив, начинающийся не раньше [at] (взятый целиком — после него; накрытый — с места, где кончилось накрывшее). */
         fun next(at: Int): Found? {
@@ -334,29 +445,6 @@ object Markdown {
         /** Закрывающий знак [c] на [q]: не после пробела и не перед буквой или цифрой. */
         private fun closes(q: Int, c: Char): Boolean =
             text[q] == c && !isSpace(text[q - 1]) && (q + 1 == text.length || !isWord(text[q + 1]))
-
-        /**
-         * Первый знак не меньше [q], удовлетворяющий [test] (длина строки — такого нет). Запросы идут по возрастанию,
-         * поэтому поиск продолжается с места прошлой находки, а не с начала строки.
-         */
-        private inner class Seek(private val test: (Int) -> Boolean) {
-            private var found = -1
-            private var seen = 0
-
-            fun first(q: Int): Int {
-                if (found in 0 until q) {
-                    found = -1
-                    seen = maxOf(seen, q)
-                }
-                if (found < 0) {
-                    var i = maxOf(seen, q)
-                    while (i < text.length && !test(i)) i++
-                    found = i
-                    seen = i + 1
-                }
-                return found
-            }
-        }
     }
 
     /** Имя из цели ссылки Obsidian: «[[Папка/Аня#Заголовок]]», «[[Аня^12]]» → «Аня». */
@@ -408,9 +496,9 @@ object Markdown {
     }
 
     /**
-     * Поставить человека на строку с курсором [cursor]: строка становится (или остаётся) пунктом «- [ ]», «[[Имя]]» встаёт
-     * в её конец вместо прежнего. Возвращает новый текст и курсор сразу после имени; null — в имени есть «[», «]» или «|»,
-     * из них упоминания не собрать.
+     * Поставить человека на строку с курсором [cursor]: строка становится (или остаётся) пунктом «- [ ]» или «1. [ ]»,
+     * «[[Имя]]» встаёт в её конец вместо прежнего. Возвращает новый текст и курсор сразу после имени; null — в имени
+     * есть «[», «]» или «|», из них упоминания не собрать.
      */
     fun insertMention(text: String, cursor: Int, name: String): Pair<String, Int>? {
         if (nameProblem(name) != null) return null
@@ -419,10 +507,12 @@ object Markdown {
         val end = text.indexOf('\n', at).let { if (it < 0) text.length else it }
         val raw = text.substring(start, end).removeSuffix("\r")
         val bullet = BULLET.matchEntire(raw)
+        val ordered = ORDERED.matchEntire(raw)
         val line = when {
             TASK.matches(raw) -> raw
-            // Пункт списка «- текст» становится чекбоксом: отступ и маркер остаются.
+            // Пункт списка «- текст» или «1. текст» становится чекбоксом: отступ и маркер остаются.
             bullet != null -> raw.replaceRange(bullet.groups[2]!!.range.first, bullet.groups[2]!!.range.first, "[ ] ")
+            ordered != null -> raw.replaceRange(ordered.groups[3]!!.range.first, ordered.groups[3]!!.range.first, "[ ] ")
             // Пустая строка или просто текст — новый пункт «- [ ]».
             else -> if (raw.isBlank()) "- [ ]" else "- [ ] " + raw.trim()
         }
@@ -449,22 +539,22 @@ object Markdown {
 
     private val MANY_SPACES = Regex("""(?<=\S) {2,}""")
 
-    /** Переключить чекбокс в строке [line] исходного текста. Если там не чекбокс (или пример в блоке кода) — текст не меняется. */
+    /** Переключить чекбокс в строке [line] исходного текста (маркированный или нумерованный). Если там не чекбокс (или пример в блоке кода) — текст не меняется. */
     fun toggleTask(text: String, line: Int): String {
         val lines = text.split('\n').toMutableList()
         val m = TASK.matchEntire(lines.getOrNull(line)?.removeSuffix("\r") ?: return text) ?: return text
         if (codeLines(lines).getOrNull(line) == true) return text
-        val markIndex = m.groups[2]!!.range.first
+        val markIndex = m.groups[3]!!.range.first
         val current = lines[line]
-        val next = if (m.groupValues[2] == " ") 'x' else ' '
+        val next = if (m.groupValues[3] == " ") 'x' else ' '
         lines[line] = current.substring(0, markIndex) + next + current.substring(markIndex + 1)
         return lines.joinToString("\n")
     }
 
     /**
      * Снять все галочки: новый повтор периодической задачи начинается с чистого списка. Текст пунктов, отступы
-     * и маркеры остаются как были, строки без чекбокса не меняются. Пример внутри блока кода — не пункт, его не трогаем.
-     * Нечего снимать — тот же текст.
+     * и маркеры (в том числе номера) остаются как были, строки без чекбокса не меняются. Пример внутри блока кода —
+     * не пункт, его не трогаем. Нечего снимать — тот же текст.
      */
     fun resetChecklist(text: String): String {
         val lines = text.split('\n').toMutableList()
@@ -474,15 +564,16 @@ object Markdown {
             if (code[i]) continue
             val line = lines[i]
             val m = TASK.matchEntire(line.removeSuffix("\r")) ?: continue
-            if (m.groupValues[2] == " ") continue
-            val mark = m.groups[2]!!.range.first
+            if (m.groupValues[3] == " ") continue
+            val mark = m.groups[3]!!.range.first
             lines[i] = line.substring(0, mark) + ' ' + line.substring(mark + 1)
             changed = true
         }
         return if (changed) lines.joinToString("\n") else text
     }
 
-    private val CONTINUE = Regex("""^(\s*)([-*+] \[[ xXхХ]] |[-*+] |(\d{1,3})([.)]) |> )(.*)$""")
+    /** Пункт, который продолжается по Enter: чекбокс (с номером или без), маркированный, нумерованный или цитата. */
+    private val CONTINUE = Regex("""^(\s*)([-*+] \[[ xXхХ]] |(\d{1,3})([.)]) \[[ xXхХ]] |[-*+] |(\d{1,3})([.)]) |> )(.*)$""")
 
     /**
      * Продолжение списка по Enter: [before] — текст до нажатия, [after] — после, [cursor] — курсор после.
@@ -498,14 +589,16 @@ object Markdown {
         val m = CONTINUE.matchEntire(line) ?: return null
         val indent = m.groupValues[1]
         val marker = m.groupValues[2]
-        val rest = m.groupValues[5]
+        val rest = m.groupValues[7]
         // Пустой пункт: Enter заканчивает список — маркер стирается, нового переноса нет.
         if (rest.isBlank() && after.substring(cursor).let { it.isEmpty() || it.startsWith("\n") }) {
             val text = after.substring(0, lineStart) + after.substring(cursor)
             return text to lineStart
         }
         val next = when {
-            m.groupValues[3].isNotEmpty() -> "${m.groupValues[3].toInt() + 1}${m.groupValues[4]} "
+            // Нумерованный чекбокс продолжается пустым чекбоксом со следующим номером.
+            m.groupValues[3].isNotEmpty() -> "${m.groupValues[3].toInt() + 1}${m.groupValues[4]} [ ] "
+            m.groupValues[5].isNotEmpty() -> "${m.groupValues[5].toInt() + 1}${m.groupValues[6]} "
             marker.contains('[') -> marker.substring(0, marker.indexOf('[')) + "[ ] "
             else -> marker
         }
@@ -523,7 +616,7 @@ object Markdown {
             if (code[i]) continue
             val m = TASK.matchEntire(lines[i].removeSuffix("\r")) ?: continue
             total++
-            if (m.groupValues[2] != " ") done++
+            if (m.groupValues[3] != " ") done++
         }
         return done to total
     }

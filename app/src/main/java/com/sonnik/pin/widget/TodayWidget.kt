@@ -17,9 +17,6 @@ import com.sonnik.pin.engine.TodayBoard
 import com.sonnik.pin.notify.AlarmReceiver
 import com.sonnik.pin.notify.Notifier
 import com.sonnik.pin.ui.QuickAddActivity
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 /** Строка виджета. */
 data class WidgetLine(val id: String, val title: String, val meta: String, val rolled: Boolean)
@@ -45,14 +42,9 @@ class TodayWidget : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        // В очереди виджетов: ошибка рисования не роняет процесс, броадкаст отпускается всегда.
         val pending = goAsync()
-        CoroutineScope(Dispatchers.Default).launch {
-            try {
-                render(context, (context.applicationContext as PinApp).repository, manager, ids)
-            } finally {
-                pending.finish()
-            }
-        }
+        widgetQueue.post(pending::finish) { render(context, (context.applicationContext as PinApp).repository, manager, ids) }
     }
 
     companion object {
@@ -61,7 +53,8 @@ class TodayWidget : AppWidgetProvider() {
         suspend fun refresh(context: Context, repo: PinRepository) {
             val manager = AppWidgetManager.getInstance(context) ?: return
             val ids = manager.getAppWidgetIds(ComponentName(context, TodayWidget::class.java))
-            if (ids.isNotEmpty()) render(context, repo, manager, ids)
+            // В общей очереди с рисованием из броадкастов: по одному за раз.
+            if (ids.isNotEmpty()) widgetQueue.draw { render(context, repo, manager, ids) }
         }
 
         private suspend fun render(context: Context, repo: PinRepository, manager: AppWidgetManager, ids: IntArray) {

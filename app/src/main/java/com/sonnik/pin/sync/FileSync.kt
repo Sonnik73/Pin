@@ -44,6 +44,10 @@ data class FileSyncState(
     val error: String? = null,
     /** Общий файл оказался испорчен (оборван) и заменён данными этого телефона — стоит сказать пользователю. */
     val repaired: Boolean = false,
+    /** Копия испорченного файла (путь в папке приложения), сохранённая при починке; null — копии нет. */
+    val brokenCopy: String? = null,
+    /** Запись архива, на которой чтение остановилось («» — оборван между записями); null — не известно. */
+    val brokenAt: String? = null,
 ) {
     val enabled: Boolean get() = uri != null
 }
@@ -63,11 +67,14 @@ class FileSyncSettings(context: Context) {
         lastAt = prefs.getLong(KEY_LAST, 0),
         error = prefs.getString(KEY_ERROR, null),
         repaired = prefs.getBoolean(KEY_REPAIRED, false),
+        brokenCopy = prefs.getString(KEY_BROKEN_COPY, null),
+        brokenAt = prefs.getString(KEY_BROKEN_AT, null),
     )
 
     fun update(change: (FileSyncState) -> FileSyncState) {
         val s = change(_state.value)
-        prefs.edit().putString(KEY_URI, s.uri).putLong(KEY_LAST, s.lastAt).putString(KEY_ERROR, s.error).putBoolean(KEY_REPAIRED, s.repaired).apply()
+        prefs.edit().putString(KEY_URI, s.uri).putLong(KEY_LAST, s.lastAt).putString(KEY_ERROR, s.error).putBoolean(KEY_REPAIRED, s.repaired)
+            .putString(KEY_BROKEN_COPY, s.brokenCopy).putString(KEY_BROKEN_AT, s.brokenAt).apply()
         _state.value = s
     }
 
@@ -76,11 +83,22 @@ class FileSyncSettings(context: Context) {
         const val KEY_LAST = "last_at"
         const val KEY_ERROR = "error"
         const val KEY_REPAIRED = "repaired"
+        const val KEY_BROKEN_COPY = "broken_copy"
+        const val KEY_BROKEN_AT = "broken_at"
     }
 }
 
-/** Итог синхронизации с файлом. [repaired] — файл был испорчен и заменён данными этого телефона. */
-data class FileSyncReport(val imported: PinRepository.ImportReport?, val written: Boolean, val repaired: Boolean = false)
+/**
+ * Итог синхронизации с файлом. [repaired] — файл был испорчен и заменён данными этого телефона; [brokenCopy] — куда
+ * сохранена его копия (путь; null — копию не сохраняли), [brokenAt] — на какой записи чтение остановилось.
+ */
+data class FileSyncReport(
+    val imported: PinRepository.ImportReport?,
+    val written: Boolean,
+    val repaired: Boolean = false,
+    val brokenCopy: String? = null,
+    val brokenAt: String? = null,
+)
 
 /** Размер и время изменения документа — быстрая сверка «файл не менялся» без чтения (0.91). */
 data class FileSyncStat(val size: Long, val modified: Long) {
@@ -104,6 +122,7 @@ object FileSyncEngine {
         read: suspend () -> ByteArray?,
         write: suspend (ByteArray) -> Unit,
         repairDelayMs: Long = REPAIR_DELAY_MS,
+        brokenDir: File? = null,
     ): FileSyncReport {
         val tmp = java.nio.file.Files.createTempDirectory("pin-sync").toFile()
         try {
@@ -113,6 +132,7 @@ object FileSyncEngine {
                 write = { f -> write(f.readBytes()) },
                 readBack = { read()?.let(::md5) },
                 repairDelayMs = repairDelayMs,
+                brokenDir = brokenDir,
             )
         } finally {
             tmp.deleteRecursively()
@@ -123,6 +143,9 @@ object FileSyncEngine {
     const val REPAIR_ATTEMPTS = 3
     const val REPAIR_DELAY_MS = 2_000L
 
+    /** Сколько копий испорченного файла хранить в [brokenDir]: старые удаляются. */
+    const val BROKEN_COPIES = 2
+
     /**
      * Синхронизация через временные файлы в [tmpDir]: архив и вложения идут потоком, в памяти не копятся.
      * - [readInto] кладёт текущий Pin.zip во временный файл (false — файла ещё нет).
@@ -130,6 +153,8 @@ object FileSyncEngine {
      *   и не хэшируем вовсе (провайдеры без этих данных отдают null — тогда сверяем как раньше).
      * - Оборванный архив чаще значит «другое устройство пишет прямо сейчас»: он перечитывается ([REPAIR_ATTEMPTS] раз
      *   с паузой [repairDelayMs]) и чинится — заменяется полными данными этого телефона, — только если так и остался оборванным.
+     *   Перед заменой из него читается всё, что читается целиком (эти записи сливаются с базой), а сам файл сохраняется
+     *   копией в [brokenDir] (null — копию не хранить).
      * - После записи [readBack] (если задан) сверяет файл с записанным; не совпало — в файл успело записаться другое
      *   устройство: оно перечитывается и сливается, объединение записывается ещё раз.
      * - Отпечаток базы берётся до выгрузки: правка, сделанная пока собирался архив, останется «не отправленной» и уедет в следующий раз.
@@ -142,12 +167,15 @@ object FileSyncEngine {
         readBack: (suspend () -> String?)? = null,
         stat: (suspend () -> FileSyncStat?)? = null,
         repairDelayMs: Long = REPAIR_DELAY_MS,
+        brokenDir: File? = null,
     ): FileSyncReport = SyncLock.mutex.withLock {
         tmpDir.mkdirs()
         val current = File(tmpDir, "pin-current.zip")
         val fresh = File(tmpDir, "pin-fresh.zip")
         var imported: PinRepository.ImportReport? = null
         var repaired = false
+        var brokenAt: String? = null
+        var brokenCopy: String? = null
         var written = false
         var settled = false
         var freshHash = ""
@@ -178,9 +206,11 @@ object FileSyncEngine {
                 // Файл тот же, что после прошлой синхронизации, — всё из него уже в базе: читать незачем, только записать правки.
                 val fileKnown = currentHash != null && synced?.substringBefore('#') == currentHash
                 if (has && !fileKnown) {
-                    val (report, wasBroken) = importArchive(repo, current, readInto, repairDelayMs)
-                    if (report != null) imported = report
-                    repaired = repaired || wasBroken
+                    val outcome = importArchive(repo, current, readInto, repairDelayMs, brokenDir)
+                    if (outcome.report != null) imported = outcome.report
+                    repaired = repaired || outcome.repaired
+                    brokenAt = outcome.brokenAt ?: brokenAt
+                    brokenCopy = outcome.brokenCopy ?: brokenCopy
                 }
                 if (pass == 0) runCatching { repo.pruneAttachments() }
                 // Отпечаток — до выгрузки (см. выше).
@@ -193,13 +223,13 @@ object FileSyncEngine {
                 // Записывать нечего: файл уже такой.
                 if (has && currentHash == freshHash) {
                     settled = true
-                    return FileSyncReport(imported, written, repaired)
+                    return FileSyncReport(imported, written, repaired, brokenCopy, brokenAt)
                 }
                 write(fresh)
                 written = true
                 if (readBack == null || readBack() == freshHash) {
                     settled = true
-                    return FileSyncReport(imported, written, repaired)
+                    return FileSyncReport(imported, written, repaired, brokenCopy, brokenAt)
                 }
                 check(pass == 0) { "файл после записи не совпадает с записанным" }
                 // Пишет кто-то ещё: читаем, что там теперь, сливаем — и записываем объединение.
@@ -225,35 +255,80 @@ object FileSyncEngine {
         }
     }
 
+    /** Итог чтения общего файла: отчёт импорта и — если файл так и остался испорченным — где остановилось чтение и куда взята копия. */
+    private class Imported(val report: PinRepository.ImportReport?, val repaired: Boolean, val brokenAt: String? = null, val brokenCopy: String? = null)
+
     /**
-     * Прочитать архив и слить с базой. Возвращает отчёт импорта и «архив так и остался оборванным». Вложение больше
-     * предела не обрезается молча: оно пропускается и попадает в отчёт.
+     * Прочитать архив и слить с базой. Оборванный файл перечитывается ([REPAIR_ATTEMPTS] раз с паузой): другой телефон
+     * может писать его прямо сейчас. Так и остался испорченным — прежде его содержимое пропадало без следа; теперь
+     * из целой части читается всё, что читается, копия файла сохраняется в [brokenDir] и только потом файл заменяется
+     * данными этого телефона ([salvage]). Вложение больше предела не обрезается молча: оно пропускается и попадает в отчёт.
      */
     private suspend fun importArchive(
         repo: PinRepository,
         current: File,
         readInto: suspend (File) -> Boolean,
         repairDelayMs: Long,
-    ): Pair<PinRepository.ImportReport?, Boolean> {
+        brokenDir: File?,
+    ): Imported {
         for (attempt in 0 until REPAIR_ATTEMPTS) {
             try {
                 if (!Archive.isComplete(current)) throw java.util.zip.ZipException("архив оборван")
                 val content = current.inputStream().buffered().use { input ->
                     Archive.readContent(input, onBlob = { path, stream -> repo.importBlob(path, stream) })
                 }
-                val report = if (content.files.isEmpty()) null else repo.importFiles(content.files)
-                return (if (content.skipped.isEmpty()) report else report?.copy(skipped = report.skipped + content.skipped)) to false
+                return Imported(merge(repo, content), repaired = false)
             } catch (e: java.io.IOException) {
                 // Читаем свой временный файл, так что ошибка чтения — это испорченный архив (ZipException, обрыв).
                 if (attempt < REPAIR_ATTEMPTS - 1) {
                     delay(repairDelayMs)
                     // Пока ждали, другой писатель мог закончить — или удалить файл.
-                    if (!readInto(current) || current.length() == 0L) return null to true
+                    if (!readInto(current) || current.length() == 0L) return Imported(null, repaired = true)
                 }
             }
         }
-        return null to true
+        return salvage(repo, current, brokenDir)
     }
+
+    /** Слить прочитанные файлы с базой; пропущенное при чтении (больше предела) добавляется к отчёту. */
+    private suspend fun merge(repo: PinRepository, content: Archive.Content): PinRepository.ImportReport? {
+        val report = if (content.files.isEmpty()) null else repo.importFiles(content.files)
+        return if (content.skipped.isEmpty()) report else report?.copy(skipped = report.skipped + content.skipped)
+    }
+
+    /**
+     * Файл трижды не прочитался целиком. Сначала — копия испорченного файла целиком: что было в нём от других устройств,
+     * больше нигде не осталось. Затем читается всё, что читается до первой испорченной записи, и сливается с базой —
+     * дальше синхронизация перезаписывает файл уже с этими записями.
+     */
+    private suspend fun salvage(repo: PinRepository, current: File, brokenDir: File?): Imported {
+        val copy = brokenDir?.let { keepBrokenCopy(current, it, repo.now())?.path }
+        val content = try {
+            current.inputStream().buffered().use { input ->
+                Archive.readContent(input, onBlob = { path, stream -> repo.importBlob(path, stream) }, salvage = true)
+            }
+        } catch (e: Exception) {
+            Archive.Content(emptyList(), emptyList(), brokenAt = "")
+        }
+        return Imported(merge(repo, content), repaired = true, brokenAt = content.brokenAt ?: "", brokenCopy = copy)
+    }
+
+    private const val BROKEN_NAME = "Pin-broken"
+    private val BROKEN_STAMP = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm-ss").withZone(java.time.ZoneId.systemDefault())
+
+    /** Копия испорченного файла в [dir] под именем с датой-временем [at]; хранятся [BROKEN_COPIES] новых, старые удаляются. Не вышло — null. */
+    internal fun keepBrokenCopy(broken: File, dir: File, at: Long): File? = runCatching {
+        dir.mkdirs()
+        val stamp = BROKEN_STAMP.format(java.time.Instant.ofEpochMilli(at))
+        var copy = File(dir, "$BROKEN_NAME $stamp.zip")
+        var n = 2
+        while (copy.exists()) copy = File(dir, "$BROKEN_NAME $stamp (${n++}).zip")
+        broken.copyTo(copy, overwrite = true)
+        // Новизна — по имени (дата-время в имени): время изменения файла у только что записанных копий одинаково.
+        dir.listFiles()?.filter { it.isFile && it.name.startsWith(BROKEN_NAME) }
+            ?.sortedBy { it.name }?.dropLast(BROKEN_COPIES)?.forEach { it.delete() }
+        copy
+    }.getOrNull()
 
     fun md5(file: File): String = file.inputStream().use(::md5)
 
@@ -311,9 +386,19 @@ class FileSyncWorker(context: Context, params: WorkerParameters) : CoroutineWork
                         }.getOrNull()
                     }
                 },
+                brokenDir = brokenDir(applicationContext),
             )
-            // «Починено» не снимается само: пользователь должен узнать, что общий файл был испорчен ([acknowledgeRepair]).
-            settings.update { it.copy(lastAt = System.currentTimeMillis(), error = null, repaired = it.repaired || report.repaired) }
+            // «Починено» не снимается само: пользователь должен узнать, что общий файл был испорчен ([acknowledgeRepair]);
+            // копия испорченного файла — в папке приложения, пока пользователь её не удалит ([deleteBrokenCopy]).
+            settings.update {
+                it.copy(
+                    lastAt = System.currentTimeMillis(),
+                    error = null,
+                    repaired = it.repaired || report.repaired,
+                    brokenCopy = report.brokenCopy ?: it.brokenCopy,
+                    brokenAt = report.brokenAt ?: it.brokenAt,
+                )
+            }
             Result.success()
         } catch (e: CancellationException) {
             // Запуск отменён новой работой (следующая правка) или выключением синхронизации — это не ошибка.
@@ -354,9 +439,44 @@ class FileSyncWorker(context: Context, params: WorkerParameters) : CoroutineWork
             WorkManager.getInstance(context).cancelUniqueWork(SOON)
         }
 
+        /**
+         * Папка с копиями испорченных общих файлов. В `no_backup`: папка приложения без резервного копирования — копии
+         * величиной с Pin.zip (десятки мегабайт) иначе не влезли бы в квоту облачной копии Android (25 МБ) и сломали бы её.
+         */
+        internal const val BROKEN_DIR = "broken-shared"
+
+        fun brokenDir(context: Context): File = File(context.applicationContext.noBackupFilesDir, BROKEN_DIR)
+
         /** Пользователь увидел предупреждение «файл был испорчен и заменён» — больше не показывать. */
         fun acknowledgeRepair(context: Context) {
             (context.applicationContext as PinApp).fileSync.update { it.copy(repaired = false) }
+        }
+
+        /** Копия испорченного файла больше не нужна: удалить все копии из папки и снять строку в настройках. */
+        fun deleteBrokenCopy(context: Context) {
+            brokenDir(context).deleteRecursively()
+            (context.applicationContext as PinApp).fileSync.update { it.copy(brokenCopy = null, brokenAt = null) }
+        }
+
+        /**
+         * Поделиться копией испорченного файла — стандартным обменом файлом, как людьми и вложениями. Файл отдаёт
+         * `FileProvider` из папки `shared/` кэша, поэтому копия сначала переписывается туда: вызывать не из главного потока.
+         * Не вышло — молча: копия остаётся, строка в настройках тоже.
+         */
+        fun shareBrokenCopy(context: Context) {
+            val app = context.applicationContext as PinApp
+            val source = app.fileSync.state.value.brokenCopy?.let(::File)?.takeIf { it.isFile } ?: return
+            val dir = File(app.cacheDir, "shared").apply { mkdirs() }
+            val file = File(dir, source.name)
+            if (!runCatching { source.copyTo(file, overwrite = true) }.isSuccess) return
+            val uri = androidx.core.content.FileProvider.getUriForFile(app, "${app.packageName}.files", file)
+            val send = Intent(Intent.ACTION_SEND)
+                .setType("application/zip")
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val chooser = Intent.createChooser(send, com.sonnik.pin.engine.tr("Копия испорченного файла"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { app.startActivity(chooser) }
         }
 
         /** Запомнить выбранный файл: доступ сохраняется и после перезапуска телефона. */
@@ -364,7 +484,8 @@ class FileSyncWorker(context: Context, params: WorkerParameters) : CoroutineWork
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
                 .recoverCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            // Новое предупреждение о починке отсчитывается с нового файла.
+            // Новый файл — новое предупреждение о починке; копии испорченного прежнего файла ни к чему.
+            brokenDir(context).deleteRecursively()
             (context.applicationContext as PinApp).fileSync.update { FileSyncState(uri = uri.toString()) }
             schedule(context)
             requestSoon(context, delaySeconds = 0)
@@ -381,6 +502,8 @@ class FileSyncWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 }
             }
             app.fileSync.update { FileSyncState() }
+            // Копии испорченного файла сделаны ради этого файла — без него они ни к чему.
+            deleteBrokenCopy(context)
             cancel(context)
         }
     }

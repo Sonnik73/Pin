@@ -127,6 +127,17 @@ class MdDocTest {
         assertEquals(at, MdDoc.parseInstant("2026-11-05T08:12:44", zone))
         assertEquals("Отчёт за 05 11", MdDoc.fileName("Отчёт: за 05/11"))
         assertEquals("без названия", MdDoc.fileName("  ...  "))
+        // «#», «^», «[», «]» ломают ссылки Obsidian («[[Заказ #1234]]» — ссылка на заголовок): на их месте пробел.
+        assertEquals("Заказ 1234", MdDoc.fileName("Заказ #1234"))
+        assertEquals("Анна 1", MdDoc.fileName("Анна #1"))
+        assertEquals("x 2", MdDoc.fileName("x^2"))
+        assertEquals("a 1 b", MdDoc.fileName("a[1]b"))
+        assertEquals("Ссылка", MdDoc.fileName("[[Ссылка]]"))
+        assertEquals("C", MdDoc.fileName("C#"))
+        // Имя устройства Windows — как у вложений ([Attachments.safeName]).
+        assertEquals("CON_", MdDoc.fileName("CON"))
+        assertEquals("nul_", MdDoc.fileName("nul"))
+        assertEquals("Обычное имя", MdDoc.fileName("Обычное имя"))
     }
 
     @Test

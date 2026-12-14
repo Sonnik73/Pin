@@ -196,57 +196,180 @@ class MarkdownTest {
         assertEquals(0 to 4, Markdown.checklist(Markdown.resetChecklist(text)))
     }
 
-    /** Прежнее общее выражение (ссылка «[текст](адрес)» была одной из его веток) — сверка: новый разбор обязан давать то же самое. */
-    private fun formerInline(text: String): List<Inline> {
-        val former = Regex(
-            """\*\*\*(.+?)\*\*\*|\*\*(.+?)\*\*|__(.+?)__""" +
-                """|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)|(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)""" +
-                """|~~(.+?)~~|`([^`]+)`|\[([^\]]+)]\(([^)\s]+)\)""" +
-                """|((?i:https?)://[^\s<>()]+[^\s<>().,;:!?'"»])|\[\[([^\[\]|]+)(?:\|[^\[\]]*)?]]""",
-        )
-        val out = ArrayList<Inline>()
-        var pos = 0
-        for (m in former.findAll(text)) {
-            if (m.range.first > pos) out += Inline.Plain(text.substring(pos, m.range.first))
-            val g = m.groupValues
-            out += when {
-                g[1].isNotEmpty() -> Inline.BoldItalic(g[1])
-                g[2].isNotEmpty() -> Inline.Bold(g[2])
-                g[3].isNotEmpty() -> Inline.Bold(g[3])
-                g[4].isNotEmpty() -> Inline.Italic(g[4])
-                g[5].isNotEmpty() -> Inline.Italic(g[5])
-                g[6].isNotEmpty() -> Inline.Strike(g[6])
-                g[7].isNotEmpty() -> Inline.Code(g[7])
-                g[8].isNotEmpty() -> Markdown.safeUrl(g[9])?.let { Inline.Link(g[8], it) } ?: Inline.Plain(m.value)
-                g[10].isNotEmpty() -> Inline.Link(g[10], g[10])
-                else -> Inline.Mention(Markdown.mentionName(g[11]))
-            }
-            pos = m.range.last + 1
-        }
-        if (pos < text.length) out += Inline.Plain(text.substring(pos))
-        return out
-    }
-
+    /** Все случаи прежней сверки с общим выражением — теперь с явным ожиданием; изменившиеся правила — в следующих проверках. */
     @Test
-    fun `ссылки, люди и выделение — как в прежнем общем выражении`() {
+    fun `ссылки, люди и выделение — явные случаи`() {
+        fun link(text: String, url: String) = listOf(Inline.Link(text, url))
+        fun plain(text: String) = listOf(Inline.Plain(text))
+        // Адрес без схемы, который не файл и не сайт, safeUrl не открывает — поэтому почти везде адрес с «https://».
         val cases = listOf(
-            "[сайт](https://ya.ru)", "[[Аня]]", "[[Аня]](https://ya.ru)", "[[Аня|А.]]", "[[Люди/Аня#Заметки]](x)", "[a](b)[c](d)",
-            "*a [b](c) d*", "`[a](b)`", "**[a](b)**", "[*a*](b)", "[a [b](c) d](e)", "[](b)", "[a]()", "[a](b c)", "[a](b\n)",
-            " [a](b)", "x[a](b)", "[a](javascript:x)", "[файл](C:\\Docs\\a.pdf)", "[a](https://x/(y))", "[a](b)c](d)",
-            "см. [сайт](https://ya.ru) и https://x.org/a.", "[[a]]](b)", "[a](b]]", "~~[a](b)~~", "__[a](b)__", "_[a](b)_",
-            "[[a]](b)", "[a]](b)", "[a](b)[[a]]", "[[[a]]](b)", "[a\t](b)", "[a](b\t)", "[a](b\r\n)",
+            "[сайт](https://ya.ru)" to link("сайт", "https://ya.ru"),
+            "[[Аня]]" to listOf(Inline.Mention("Аня")),
+            // Упоминание — не текст ссылки: за ним идёт обычный текст.
+            "[[Аня]](https://ya.ru)" to listOf(Inline.Mention("Аня"), Inline.Plain("("), Inline.Link("https://ya.ru", "https://ya.ru"), Inline.Plain(")")),
+            "[[Аня|А.]]" to listOf(Inline.Mention("Аня")),
+            "[[Люди/Аня#Заметки]](x)" to listOf(Inline.Mention("Аня"), Inline.Plain("(x)")),
+            "[a](https://b)[c](https://d)" to listOf(Inline.Link("a", "https://b"), Inline.Link("c", "https://d")),
+            // Кусок, начавшийся раньше, накрывает начало найденного позже.
+            "*a [b](https://c) d*" to listOf(Inline.Italic("a [b](https://c) d")),
+            "`[a](https://b)`" to listOf(Inline.Code("[a](https://b)")),
+            "**[a](https://b)**" to listOf(Inline.Bold("[a](https://b)")),
+            "[*a*](https://b)" to listOf(Inline.Link("*a*", "https://b")),
+            "[a [b](https://c) d](https://e)" to listOf(Inline.Link("a [b", "https://c"), Inline.Plain(" d](https://e)")),
+            "[](https://b)" to plain("[](https://b)"),
+            "[a]()" to plain("[a]()"),
+            "[a](b c)" to plain("[a](b c)"),
+            "[a](b\n)" to plain("[a](b\n)"),
+            " [a](https://b)" to listOf(Inline.Plain(" "), Inline.Link("a", "https://b")),
+            "x[a](https://b)" to listOf(Inline.Plain("x"), Inline.Link("a", "https://b")),
+            "[a](javascript:x)" to plain("[a](javascript:x)"),
+            "[файл](C:\\Docs\\a.pdf)" to link("файл", "C:\\Docs\\a.pdf"),
+            "[a](https://x/(y))" to link("a", "https://x/(y)"),
+            "[a](https://b)c](https://d)" to listOf(Inline.Link("a", "https://b"), Inline.Plain("c](https://d)")),
+            "см. [сайт](https://ya.ru) и https://x.org/a." to listOf(
+                Inline.Plain("см. "), Inline.Link("сайт", "https://ya.ru"), Inline.Plain(" и "),
+                Inline.Link("https://x.org/a", "https://x.org/a"), Inline.Plain("."),
+            ),
+            "[[a]]](b)" to listOf(Inline.Mention("a"), Inline.Plain("](b)")),
+            "[a](b]]" to plain("[a](b]]"),
+            "~~[a](https://b)~~" to listOf(Inline.Strike("[a](https://b)")),
+            "__[a](https://b)__" to listOf(Inline.Bold("[a](https://b)")),
+            "_[a](https://b)_" to listOf(Inline.Italic("[a](https://b)")),
+            "[[a]](b)" to listOf(Inline.Mention("a"), Inline.Plain("(b)")),
+            "[a]](b)" to plain("[a]](b)"),
+            "[a](https://b)[[a]]" to listOf(Inline.Link("a", "https://b"), Inline.Mention("a")),
+            "[[[a]]](b)" to listOf(Inline.Plain("["), Inline.Mention("a"), Inline.Plain("](b)")),
+            "[a\t](https://b)" to link("a\t", "https://b"),
+            "[a](b\t)" to plain("[a](b\t)"),
+            "[a](b\r\n)" to plain("[a](b\r\n)"),
+            // Адрес без схемы, не файл и не сайт, — текст, нажимать нечего.
+            "[a](b)" to plain("[a](b)"),
         )
-        for (text in cases) assertEquals(text, formerInline(text), Markdown.inline(text))
+        for ((text, expected) in cases) assertEquals(text, expected, Markdown.inline(text))
     }
 
+    /**
+     * Сверки с прежним выражением больше нет: оно закрепляло правила, которые изменились (границы «__», Юникод в курсиве,
+     * скобки в адресе). Те же 30 000 случайных строк — без исключений, куски идут по тексту.
+     */
     @Test
-    fun `разбор строки тот же, что у прежнего выражения, на случайных скобках и звёздочках`() {
+    fun `случайные скобки и звёздочки разбираются без исключений, куски идут по тексту`() {
         val r = kotlin.random.Random(7)
         val tokens = listOf("[", "]", "(", ")", "a", " ", "*", "**", "***", "_", "__", "~", "`", "|", "1", "а", "\t", "\n", "https://x.y", "h", "[[", "]]")
         repeat(30_000) {
             val text = buildString { repeat(r.nextInt(0, 16)) { append(tokens[r.nextInt(tokens.size)]) } }
-            assertEquals(text, formerInline(text), Markdown.inline(text))
+            val inlines = Markdown.inline(text)
+            // Каждый кусок — часть исходной строки не раньше конца предыдущего; пустым бывает только упоминание без имени («[[ ]]»).
+            var from = 0
+            for (piece in inlines) {
+                assertTrue("$text → $inlines", piece is Inline.Plain || piece is Inline.Mention || piece.text.isNotEmpty())
+                val at = text.indexOf(piece.text, from)
+                assertTrue("$text → $inlines", at >= 0)
+                from = at + piece.text.length
+            }
         }
+    }
+
+    @Test
+    fun `жирный «__текст__» — только по границам слова`() {
+        fun plain(text: String) = assertEquals(text, listOf(Inline.Plain(text)), Markdown.inline(text))
+        plain("foo__bar__baz")
+        plain("слово__жирный__слово")
+        // Перед открывающим и после закрывающего — не буква и не цифра любого алфавита.
+        plain("5__a__b")
+        plain("__a__5")
+        plain("__init__x")
+        plain("__жирный__слово")
+        assertEquals(listOf(Inline.Bold("init")), Markdown.inline("__init__"))
+        assertEquals(listOf(Inline.Bold("жирный")), Markdown.inline("__жирный__"))
+        assertEquals(listOf(Inline.Plain("("), Inline.Bold("init"), Inline.Plain(")")), Markdown.inline("(__init__)"))
+        assertEquals(listOf(Inline.Plain("x "), Inline.Bold("жирный"), Inline.Plain(" y")), Markdown.inline("x __жирный__ y"))
+        // Закрывающий — первый подходящий: за «__», перед которым буква, жирный идёт дальше.
+        assertEquals(listOf(Inline.Bold("a__1 b")), Markdown.inline("__a__1 b__"))
+        // Через конец строки не переносится; у «**» правила границ нет, как и прежде.
+        plain("__a\nb__")
+        assertEquals(listOf(Inline.Bold("a"), Inline.Plain("b")), Markdown.inline("**a**b"))
+    }
+
+    @Test
+    fun `границы курсива — по Юникоду`() {
+        fun plain(text: String) = assertEquals(text, listOf(Inline.Plain(text)), Markdown.inline(text))
+        plain("слово*курсив*слово")
+        plain("word*italic*word")
+        plain("слово_курсив_слово")
+        plain("日本語_курсив_日本語")
+        plain("5*ц*")
+        plain("*ц*5")
+        assertEquals(listOf(Inline.Italic("курсив")), Markdown.inline("*курсив*"))
+        assertEquals(listOf(Inline.Italic("курсив")), Markdown.inline("_курсив_"))
+        assertEquals(listOf(Inline.Plain("слово "), Inline.Italic("курсив"), Inline.Plain(" слово")), Markdown.inline("слово *курсив* слово"))
+        assertEquals(listOf(Inline.Italic("日")), Markdown.inline("*日*"))
+    }
+
+    @Test
+    fun `скобки в адресе ссылки считаются парами`() {
+        fun link(text: String, url: String) = listOf(Inline.Link(text, url))
+        fun plain(text: String) = listOf(Inline.Plain(text))
+        val cases = listOf(
+            "[a](https://x/(y))" to link("a", "https://x/(y)"),
+            // Непарная «)» по-прежнему заканчивает адрес.
+            "[a](https://x/y) текст" to listOf(Inline.Link("a", "https://x/y"), Inline.Plain(" текст")),
+            "[a](https://x/a(b)c)" to link("a", "https://x/a(b)c"),
+            "[a](https://x/((y))z)" to link("a", "https://x/((y))z"),
+            "[a](https://x/(b))" to link("a", "https://x/(b)"),
+            "[a](https://b)(c)" to listOf(Inline.Link("a", "https://b"), Inline.Plain("(c)")),
+            // Непарная «(» — не адрес.
+            "[a]((b)" to plain("[a]((b)"),
+            // В угловых скобках скобки адреса не считаются, сами скобки в адрес не входят.
+            "[a](<https://x/(y)>)" to link("a", "https://x/(y)"),
+            "[a](<https://x>)" to link("a", "https://x"),
+            "[a](<>)" to plain("[a](<>)"),
+            "[a](<b c>)" to plain("[a](<b c>)"),
+            "[a](<b> c)" to plain("[a](<b> c)"),
+            "[a](<x>y)" to plain("[a](<x>y)"),
+            "[a](<javascript:x>)" to plain("[a](<javascript:x>)"),
+            // Схема по-прежнему проверяется safeUrl.
+            "[s](javascript:a(b))" to plain("[s](javascript:a(b))"),
+            "[a](https://x) [b](https://y(z))" to listOf(Inline.Link("a", "https://x"), Inline.Plain(" "), Inline.Link("b", "https://y(z)")),
+            // Первая ссылка не сложилась — вторая в том же слове читается правильно.
+            "[a](x(y)[b](https://z)" to listOf(Inline.Plain("[a](x(y)"), Inline.Link("b", "https://z")),
+        )
+        for ((text, expected) in cases) assertEquals(text, expected, Markdown.inline(text))
+    }
+
+    @Test
+    fun `нумерованный пункт с галочкой — тот же чекбокс, что маркированный`() {
+        val text = "1. [ ] задача\n2. [x] сделано\n  3) [X] вложенный\n- [/] не галочка\n- [!] тоже\n1. [/] пункт"
+        val blocks = Markdown.parse(text)
+        assertEquals(Block.Task(0, false, listOf(Inline.Plain("задача")), 0, "1."), blocks[0])
+        assertEquals(Block.Task(0, true, listOf(Inline.Plain("сделано")), 1, "2."), blocks[1])
+        assertEquals(Block.Task(1, true, listOf(Inline.Plain("вложенный")), 2, "3)"), blocks[2])
+        // «[/]» и «[!]» — не галочки Pin: обычные пункты.
+        assertEquals(Block.Item(0, "•", listOf(Inline.Plain("[/] не галочка"))), blocks[3])
+        assertEquals(Block.Item(0, "•", listOf(Inline.Plain("[!] тоже"))), blocks[4])
+        assertEquals(Block.Item(0, "1.", listOf(Inline.Plain("[/] пункт"))), blocks[5])
+        assertEquals(2 to 3, Markdown.checklist(text))
+        // Переключается; номер, отступ и текст пункта не меняются.
+        val once = Markdown.toggleTask(text, 0)
+        assertEquals("1. [x] задача\n2. [x] сделано\n  3) [X] вложенный\n- [/] не галочка\n- [!] тоже\n1. [/] пункт", once)
+        assertEquals("1. [x] задача\n2. [ ] сделано\n  3) [X] вложенный\n- [/] не галочка\n- [!] тоже\n1. [/] пункт", Markdown.toggleTask(once, 1))
+        assertTrue(Markdown.toggleTask(text, 3) === text)
+        assertTrue(Markdown.toggleTask(text, 4) === text)
+        assertTrue(Markdown.toggleTask(text, 5) === text)
+        assertEquals(3 to 3, Markdown.checklist(once))
+        // Новый повтор снимает галочки.
+        assertEquals("1. [ ] задача\n2. [ ] сделано\n  3) [ ] вложенный\n- [/] не галочка\n- [!] тоже\n1. [/] пункт", Markdown.resetChecklist(text))
+        // Пример в блоке кода — не пункт.
+        val code = "```\n1. [x] пример\n```\n2. [ ] настоящее"
+        assertEquals(0 to 1, Markdown.checklist(code))
+        assertTrue(Markdown.resetChecklist(code) === code)
+        // Упоминание ставится и снимается, номер на месте; пункт без галочки им не становится.
+        assertEquals("1. [ ] задача [[Аня]]", Markdown.setMention("1. [ ] задача", 0, "Аня"))
+        assertEquals("1. [x] задача", Markdown.setMention("1. [x] задача [[Аня]]", 0, null))
+        val noCheck = "1. [/] пункт"
+        assertTrue(Markdown.setMention(noCheck, 0, "Аня") === noCheck)
+        assertEquals("2. [ ] Позвонить [[Аня]]" to 24, Markdown.insertMention("2. Позвонить", 0, "Аня"))
+        assertEquals("2. [x] Было [[Аня]]" to 19, Markdown.insertMention("2. [x] Было", 99, "Аня"))
     }
 
     @Test
@@ -262,5 +385,13 @@ class MarkdownTest {
         // Пара находится и у открывающего, перед которым другие остались без пары.
         assertEquals(listOf(Inline.Plain(" "), Inline.Italic("a *a b"), Inline.Plain(" c*")), Markdown.inline(" *a *a b* c*"))
         assertEquals(listOf(Block.Paragraph(listOf(Inline.Plain(brackets)))), Markdown.parse(brackets))
+        // Жирный «__» с границами слова: открывающие без подходящей пары — каждый не ищет закрывающий до конца строки.
+        val bold = "x __a".repeat(40_000)
+        assertEquals(listOf(Inline.Plain(bold)), Markdown.inline(bold))
+        // Ссылки со скобками: пары в слове считаются один раз, а не заново от каждой «[».
+        val parens = "[a](x(y)".repeat(25_000)
+        assertEquals(listOf(Inline.Plain(parens)), Markdown.inline(parens))
+        val closed = "[a](x(y)".repeat(25_000) + "[b](https://z)"
+        assertEquals("https://z", Markdown.inline(closed).last().let { (it as Inline.Link).url })
     }
 }

@@ -30,6 +30,7 @@ import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.TodayBoard
+import com.sonnik.pin.engine.tr
 import android.content.BroadcastReceiver
 import android.content.ContentResolver
 import android.content.Context
@@ -215,8 +216,10 @@ internal fun exportArchive(context: Context, uri: Uri, files: List<MdFiles.File>
 }
 
 /**
- * Прочитать архив целиком и убедиться, что он целый. Оборванный архив при чтении по порядку обрывается молча —
- * импортировалась бы часть записей (и вложений) с сообщением об успехе.
+ * Прочитать архив и убедиться, что он целый. Оборванный архив при чтении по порядку обрывается молча — поэтому целостность
+ * проверяется явно, а читается он в режиме спасения: записи до первой испорченной (вложения в том числе — через [onBlob])
+ * импортируются, и в [Archive.Content.brokenAt] отмечено, где чтение остановилось. Не прочиталось ни одной записи — ошибка,
+ * как и прежде. [Content.missing] — сколько записей не дошло, если это известно по оглавлению архива.
  */
 internal fun readArchive(context: Context, uri: Uri, onBlob: ((String, InputStream) -> Unit)? = null): Archive.Content {
     val tmp = File.createTempFile("import", ".zip", context.cacheDir)
@@ -224,11 +227,26 @@ internal fun readArchive(context: Context, uri: Uri, onBlob: ((String, InputStre
         (context.contentResolver.openInputStream(uri) ?: error("Не удалось открыть файл")).use { input ->
             tmp.outputStream().use { input.copyTo(it) }
         }
-        if (!Archive.isComplete(tmp)) error("архив оборван — файл передан не целиком, данные из него не читаются")
-        return tmp.inputStream().use { Archive.readContent(it, onBlob = onBlob) }
+        if (Archive.isComplete(tmp)) return tmp.inputStream().use { Archive.readContent(it, onBlob = onBlob) }
+        var streamed = 0
+        val content = tmp.inputStream().use { Archive.readContent(it, onBlob = onBlob?.let { save -> { path, stream -> streamed++; save(path, stream) } }, salvage = true) }
+        if (content.files.isEmpty() && content.blobs.isEmpty() && streamed == 0) {
+            error("архив оборван — файл передан не целиком, данные из него не читаются")
+        }
+        // Сколько не дошло, известно, только если оглавление архива уцелело (файл испорчен посреди, а не оборван с конца).
+        val total = runCatching { java.util.zip.ZipFile(tmp).use { it.size() } }.getOrNull()
+        val missing = total?.let { (it - content.files.size - content.blobs.size - content.skipped.size - streamed).coerceAtLeast(0) }
+        return content.copy(brokenAt = content.brokenAt ?: "", missing = missing)
     } finally {
         tmp.delete()
     }
+}
+
+/** Что сказать в итоге импорта об оборванном архиве: после какой записи не читается и сколько записей не дошло (если известно). */
+internal fun brokenNote(brokenAt: String?, missing: Int?): String {
+    val at = brokenAt ?: return ""
+    return (if (at.isEmpty()) tr(" Файл оборван: прочитано не всё.") else tr(" Файл оборван: после записи «{0}» не читается.", at)) +
+        (missing?.takeIf { it > 0 }?.let { tr(" Не прочитано ещё записей: {0}.", it) } ?: "")
 }
 
 /** Через сколько после [now] пересчитать «сегодня», чтобы попасть сразу за границу дня [boundary]. */
@@ -796,14 +814,15 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
     fun importFrom(uri: Uri) {
         viewModelScope.launch {
             message.value = try {
-                // Целый ли архив — известно только у скачанного файла: оборванный не читается вовсе, вложения в том числе.
+                // Оборванный архив читается до первого обрыва: целые записи импортируются, а в итоге говорится, что файл оборван.
                 val content = withContext(Dispatchers.IO) {
                     readArchive(getApplication(), uri) { path, stream -> repo.importBlob(path, stream) }
                 }
                 val files = content.files
                 if (files.isEmpty()) error("в архиве нет .md-файлов")
                 // Слишком большой файл не отбрасывается молча: сколько пропущено — в итогах.
-                repo.importFiles(files).describe() + "." + if (content.skipped.isNotEmpty()) " Пропущено файлов: ${content.skipped.size}." else ""
+                repo.importFiles(files).describe() + "." + (if (content.skipped.isNotEmpty()) " Пропущено файлов: ${content.skipped.size}." else "") +
+                    brokenNote(content.brokenAt, content.missing)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

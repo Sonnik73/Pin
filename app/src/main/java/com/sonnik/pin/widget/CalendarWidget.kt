@@ -11,6 +11,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
+import android.util.Log
 import android.util.TypedValue
 import android.widget.RemoteViews
 import com.sonnik.pin.PinApp
@@ -20,10 +21,52 @@ import com.sonnik.pin.engine.CalendarEvent
 import com.sonnik.pin.engine.DayMarks
 import com.sonnik.pin.engine.MarkKind
 import com.sonnik.pin.ui.QuickAddActivity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
+
+/**
+ * Очередь перерисовки виджетов. Щелчки по «‹ ›» приходят быстрее, чем рисуется месяц, и каждая корутина сама по себе
+ * читала бы сдвиг и рисовала одновременно — более ранняя могла закончиться позже и закрыть более позднюю. Здесь рисунки
+ * идут строго по одному, в порядке подачи: каждый читает сдвиг, в котором учтены все пришедшие раньше щелчки.
+ * Очередь — мьютекс, а не пул из одного потока: рисунок ждёт базу, подвисая, и поток при этом освободился бы.
+ * Ошибка рисунка не роняет процесс (исключение из рисования иначе уходило из корутины в пустоту) и не мешает следующим,
+ * а броадкаст отпускается всегда.
+ */
+internal class WidgetQueue(private val dispatcher: CoroutineDispatcher, private val onError: (Exception) -> Unit) {
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val mutex = Mutex()
+
+    /** Нарисовать в фоне; [finish] отпускает броадкаст виджета — вызывается и при ошибке. */
+    fun post(finish: () -> Unit, block: suspend () -> Unit) {
+        // Место в очереди занимаем сразу и в потоке щелчка — по порядку щелчков; сам рисунок — уже в фоне.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                mutex.withLock { withContext(dispatcher) { block() } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onError(e)
+            } finally {
+                finish()
+            }
+        }
+    }
+
+    /** Дождаться очереди и нарисовать — для перерисовки из приложения (после правки данных, на границе дня). */
+    suspend fun <T> draw(block: suspend () -> T): T = mutex.withLock { block() }
+}
+
+/** Одна очередь на оба виджета. */
+internal val widgetQueue = WidgetQueue(Dispatchers.Default) { e -> Log.w("PinWidget", "widget not drawn", e) }
 
 /**
  * Виджет «Календарь»: месяц с теми же значками, что на вкладке «Календарь» (точки задач, «!» — важная,
@@ -31,14 +74,15 @@ import java.time.LocalDate
  */
 class CalendarWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        launch(context) { render(context, (context.applicationContext as PinApp).repository, manager, ids) }
+        launch { render(context, (context.applicationContext as PinApp).repository, manager, ids) }
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: android.os.Bundle) {
         // Размер виджета поменяли — пересчитать шрифт.
-        launch(context) { render(context, (context.applicationContext as PinApp).repository, manager, intArrayOf(id)) }
+        launch { render(context, (context.applicationContext as PinApp).repository, manager, intArrayOf(id)) }
     }
 
+    // Сдвиг месяца читается уже внутри рисования, в очереди: к тому моменту учтены все щелчки, пришедшие раньше.
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         val shift = when (intent.action) {
@@ -54,9 +98,7 @@ class CalendarWidget : AppWidgetProvider() {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val offset = if (shift == 0) 0 else prefs.getInt(key(id), 0) + shift
         prefs.edit().putInt(key(id), offset).apply()
-        launch(context) {
-            render(context, (context.applicationContext as PinApp).repository, AppWidgetManager.getInstance(context), intArrayOf(id))
-        }
+        launch { render(context, (context.applicationContext as PinApp).repository, AppWidgetManager.getInstance(context), intArrayOf(id)) }
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -65,15 +107,10 @@ class CalendarWidget : AppWidgetProvider() {
         edit.apply()
     }
 
-    private fun launch(context: Context, block: suspend () -> Unit) {
+    /** Нарисовать в очереди виджетов; броадкаст отпускается всегда — нарисуется или нет. */
+    private fun launch(block: suspend () -> Unit) {
         val pending = goAsync()
-        CoroutineScope(Dispatchers.Default).launch {
-            try {
-                block()
-            } finally {
-                pending.finish()
-            }
-        }
+        widgetQueue.post(pending::finish, block)
     }
 
     companion object {
@@ -98,7 +135,8 @@ class CalendarWidget : AppWidgetProvider() {
         suspend fun refresh(context: Context, repo: PinRepository) {
             val manager = AppWidgetManager.getInstance(context) ?: return
             val ids = manager.getAppWidgetIds(ComponentName(context, CalendarWidget::class.java))
-            if (ids.isNotEmpty()) render(context, repo, manager, ids)
+            // В общей очереди с щелчками по «‹ ›»: иначе правка данных и щелчок рисовали бы наперегонки.
+            if (ids.isNotEmpty()) widgetQueue.draw { render(context, repo, manager, ids) }
         }
 
         private suspend fun render(context: Context, repo: PinRepository, manager: AppWidgetManager, ids: IntArray) {

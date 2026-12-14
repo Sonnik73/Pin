@@ -3,6 +3,9 @@ package com.sonnik.pin.data
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -38,7 +41,7 @@ class MigrationTest {
     )
 
     @Test
-    fun `миграция 1 → 18`() = runBlocking {
+    fun `миграция 1 → 19`() = runBlocking {
         val name = "migration-test.db"
         context.deleteDatabase(name)
         SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name).apply { parentFile?.mkdirs() }, null).use { db ->
@@ -85,6 +88,51 @@ class MigrationTest {
             assertNull(entry.personIds)
             assertNull(entry.personId)
             assertEquals(emptyList<String>(), entry.personIdList)
+        } finally {
+            room.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    /** 1.17: у людей и списков появляется extra для неизвестных полей файла; строки, бывшие до обновления, остаются на месте. */
+    @Test
+    fun `миграция 18 → 19 — люди и списки с новыми колонками extra`() = runBlocking {
+        val name = "migration-test-18.db"
+        context.deleteDatabase(name)
+        // База версии 18 без Room: схема 0.1 и те же миграции по одной, до 18-й включительно.
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(name)
+                .callback(object : SupportSQLiteOpenHelper.Callback(18) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        v1.forEach(db::execSQL)
+                        PinDatabase.MIGRATIONS.filter { it.endVersion <= 18 }.forEach { it.migrate(db) }
+                        db.execSQL("INSERT INTO people (id, name, relation, note, createdAt, updatedAt, deleted) VALUES ('p1', 'Аня', 'wife', 'любит кофе', 1, 2, 0)")
+                        db.execSQL("INSERT INTO lists (id, name, color, sortOrder, createdAt, updatedAt, deleted) VALUES ('l1', 'Дом', 'GREEN', 3, 1, 2, 0)")
+                    }
+
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build(),
+        )
+        helper.writableDatabase
+        helper.close()
+        val room = Room.databaseBuilder(context, PinDatabase::class.java, name)
+            .addMigrations(*PinDatabase.MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val person = room.people().get("p1")!!
+            assertEquals("Аня", person.name)
+            assertEquals("любит кофе", person.note)
+            assertNull(person.extra)
+            val list = room.lists().get("l1")!!
+            assertEquals("Дом", list.name)
+            assertEquals(3, list.sortOrder)
+            assertNull(list.extra)
+            // Новая колонка записывается и читается.
+            room.people().upsert(person.copy(extra = """{"ник":"anya"}"""))
+            assertEquals("""{"ник":"anya"}""", room.people().get("p1")!!.extra)
         } finally {
             room.close()
             context.deleteDatabase(name)

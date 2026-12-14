@@ -12,8 +12,10 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,8 +50,24 @@ class FileSyncEngineTest {
     private var file: ByteArray? = null
     private var writes = 0
 
+    /** Копии испорченного файла — своя временная папка на проверку (убирается за собой). */
+    private val broken: java.io.File = java.nio.file.Files.createTempDirectory("pin-broken").toFile().also { dirs += it }
+
     /** Оборванный архив перечитывается без паузы — проверкам ждать нечего. */
-    private suspend fun sync(repo: PinRepository) = FileSyncEngine.sync(repo, { file }, { file = it; writes++ }, repairDelayMs = 0)
+    private suspend fun sync(repo: PinRepository) =
+        FileSyncEngine.sync(repo, { file }, { file = it; writes++ }, repairDelayMs = 0, brokenDir = broken)
+
+    /** Архив [zip], оборванный в [into] байтах от начала данных записи [entry]: сама запись испорчена, всё за ней не читается. */
+    private fun cut(zip: ByteArray, entry: String, into: Int = 10): ByteArray {
+        val n = entry.toByteArray(Charsets.UTF_8)
+        val at = (0..zip.size - n.size - 30).first { i ->
+            zip[i] == 0x50.toByte() && zip[i + 1] == 0x4b.toByte() && zip[i + 2] == 0x03.toByte() && zip[i + 3] == 0x04.toByte() &&
+                n.indices.all { zip[i + 30 + it] == n[it] }
+        }
+        return zip.copyOf(at + 30 + n.size + into)
+    }
+
+    private fun taskEntry(day: Long, title: String) = "Pin/tasks/${java.time.LocalDate.ofEpochDay(day)} $title.md"
 
     @Test
     fun `два телефона через один файл`() = runBlocking {
@@ -166,17 +184,81 @@ class FileSyncEngineTest {
     }
 
     @Test
-    fun `оборванный файл чинится данными телефона`() = runBlocking {
+    fun `оборванный файл чинится данными телефона, целая часть из него сливается, копия — в папке`() = runBlocking {
         val a = device()
-        a.create(TaskDraft("Задача", day = a.logicalDay().today()))
+        val b = device()
+        val today = a.logicalDay().today()
+        a.create(TaskDraft("Своя", day = today))
         sync(a)
+        val first = b.create(TaskDraft("Чужая 1", day = today))
+        val second = b.create(TaskDraft("Чужая 2", day = today))
+        b.create(TaskDraft("Чужая 3", day = today))
+        sync(b)
         val good = file!!
-        // Запись оборвалась на середине: половина архива.
-        file = good.copyOf(good.size / 2)
+        // Запись «Чужая 2» оборвалась на середине: «Своя» и «Чужая 1» целые, «Чужая 3» — за обрывом.
+        val entry = taskEntry(today, "Чужая 2")
+        val cut = cut(good, entry)
+        file = cut
         val report = sync(a)
         assertTrue(report.written)
         assertTrue(report.repaired)
+        assertEquals(entry, report.brokenAt)
+        assertNotNull(report.brokenCopy)
+        // Что было в файле от другого телефона и читается целиком, слилось с базой — прежде это пропадало без следа.
+        assertEquals("Чужая 1", a.get(first)!!.title)
+        assertNull(a.get(second))
+        // Копия испорченного файла — ровно оборванные байты; сам файл перезаписан уже целым.
+        assertArrayEquals(cut, java.io.File(report.brokenCopy!!).readBytes())
+        assertTrue(Archive.isComplete(file!!))
+        val titles = Archive.readContent(java.io.ByteArrayInputStream(file!!)).files.map { it.second }.filter { it.contains("title:") }
+        assertEquals(setOf("Своя", "Чужая 1"), titles.map { it.lineSequence().first { l -> l.startsWith("title:") }.removePrefix("title: ") }.toSet())
+    }
+
+    @Test
+    fun `копий испорченного файла хранится не больше двух — старые удаляются`() = runBlocking {
+        val a = device()
+        val today = a.logicalDay().today()
+        repeat(5) { a.create(TaskDraft("Задача $it", day = today)) }
+        sync(a)
+        val good = file!!
+        // Четыре починки подряд, обрыв каждый раз в другом месте.
+        val cuts = (1..4).map { cut(good, taskEntry(today, "Задача $it")) }
+        val copies = cuts.mapIndexed { i, bytes ->
+            now = now.plusMinutes(i + 1L)
+            file = bytes
+            val report = sync(a)
+            assertTrue(report.repaired)
+            java.io.File(report.brokenCopy!!)
+        }
+        val kept = broken.listFiles()!!.sortedBy { it.name }
+        assertEquals(2, kept.size)
+        // Остались две новые, каждая — ровно тот испорченный файл.
+        assertEquals(copies.takeLast(2), kept)
+        assertTrue(kept.zip(cuts.takeLast(2)).all { (f, bytes) -> f.readBytes().contentEquals(bytes) })
         assertTrue(file!!.contentEquals(good))
+    }
+
+    @Test
+    fun `обрыв посреди вложения — записи читаются, недописанное вложение не остаётся`() = runBlocking {
+        val a = device(withFiles = true)
+        val b = device(withFiles = true)
+        val id = a.create(TaskDraft("Счёт", day = a.logicalDay().today()))
+        val att = a.addAttachment(id, "Счёт.pdf", ByteArray(300_000) { (it % 251).toByte() })
+        sync(a)
+        file = cut(file!!, "Pin/${att.path}", into = 1_000)
+        val report = sync(b)
+        assertTrue(report.repaired)
+        assertEquals("Pin/${att.path}", report.brokenAt)
+        // Записи до вложения прочитаны; оборванное вложение — ни целиком, ни половиной.
+        assertEquals("Счёт", b.get(id)!!.title)
+        assertFalse(b.attachmentFile(att)!!.exists())
+        assertFalse(java.io.File(b.attachmentFile(att)!!.parentFile, b.attachmentFile(att)!!.name + ".part").exists())
+        // У первого телефона вложение целое — следующим обменом оно возвращается в файл и доезжает второму.
+        assertTrue(sync(a).written)
+        assertEquals(1, Archive.readContent(java.io.ByteArrayInputStream(file!!)).blobs.size)
+        now = now.plusMinutes(1)
+        sync(b)
+        assertEquals(300_000L, b.attachmentFile(att)!!.length())
     }
 
     @Test
@@ -244,9 +326,14 @@ class FileSyncEngineTest {
         sync(a)
         val good = file!!
         // Обрыв ровно на границе записей: по порядку читается «целый» архив без хвоста.
-        file = good.copyOf(lastLocalHeader(good))
+        val cut = good.copyOf(lastLocalHeader(good))
+        file = cut
         val report = sync(a)
         assertTrue(report.written)
+        // Файла хвост не хватает — он починен; чтение остановилось между записями, какой не прочиталось, не известно.
+        assertTrue(report.repaired)
+        assertEquals("", report.brokenAt)
+        assertArrayEquals(cut, java.io.File(report.brokenCopy!!).readBytes())
         assertTrue(file!!.contentEquals(good))
         assertEquals(2, a.exportFiles().count { it.path.startsWith("tasks/") })
     }
@@ -268,6 +355,25 @@ class FileSyncEngineTest {
         sync(a)
         sync(b)
         assertFalse(b.attachmentFile(att)!!.exists())
+    }
+
+    @Test
+    fun `копия испорченного файла хранится вне резервной копии и удаляется вместе со строкой в настройках`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val app = context.applicationContext as com.sonnik.pin.PinApp
+        val dir = FileSyncWorker.brokenDir(context).apply { mkdirs() }
+        val copy = java.io.File(dir, "Pin-broken 2026-11-02 13-00-00.zip").apply { writeBytes(byteArrayOf(1, 2)) }
+        // Папка без резервного копирования: копии величиной с Pin.zip не выходят в облачную копию Android (квота 25 МБ).
+        assertEquals(context.noBackupFilesDir, dir.parentFile)
+        app.fileSync.update { it.copy(brokenCopy = copy.path, brokenAt = "Pin/tasks/x.md") }
+        // Путь копии и точка обрыва переживут перезапуск — они в настройках.
+        assertEquals(copy.path, FileSyncSettings(context).state.value.brokenCopy)
+        assertEquals("Pin/tasks/x.md", FileSyncSettings(context).state.value.brokenAt)
+        FileSyncWorker.deleteBrokenCopy(context)
+        assertFalse(copy.exists())
+        assertNull(app.fileSync.state.value.brokenCopy)
+        assertNull(app.fileSync.state.value.brokenAt)
+        app.fileSync.update { FileSyncState() }
     }
 
     @Test

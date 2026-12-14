@@ -19,6 +19,11 @@ class PeopleFileTest {
         assertEquals(1975, got.first().year)
         assertEquals("Pin — люди.zip", PeopleFile.fileName(listOf(anna, anna)))
         assertEquals("Аня.zip", PeopleFile.fileName(listOf(anna)))
+        // Имя человека — через то же правило, что файлы людей в папке: без «#», «^», «[», «]» и имён устройств Windows.
+        assertEquals("Анна 1.zip", PeopleFile.fileName(listOf(SharedPerson("Анна #1", "FRIEND"))))
+        assertEquals("Олег сын.zip", PeopleFile.fileName(listOf(SharedPerson("Олег [сын]", "FRIEND"))))
+        assertEquals("Иван 2.zip", PeopleFile.fileName(listOf(SharedPerson("Иван^2", "FRIEND"))))
+        assertEquals("aux_.zip", PeopleFile.fileName(listOf(SharedPerson("aux", "FRIEND"))))
     }
 
     @Test

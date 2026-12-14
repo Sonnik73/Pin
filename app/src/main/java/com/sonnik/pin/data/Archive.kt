@@ -66,8 +66,18 @@ object Archive {
     /**
      * Содержимое архива: .md-файлы и вложения. [skipped] — что не прочитано (больше предела): не теряется молча,
      * попадает в отчёт импорта.
+     *
+     * [brokenAt] — заполнен только в режиме спасения ([readContent] с `salvage = true`): имя записи, на которой чтение
+     * остановилось; пустая строка — архив оборван между записями или внутри заголовка следующей, имени нет;
+     * null — файл прочитан целиком. [missing] — сколько записей не прочиталось, если это известно по оглавлению архива.
      */
-    data class Content(val files: List<Pair<String, String>>, val blobs: List<Pair<String, ByteArray>>, val skipped: List<String> = emptyList())
+    data class Content(
+        val files: List<Pair<String, String>>,
+        val blobs: List<Pair<String, ByteArray>>,
+        val skipped: List<String> = emptyList(),
+        val brokenAt: String? = null,
+        val missing: Int? = null,
+    )
 
     /**
      * Предел одного .md-файла в архиве. Описание задачи — килобайты, а месячный файл журнала на большой базе — мегабайты:
@@ -78,49 +88,82 @@ object Archive {
     /**
      * .md и вложения (attachments/…, до [maxBlobBytes] каждое) за один проход.
      * С [onBlob] вложения не собираются в память, а отдаются потоком по одному (путь и содержимое).
+     *
+     * Обычный режим читает архив целиком: испорченная запись (обрыв, битая CRC) — ошибка целиком. В режиме спасения
+     * ([salvage]) такая запись останавливает чтение, а возвращается всё, что прочиталось до неё: целостность каждой записи
+     * проверяет сам `ZipInputStream` (CRC в описателе записи). Вложение больше предела и там не рушит архив — пропускается.
      */
     fun readContent(
         input: InputStream,
         maxFileBytes: Int = MAX_FILE_BYTES,
         maxBlobBytes: Int = com.sonnik.pin.engine.Attachments.MAX_BYTES,
         onBlob: ((String, InputStream) -> Unit)? = null,
+        salvage: Boolean = false,
     ): Content {
         val md = ArrayList<Pair<String, String>>()
         val blobs = ArrayList<Pair<String, ByteArray>>()
         val skipped = ArrayList<String>()
-        ZipInputStream(input).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                val name = entry.name.replace('\\', '/')
-                if (entry.isDirectory || name.contains("../")) continue
-                // «Pin/attachments/<id>/<имя>» или «attachments/<id>/<имя>» — вложение.
-                val at = name.indexOf("attachments/")
-                val attachment = if (at == 0 || (at > 0 && name[at - 1] == '/')) {
-                    com.sonnik.pin.engine.Attachments.fromPath(name.substring(at))
-                } else {
-                    null
-                }
-                when {
-                    // Слишком большое или не записавшееся вложение не рушит весь архив: пропускается и попадает в отчёт.
-                    attachment != null && onBlob != null -> try {
-                        onBlob(attachment.path, LimitedStream(zip, maxBlobBytes.toLong()))
-                    } catch (e: java.io.IOException) {
-                        skipped += name
+        var brokenAt: String? = null
+        try {
+            ZipInputStream(input).use { zip ->
+                while (true) {
+                    val entry = try {
+                        zip.nextEntry ?: break
+                    } catch (e: Exception) {
+                        // Обрыв внутри заголовка следующей записи: имени у неё нет.
+                        if (!salvage) throw e
+                        brokenAt = ""
+                        break
                     }
-                    attachment != null -> {
-                        val bytes = zip.readNBytesCompat(maxBlobBytes + 1)
-                        // Больше предела — не обрезается, а пропускается и попадает в отчёт.
-                        if (bytes.size <= maxBlobBytes) blobs += attachment.path to bytes else skipped += name
+                    val name = entry.name.replace('\\', '/')
+                    if (entry.isDirectory || name.contains("../")) continue
+                    // «Pin/attachments/<id>/<имя>» или «attachments/<id>/<имя>» — вложение.
+                    val at = name.indexOf("attachments/")
+                    val attachment = if (at == 0 || (at > 0 && name[at - 1] == '/')) {
+                        com.sonnik.pin.engine.Attachments.fromPath(name.substring(at))
+                    } else {
+                        null
                     }
-                    name.endsWith(".md", ignoreCase = true) -> {
-                        val bytes = zip.readNBytesCompat(maxFileBytes + 1)
-                        if (bytes.size <= maxFileBytes) md += name to bytes.toString(Charsets.UTF_8) else skipped += name
+                    try {
+                        when {
+                            attachment != null && onBlob != null -> try {
+                                onBlob(attachment.path, LimitedStream(zip, maxBlobBytes.toLong()))
+                            } catch (e: TooBig) {
+                                // Слишком большое вложение не рушит весь архив: пропускается и попадает в отчёт. В режиме спасения
+                                // остаток записи читается здесь же: если она оборвана, остановимся на ней, а не на следующей.
+                                skipped += name
+                                if (salvage) zip.closeEntry()
+                            } catch (e: java.io.IOException) {
+                                // Не записавшееся вложение (ошибка чтения) — тоже в отчёт; при спасении это признак обрыва.
+                                if (salvage) throw e
+                                skipped += name
+                            }
+                            attachment != null -> {
+                                val bytes = zip.readNBytesCompat(maxBlobBytes + 1)
+                                // Больше предела — не обрезается, а пропускается и попадает в отчёт.
+                                if (bytes.size <= maxBlobBytes) blobs += attachment.path to bytes else skipped += name
+                            }
+                            name.endsWith(".md", ignoreCase = true) -> {
+                                val bytes = zip.readNBytesCompat(maxFileBytes + 1)
+                                if (bytes.size <= maxFileBytes) md += name to bytes.toString(Charsets.UTF_8) else skipped += name
+                            }
+                        }
+                    } catch (e: Exception) {
+                        if (!salvage) throw e
+                        brokenAt = name
+                        break
                     }
                 }
             }
+        } catch (e: Exception) {
+            if (!salvage) throw e
+            if (brokenAt == null) brokenAt = ""
         }
-        return Content(stripCommonRoot(md), blobs, skipped)
+        return Content(stripCommonRoot(md), blobs, skipped, brokenAt)
     }
+
+    /** Вложение больше предела — единственная ошибка чтения, которая не значит, что архив испорчен. */
+    private class TooBig : java.io.IOException("вложение больше предела")
 
     /**
      * Поток не длиннее [limit] байт и не закрывающий архив под собой. За пределом — ошибка, а не конец файла:
@@ -128,7 +171,7 @@ object Archive {
      */
     private class LimitedStream(private val src: InputStream, private var left: Long) : InputStream() {
         private fun beyond(): Int {
-            if (src.read() >= 0) throw java.io.IOException("вложение больше предела")
+            if (src.read() >= 0) throw TooBig()
             return -1
         }
 

@@ -30,4 +30,46 @@ class AttachmentsTest {
         assertEquals("application/pdf", Attachment("1", "Скан.PDF").mime)
         assertEquals("🖼", Attachments.icon("x.jpeg"))
     }
+
+    @Test
+    fun `имя устройства Windows и имя из одних точек получают безопасное имя`() {
+        // С таким именем файл на Windows не создать — даже с расширением: «_» добавляется к основанию.
+        assertEquals("NUL_.txt", Attachments.safeName("NUL.txt"))
+        assertEquals("nul_.txt", Attachments.safeName("nul.txt"))
+        assertEquals("com1_.pdf", Attachments.safeName("com1.pdf"))
+        assertEquals("LPT9_.tar.gz", Attachments.safeName("LPT9.tar.gz"))
+        assertEquals("CON_", Attachments.safeName("CON"))
+        assertEquals("prn_", Attachments.safeName("prn"))
+        assertEquals("Aux_", Attachments.safeName("Aux"))
+        // Похожие, но не устройства, — как были.
+        assertEquals("console.txt", Attachments.safeName("console.txt"))
+        assertEquals("NULx.txt", Attachments.safeName("NULx.txt"))
+        assertEquals("COM10", Attachments.safeName("COM10"))
+        // Имя из одних точек и пробелов Windows не создаёт.
+        assertEquals("файл", Attachments.safeName(" . . "))
+        assertEquals("файл", Attachments.safeName("..."))
+        assertEquals("файл", Attachments.safeName("  "))
+        // Опасный знак заменяется раньше: «CON:1» после замены — не устройство.
+        assertEquals("CON_1", Attachments.safeName("CON:1"))
+    }
+
+    @Test
+    fun `мегабайты — с разделителем локали интерфейса`() {
+        val was = java.util.Locale.getDefault()
+        val lang = Strings.lang
+        try {
+            // Русский язык на русском устройстве — запятая; английский — точка, какое бы ни было устройство.
+            java.util.Locale.setDefault(java.util.Locale("ru", "RU"))
+            Strings.setLang(Lang.RU)
+            assertEquals("1,5", Attachments.megabytes(1_572_865L))
+            assertEquals("50,0", Attachments.megabytes(Attachments.MAX_TOTAL_BYTES))
+            Strings.setLang(Lang.EN)
+            assertEquals("1.5", Attachments.megabytes(1_572_865L))
+            java.util.Locale.setDefault(java.util.Locale("ru", "RU"))
+            assertEquals("50.0", Attachments.megabytes(Attachments.MAX_TOTAL_BYTES))
+        } finally {
+            Strings.setLang(lang)
+            java.util.Locale.setDefault(was)
+        }
+    }
 }

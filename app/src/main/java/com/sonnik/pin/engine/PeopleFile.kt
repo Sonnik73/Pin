@@ -21,7 +21,10 @@ object PeopleFile {
     /** Всего из одного файла: случайный архив в гигабайты не должен съедать память. */
     private const val MAX_TOTAL_BYTES = 64L * 1024 * 1024
 
-    /** Имя файла для отправки: один человек — по имени, несколько — общее. */
+    /**
+     * Имя файла для отправки: один человек — по имени, несколько — общее. Имя человека проходит через [MdDoc.fileName]:
+     * «#», «^», «[», «]» в имени файла ломают ссылки Obsidian, устройство Windows («AUX») файл не создаёт.
+     */
     fun fileName(people: List<SharedPerson>): String =
         (if (people.size == 1) MdDoc.fileName(people.single().name) else "Pin — люди") + ".zip"
 

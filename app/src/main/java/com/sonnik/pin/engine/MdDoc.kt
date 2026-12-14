@@ -269,7 +269,7 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
 
         private fun unquote(v: String): String = when {
             v.length >= 2 && v.startsWith("\"") && v.endsWith("\"") ->
-                v.substring(1, v.length - 1).replace(Regex("""\\(.)""")) { m ->
+                v.substring(1, v.length - 1).replace(ESCAPE) { m ->
                     when (val c = m.groupValues[1]) {
                         "n" -> "\n"
                         "t" -> "\t"
@@ -280,10 +280,20 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
             else -> v
         }
 
-        /** Безопасное имя файла: без запрещённых в Windows/Android символов, не длиннее 80 знаков. */
+        private val ESCAPE = Regex("""\\(.)""")
+
+        /** Запрещённые в имени файла знаки — и «#», «^», «[», «]»: они ломают ссылки Obsidian («[[Заказ #1234]]» — ссылка на заголовок). */
+        private val FILE_ILLEGAL = Regex("""[\\/:*?"<>|\u0000-\u001f#^\[\]]""")
+        private val SPACES = Regex("""\s+""")
+
+        /**
+         * Безопасное имя файла: без запрещённых в Windows/Android символов и без «#», «^», «[», «]» (на их месте — пробел),
+         * не совпадающее с устройством Windows, не длиннее 80 знаков. Одно правило для файлов записей, людей, списков
+         * и файла «Поделиться людьми» ([PeopleFile.fileName]).
+         */
         fun fileName(base: String): String {
-            val cleaned = base.replace(Regex("""[\\/:*?"<>|\u0000-\u001f]"""), " ").replace(Regex("""\s+"""), " ").trim().trimEnd('.')
-            return RuText.cut(cleaned, 80).trim().ifEmpty { "без названия" }
+            val cleaned = base.replace(FILE_ILLEGAL, " ").replace(SPACES, " ").trim().trimEnd('.')
+            return RuText.cut(Attachments.notDevice(cleaned), 80).trim().ifEmpty { "без названия" }
         }
     }
 }
@@ -291,6 +301,7 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
 /** Журнал месяца — таблица markdown, по строке на событие. */
 object JournalTable {
     val COLUMNS = listOf("day", "event", "id", "at", "kind", "priority", "rollovers", "on_time", "occurrence", "items_done", "items_total")
+    private val SEPARATOR = Regex("""[|\-:\s]""")
 
     data class Row(
         val day: Long,
@@ -329,7 +340,7 @@ object JournalTable {
         fun cells(line: String) = line.trim('|').split('|').map { it.trim() }
         val header = cells(lines.first()).map { it.lowercase() }
         fun idx(name: String) = header.indexOf(name)
-        return lines.drop(1).filterNot { it.replace(Regex("""[|\-:\s]"""), "").isEmpty() }.mapNotNull { line ->
+        return lines.drop(1).filterNot { SEPARATOR.replace(it, "").isEmpty() }.mapNotNull { line ->
             val c = cells(line)
             fun get(name: String) = idx(name).takeIf { it >= 0 }?.let { c.getOrNull(it) }.orEmpty()
             val day = runCatching { LocalDate.parse(get("day")).toEpochDay() }.getOrNull() ?: return@mapNotNull null

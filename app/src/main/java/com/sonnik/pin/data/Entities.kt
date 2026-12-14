@@ -363,6 +363,8 @@ data class PersonEntity(
     val createdAt: Long,
     val updatedAt: Long,
     val deleted: Boolean = false,
+    /** Неизвестные поля из .md-файла (JSON), чтобы записать их обратно без потерь — как у записи ([EntryEntity.extra]). */
+    val extra: String? = null,
 )
 
 /** Список (проект) записей с цветом. */
@@ -376,6 +378,8 @@ data class ListEntity(
     val createdAt: Long,
     val updatedAt: Long,
     val deleted: Boolean = false,
+    /** Неизвестные поля из .md-файла (JSON), чтобы записать их обратно без потерь — как у записи ([EntryEntity.extra]). */
+    val extra: String? = null,
 )
 
 /** Настройки: одна строка с id = 0. */

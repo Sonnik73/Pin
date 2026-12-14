@@ -17,6 +17,8 @@ import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -36,7 +38,10 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 repo,
                 DriveRest(token) { withContext(Dispatchers.IO) { DriveAuth.tokenBlocking(applicationContext) } },
                 ZoneId.systemDefault(),
-            ).let { engine -> SyncLock.mutex.withLock { engine.sync() } }
+            ).let { engine ->
+                // Одна синхронизация в один момент — как и с файлом ([SyncLock]).
+                SyncLock.mutex.withLock { engine.sync() }
+            }.also { saveReport(applicationContext, it) }
             Result.success()
         } catch (e: CancellationException) {
             // Отменена новой работой или выключением — не ошибка, в настройки ничего не пишем.
@@ -56,8 +61,41 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     companion object {
         private const val PERIODIC = "sync-periodic"
         private const val SOON = "sync-soon"
+        private const val REPORT = "pin-sync-report"
 
         private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+        /** Отчёт последней синхронизации: в памяти — для открытых Настроек, в настройках приложения — чтобы пережить перезапуск процесса (синхронизация чаще идёт в фоне, до того как приложение открыли). */
+        private val report = MutableStateFlow<SyncReport?>(null)
+        private var reportLoaded = false
+
+        /** Отчёт последней синхронизации с Диском (null — её ещё не было). [SyncReport.conflicts] — за эту синхронизацию: копии проигравших версий лежат в `Pin/conflicts`. */
+        fun lastReport(context: Context): StateFlow<SyncReport?> {
+            synchronized(report) {
+                if (!reportLoaded) {
+                    reportLoaded = true
+                    val p = context.applicationContext.getSharedPreferences(REPORT, Context.MODE_PRIVATE)
+                    if (p.contains("conflicts")) {
+                        report.value = SyncReport(
+                            p.getInt("downloaded", 0), p.getInt("uploaded", 0), p.getInt("created", 0), p.getInt("conflicts", 0), p.getInt("renamed", 0),
+                        )
+                    }
+                }
+            }
+            return report
+        }
+
+        /** Запомнить отчёт: число конфликтов показывается в Настройках до следующей синхронизации. */
+        internal fun saveReport(context: Context, value: SyncReport) {
+            report.value = value
+            context.applicationContext.getSharedPreferences(REPORT, Context.MODE_PRIVATE).edit()
+                .putInt("downloaded", value.downloaded)
+                .putInt("uploaded", value.uploaded)
+                .putInt("created", value.created)
+                .putInt("conflicts", value.conflicts)
+                .putInt("renamed", value.renamed)
+                .apply()
+        }
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<SyncWorker>(6, TimeUnit.HOURS).setConstraints(network).build()

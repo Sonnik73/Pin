@@ -53,6 +53,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,8 +64,10 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.sonnik.pin.BuildConfigInfo
 import com.sonnik.pin.data.SettingsEntity
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.tr
 import com.sonnik.pin.notify.Notifier
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -434,14 +437,30 @@ private fun FileSyncSection(onMessage: (String) -> Unit) {
             })
         }
         SettingRow(title = "Отключить файл", subtitle = "Сам файл на Диске останется", onClick = { FileSyncWorker.detach(context) })
-        if (state.repaired) {
+        if (state.repaired || state.brokenCopy != null) {
             // Общий файл не читался и заменён данными этого телефона: на другом устройстве могли остаться правки, которых
-            // больше нет, — предупреждение остаётся, пока его не подтвердят.
-            SettingRow(
-                title = "Общий файл оказался испорчен и был заменён данными этого телефона. Проверьте на другом устройстве, что всё на месте.",
-                warning = true,
-            )
-            SettingRow(title = "Понятно", onClick = { FileSyncWorker.acknowledgeRepair(context) })
+            // больше нет, — предупреждение остаётся, пока его не подтвердят. Что читалось из него целиком, слилось с базой,
+            // а сам испорченный файл сохранён копией — её можно переслать себе (другое устройство допишет недостающее)
+            // или удалить; строка о копии остаётся и после «Понятно».
+            if (state.repaired) {
+                SettingRow(
+                    title = "Общий файл оказался испорчен и был заменён данными этого телефона. Проверьте на другом устройстве, что всё на месте.",
+                    warning = true,
+                )
+            }
+            if (state.brokenCopy != null) {
+                val scope = rememberCoroutineScope()
+                SettingRow(
+                    title = tr("Сохранена копия испорченного файла"),
+                    subtitle = state.brokenAt?.let { at ->
+                        if (at.isEmpty()) tr("Файл оборван: прочитано не всё") else tr("Не прочиталось с записи «{0}»", at)
+                    }.orEmpty(),
+                )
+                // Копия переписывается в кэш для обмена — не в главном потоке.
+                SettingRow(title = tr("Поделиться"), onClick = { scope.launch(Dispatchers.IO) { FileSyncWorker.shareBrokenCopy(context) } })
+                SettingRow(title = tr("Удалить копию"), onClick = { FileSyncWorker.deleteBrokenCopy(context) })
+            }
+            if (state.repaired) SettingRow(title = "Понятно", onClick = { FileSyncWorker.acknowledgeRepair(context) })
         }
     }
 }

@@ -37,6 +37,13 @@ object MdFiles {
         "link", "occasion", "plan", "disabled", "deleted", "created", "updated", "remind_before", "list", "list_id", "attachments",
         "reminders", "date", "end", "group", "ongoing", "remind_every", "completed_body",
     )
+
+    /** Служебный ключ в [EntryEntity.extra]: тип, которого эта версия не знает (файл из более новой) — пишется обратно вместо выведенного. */
+    const val UNKNOWN_TYPE = "_type"
+
+    /** Поля, которые Pin понимает у человека и списка; остальные — в extra и записываются обратно. */
+    private val PERSON_KEYS = setOf("id", "type", "name", "relation", "deleted", "created", "updated")
+    private val LIST_KEYS = setOf("id", "type", "name", "color", "order", "deleted", "created", "updated")
     fun folderOf(type: EntryType): String = when (type) {
         EntryType.ONE_TIME, EntryType.RECURRING -> "tasks"
         EntryType.BIRTHDAY -> "birthdays"
@@ -55,8 +62,10 @@ object MdFiles {
 
     fun entryToDoc(e: EntryEntity, people: Map<String, PersonEntity>, zone: ZoneId, lists: Map<String, ListEntity> = emptyMap()): MdDoc {
         val f = LinkedHashMap<String, Any>()
+        val extra = decodeExtra(e.extra)
         f["id"] = e.id
-        f["type"] = e.entryType.name.lowercase()
+        // Тип, которого эта версия не знает (файл из более новой), лежит в extra и пишется обратно; папка файла — как у выведенного типа.
+        f["type"] = extra[UNKNOWN_TYPE] ?: e.entryType.name.lowercase()
         f["title"] = e.title
         e.dueDay?.let { f["due"] = MdDoc.formatDay(it) }
         e.originalDay?.takeIf { it != e.dueDay }?.let { f["original"] = MdDoc.formatDay(it) }
@@ -108,7 +117,7 @@ object MdFiles {
         if (e.deleted) f["deleted"] = "true"
         f["created"] = MdDoc.formatInstant(e.createdAt)
         f["updated"] = MdDoc.formatInstant(e.updatedAt)
-        decodeExtra(e.extra).forEach { (k, v) -> if (k !in f) f[k] = v }
+        extra.filterKeys { it != UNKNOWN_TYPE }.forEach { (k, v) -> if (k !in f) f[k] = v }
         return MdDoc(f, e.body)
     }
 
@@ -133,7 +142,10 @@ object MdFiles {
             ?: existing?.title
             ?: return null
         // Файл без типа и без даты (заметка, созданная руками в Obsidian) становится планом «когда-нибудь».
-        val type = EntryType.parse(doc.string("type")) ?: existing?.entryType
+        // Тип, которого эта версия не знает, ведёт себя как выведенный, а сам сохраняется в extra ([UNKNOWN_TYPE]).
+        val declared = doc.string("type")
+        val knownType = EntryType.parse(declared)
+        val type = knownType ?: existing?.entryType
             ?: if (doc.string("plan") != null || doc.day("due") == null) EntryType.PLAN else EntryType.ONE_TIME
         val base = existing ?: EntryEntity(
             id = doc.string("id") ?: UUID.randomUUID().toString(),
@@ -221,12 +233,21 @@ object MdFiles {
             disabled = field("disabled", { doc.bool("disabled") == true }, false, base.disabled),
             deleted = field("deleted", { doc.bool("deleted") == true }, false, base.deleted),
             updatedAt = doc.instant("updated", zone) ?: now,
-            extra = encodeExtra(doc.fields.filterKeys { it !in ENTRY_KEYS }),
+            extra = encodeExtra(unknownFields(doc, declared, knownType == null)),
         )
     }
 
+    /** Чужие поля файла и — если тип записи этой версии не знаком — сам тип под служебным ключом [UNKNOWN_TYPE]. */
+    private fun unknownFields(doc: MdDoc, declared: String?, unknownType: Boolean): Map<String, Any> {
+        val extra = doc.fields.filterKeys { it !in ENTRY_KEYS }.toMutableMap()
+        if (unknownType && declared != null) extra[UNKNOWN_TYPE] = declared
+        return extra
+    }
+
+    private val TIME = Regex("""^(\d{1,2}):(\d{2})$""")
+
     private fun parseTime(text: String?): Int? {
-        val m = Regex("""^(\d{1,2}):(\d{2})$""").matchEntire(text?.trim() ?: return null) ?: return null
+        val m = TIME.matchEntire(text?.trim() ?: return null) ?: return null
         val h = m.groupValues[1].toInt()
         val min = m.groupValues[2].toInt()
         return if (h in 0..23 && min in 0..59) h * 60 + min else null
@@ -242,6 +263,7 @@ object MdFiles {
         if (p.deleted) f["deleted"] = "true"
         f["created"] = MdDoc.formatInstant(p.createdAt)
         f["updated"] = MdDoc.formatInstant(p.updatedAt)
+        decodeExtra(p.extra).forEach { (k, v) -> if (k !in f) f[k] = v }
         return MdDoc(f, p.note)
     }
 
@@ -261,6 +283,7 @@ object MdFiles {
             // Файл Pin пишет «deleted» только у удалённых: нет поля в полном файле — не удалён.
             deleted = if (doc.fields.containsKey("deleted")) doc.bool("deleted") == true else if (isComplete(doc)) false else base.deleted,
             updatedAt = doc.instant("updated", zone) ?: now,
+            extra = encodeExtra(doc.fields.filterKeys { it !in PERSON_KEYS }),
         )
     }
 
@@ -274,6 +297,7 @@ object MdFiles {
         if (l.deleted) f["deleted"] = "true"
         f["created"] = MdDoc.formatInstant(l.createdAt)
         f["updated"] = MdDoc.formatInstant(l.updatedAt)
+        decodeExtra(l.extra).forEach { (k, v) -> if (k !in f) f[k] = v }
         return MdDoc(f, "")
     }
 
@@ -293,6 +317,7 @@ object MdFiles {
             // Файл Pin пишет «deleted» только у удалённых: нет поля в полном файле — не удалён.
             deleted = if (doc.fields.containsKey("deleted")) doc.bool("deleted") == true else if (isComplete(doc)) false else base.deleted,
             updatedAt = doc.instant("updated", zone) ?: now,
+            extra = encodeExtra(doc.fields.filterKeys { it !in LIST_KEYS }),
         )
     }
 
@@ -333,6 +358,13 @@ object MdFiles {
         }
     }
 
+    /** Имя файла записи до очистки знаков: у одноразовой задачи с днём и у важной даты с днём впереди стоит дата, иначе — заголовок. */
+    fun entryName(e: EntryEntity): String = when {
+        e.entryType == EntryType.ONE_TIME && e.dueDay != null -> "${MdDoc.formatDay(e.dueDay)} ${e.title}"
+        e.entryType == EntryType.MOMENT && e.momentDay != null -> "${MdDoc.formatDay(e.momentDay)} ${e.title}"
+        else -> e.title
+    }
+
     /** Все файлы папки «Pin». Имена уникальны; [includeDeleted] — для синхронизации, где удаления передаются пометкой. */
     fun export(
         entries: List<EntryEntity>,
@@ -344,57 +376,103 @@ object MdFiles {
     ): List<File> {
         val files = ArrayList<File>()
         val used = HashSet<String>()
-        fun unique(folder: String, base: String, id: String): String {
-            var path = "$folder/${MdDoc.fileName(base)}.md"
+        // [name] — уже по правилу имён ([MdDoc.fileName]): у записей он берётся из кэша вместе с текстом.
+        fun unique(folder: String, name: String, id: String): String {
+            var path = "$folder/$name.md"
             if (!used.add(path.lowercase())) {
-                path = "$folder/${MdDoc.fileName(base)} (${id.take(8)}).md"
+                path = "$folder/$name (${id.take(8)}).md"
                 used.add(path.lowercase())
             }
             return path
         }
         val byId = people.associateBy { it.id }
         val listsById = lists.associateBy { it.id }
+        // Кэша текстов должно хватать на все записи — меньший на каждой выгрузке проходит заново (см. [TextCache]).
+        entryTexts.fit(entries.size)
         for (l in lists.sortedBy { it.sortOrder }) {
             if (l.deleted && !includeDeleted) continue
-            files += File(unique("lists", l.name, l.id), listToDoc(l, zone).render(), listKey(l.id))
+            files += File(unique("lists", MdDoc.fileName(l.name), l.id), listToDoc(l, zone).render(), listKey(l.id))
         }
         for (p in people.sortedBy { it.name }) {
             if (p.deleted && !includeDeleted) continue
-            files += File(unique("people", p.name, p.id), personToDoc(p, zone).render(), personKey(p.id))
+            files += File(unique("people", MdDoc.fileName(p.name), p.id), personToDoc(p, zone).render(), personKey(p.id))
         }
-        for (e in entries.sortedWith(compareBy({ it.dueDay ?: Long.MAX_VALUE }, { it.title }))) {
+        // Сравнение без упаковки Long в объект: на большом профиле это сотни тысяч сравнений за выгрузку.
+        for (e in entries.sortedWith(BY_DAY_TITLE)) {
             if (e.deleted && !includeDeleted) continue
-            val name = when {
-                e.entryType == EntryType.ONE_TIME && e.dueDay != null -> "${MdDoc.formatDay(e.dueDay)} ${e.title}"
-                e.entryType == EntryType.MOMENT && e.momentDay != null -> "${MdDoc.formatDay(e.momentDay)} ${e.title}"
-                else -> e.title
-            }
-            // Текст файла зависит только от записи, имён людей и списка и часового пояса — неизменные не пересчитываем.
+            // Имя и текст файла зависят только от записи, имён людей и списка и часового пояса — неизменные не пересчитываем.
             val key = EntryTextKey(e, e.personIdList.mapNotNull { byId[it]?.name }.takeIf { it.isNotEmpty() }, e.listId?.let { listsById[it]?.name }, zone)
-            val text = entryTexts.get(key) { entryToDoc(e, byId, zone, listsById).render() }
-            files += File(unique(folderOf(e.entryType), name, e.id), text, entryKey(e.id))
+            val ready = entryTexts.get(key) { Rendered(MdDoc.fileName(entryName(e)), entryToDoc(e, byId, zone, listsById).render()) }
+            files += File(unique(folderOf(e.entryType), ready.name, e.id), ready.text, entryKey(e.id))
         }
-        journal.groupBy { LocalDate.ofEpochDay(it.day).toString().take(7) }.toSortedMap().forEach { (month, rows) ->
-            val text = journalTexts.get(Triple(month, rows, zone)) { JournalTable.render(month, rows.map(::journalRow), zone) }
-            files += File("journal/$month.md", text, journalKey(month))
+        if (journal.isNotEmpty()) {
+            // Дней в журнале в разы меньше, чем событий: месяц считается один раз на день, без LocalDate и строки на событие.
+            val from = journal.minOf { it.day }
+            val to = journal.maxOf { it.day }
+            val months = if (to - from <= DAYS_IN_TABLE) arrayOfNulls<String>((to - from + 1).toInt()) else null
+            fun month(day: Long): String {
+                val i = (day - from).toInt()
+                return months?.get(i) ?: LocalDate.ofEpochDay(day).toString().take(7).also { months?.set(i, it) }
+            }
+            journal.groupBy { month(it.day) }.toSortedMap().forEach { (month, rows) ->
+                val text = journalTexts.get(Triple(month, rows, zone)) { JournalTable.render(month, rows.map(::journalRow), zone) }
+                files += File("journal/$month.md", text, journalKey(month))
+            }
         }
         return files
     }
 
+    /** Записи по порядку выгрузки: по дню (без даты — в конце), затем по заголовку. */
+    private val BY_DAY_TITLE = Comparator<EntryEntity> { a, b ->
+        val dayA = a.dueDay ?: Long.MAX_VALUE
+        val dayB = b.dueDay ?: Long.MAX_VALUE
+        if (dayA != dayB) dayA.compareTo(dayB) else a.title.compareTo(b.title)
+    }
+
+    /** Столько дней месяца журнала запоминаются в таблице (около 270 лет); шире — редкий день считается отдельно. */
+    private const val DAYS_IN_TABLE = 100_000L
+
     private data class EntryTextKey(val entry: EntryEntity, val people: List<String>?, val list: String?, val zone: ZoneId)
 
-    /** Готовые тексты файлов: синхронизация и сохранение на Windows выгружают всё заново при каждой правке. */
-    private class TextCache(private val max: Int) {
-        private val map = object : LinkedHashMap<Any, String>(1024, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, String>?) = size > max
+    /** Готовый файл записи: имя (без папки и без «.md») и текст. */
+    private class Rendered(val name: String, val text: String)
+
+    /**
+     * Готовые файлы: синхронизация и сохранение на Windows выгружают всё заново при каждой правке.
+     *
+     * Кэша должно хватать на все записи сразу. Когда он меньше, выгрузка (а она каждый раз идёт по одному и тому же
+     * порядку) вытесняет только что использованные тексты и на следующем проходе не попадает ни разу — на профиле
+     * больше ёмкости повторная выгрузка стоит как первая. Поэтому ёмкость подгоняется под число записей ([fit]),
+     * но не выше [MAX]: выше предела память дороже времени.
+     */
+    private class TextCache<V>(initial: Int) {
+        private var max = initial
+        private var map = build()
+
+        // Доступ по давности: если ёмкости всё же не хватило, первыми уходят тексты, к которым дольше всех не обращались.
+        private fun build() = object : LinkedHashMap<Any, V>(1024, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, V>?) = size > this@TextCache.max
         }
 
         @Synchronized
-        fun get(key: Any, render: () -> String): String = map[key] ?: render().also { map[key] = it }
+        fun get(key: Any, render: () -> V): V = map[key] ?: render().also { map[key] = it }
+
+        /** Чтобы [count] текстов поместились все (с запасом на прежние варианты той же записи — до и после правки). */
+        @Synchronized
+        fun fit(count: Int) {
+            if (count <= max) return
+            max = minOf(count + count / 8 + 1_000, MAX)
+            map = build().also { it.putAll(map) }
+        }
+
+        private companion object {
+            /** Предел ёмкости: на профиле в 71 360 записей тексты записей — 21 млн знаков (около 45 МБ в памяти); вдвое больше держать уже дорого. */
+            const val MAX = 150_000
+        }
     }
 
-    private val entryTexts = TextCache(50_000)
-    private val journalTexts = TextCache(600)
+    private val entryTexts = TextCache<Rendered>(50_000)
+    private val journalTexts = TextCache<String>(600)
 
     private val json = Json { ignoreUnknownKeys = true }
 

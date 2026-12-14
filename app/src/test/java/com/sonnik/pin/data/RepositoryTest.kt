@@ -543,6 +543,39 @@ class RepositoryTest {
     }
 
     @Test
+    fun `неизвестные поля человека и списка переживают импорт, правку в приложении и экспорт`() = runBlocking {
+        val pid = repo.savePerson(null, "Аня", Relation.WIFE.name, "", null, emptyList())
+        val lid = repo.saveList(null, "Дом", com.sonnik.pin.engine.ListColor.GREEN)
+        // В файле руками дописали поля, которых Pin не знает.
+        val report = repo.importFiles(listOf(
+            "people/Аня.md" to "---\nid: $pid\ntype: person\nname: Аня\nrelation: wife\nник: anya\ncreated: 2026-11-01T18:05:00Z\nupdated: 2030-01-01T00:00:00+03:00\n---\n",
+            "lists/Дом.md" to "---\nid: $lid\ntype: list\nname: Дом\ncolor: green\nicon: house\ncreated: 2026-11-01T18:05:00Z\nupdated: 2030-01-01T00:00:00+03:00\n---\n",
+        ))
+        assertEquals(2, report.updated)
+        assertEquals(mapOf("ник" to "anya"), MdFiles.decodeExtra(db.people().get(pid)!!.extra))
+        assertEquals(mapOf("icon" to "house"), MdFiles.decodeExtra(db.lists().get(lid)!!.extra))
+        // Правка в приложении чужие поля не трогает.
+        now = now.plusDays(1)
+        repo.savePerson(pid, "Мама", Relation.WIFE.name, "", null, emptyList())
+        repo.saveList(lid, "Дом и дача", com.sonnik.pin.engine.ListColor.GREEN)
+        assertEquals(mapOf("ник" to "anya"), MdFiles.decodeExtra(db.people().get(pid)!!.extra))
+        assertEquals(mapOf("icon" to "house"), MdFiles.decodeExtra(db.lists().get(lid)!!.extra))
+        // Экспорт пишет их обратно, импорт в другую базу приносит те же.
+        val files = repo.exportFiles()
+        assertTrue(files.single { it.key == "p:$pid" }.text.contains("ник: anya\n"))
+        assertTrue(files.single { it.key == "l:$lid" }.text.contains("icon: house\n"))
+        val other = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), PinDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try {
+            PinRepository(other) { Clock.fixed(now.atZone(zone).toInstant(), zone) }.importFiles(files.map { it.path to it.text })
+            assertEquals(mapOf("ник" to "anya"), MdFiles.decodeExtra(other.people().get(pid)!!.extra))
+            assertEquals(mapOf("icon" to "house"), MdFiles.decodeExtra(other.lists().get(lid)!!.extra))
+        } finally {
+            other.close()
+        }
+    }
+
+    @Test
     fun `разбор дня — оставить, отложить, в планы, пропустить повтор`() = runBlocking {
         val day0 = today()
         val a = repo.create(TaskDraft("Хвост", day = day0))
@@ -843,6 +876,28 @@ class RepositoryTest {
         // запускать весь класс.
         dirA.deleteRecursively()
         dirB.deleteRecursively()
+        Unit
+    }
+
+    @Test
+    fun `оборванный архив со спасением — записи и целые вложения читаются, обрыв отмечен`() = runBlocking {
+        repo.create(TaskDraft("Оплатить счёт", day = today()))
+        val files = repo.exportFiles(includeDeleted = true)
+        // Второе вложение (b.bin) не сжимается: обрыв попадает внутрь его данных.
+        val noise = ByteArray(20_000).also { kotlin.random.Random(5).nextBytes(it) }
+        val zip = Archive.toBytes(files, listOf("attachments/x9/a.bin" to byteArrayOf(1, 2, 3), "attachments/x9/b.bin" to noise))
+        val cut = zip.copyOf(zip.size - 15_000)
+        // Обычно испорченный архив не читается — ошибка целиком.
+        assertTrue(runCatching { Archive.readContent(java.io.ByteArrayInputStream(cut)) }.isFailure)
+        val salvaged = Archive.readContent(java.io.ByteArrayInputStream(cut), salvage = true)
+        assertEquals(files.map { it.path to it.text }, salvaged.files)
+        assertEquals("attachments/x9/a.bin", salvaged.blobs.single().first)
+        assertTrue(salvaged.blobs.single().second.contentEquals(byteArrayOf(1, 2, 3)))
+        assertEquals("Pin/attachments/x9/b.bin", salvaged.brokenAt)
+        assertNull(salvaged.missing)
+        // Целый архив в обоих режимах читается весь, без пометки об обрыве.
+        assertNull(Archive.readContent(java.io.ByteArrayInputStream(zip)).brokenAt)
+        assertEquals(2, Archive.readContent(java.io.ByteArrayInputStream(zip), salvage = true).blobs.size)
         Unit
     }
 
