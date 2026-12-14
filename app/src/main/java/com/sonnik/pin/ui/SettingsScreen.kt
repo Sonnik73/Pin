@@ -298,6 +298,16 @@ fun SettingsScreen(
                         .withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.ofEpochMilli(settings.lastSyncAt))
                 }
                 SettingRow(title = "Синхронизировать сейчас", subtitle = status, warning = settings.lastSyncError != null, onClick = onSyncNow)
+                // Синхронизация чаще идёт в фоне, до того как приложение открыли: отчёт хранится в настройках приложения.
+                val report by com.sonnik.pin.sync.SyncWorker.lastReport(context).collectAsStateWithLifecycle()
+                report?.takeIf { it.conflicts > 0 }?.let { r ->
+                    Text(
+                        com.sonnik.pin.engine.tr("Конфликтов при последней синхронизации: {0}. Копии — в папке Pin/conflicts на Диске.", r.conflicts),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    )
+                }
                 if (settings.lastSyncError != null) {
                     SettingRow(title = "Войти заново", subtitle = "Если Google просит подтвердить доступ", onClick = { connectDrive(context, signIn, onDriveConnected, onMessage) })
                 }

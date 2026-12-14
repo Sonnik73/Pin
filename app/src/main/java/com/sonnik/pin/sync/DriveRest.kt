@@ -28,7 +28,7 @@ import kotlinx.serialization.json.putJsonObject
  * [refresh] — взять новый токен, когда старый истёк посреди синхронизации (401): первая загрузка тысяч файлов длится
  * дольше жизни токена. Без [refresh] 401 — как раньше, «нужно войти заново».
  */
-class DriveRest(token: String, private val refresh: (suspend () -> String)? = null) : DriveStore {
+class DriveRest(token: String, private val refresh: (suspend () -> String)? = null) : DriveStore, ConflictCleaner {
     private val json = Json { ignoreUnknownKeys = true }
     private var current: String = token
     private var renewed = false
@@ -176,6 +176,11 @@ class DriveRest(token: String, private val refresh: (suspend () -> String)? = nu
         val (body, type) = multipart(meta, text)
         val res = request("PATCH", "$UPLOAD/files/${file.id}?uploadType=multipart&fields=$FIELDS$move", body, type)
         return parse(json.parseToJsonElement(res).jsonObject, folder)
+    }
+
+    /** Копию конфликта — в корзину Диска: оттуда её ещё 30 дней можно вернуть. Чистка старых копий — [SyncEngine]. */
+    override suspend fun delete(file: RemoteFile) {
+        request("PATCH", "$API/files/${file.id}", """{"trashed":true}""".toByteArray(Charsets.UTF_8))
     }
 
     private companion object {
