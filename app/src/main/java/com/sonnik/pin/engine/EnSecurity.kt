@@ -5,6 +5,8 @@ internal object EnSecurity {
     val map: Map<String, String> = mapOf(
         "Пароль короче {0} знаков" to "The password is shorter than {0} characters",
         "Неверный пароль к общему файлу" to "Wrong password for the shared file",
+        "Неверный пароль к общему файлу — смените его в настройках, в разделе «Защита»" to "Wrong password for the shared file — change it in Settings, section Security",
+        "Общий файл защищён паролем — введите его в настройках, в разделе «Защита»" to "The shared file is password-protected — enter its password in Settings, section Security",
         "Общий файл защищён паролем, но не читается: испорчен или записан не полностью" to "The shared file is password-protected, but cannot be read: it is corrupt or was not written completely",
 
         // Замок приложения (телефон).

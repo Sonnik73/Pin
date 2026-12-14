@@ -40,7 +40,51 @@ object SecretArchive {
     }
 
     fun write(out: OutputStream, password: CharArray, files: List<MdFiles.File>, blobs: List<Pair<String, () -> InputStream>>) {
-        AesZip.write(out, ENTRY_NAME, password) { Archive.writeSources(it, files, blobs) }
+        write(out, password) { Archive.writeSources(it, files, blobs) }
+    }
+
+    /**
+     * Записать общий файл с паролем, отдавая открытый `Pin.zip` потоком, — для синхронизации, которая собирает архив
+     * во временный файл: байты те же, что при [write] со списком файлов.
+     */
+    fun write(out: OutputStream, password: CharArray, content: (OutputStream) -> Unit) {
+        AesZip.write(out, ENTRY_NAME, password, content)
+    }
+
+    /** Файл с начала — общий файл с паролем. */
+    fun isEncrypted(file: File): Boolean = file.inputStream().use { input ->
+        val head = ByteArray(HEAD_BYTES)
+        var n = 0
+        while (n < head.size) {
+            val read = input.read(head, n, head.size - n)
+            if (read < 0) break
+            n += read
+        }
+        isEncrypted(head)
+    }
+
+    /**
+     * Раскрыть общий файл с паролем [file] в обычный открытый zip [into] — для кода, который работает с открытым архивом
+     * во временном файле. Не раскрылся — [Problem], [into] удаляется.
+     */
+    fun decrypt(file: File, password: CharArray, into: File) {
+        try {
+            AesZip.open(file, password).use { input ->
+                into.outputStream().buffered().use { input.copyTo(it) }
+                input.verify()
+            }
+        } catch (e: Exception) {
+            into.delete()
+            throw Problem.of(e)
+        }
+    }
+
+    /** Что показать человеку, если общий файл с паролем не раскрылся; [hasPassword] — на этом устройстве пароль задан (значит, он не тот). */
+    fun lockedMessage(problem: Problem, hasPassword: Boolean): String = when (problem.reason) {
+        Problem.Reason.PASSWORD ->
+            if (hasPassword) tr("Неверный пароль к общему файлу — смените его в настройках, в разделе «Защита»")
+            else tr("Общий файл защищён паролем — введите его в настройках, в разделе «Защита»")
+        Problem.Reason.DAMAGED -> problem.message
     }
 
     fun read(
@@ -123,5 +167,50 @@ class MemorySecretStore : SecretStore {
 
     override fun put(name: String, value: String?) {
         if (value == null) values.remove(name) else values[name] = value
+    }
+}
+
+/**
+ * Пароль общего файла на устройстве — то, что спрашивают чтение и запись `Pin.zip` (телефон и Windows по-своему хранят
+ * его в [SecretStore]).
+ *
+ * Убранный пароль устройство помнит, пока общий файл не станет открытым: файл на Диске ещё закрыт старым паролем, и без него
+ * его не прочитать — [remove] только перестаёт закрывать файл шифром, а [forget] зовёт синхронизация, когда прочла открытый файл.
+ */
+interface SharedFileSecret {
+    /** Пароль, которым это устройство раскрывает общий файл; null — не задан. */
+    fun password(): String?
+
+    /** Закрывать общий файл шифром при сохранении: пароль задан и его не убирают. */
+    fun encrypt(): Boolean
+
+    /** Задать или сменить пароль — с этого момента общий файл закрывается шифром. */
+    fun set(password: String)
+
+    /** Убрать пароль: общий файл больше не закрывается шифром при сохранении. */
+    fun remove()
+
+    /** Общий файл снова открыт — сохранённый пароль больше не нужен. */
+    fun forget()
+}
+
+/** Пароль общего файла в памяти — для тестов синхронизации. */
+class MemorySharedFileSecret : SharedFileSecret {
+    private var value: String? = null
+    private var sealing = false
+
+    override fun password(): String? = value
+    override fun encrypt(): Boolean = sealing
+    override fun set(password: String) {
+        value = password
+        sealing = true
+    }
+
+    override fun remove() {
+        sealing = false
+    }
+
+    override fun forget() {
+        if (!sealing) value = null
     }
 }

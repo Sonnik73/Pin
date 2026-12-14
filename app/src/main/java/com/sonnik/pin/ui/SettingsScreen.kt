@@ -558,7 +558,7 @@ private fun SecuritySection(onMessage: (String) -> Unit) {
         onCheckedChange = { lock.setEnabled(it) },
         enabled = secure,
     )
-    val hasPassword = remember(resumes) { !app.sharedFilePassword.get().isNullOrEmpty() }
+    val hasPassword = remember(resumes) { app.sharedFilePassword.encrypt() }
     var passwordDialog by remember { mutableStateOf(false) }
     SettingRow(
         title = com.sonnik.pin.engine.tr("Пароль на общий файл"),

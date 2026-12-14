@@ -1,16 +1,18 @@
 package com.sonnik.pin.ui
 
-import com.sonnik.pin.data.MemorySecretStore
-import com.sonnik.pin.data.SecretStore
-import com.sonnik.pin.sync.SharedFilePassword
+import com.sonnik.pin.data.MemorySharedFileSecret
+import com.sonnik.pin.data.SharedFileSecret
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * Окно пароля на общий файл — логика без экрана (поля ввода в диалоге тестовая среда не успокаивает): короткий и
- * несовпадающий пароль не сохраняется, верный уходит в хранилище устройства, пустое поле убирает заданный пароль,
- * а без хранилища ключей пароль открытым текстом не хранят.
+ * несовпадающий пароль не сохраняется, верный уходит на устройство, пустое поле убирает заданный пароль (устройство
+ * помнит его, пока общий файл не станет открытым), а когда устройство не принимает секрет, пароль открытым текстом
+ * не хранят.
  */
 class PasswordFormTest {
     private val mismatch = "Пароли не совпадают"
@@ -18,8 +20,8 @@ class PasswordFormTest {
     private var saved = 0
     private val failures = mutableListOf<String>()
 
-    private fun form(hasPassword: Boolean, store: SecretStore? = MemorySecretStore()) =
-        PasswordForm(hasPassword, store, onSaved = { saved++ }, onFailure = { failures += it })
+    private fun form(hasPassword: Boolean, target: SharedFileSecret? = MemorySharedFileSecret()) =
+        PasswordForm(hasPassword, target, onSaved = { saved++ }, onFailure = { failures += it })
 
     @Test
     fun `новый пароль — дважды одинаковый и не короче восьми`() {
@@ -34,52 +36,61 @@ class PasswordFormTest {
     }
 
     @Test
-    fun `верный пароль уходит в хранилище устройства, и окно закрывается`() {
-        val store = MemorySecretStore()
-        val form = form(hasPassword = false, store)
+    fun `верный пароль уходит на устройство, и окно закрывается`() {
+        val secret = MemorySharedFileSecret()
+        val form = form(hasPassword = false, secret)
         form.password = "пароль-длинный"
         form.repeat = "пароль-длинный"
         form.save()
-        assertEquals("пароль-длинный", store.get(SharedFilePassword.NAME))
+        assertEquals("пароль-длинный", secret.password())
+        assertTrue("с этого момента общий файл закрывается шифром", secret.encrypt())
         assertEquals(1, saved)
         assertEquals(emptyList<String>(), failures)
     }
 
     @Test
     fun `неверный пароль не сохраняет и окно не закрывает`() {
-        val store = MemorySecretStore()
-        val form = form(hasPassword = false, store)
+        val secret = MemorySharedFileSecret()
+        val form = form(hasPassword = false, secret)
         form.password = "пароль"
         form.repeat = "пароль"
         form.save()
-        assertNull(store.get(SharedFilePassword.NAME))
+        assertNull(secret.password())
+        assertFalse(secret.encrypt())
         assertEquals(0, saved)
     }
 
     @Test
-    fun `когда пароль задан, пустое поле его убирает, а новый меняет по тем же правилам`() {
-        val store = MemorySecretStore().apply { put(SharedFilePassword.NAME, "прежний-пароль") }
-        val form = form(hasPassword = true, store)
+    fun `когда пароль задан, пустое поле его убирает — но устройство помнит его, пока файл закрыт`() {
+        val secret = MemorySharedFileSecret().apply { set("прежний-пароль") }
+        val form = form(hasPassword = true, secret)
         assertNull("пустое поле — убрать пароль", form.problem)
         form.password = "другой-пароль"
         assertEquals(mismatch, form.problem)
         form.repeat = "другой-пароль"
         assertNull(form.problem)
         form.save()
-        assertEquals("другой-пароль", store.get(SharedFilePassword.NAME))
+        assertEquals("другой-пароль", secret.password())
+        assertTrue(secret.encrypt())
         form.password = ""
         form.repeat = ""
         form.save()
-        assertNull("пароль убран", store.get(SharedFilePassword.NAME))
+        assertFalse("пароль убран: общий файл больше не закрывается шифром", secret.encrypt())
+        assertEquals("а сам пароль устройство помнит — им ещё раскрыть файл на Диске", "другой-пароль", secret.password())
+        secret.forget()
+        assertNull("общий файл стал открытым — пароль забыт", secret.password())
         assertEquals(2, saved)
         assertEquals("без пароля пустое поле не сохраняют", short, form(hasPassword = false).apply { password = ""; repeat = "" }.problem)
     }
 
     @Test
-    fun `хранилище ключей недоступно — сообщение, пароль открытым текстом не хранят`() {
-        val refusing = object : SecretStore {
-            override fun get(name: String): String? = null
-            override fun put(name: String, value: String?) = throw IllegalStateException("хранилище ключей недоступно")
+    fun `устройство не принимает секрет — сообщение, пароль открытым текстом не хранят`() {
+        val refusing = object : SharedFileSecret {
+            override fun password(): String? = null
+            override fun encrypt(): Boolean = false
+            override fun set(password: String) = throw IllegalStateException("хранилище ключей недоступно")
+            override fun remove() = throw IllegalStateException("хранилище ключей недоступно")
+            override fun forget() = Unit
         }
         val form = form(hasPassword = false, refusing)
         form.password = "пароль-длинный"

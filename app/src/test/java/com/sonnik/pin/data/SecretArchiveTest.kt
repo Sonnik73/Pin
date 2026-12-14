@@ -96,6 +96,41 @@ class SecretArchiveTest {
             Strings.setLang(was)
         }
     }
+
+    @Test
+    fun `потоковая запись закрывает архив, а раскрыть закрытый файл — снова открытый zip`() {
+        val plain = java.io.ByteArrayOutputStream().also { Archive.writeSources(it, files, emptyList()) }.toByteArray()
+        val sealed = temp.newFile("Pin-secret.zip")
+        sealed.outputStream().buffered().use { out -> SecretArchive.write(out, password) { it.write(plain) } }
+        assertTrue(SecretArchive.isEncrypted(sealed))
+        assertFalse("открытый файл не считают закрытым", SecretArchive.isEncrypted(temp.newFile("Pin.zip").apply { writeBytes(plain) }))
+
+        val opened = temp.newFile("Pin-plain.zip")
+        SecretArchive.decrypt(sealed, password, opened)
+        assertArrayEquals(plain, opened.readBytes())
+
+        // Не тот пароль — причина «пароль», и файла-результата не остаётся: следующая попытка не найдёт половину.
+        val wrong = assertThrows(SecretArchive.Problem::class.java) { SecretArchive.decrypt(sealed, "другой пароль".toCharArray(), opened) }
+        assertEquals(SecretArchive.Problem.Reason.PASSWORD, wrong.reason)
+        assertFalse(opened.exists())
+    }
+
+    @Test
+    fun `сообщение о запертом файле объясняет, что делать, — на обоих языках`() {
+        val wrong = SecretArchive.Problem(SecretArchive.Problem.Reason.PASSWORD, "Неверный пароль к общему файлу")
+        val was = Strings.lang
+        try {
+            Strings.setLang(Lang.RU)
+            assertEquals("Общий файл защищён паролем — введите его в настройках, в разделе «Защита»", SecretArchive.lockedMessage(wrong, hasPassword = false))
+            assertEquals("Неверный пароль к общему файлу — смените его в настройках, в разделе «Защита»", SecretArchive.lockedMessage(wrong, hasPassword = true))
+            assertEquals("уже есть", SecretArchive.lockedMessage(SecretArchive.Problem(SecretArchive.Problem.Reason.DAMAGED, "уже есть"), hasPassword = false))
+            Strings.setLang(Lang.EN)
+            assertEquals("The shared file is password-protected — enter its password in Settings, section Security", SecretArchive.lockedMessage(wrong, hasPassword = false))
+            assertEquals("Wrong password for the shared file — change it in Settings, section Security", SecretArchive.lockedMessage(wrong, hasPassword = true))
+        } finally {
+            Strings.setLang(was)
+        }
+    }
 }
 
 /** Секреты в памяти — то, на чём проверяют логику синхронизации без хранилища ключей. */
@@ -110,5 +145,25 @@ class MemorySecretStoreTest {
         assertEquals("второй", store.get("пароль"))
         store.put("пароль", null)
         assertNull(store.get("пароль"))
+    }
+}
+
+/** Пароль общего файла на устройстве: заданный закрывает файл, убранный помнят, пока файл не стал открытым. */
+class MemorySharedFileSecretTest {
+    @Test
+    fun `задать, убрать и забыть`() {
+        val secret = MemorySharedFileSecret()
+        assertNull(secret.password())
+        assertFalse(secret.encrypt())
+        secret.set("пароль-один")
+        assertEquals("пароль-один", secret.password())
+        assertTrue(secret.encrypt())
+        secret.forget()
+        assertEquals("пока файл закрывается шифром, пароль помнят", "пароль-один", secret.password())
+        secret.remove()
+        assertFalse(secret.encrypt())
+        assertEquals("убранный пароль помнят — им ещё раскрыть файл на Диске", "пароль-один", secret.password())
+        secret.forget()
+        assertNull("файл стал открытым — пароль забыт", secret.password())
     }
 }

@@ -25,9 +25,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.PinApp
 import com.sonnik.pin.data.SecretArchive
-import com.sonnik.pin.data.SecretStore
+import com.sonnik.pin.data.SharedFileSecret
 import com.sonnik.pin.engine.tr
-import com.sonnik.pin.sync.SharedFilePassword
 
 /**
  * Состояние окна пароля на общий файл: поля, проверка и сохранение — без интерфейса, чтобы проверить их напрямую.
@@ -35,7 +34,7 @@ import com.sonnik.pin.sync.SharedFilePassword
  */
 internal class PasswordForm(
     private val hasPassword: Boolean,
-    private val store: SecretStore?,
+    private val target: SharedFileSecret?,
     private val onSaved: () -> Unit,
     private val onFailure: (String) -> Unit,
 ) {
@@ -46,13 +45,14 @@ internal class PasswordForm(
     val mismatch: Boolean get() = password != repeat
     val problem: String? get() = SecretArchive.passwordProblem(password, repeat, hasPassword)
 
-    /** Сохранить пароль в хранилище устройства (или убрать); нельзя — ничего не делает. */
+    /** Сохранить пароль на устройство (или убрать); нельзя — ничего не делает. */
     fun save() {
         if (problem != null) return
-        // Хранилище ключей недоступно: пароль открытым текстом не храним — сообщение, окно остаётся.
-        val target = store ?: return onFailure(tr("Не удалось сохранить пароль"))
+        // Устройства с хранилищем нет: пароль открытым текстом не храним — сообщение, окно остаётся.
+        val secret = target ?: return onFailure(tr("Не удалось сохранить пароль"))
         try {
-            target.put(SharedFilePassword.NAME, password.ifEmpty { null })
+            // Пустое поле при заданном пароле — убрать пароль: устройство помнит его, пока общий файл не станет открытым.
+            if (hasPassword && password.isEmpty()) secret.remove() else secret.set(password)
             onSaved()
         } catch (e: IllegalStateException) {
             onFailure(tr("Не удалось сохранить пароль"))
@@ -65,7 +65,7 @@ internal class PasswordForm(
 internal fun SharedFilePasswordDialog(hasPassword: Boolean, onMessage: (String) -> Unit, onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as? PinApp
     val form = remember(hasPassword) {
-        PasswordForm(hasPassword, app?.sharedFilePassword?.store, onSaved = onClose, onFailure = onMessage)
+        PasswordForm(hasPassword, app?.sharedFilePassword, onSaved = onClose, onFailure = onMessage)
     }
     AlertDialog(
         onDismissRequest = onClose,

@@ -17,55 +17,91 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import com.sonnik.pin.data.SecretArchive
+import com.sonnik.pin.data.SharedFileSecret
 import com.sonnik.pin.engine.tr
+import java.util.prefs.Preferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
  * Пароль общего файла Pin.zip на этом компьютере — под защитой учётной записи Windows ([DesktopSecretStore]). Заданный
- * пароль закрывает файл шифром при каждом сохранении. Чтение хранилища идёт через PowerShell и занимает полсекунды,
- * поэтому пароль читается один раз и держится в памяти; [preload] зовётся при старте в фоне.
+ * пароль закрывает файл шифром при каждом сохранении; убранный компьютер помнит, пока общий файл не станет открытым.
+ * Чтение хранилища идёт через PowerShell и занимает полсекунды, поэтому пароль читается один раз и держится в памяти;
+ * [preload] зовётся при старте в фоне. Флаг «закрывать шифром» — не секрет, лежит рядом открытым.
  */
-object SharedFilePassword {
+object SharedFilePassword : SharedFileSecret {
+    private const val NAME = DesktopSecretStore.SHARED_FILE_PASSWORD
+    private val flags = Preferences.userRoot().node("com/sonnik/pin/secrets")
     private var cached: String? = null
     private var loaded = false
+    @Volatile private var sealing = runCatching { flags.getBoolean(KEY_ENCRYPT, false) }.getOrDefault(false)
+    private val changes = mutableStateOf(0)
+
+    /** Счётчик изменений: панель настроек перечитывает «задан / не задан». */
+    val revision: State<Int> get() = changes
 
     /** Пароль или null (не задан, либо защищённое значение не раскрылось — тогда пароль попросят задать заново). */
     fun get(): String? = synchronized(this) {
         if (!loaded) {
-            cached = runCatching { DesktopSecretStore.get(DesktopSecretStore.SHARED_FILE_PASSWORD) }.getOrNull()
+            cached = runCatching { DesktopSecretStore.get(NAME) }.getOrNull()
             loaded = true
         }
         cached
     }
 
-    /** Задать или убрать (null). Не получилось сохранить — исключение, прежний пароль остаётся. */
-    fun set(value: String?) {
-        DesktopSecretStore.put(DesktopSecretStore.SHARED_FILE_PASSWORD, value)
+    override fun password(): String? = get()
+
+    override fun encrypt(): Boolean = sealing
+
+    /** Не получилось сохранить в хранилище — исключение, прежний пароль остаётся. */
+    override fun set(password: String) {
+        DesktopSecretStore.put(NAME, password)
         synchronized(this) {
-            cached = value
+            cached = password
             loaded = true
         }
+        seal(true)
+    }
+
+    override fun remove() = seal(false)
+
+    override fun forget() {
+        if (sealing) return
+        DesktopSecretStore.put(NAME, null)
+        synchronized(this) {
+            cached = null
+            loaded = true
+        }
+    }
+
+    private fun seal(value: Boolean) {
+        sealing = value
+        changes.value++
+        runCatching { flags.putBoolean(KEY_ENCRYPT, value); flags.flush() }
     }
 
     /** Прочитать пароль заранее, в фоне — пока пользователь не дошёл до файла. */
     fun preload() {
         Thread({ runCatching { get() } }, "pin-shared-file-password").apply { isDaemon = true }.start()
     }
+
+    private const val KEY_ENCRYPT = "shared-file-encrypt"
 }
 
 /** «Защита»: пароль общего файла — задан или нет; задать, сменить или убрать. */
 @Composable
 internal fun PasswordFields() {
-    // Чтение хранилища — половина секунды: не в потоке интерфейса и не в композиции.
+    // Чтение хранилища — половина секунды: не в потоке интерфейса и не в композиции; после «Сохранить» — заново.
     var hasPassword by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(Unit) { hasPassword = withContext(Dispatchers.IO) { !SharedFilePassword.get().isNullOrEmpty() } }
+    val revision = SharedFilePassword.revision
+    LaunchedEffect(revision) { hasPassword = withContext(Dispatchers.IO) { SharedFilePassword.encrypt() } }
     var editing by remember { mutableStateOf(false) }
 
     FieldLabel(tr("Защита"))
@@ -114,7 +150,9 @@ private fun SharedPasswordContent(hasPassword: Boolean, onClose: () -> Unit) {
                     failure = null
                     scope.launch {
                         failure = withContext(Dispatchers.IO) {
-                            runCatching { SharedFilePassword.set(password.ifEmpty { null }) }.fold({ null }, { tr("Не удалось сохранить пароль") })
+                            // Пустое поле при заданном пароле — убрать пароль: компьютер помнит его, пока общий файл не станет открытым.
+                            runCatching { if (hasPassword && password.isEmpty()) SharedFilePassword.remove() else SharedFilePassword.set(password) }
+                                .fold({ null }, { tr("Не удалось сохранить пароль") })
                         }
                         if (failure == null) onClose() else busy = false
                     }
