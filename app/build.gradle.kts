@@ -103,6 +103,8 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     // Только для входа в Google Диск (Authorization API, область drive.file).
     implementation(libs.play.services.auth)
+    // Только для блокировки при открытии: окно подтверждения системы (отпечаток, лицо или PIN телефона).
+    implementation(libs.androidx.biometric)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)

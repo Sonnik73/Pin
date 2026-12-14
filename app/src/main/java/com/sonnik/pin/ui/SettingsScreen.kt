@@ -329,6 +329,9 @@ fun SettingsScreen(
             )
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            SecuritySection()
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section("О приложении")
             SettingRow(
                 title = "Pin ${BuildConfigInfo.versionName(context)}",
@@ -509,20 +512,51 @@ private fun SettingRow(title: String, subtitle: String = "", warning: Boolean = 
 }
 
 @Composable
-private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, onClick: (() -> Unit)? = null) {
+private fun SwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable { if (onClick != null) onClick() else onCheckedChange(!checked) }
+            .clickable(enabled = enabled) { if (onClick != null) onClick() else onCheckedChange(!checked) }
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title)
+            Text(title, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     }
+}
+
+/** Защита: замок при открытии — подтверждение показывает система (отпечаток, лицо или PIN телефона). */
+@Composable
+private fun SecuritySection() {
+    val context = LocalContext.current
+    val lock = (context.applicationContext as? com.sonnik.pin.PinApp)?.appLock ?: return
+    val enabled by lock.enabled.collectAsStateWithLifecycle()
+    // PIN телефона могли задать или снять в системных настройках — перечитываем при возврате.
+    var resumes by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        resumes++
+        onPauseOrDispose { }
+    }
+    val secure = remember(resumes) { lock.canLock(context) }
+    Section(com.sonnik.pin.engine.tr("Защита"))
+    SwitchRow(
+        title = com.sonnik.pin.engine.tr("Блокировка при открытии"),
+        subtitle = if (secure) com.sonnik.pin.engine.tr("При возвращении в Pin — отпечаток, лицо или PIN телефона")
+        else com.sonnik.pin.engine.tr("На телефоне не задан PIN, ключ или пароль — задайте его в настройках Android"),
+        checked = enabled,
+        onCheckedChange = { lock.setEnabled(it) },
+        enabled = secure,
+    )
 }
 
 @Composable

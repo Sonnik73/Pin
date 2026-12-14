@@ -4,7 +4,6 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.content.Intent
 import android.os.Bundle
 import android.graphics.Color
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -20,7 +19,9 @@ import com.sonnik.pin.ui.AppRoot
 import com.sonnik.pin.ui.PinViewModel
 import java.time.LocalDate
 
-class MainActivity : ComponentActivity() {
+// FragmentActivity, а не ComponentActivity: окно подтверждения блокировки (отпечаток, лицо или PIN телефона) библиотека
+// androidx.biometric показывает из своего фрагмента.
+class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val viewModel: PinViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,6 +88,13 @@ class MainActivity : ComponentActivity() {
         if ((application as PinApp).fileSync.state.value.enabled) FileSyncWorker.requestSoon(this, delaySeconds = 0)
         // Скачанное обновление — предложить установить штатным установщиком.
         viewModel.offerPendingInstall()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Окно ушло с экрана — запереть, если включена блокировка. Пересоздание окна (поворот, смена темы или шрифта)
+        // окно с экрана не убирает: запирать нечего, иначе каждое пересоздание спрашивало бы подтверждение.
+        if (!isChangingConfigurations) (application as PinApp).appLock.lock()
     }
 }
 

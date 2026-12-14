@@ -22,6 +22,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 0.26: события календаря телефона во вкладке «Календарь» — только чтение, по желанию. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- 1.17: блокировка при открытии — подтверждение показывает система (отпечаток, лицо или PIN телефона). -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <!-- Голосовое добавление: найти системное распознавание речи (Android 11+). -->
     <queries>

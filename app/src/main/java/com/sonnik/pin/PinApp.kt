@@ -30,6 +30,9 @@ class PinApp : Application() {
     /** Фокус-таймер (помодоро). */
     val focus: FocusController by lazy { FocusController(this) }
 
+    /** Замок приложения: включается в настройках, запирает Pin при открытии. */
+    val appLock: com.sonnik.pin.ui.AppLock by lazy { com.sonnik.pin.ui.AppLock(this) }
+
     /** Название задачи для уведомления фокуса (из кэша последнего состояния экрана; иначе — без названия). */
     @Volatile var titles: Map<String, String> = emptyMap()
     fun focusTaskTitle(id: String): String? = titles[id]

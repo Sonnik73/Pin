@@ -96,7 +96,14 @@ internal fun layerStack(lists: List<String>, code: String): List<String> {
 
 @Composable
 fun AppRoot(viewModel: PinViewModel) {
-    val features = (androidx.compose.ui.platform.LocalContext.current.applicationContext as com.sonnik.pin.PinApp).featureSettings
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as com.sonnik.pin.PinApp
+    // Замок приложения (настройки → «Защита»): пока заперто — экран с замком вместо данных.
+    LockGate(app.appLock, rememberSystemUnlock(app.appLock)) { AppContent(viewModel, app) }
+}
+
+@Composable
+private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
+    val features = app.featureSettings
     val disabled by features.disabled.collectAsStateWithLifecycle()
     androidx.compose.runtime.CompositionLocalProvider(
         LocalDisabledFeatures provides disabled,
