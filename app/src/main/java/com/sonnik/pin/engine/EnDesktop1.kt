@@ -1,6 +1,6 @@
 package com.sonnik.pin.engine
 
-/** Английские тексты программы для Windows: главное окно, сегодняшний день, редактор, списки записей. */
+/** Английские тексты программы для Windows: строка задачи, поля редактора, поиск, итоги, люди, настройки, лист печати. */
 internal object EnDesktop1 {
     val map: Map<String, String> = mapOf(
         "Закрыть Pin?" to "Close Pin?",
@@ -18,6 +18,7 @@ internal object EnDesktop1 {
         "файл не читается" to "the file cannot be read",
         "нет связи с файлом" to "no connection to the file",
         "файл ещё читается" to "the file is still being read",
+        "Открыть задачу" to "Open task",
         "Выключено в Диспетчере задач → Автозагрузка. Включите переключатель — Pin пропишет запуск заново и снимет пометку. Или включите Pin в самом Диспетчере задач (Ctrl+Shift+Esc → Автозагрузка)." to
             "Turned off in Task Manager → Startup apps. Turn the switch on — Pin will register the launch again and clear the mark. Or enable Pin in Task Manager itself (Ctrl+Shift+Esc → Startup apps).",
 

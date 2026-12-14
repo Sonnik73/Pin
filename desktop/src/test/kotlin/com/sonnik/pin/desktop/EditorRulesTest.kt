@@ -45,15 +45,15 @@ class EditorRulesTest {
         val weekly = task(type = EntryType.RECURRING).copy(repeatRule = "weekly mon", repeatAnchor = today - 7)
         val changeable = listOf("Выполнено", "На сегодня", "На завтра", "Через неделю", "Не получилось выполнить", "Пропустить этот повтор", "Удалить")
         val lookOnly = taskMenu(weekly, done = false, today = today, actions = Actions(), focusMenu = false, canToggle = false)
-        assertEquals(listOf("Открыть", "Печать…"), lookOnly.map { it.first })
+        assertEquals(listOf("Открыть задачу", "Печать…"), lookOnly.map { it.first })
         assertTrue("в меню «только посмотреть» нет действий над записью", lookOnly.none { it.first in changeable })
         // Обычная строка: те же действия, что и раньше.
         val usual = taskMenu(weekly, done = false, today = today, actions = Actions(), focusMenu = false).map { it.first }
-        assertEquals(listOf("Открыть", "Выполнено", "На сегодня", "На завтра", "Через неделю", "Не получилось выполнить", "Пропустить этот повтор", "Печать…", "Удалить"), usual)
+        assertEquals(listOf("Открыть задачу", "Выполнено", "На сегодня", "На завтра", "Через неделю", "Не получилось выполнить", "Пропустить этот повтор", "Печать…", "Удалить"), usual)
         // Выполненный повтор в прошедшем дне: «Вернуть в работу» снял бы последнее выполнение, а не показанный повтор.
         val past = taskMenu(task(), done = true, today = today, actions = Actions(), focusMenu = false, canToggle = false).map { it.first }
-        assertEquals(listOf("Открыть", "Печать…"), past)
-        assertEquals(listOf("Открыть", "Вернуть в работу", "Печать…", "Удалить"), taskMenu(task(), done = true, today = today, actions = Actions(), focusMenu = false).map { it.first })
+        assertEquals(listOf("Открыть задачу", "Печать…"), past)
+        assertEquals(listOf("Открыть задачу", "Вернуть в работу", "Печать…", "Удалить"), taskMenu(task(), done = true, today = today, actions = Actions(), focusMenu = false).map { it.first })
     }
 
     /** «Не получилось» и «Удалить» из меню идут через переспрос, а не сразу; остальные пункты — сразу. */

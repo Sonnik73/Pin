@@ -267,9 +267,7 @@ internal fun taskMenu(
 ): List<Pair<String, () -> Unit>> {
     if (entry.entryType != EntryType.ONE_TIME && entry.entryType != EntryType.RECURRING) return emptyList()
     return buildList {
-        // «Открыть» — без tr: ключ «Открыть» в словаре занят кнопкой замка («Unlock»), а уточнить строку («Открыть задачу») нельзя —
-        // пункт закреплён тестом (EditorRulesTest).
-        add("Открыть" to { actions.open(entry) })
+        add(tr("Открыть задачу") to { actions.open(entry) })
         if (canToggle) {
             // Без дня отметить нельзя: у правил нет дня, к которому отнести выполнение.
             if (done || entry.dueDay != null) add((if (done) tr("Вернуть в работу") else tr("Выполнено")) to { actions.toggle(entry, !done) })
