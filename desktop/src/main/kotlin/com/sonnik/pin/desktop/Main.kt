@@ -92,6 +92,8 @@ fun main(args: Array<String>) {
     // Копия задач переехала из папки программы в свою: установщик обновления папку программы вычищает дочиста.
     LocalCopy.leaveProgramFolder()
     LocalCopy.cleanOrphanedTemp()
+    // Пароль общего файла читается полсекунды (защита учётной записи Windows) — начать чтение в фоне, до первого сохранения.
+    SharedFilePassword.preload()
     runApp(args, instance, bootAt)
 }
 

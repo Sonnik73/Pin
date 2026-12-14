@@ -1,0 +1,147 @@
+package com.sonnik.pin.desktop
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import com.sonnik.pin.data.SecretArchive
+import com.sonnik.pin.engine.tr
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Пароль общего файла Pin.zip на этом компьютере — под защитой учётной записи Windows ([DesktopSecretStore]). Заданный
+ * пароль закрывает файл шифром при каждом сохранении. Чтение хранилища идёт через PowerShell и занимает полсекунды,
+ * поэтому пароль читается один раз и держится в памяти; [preload] зовётся при старте в фоне.
+ */
+object SharedFilePassword {
+    private var cached: String? = null
+    private var loaded = false
+
+    /** Пароль или null (не задан, либо защищённое значение не раскрылось — тогда пароль попросят задать заново). */
+    fun get(): String? = synchronized(this) {
+        if (!loaded) {
+            cached = runCatching { DesktopSecretStore.get(DesktopSecretStore.SHARED_FILE_PASSWORD) }.getOrNull()
+            loaded = true
+        }
+        cached
+    }
+
+    /** Задать или убрать (null). Не получилось сохранить — исключение, прежний пароль остаётся. */
+    fun set(value: String?) {
+        DesktopSecretStore.put(DesktopSecretStore.SHARED_FILE_PASSWORD, value)
+        synchronized(this) {
+            cached = value
+            loaded = true
+        }
+    }
+
+    /** Прочитать пароль заранее, в фоне — пока пользователь не дошёл до файла. */
+    fun preload() {
+        Thread({ runCatching { get() } }, "pin-shared-file-password").apply { isDaemon = true }.start()
+    }
+}
+
+/** «Защита»: пароль общего файла — задан или нет; задать, сменить или убрать. */
+@Composable
+internal fun PasswordFields() {
+    // Чтение хранилища — половина секунды: не в потоке интерфейса и не в композиции.
+    var hasPassword by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) { hasPassword = withContext(Dispatchers.IO) { !SharedFilePassword.get().isNullOrEmpty() } }
+    var editing by remember { mutableStateOf(false) }
+
+    FieldLabel(tr("Защита"))
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(tr("Пароль на общий файл"), style = MaterialTheme.typography.bodyLarge)
+                when (hasPassword) {
+                    null -> Unit
+                    true -> Hint(tr("Пароль задан: Pin.zip закрыт шифром при сохранении"))
+                    false -> Hint(tr("Пароль не задан: Pin.zip лежит открытым"))
+                }
+                Hint(tr("С паролем Pin.zip закрывается шифром при каждом сохранении — открыть его без пароля нельзя, даже сняв копию с Диска. Тот же пароль введите на каждом телефоне и компьютере, где открыт этот файл. Забытый пароль восстановить нельзя."))
+            }
+            OutlinedButton(onClick = { editing = true }, enabled = hasPassword != null) {
+                Text(if (hasPassword == true) tr("Сменить…") else tr("Задать…"))
+            }
+        }
+    }
+    if (editing && hasPassword != null) {
+        EditDialog(tr("Пароль на общий файл"), 400, onClose = { editing = false }) {
+            SharedPasswordContent(hasPassword == true, onClose = { editing = false })
+        }
+    }
+}
+
+/** Поля пароля и повтор, показ по флажку; пустой пароль при заданном — убрать пароль. */
+@Composable
+private fun SharedPasswordContent(hasPassword: Boolean, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var password by remember { mutableStateOf("") }
+    var repeat by remember { mutableStateOf("") }
+    var show by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    // Убрать пароль — пустое поле; задать или сменить — не короче [SecretArchive.MIN_PASSWORD] и дважды одинаково.
+    val problem = SecretArchive.passwordProblem(password, repeat, hasPassword)
+    DialogBody(
+        buttons = {
+            Spacer(Modifier.weight(1f))
+            OutlinedButton(onClick = onClose, enabled = !busy) { Text(tr("Отмена")) }
+            Button(
+                enabled = !busy && problem == null,
+                onClick = {
+                    busy = true
+                    failure = null
+                    scope.launch {
+                        failure = withContext(Dispatchers.IO) {
+                            runCatching { SharedFilePassword.set(password.ifEmpty { null }) }.fold({ null }, { tr("Не удалось сохранить пароль") })
+                        }
+                        if (failure == null) onClose() else busy = false
+                    }
+                },
+            ) { Text(tr("Сохранить")) }
+        },
+        error = failure,
+    ) {
+        PasswordField(tr("Новый пароль"), password, show) { password = it }
+        PasswordField(tr("Ещё раз"), repeat, show) { repeat = it }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = show, onCheckedChange = { show = it })
+            Text(tr("Показать пароль"), style = MaterialTheme.typography.bodyMedium)
+        }
+        if (hasPassword) Hint(tr("Оставьте пустым, чтобы убрать пароль"))
+    }
+}
+
+@Composable
+private fun PasswordField(label: String, value: String, show: Boolean, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value,
+        onChange,
+        label = { Text(label) },
+        textStyle = fieldTextStyle,
+        singleLine = true,
+        visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}

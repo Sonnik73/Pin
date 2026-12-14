@@ -73,6 +73,7 @@ internal fun SettingsPane(
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             PaneHeader("Настройки", "Pin $APP_VERSION для Windows", null) {}
             FileCard(path, modified, offlineSince, onChoose, onCreate)
+            PasswordFields()
             LanguageFields()
             ThemeFields()
             if (data != null) {
