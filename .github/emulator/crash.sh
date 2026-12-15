@@ -155,6 +155,7 @@ refute "экран ошибки закрыт" "$(top | grep CrashActivity)"
 echo "### 2. Падение во время работы — через 8 секунд после запуска"
 adb shell setprop log.tag.PinSmokeStart INFO
 adb shell setprop log.tag.PinSmokeLater DEBUG
+adb shell am force-stop "$PKG"  # команды падения читаются при создании процесса — запускаем новый
 launch
 sleep 4
 state "приложение открыто (до падения)" "6-running"
@@ -182,6 +183,7 @@ close_screen
 echo "### 3. Падение до приложения (в провайдере)"
 adb shell setprop log.tag.PinSmokeLater INFO
 adb shell setprop log.tag.PinSmokeGuard DEBUG
+adb shell am force-stop "$PKG"  # команды падения читаются при создании процесса — запускаем новый
 launch
 sleep 6
 system_dialog
@@ -211,6 +213,7 @@ expect "приложение открыто и живо" "$(app_open)"
 # (на старых Android обработчик может открыть экран и из фона).
 echo "### 4. Падение в фоне"
 adb shell setprop log.tag.PinSmokeLater DEBUG
+adb shell am force-stop "$PKG"  # команды падения читаются при создании процесса — запускаем новый
 launch
 sleep 3
 adb shell input keyevent 3
