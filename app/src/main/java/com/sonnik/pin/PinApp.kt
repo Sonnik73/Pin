@@ -2,9 +2,11 @@ package com.sonnik.pin
 
 import kotlinx.coroutines.flow.drop
 import android.app.Application
+import android.content.res.Configuration
 import com.sonnik.pin.data.PinDatabase
 import com.sonnik.pin.data.PinRepository
 import com.sonnik.pin.ecosystem.PinProvider
+import com.sonnik.pin.engine.Strings
 import com.sonnik.pin.focus.FocusController
 import com.sonnik.pin.notify.Notifier
 import com.sonnik.pin.sync.FileSyncSettings
@@ -49,6 +51,26 @@ class PinApp : Application() {
     /** Запросы пересчитать уведомления: подряд идущие изменения схлопываются в один пересчёт. */
     private val changes = Channel<Unit>(Channel.CONFLATED)
 
+    /**
+     * Язык «как в системе»: язык телефона сменили, а процесс остался жить. Окно перерисует система, но строки оно берёт
+     * из [Strings] — их язык разбирается заново; уведомления и их каналы переписываются, если язык изменился.
+     */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val before = Strings.lang
+        themeSettings.applyLanguage()
+        if (before != Strings.lang) {
+            renameChannels()
+            changes.trySend(Unit)
+        }
+    }
+
+    /** Названия и описания каналов уведомлений система хранит как задали при создании — после смены языка их пересоздают. */
+    private fun renameChannels() {
+        Notifier.createChannels(this)
+        FocusController.createChannels(this)
+    }
+
     override fun onCreate() {
         super.onCreate()
         // Язык — самым первым: уведомления, виджеты и сообщения правил правок пишутся уже на нём.
@@ -71,7 +93,8 @@ class PinApp : Application() {
         changes.trySend(Unit)
         // Включили или выключили функцию (постоянное уведомление, привычки) — пересчитать уведомления.
         scope.launch { featureSettings.disabled.drop(1).collect { changes.trySend(Unit) } }
-        // Сменили тему, палитру или язык — перекрасить виджеты и значок на рабочем столе, уведомления — на новом языке.
+        // Сменили тему, палитру или язык — перекрасить виджеты и значок на рабочем столе, уведомления и названия их каналов —
+        // на новом языке.
         scope.launch {
             kotlinx.coroutines.flow.combine(themeSettings.mode, themeSettings.palette, themeSettings.language) { m, p, _ -> m to p }
                 .drop(1)
@@ -79,6 +102,7 @@ class PinApp : Application() {
                     runCatching { com.sonnik.pin.ui.LauncherIcon.apply(this@PinApp, it.second) }
                     runCatching { TodayWidget.refresh(this@PinApp, repository) }
                     runCatching { com.sonnik.pin.widget.CalendarWidget.refresh(this@PinApp, repository) }
+                    runCatching { renameChannels() }
                     changes.trySend(Unit)
                 }
         }
