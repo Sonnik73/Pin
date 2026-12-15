@@ -516,11 +516,13 @@ class EditsTest {
         val occasion = DesktopReminders.info(d2, today, Alert.Source.OCCASION).single()
         assertEquals("Pin — скоро", occasion.title)
         assertEquals(notices.single(), occasion.text)
-        assertTrue(occasion.text.endsWith("подарок ещё не куплен"))
+        // Нужен подарок — одна заметка от ядра; раньше к ней добавляли вторую, о том же.
+        assertTrue(occasion.text, occasion.text.endsWith("— купить подарок"))
+        assertFalse(occasion.text, occasion.text.contains("ещё не куплен"))
         assertFalse(occasion.staleIn(d2, today))
         val birthday = d2.byId.values.single { it.entryType == EntryType.BIRTHDAY && it.personId == pid }
         val (withGift, giftId) = Edits.saveGift(d2, null, RecordEdits.GiftDraft("Шарф", pid, birthday.id, "", "", com.sonnik.pin.engine.GiftStatus.IDEA), t0 + 1000)
-        assertFalse("подарок только придуман — «подарок ещё не куплен» в силе", occasion.staleIn(withGift, today))
+        assertFalse("подарок только придуман — «купить подарок» в силе", occasion.staleIn(withGift, today))
         assertTrue("подарок купили", occasion.staleIn(Edits.setGiftStatus(withGift, giftId, com.sonnik.pin.engine.GiftStatus.BOUGHT, t0 + 2000), today))
         assertTrue("повод переименовали", occasion.staleIn(Edits.savePerson(d2, pid, "Аня и Маша", "жена", "", RecordEdits.Birthday(11, 5, 1990), listOf(1), today, t0 + 1000).first, today))
     }

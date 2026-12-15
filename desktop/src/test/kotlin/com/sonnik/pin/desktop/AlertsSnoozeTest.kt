@@ -81,7 +81,7 @@ class AlertsSnoozeTest {
         val occasion = DesktopReminders.info(data, day, Alert.Source.OCCASION).single()
         val moment = DesktopReminders.info(data, day, Alert.Source.MOMENT).single()
         assertEquals("Pin — скоро", occasion.title)
-        assertTrue(occasion.text, occasion.text.startsWith("Завтра — день рождения: Аня") && occasion.text.endsWith("подарок ещё не куплен"))
+        assertTrue(occasion.text, occasion.text.startsWith("Завтра — день рождения: Аня") && occasion.text.endsWith("— купить подарок"))
         assertEquals("📍 Переехали", moment.title)
         assertTrue(moment.text, moment.text.startsWith("Прошло 30 дней"))
         try {

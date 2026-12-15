@@ -280,7 +280,6 @@ internal object EnDesktop2 {
             "Could not open the link — Windows found no suitable program. Copy the address into your browser: {0}",
 
         // Напоминания: заголовки уведомлений (Services.kt).
-        " — подарок ещё не куплен" to " — the gift has not been bought yet",
         "Pin — пора" to "Pin — it's time",
         "Pin — привычка" to "Pin — habit",
         "Pin — скоро" to "Pin — coming up",
