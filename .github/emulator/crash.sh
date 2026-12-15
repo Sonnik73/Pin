@@ -77,6 +77,17 @@ report_visible() {  # $1 — строка из отчёта; отчёт ниже
   fi
   echo "$n"
 }
+report_end() {  # отчёт прокручен до конца: низ окна отчёта — над панелью навигации (Android 15 рисует окно от края до края)
+  local H y i
+  for i in 1 2 3; do adb shell input swipe 540 1900 540 300 600 >/dev/null 2>&1; sleep 1; done
+  shot "$1"
+  H=$(adb shell wm size | tr -d '\r' | grep -oE '[0-9]+$')
+  dump
+  y=$(grep -o 'resource-id="com.sonnik.pin:id/crash_report"[^>]*' "$OUT/ui.xml" | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | head -1 | sed -e 's/\]\[/,/' | tr -d '[]' | cut -d, -f4)
+  for i in 1 2 3; do adb shell input swipe 540 600 540 1900 600 >/dev/null 2>&1; sleep 1; done
+  echo "  конец отчёта: низ окна отчёта на $(( ${H:-0} - ${y:-0} )) px выше низа экрана (экран ${H} px)"
+  [ -n "$y" ] && [ $((H - y)) -ge 100 ] && echo да
+}
 windows() {  # сколько окон экрана ошибки открыто
   adb shell dumpsys activity activities | grep -o "ActivityRecord{[0-9a-f]* u0 com.sonnik.pin/.CrashActivity" | sort -u | wc -l
 }
@@ -125,6 +136,7 @@ expect "экран ошибки — переднее окно" "$(top | grep -c 
 expect "окно экрана ошибки одно" "$(one_window)"
 expect "заголовок экрана" "$(on_screen "Pin stopped with an error")"
 expect "отчёт на экране" "$(report_visible "PinSmoke: artificial crash at startup")"
+expect "конец отчёта — над панелью навигации" "$(report_end "1b-report-end")"
 
 echo "### Кнопки экрана"
 if tap_node 'text="Copy"'; then sleep 2; state "после «Copy»" "2-copied"; else bad "кнопки «Copy» нет на экране"; fi
