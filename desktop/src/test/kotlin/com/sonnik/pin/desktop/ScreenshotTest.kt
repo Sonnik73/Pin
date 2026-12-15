@@ -78,8 +78,23 @@ class ScreenshotTest {
     fun screenshots() {
         assumeTrue(System.getenv("SCREENSHOTS") == "1")
         shot("today") { TodayPane(data, today) }
+        // «Сегодня» от 1000 dp — в две колонки (задачи слева, прогресс, события и привычки справа), уже — одной колонкой.
+        shot("today_wide") { TodayPane(data, today) }
+        shot("today_narrow", width = 760) { TodayPane(data, today) }
         shot("calendar") { CalendarPane(data, today) }
         shot("calendar_dark", dark = true) { CalendarPane(data, today) }
+        // В клетках месяца — названия открытых задач: день с событием и задачами, день, где задачи не влезли («+N»), длинное название.
+        val busy = PinData(
+            data.entries + listOf(
+                e("9", "Позвонить маме", today + 3).copy(timeMinutes = 10 * 60),
+                e("10", "Заказать торт", today + 3),
+                e("11", "Купить билеты на поезд", today + 5).copy(timeMinutes = 9 * 60),
+                e("12", "Стрижка", today + 5),
+                e("13", "Сдать отчёт за ноябрь и отправить его руководителю на проверку", today + 8),
+            ),
+            data.people, data.lists, data.journal, data.blobs,
+        )
+        shot("calendar_tasks") { CalendarPane(busy, today) }
         val withMoments = listOf(
             com.sonnik.pin.data.momentEntry(
                 null, "m1", "Отпуск", "Море, Сочи", today - 2, com.sonnik.pin.engine.Moments.endOf(today - 2, 17), "отдых", 0, "Отпуска",
@@ -105,6 +120,8 @@ class ScreenshotTest {
         shot("matrix") { MatrixPane(data, today) { _, _ -> } }
         shot("focus") { FocusPane(data, today, null) }
         shot("settings_full", height = 1500) { SettingsPane("G:\\Мой диск\\Pin\\Pin.zip", onChoose = {}, data = data, today = today) }
+        // Настройки по разделам с заголовками — вся страница от «Файла» до «Функций».
+        shot("settings_sections", height = 2960) { SettingsPane("G:\\Мой диск\\Pin\\Pin.zip", onChoose = {}, data = data, today = today) }
         shot("holidays", width = 560, height = 760) { HolidaysContent(data, today, null) }
         shot("people_import", width = 560, height = 680) {
             ImportPeopleContent(
@@ -167,10 +184,17 @@ class ScreenshotTest {
             val list = EntryList(EntryList.Kind.DAY, "${today + 2}")
             TaskListContent(data, none, today, back = null, onBack = {}, emptyText = "", list = list, rows = list.rows(data.entries, today) { Edits.rolled(it, today) })
         }
+        // Окно задачи: 620 — узкое, короткие поля одной колонкой; 760 — по умолчанию, короткие поля в две колонки.
         shot("editor", width = 620, height = 1100) {
             editor(data, EditTarget("1", today))
         }
         shot("editor_new", width = 620, height = 780) {
+            editor(data, EditTarget(null, today))
+        }
+        shot("editor_existing_wide", width = EDITOR_WIDTH, height = 1100) {
+            editor(data, EditTarget("1", today))
+        }
+        shot("editor_new_wide", width = EDITOR_WIDTH, height = 780) {
             editor(data, EditTarget(null, today))
         }
     }

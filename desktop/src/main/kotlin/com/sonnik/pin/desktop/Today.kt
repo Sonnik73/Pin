@@ -5,11 +5,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,8 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -51,16 +56,21 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.ListEntity
 import com.sonnik.pin.engine.CalendarEvent
 import com.sonnik.pin.ui.doneColors
+import com.sonnik.pin.engine.DayProgress
 import com.sonnik.pin.engine.Feature
+import com.sonnik.pin.engine.HabitInfo
 import com.sonnik.pin.engine.Habits
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.Strings
 import com.sonnik.pin.engine.TaskSnapshot
+import com.sonnik.pin.engine.TodayBoard
 import com.sonnik.pin.engine.tr
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -77,7 +87,12 @@ internal fun monthTitle(first: LocalDate): String =
 
 // ---------- Сегодня ----------
 
-@OptIn(ExperimentalLayoutApi::class)
+/** С какой ширины панели «Сегодня» раскладывается в две колонки: задачи слева, прогресс, события и привычки справа. */
+internal val TODAY_TWO_COLUMNS_AT = 1000.dp
+
+/** Ширина правой колонки широкого «Сегодня». */
+internal val TODAY_SIDE_WIDTH = 320.dp
+
 @Composable
 internal fun TodayPane(data: PinData, today: Long) {
     val actions = LocalActions.current
@@ -101,102 +116,216 @@ internal fun TodayPane(data: PinData, today: Long) {
     val nothing = inList(board.rolledOver).isEmpty() && inList(board.today).isEmpty() && inList(board.done).isEmpty() &&
         (!Feature.UPCOMING.on() || inList(board.upcoming).isEmpty()) && !habitsShown
     val nothingText = active?.let { data.listsById[it]?.name }?.let { tr("В списке «{0}» на сегодня задач нет", it) } ?: tr("На сегодня задач нет")
-    LazyColumn(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        item {
-            Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(tr("Сегодня"), style = MaterialTheme.typography.headlineLarge)
-                        Text(longDate(today), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Button(onClick = { actions.add(today) }) {
-                        Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(tr("Задача"))
-                    }
+    val progress = board.progress
+    val habitsTitle = tr("Привычки · {0}/{1}", habits.count { today in it.second.doneDays }, habits.size)
+    val showFilter = Feature.LISTS.on() && lists.isNotEmpty()
+    // Панель от 1000 dp — две колонки: задачи («На сегодня» первыми) слева, прогресс, события и привычки справа, у каждой
+    // колонки своя прокрутка; уже — одна колонка, как раньше. Состояние (набранная строка, свёрнутость, фильтр) живёт выше
+    // раскладки и при смене числа колонок не теряется.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth >= TODAY_TWO_COLUMNS_AT) {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                LazyColumn(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    todayHead(today, quickText, { quickText = it }, progress = null, filter = if (showFilter) TodayFilter(lists, active) { listFilter = it } else null)
+                    todayTasks(board, inList, data, today, collapsed, toggleSection, { actions.review() }, { actions.search(com.sonnik.pin.engine.SearchState.DONE) }, nothing, nothingText)
                 }
-                Spacer(Modifier.height(16.dp))
-                if (Feature.QUICK_ADD.on()) {
-                    QuickAddField(today, quickText, { quickText = it })
-                    Spacer(Modifier.height(12.dp))
+                Column(
+                    // Правый отступ — как у левой колонки: карточки не упираются в край окна.
+                    Modifier.width(TODAY_SIDE_WIDTH).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 20.dp, end = 20.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (progress.total > 0) ProgressCard(progress.done, progress.total, progress.rolled, progress.important)
+                    if (events.isNotEmpty()) EventsCard(events, today)
+                    if (habitsShown) SideHabits(habitsTitle, habits, today, first = progress.total == 0 && events.isEmpty())
                 }
-                if (board.progress.total > 0) ProgressCard(board.progress.done, board.progress.total, board.progress.rolled, board.progress.important)
-                if (Feature.LISTS.on() && lists.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        androidx.compose.material3.FilterChip(selected = active == null, onClick = { listFilter = null }, label = { Text(tr("Все")) })
-                        lists.forEach { l ->
-                            androidx.compose.material3.FilterChip(
-                                selected = active == l.id,
-                                onClick = { listFilter = if (active == l.id) null else l.id },
-                                label = { Text(l.name) },
-                                leadingIcon = { Box(Modifier.size(10.dp).clip(CircleShape).background(listColor(l.color))) },
-                            )
+            }
+        } else {
+            LazyColumn(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                todayHead(today, quickText, { quickText = it }, progress = progress.takeIf { it.total > 0 }, filter = null)
+                if (showFilter) {
+                    item(key = "filter") {
+                        Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = TODAY_INSET, end = TODAY_INSET, top = 10.dp)) {
+                            ListFilter(lists, active) { listFilter = it }
                         }
                     }
                 }
                 if (events.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    EventsCard(events, today)
-                }
-                if (Feature.REVIEW.on() && board.rolledOver.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable { actions.review() },
-                    ) {
-                        Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(tr("Разобрать перенесённые · {0}", board.rolledOver.size), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                                Text(tr("По одной: сегодня, на дату, в планы или удалить"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                            }
-                            Text("→", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                        }
+                    item(key = "events") {
+                        Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = TODAY_INSET, end = TODAY_INSET, top = 12.dp)) { EventsCard(events, today) }
                     }
                 }
-            }
-        }
-        if (Feature.HABITS.on() && habits.isNotEmpty()) {
-            item(key = "habits-header") {
-                SectionTitle(tr("Привычки · {0}/{1}", habits.count { today in it.second.doneDays }, habits.size))
-            }
-            items(habits, key = { "habit:${it.first.id}" }) { (entry, info) ->
-                Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp)) {
-                    // Серия — на смену данных или дня, а не на каждую перерисовку строки (расчёт идёт по всей истории привычки).
-                    val streak = remember(info, today) { Habits.stats(info, today).current }
-                    HabitTodayRow(entry, today in info.doneDays, streak) { actions.toggleHabit(entry.id, today) }
+                if (habitsShown) {
+                    item(key = "habits-header") { SectionTitle(habitsTitle, inset = TODAY_INSET) }
+                    items(habits, key = { "habit:${it.first.id}" }) { (entry, info) ->
+                        Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp)) { HabitRow(entry, info, today) }
+                    }
                 }
+                todayTasks(board, inList, data, today, collapsed, toggleSection, { actions.review() }, { actions.search(com.sonnik.pin.engine.SearchState.DONE) }, nothing, nothingText)
             }
         }
-        // Заголовок раздела — ещё и его ключ (свёрнутость, цвет «Перенесённых»): переведённый заголовок и сравнивают.
-        section(tr("Перенесённые"), inList(board.rolledOver), data, today)
-        section(tr("На сегодня"), inList(board.today), data, today)
-        section(tr("Выполнено"), inList(board.done), data, today, collapsed = tr("Выполнено") in collapsed, onCollapse = toggleSection)
-        item(key = "archive") {
-            Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 16.dp)) {
-                TextButton(onClick = { actions.search(com.sonnik.pin.engine.SearchState.DONE) }) { Text(tr("Архив выполненных →")) }
-            }
-        }
-        if (Feature.UPCOMING.on()) {
-            section(tr("Скоро"), inList(board.upcoming), data, today, showDay = true, collapsed = tr("Скоро") in collapsed, onCollapse = toggleSection)
-        }
-        if (nothing) {
-            item(key = "empty") { Box(Modifier.height(240.dp)) { Centered(nothingText) } }
-        }
-        item { Spacer(Modifier.height(32.dp)) }
     }
 }
 
+/** Отступ шапки и заголовков разделов «Сегодня» от края колонки — тот же, что у карточек разделов ([LazyListScope.section]). */
+private val TODAY_INSET = 20.dp
+
+/** Фильтр списков шапки «Сегодня» — что показать и что сделать при выборе. */
+private class TodayFilter(val lists: List<ListEntity>, val active: String?, val onPick: (String?) -> Unit)
+
+/**
+ * Шапка «Сегодня» — первый элемент списка: название с датой и кнопкой «Задача», быстрое добавление, а под ним — то, что
+ * в этой раскладке идёт строкой ниже: в двух колонках это фильтр списков ([filter]), в одной — прогресс дня ([progress]).
+ */
+private fun LazyListScope.todayHead(today: Long, quickText: String, onQuickText: (String) -> Unit, progress: DayProgress?, filter: TodayFilter?) {
+    item {
+        val actions = LocalActions.current
+        Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = TODAY_INSET, end = TODAY_INSET, top = 20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Сегодня"), style = MaterialTheme.typography.headlineLarge)
+                    Text(longDate(today), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Button(onClick = { actions.add(today) }) {
+                    Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(tr("Задача"))
+                }
+            }
+            if (Feature.QUICK_ADD.on()) {
+                Spacer(Modifier.height(16.dp))
+                QuickAddField(today, quickText, onQuickText)
+            }
+            if (progress != null) {
+                Spacer(Modifier.height(12.dp))
+                ProgressCard(progress.done, progress.total, progress.rolled, progress.important)
+            }
+            if (filter != null) {
+                Spacer(Modifier.height(12.dp))
+                ListFilter(filter.lists, filter.active, filter.onPick)
+            }
+        }
+    }
+}
+
+/**
+ * Разделы с задачами «Сегодня»: «На сегодня» первыми, перенесённые — следом. Разбор перенесённых — действием «Разобрать →»
+ * в строке заголовка этого раздела (отдельная плашка повторяла заголовок), под заголовком — пояснение.
+ */
+private fun LazyListScope.todayTasks(
+    board: TodayBoard,
+    inList: (List<TaskSnapshot>) -> List<TaskSnapshot>,
+    data: PinData,
+    today: Long,
+    collapsed: Set<String>,
+    onCollapse: (String) -> Unit,
+    onReview: () -> Unit,
+    onArchive: () -> Unit,
+    nothing: Boolean,
+    nothingText: String,
+) {
+    // Заголовок раздела — ещё и его ключ (свёрнутость, цвет «Перенесённых»): переведённый заголовок и сравнивают.
+    section(tr("На сегодня"), inList(board.today), data, today, inset = TODAY_INSET)
+    val review = Feature.REVIEW.on()
+    section(
+        tr("Перенесённые"), inList(board.rolledOver), data, today, inset = TODAY_INSET,
+        action = if (review) SectionAction(tr("Разобрать →"), onReview) else null,
+        hint = if (review) tr("По одной: сегодня, на дату, в планы или удалить") else null,
+    )
+    section(tr("Выполнено"), inList(board.done), data, today, collapsed = tr("Выполнено") in collapsed, onCollapse = onCollapse, inset = TODAY_INSET)
+    item(key = "archive") {
+        // 8 dp — с внутренней отбивкой кнопки (12) её текст стоит вровень с заголовками разделов и краем карточек.
+        Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 8.dp)) {
+            TextButton(onClick = onArchive) { Text(tr("Архив выполненных →")) }
+        }
+    }
+    if (Feature.UPCOMING.on()) {
+        section(tr("Скоро"), inList(board.upcoming), data, today, showDay = true, collapsed = tr("Скоро") in collapsed, onCollapse = onCollapse, inset = TODAY_INSET)
+    }
+    if (nothing) {
+        item(key = "empty") { Box(Modifier.height(240.dp)) { Centered(nothingText) } }
+    }
+    item { Spacer(Modifier.height(32.dp)) }
+}
+
+/** Фильтр списков: «Все» и списки файла с их цветом. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SectionTitle(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, onClick: (() -> Unit)? = null) {
-    Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 28.dp, end = 24.dp, top = 22.dp, bottom = 6.dp)) {
+private fun ListFilter(lists: List<ListEntity>, active: String?, onPick: (String?) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        androidx.compose.material3.FilterChip(selected = active == null, onClick = { onPick(null) }, label = { Text(tr("Все")) })
+        lists.forEach { l ->
+            androidx.compose.material3.FilterChip(
+                selected = active == l.id,
+                onClick = { onPick(if (active == l.id) null else l.id) },
+                label = { Text(l.name) },
+                leadingIcon = { Box(Modifier.size(10.dp).clip(CircleShape).background(listColor(l.color))) },
+            )
+        }
+    }
+}
+
+/** Строка привычки на «Сегодня»: кружок, название и серия. */
+@Composable
+private fun HabitRow(entry: EntryEntity, info: HabitInfo, today: Long) {
+    val actions = LocalActions.current
+    // Серия — на смену данных или дня, а не на каждую перерисовку строки (расчёт идёт по всей истории привычки).
+    val streak = remember(info, today) { Habits.stats(info, today).current }
+    HabitTodayRow(entry, today in info.doneDays, streak) { actions.toggleHabit(entry.id, today) }
+}
+
+/**
+ * Привычки в правой колонке: заголовок вровень с краем строк. Над заголовком — отступ раздела (как у заголовков слева), но
+ * когда привычки в колонке первые, они начинаются на той же высоте, что и шапка слева.
+ */
+@Composable
+private fun SideHabits(title: String, habits: List<Pair<EntryEntity, HabitInfo>>, today: Long, first: Boolean) {
+    Column {
         Text(
-            text,
+            title,
             style = MaterialTheme.typography.titleSmall,
-            color = color,
-            modifier = if (onClick != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick) else Modifier,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = if (first) 0.dp else 10.dp, bottom = 6.dp),
         )
+        habits.forEach { (entry, info) -> Box(Modifier.padding(vertical = 3.dp)) { HabitRow(entry, info, today) } }
+    }
+}
+
+/** Действие в строке заголовка раздела: текстовая кнопка справа, тем же цветом, что и заголовок. */
+internal class SectionAction(val label: String, val onClick: () -> Unit)
+
+/**
+ * Заголовок раздела списков. [inset] — отступ текста от края строк раздела: в окнах списков он на 8 dp правее карточек,
+ * на «Сегодня» — вровень с ними. [action] — текстовая кнопка в той же строке справа; её правый край — тоже вровень со строками.
+ */
+@Composable
+internal fun SectionTitle(
+    text: String,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onClick: (() -> Unit)? = null,
+    inset: Dp = 28.dp,
+    action: SectionAction? = null,
+) {
+    Row(
+        // Справа всегда на 4 dp меньше: длинный заголовок не ложится на самый край строки.
+        Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = inset, end = (inset - 4.dp).coerceAtLeast(0.dp), top = 22.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) {
+            Text(
+                text,
+                style = MaterialTheme.typography.titleSmall,
+                color = color,
+                modifier = if (onClick != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick) else Modifier,
+            )
+        }
+        action?.let { a ->
+            Text(
+                a.label,
+                style = MaterialTheme.typography.titleSmall,
+                color = color,
+                modifier = Modifier.padding(start = 12.dp, end = 4.dp).clip(RoundedCornerShape(6.dp)).clickable(onClick = a.onClick),
+            )
+        }
     }
 }
 
@@ -220,8 +349,8 @@ internal fun HabitTodayRow(entry: EntryEntity, done: Boolean, streak: Int, onTog
     }
 }
 
-/** Раздел со строками задач. [title] = null — строки без заголовка (поле матрицы). [expandedIds] — какие раскрыты сразу (в списке человека — чужие задачи с его пунктами); [hint] — пояснение над строками, когда у раздела свои правила; [focusMenu] — есть ли в меню строки «⏱ Фокус по задаче» (в окне списка задач человека его нет, как на телефоне: он сменил бы вкладку под этим окном и закрыл карточку). [canToggle] — можно ли отметить строку (план и будущий повтор не отмечают); [notes] — дополнение к сведениям строки; [importance] — звёздочка важности в каждой строке (список квадранта матрицы). */
-internal fun androidx.compose.foundation.lazy.LazyListScope.section(
+/** Раздел со строками задач. [title] = null — строки без заголовка (поле матрицы). [expandedIds] — какие раскрыты сразу (в списке человека — чужие задачи с его пунктами); [hint] — пояснение над строками, когда у раздела свои правила; [focusMenu] — есть ли в меню строки «⏱ Фокус по задаче» (в окне списка задач человека его нет, как на телефоне: он сменил бы вкладку под этим окном и закрыл карточку). [canToggle] — можно ли отметить строку (план и будущий повтор не отмечают); [notes] — дополнение к сведениям строки; [importance] — звёздочка важности в каждой строке (список квадранта матрицы). [inset] и [action] — отступ заголовка и действие в его строке ([SectionTitle]). */
+internal fun LazyListScope.section(
     title: String?,
     tasks: List<TaskSnapshot>,
     data: PinData,
@@ -236,6 +365,8 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.section(
     /** Дополнение к сведениям строки — у каждой своё (план, будущий повтор). */
     notes: (TaskSnapshot) -> List<String> = { emptyList() },
     importance: Boolean? = null,
+    inset: Dp = 28.dp,
+    action: SectionAction? = null,
 ) {
     if (tasks.isEmpty()) return
     val key = title ?: "rows"
@@ -245,13 +376,15 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.section(
                 (if (onCollapse != null) (if (collapsed) "▸ " else "▾ ") else "") + "$title · ${tasks.size}",
                 if (title == tr("Перенесённые")) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                 onClick = onCollapse?.let { { it(title) } },
+                inset = inset,
+                action = action,
             )
         }
     }
     if (collapsed) return
     hint?.let {
         item(key = "hint:$key") {
-            Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 28.dp, end = 24.dp, top = if (title == null) 12.dp else 2.dp, bottom = 4.dp)) {
+            Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = inset, end = (inset - 4.dp).coerceAtLeast(0.dp), top = if (title == null) 12.dp else 2.dp, bottom = 4.dp)) {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -286,8 +419,9 @@ internal fun ProgressCard(done: Int, total: Int, rolled: Int, important: Int) {
                     // «21 важная», «22 важные» — по числу (было «21 важных»).
                     if (important > 0) add("$important ${RuText.plural(important, "важная", "важные", "важных")}")
                 }
+                // «·» не переносится на следующую строку: в правой колонке строка сведений узкая и рвётся между сведениями.
                 if (parts.isNotEmpty()) {
-                    Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(parts.joinToString("\u00A0· "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -299,8 +433,11 @@ internal fun EventsCard(events: List<CalendarEvent>, today: Long) {
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (ev in events.take(6)) {
+                // Возраст не отрывается от «исполнится»: в узкой правой колонке строка переносится, и «36» оставалось одно на строке.
+                val line = RuText.relativeDay(ev.day, today).replaceFirstChar { it.uppercase() } + " — " + eventText(ev)
                 Text(
-                    RuText.relativeDay(ev.day, today).replaceFirstChar { it.uppercase() } + " — " + eventText(ev),
+                    // Последний пробел («исполнится 36») — неразрывный.
+                    if (ev.age != null) line.substringBeforeLast(' ') + "\u00A0" + line.substringAfterLast(' ') else line,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )

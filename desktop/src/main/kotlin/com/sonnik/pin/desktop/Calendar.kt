@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,8 +39,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.engine.CalendarEvent
 import com.sonnik.pin.engine.EntryType
@@ -69,6 +72,8 @@ internal fun CalendarPane(data: PinData, today: Long) {
     val gridEnd = gridStart + 41
     val marks = remember(data, today, first) { data.monthMarks(gridStart, gridEnd, today) }
     val events = remember(data, first) { data.monthEvents(gridStart, gridEnd).groupBy { it.day } }
+    // Названия открытых задач — в клетках месяца; одним запросом на весь месяц.
+    val openTasks = remember(data, first, today) { monthOpenTasks(data.dayItemsBetween(gridStart, gridEnd, today)) }
     Row(Modifier.fillMaxSize().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -102,6 +107,7 @@ internal fun CalendarPane(data: PinData, today: Long) {
                             isSelected = day == selected,
                             marks = marks[day],
                             events = events[day].orEmpty(),
+                            tasks = openTasks[day].orEmpty(),
                             onClick = {
                                 selected = day
                                 if (date.month != first.month) month = date.withDayOfMonth(1)
@@ -116,6 +122,41 @@ internal fun CalendarPane(data: PinData, today: Long) {
     }
 }
 
+/** Сколько строк текста бывает в клетке месяца — не больше трёх, включая строку «+N» за не влезшим. */
+internal const val MONTH_CELL_LINES = 3
+
+/**
+ * Открытые задачи по дням сетки месяца — названиями в клетках. Дни рождения и праздники — не задачи (они идут строками
+ * событий над задачами), будущие повторы и выполненное — тоже: в клетке пишут только то, что стоит на этот день. Внутри дня
+ * важные и утренние первыми — как в панели дня.
+ */
+internal fun monthOpenTasks(items: List<PinData.DayItem>): Map<Long, List<EntryEntity>> =
+    items
+        .filter { it.kind == MarkKind.OPEN && it.entry.entryType != EntryType.BIRTHDAY && it.entry.entryType != EntryType.HOLIDAY }
+        .groupBy({ it.day }, { it.entry })
+        .mapValues { (_, entries) -> entries.sortedWith(compareByDescending<EntryEntity> { it.priority }.thenBy { it.timeMinutes ?: Int.MAX_VALUE }) }
+
+/**
+ * Строки текста клетки месяца: сначала события ([events], до двух), затем задачи ([tasks]) — всего не больше [room], столько
+ * строк влезает в клетку. Что не влезло — строкой «+N» на месте последней строки: то, что стояло бы на ней, тоже не влезло.
+ */
+internal fun monthCellLines(events: List<String>, tasks: List<String>, room: Int): List<String> {
+    val shownEvents = events.take(minOf(2, room))
+    var hidden = events.size - shownEvents.size
+    val shownTasks = tasks.take((room - shownEvents.size).coerceAtLeast(0))
+    hidden += tasks.size - shownTasks.size
+    val lines = (shownEvents + shownTasks).toMutableList()
+    if (hidden > 0) {
+        if (lines.size >= room && lines.isNotEmpty()) {
+            lines.removeAt(lines.size - 1)
+            hidden++
+        }
+        lines += "+$hidden"
+    }
+    return lines
+}
+
+/** Клетка месяца: число, до трёх строк текста (события и открытые задачи дня), точки — что ещё стоит на день. */
 @Composable
 internal fun DayCell(
     date: LocalDate,
@@ -124,12 +165,14 @@ internal fun DayCell(
     isSelected: Boolean,
     marks: com.sonnik.pin.engine.DayMarks?,
     events: List<CalendarEvent>,
+    /** Открытые задачи дня — названиями в клетке; в порядке [monthOpenTasks]. */
+    tasks: List<EntryEntity>,
     onClick: () -> Unit,
     modifier: Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
     val weekend = date.dayOfWeek.value >= 6
-    Column(
+    BoxWithConstraints(
         modifier
             .padding(2.dp)
             .clip(RoundedCornerShape(12.dp))
@@ -137,38 +180,42 @@ internal fun DayCell(
             .clickable(onClick = onClick)
             .padding(6.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(28.dp).clip(CircleShape).background(if (isToday) scheme.primary else Color.Transparent),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    date.dayOfMonth.toString(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = when {
-                        isToday -> scheme.onPrimary
-                        !inMonth -> scheme.onSurfaceVariant.copy(alpha = 0.5f)
-                        marks?.holiday == true || weekend -> scheme.primary
-                        else -> scheme.onSurface
-                    },
-                )
+        // Строка числа (28) и ряд точек (8) стоят всегда; между ними — сколько строк текста высотой [labelSmall] влезает целиком.
+        // В невысоком окне (ноутбук 1366×768) это две строки или одна — точки не выдавливаются из клетки.
+        val lineHeight = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.lineHeight.toDp() }
+        val room = ((maxHeight - 40.dp) / lineHeight).toInt().coerceIn(1, MONTH_CELL_LINES)
+        val lines = if (inMonth) monthCellLines(events.map { ev -> (if (ev.birthday) "🎂 " else ev.emoji + " ") + ev.name }, tasks.map { it.title }, room) else emptyList()
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(28.dp).clip(CircleShape).background(if (isToday) scheme.primary else Color.Transparent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        date.dayOfMonth.toString(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = when {
+                            isToday -> scheme.onPrimary
+                            !inMonth -> scheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            marks?.holiday == true || weekend -> scheme.primary
+                            else -> scheme.onSurface
+                        },
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                if (marks?.important == true) Text("!", color = scheme.primary, style = MaterialTheme.typography.labelLarge)
+                if (marks?.birthday == true && (events.isEmpty() || !inMonth)) Text("🎂", style = MaterialTheme.typography.labelMedium)
             }
-            Spacer(Modifier.weight(1f))
-            if (marks?.important == true) Text("!", color = scheme.primary, style = MaterialTheme.typography.labelLarge)
-            if (marks?.birthday == true && (events.isEmpty() || !inMonth)) Text("🎂", style = MaterialTheme.typography.labelMedium)
-        }
-        if (inMonth) {
-            events.take(2).forEach { ev ->
+            lines.forEach {
                 Text(
-                    (if (ev.birthday) "🎂 " else ev.emoji + " ") + ev.name,
+                    it,
                     style = MaterialTheme.typography.labelSmall,
                     color = scheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-        Spacer(Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             marks?.dots.orEmpty().forEach { kind ->
                 Box(
@@ -181,6 +228,7 @@ internal fun DayCell(
                     ),
                 )
             }
+        }
         }
     }
 }
