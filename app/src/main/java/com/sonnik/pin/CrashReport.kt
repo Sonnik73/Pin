@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import java.io.File
@@ -56,6 +58,15 @@ object CrashReport {
     /** Окно приложения только что открылось: запуск нового окна из него система ещё мгновение блокирует. */
     private const val SCREEN_DELAY_MS = 1000L
 
+    /** Процесс запустили без окна (приёмник, будильник), и запуск не удался: окно не придёт — завершиться, как прежде. */
+    private const val BACKGROUND_EXIT_MS = 5000L
+
+    /** Завершить процесс приложения — после экрана ошибки или так и без окна. В тестах подменяется. */
+    internal var exit: () -> Unit = {
+        Process.killProcess(Process.myPid())
+        exitProcess(1)
+    }
+
     fun isDiagnosticProcess(processName: String?, packageName: String): Boolean = processName == packageName + PROCESS_SUFFIX
 
     /** Этот процесс создан ради экрана ошибки? */
@@ -87,8 +98,8 @@ object CrashReport {
         override fun onActivityDestroyed(activity: Activity) = Unit
     }
 
-    /** Экран ошибки из окна приложения уже назначен (одно окно — один показ). */
-    private var scheduled = false
+    /** Окно, которому уже назначен экран ошибки (одно окно — один показ). */
+    private var scheduled: Activity? = null
 
     /**
      * Ставит обработчик падений, если он ещё не стоит ([CrashGuard] — при создании процесса, [PinApp] — на случай,
@@ -110,6 +121,8 @@ object CrashReport {
     fun startupFailed(context: Context, error: Throwable) {
         startupFailure = true
         runCatching { write(context, Thread.currentThread(), error) }
+        // Процесс запущен без окна — оно и не придёт: завершиться, как прежде завершало исключение (отчёт уже записан).
+        Handler(Looper.getMainLooper()).postDelayed({ if (windows.started == 0) exit() }, BACKGROUND_EXIT_MS)
     }
 
     /**
@@ -131,16 +144,18 @@ object CrashReport {
 
     /**
      * Вместо приложения открыть экран ошибки — когда окно уже показано: из только что открытого окна запуск нового
-     * Android 15 блокирует ещё мгновение, поэтому экран открывается с задержкой. Возвращает, назначен ли экран;
-     * повторные вызовы (следующие onResume) ничего не делают.
+     * Android 15 блокирует ещё мгновение, поэтому экран открывается с задержкой. Окно закрывается, а процесс
+     * приложения завершается: запустить приложение в нём уже нельзя («Открыть Pin заново» начнёт новый процесс).
+     * Возвращает, назначен ли экран; повторные вызовы того же окна ничего не делают.
      */
     fun showScreenInsteadOfApp(activity: Activity): Boolean {
         if (!needsScreen(activity)) return false
-        if (!scheduled) {
-            scheduled = true
+        if (scheduled !== activity) {
+            scheduled = activity
             activity.window.decorView.postDelayed({
                 runCatching { activity.startActivity(Intent(activity, CrashActivity::class.java)) }
                 activity.finish()
+                exit()
             }, SCREEN_DELAY_MS)
         }
         return true
@@ -194,11 +209,12 @@ object CrashReport {
 
     private fun file(context: Context): File = File(dir(context), FILE)
 
-    /** Чистое состояние для тестов: объект один на JVM. */
+    /** Чистое состояние для тестов: объект один на JVM. Завершение процесса в тестах ничего не делает. */
     internal fun resetForTests() {
         startupFailure = false
-        scheduled = false
+        scheduled = null
         windows.started = 0
+        exit = {}
     }
 }
 

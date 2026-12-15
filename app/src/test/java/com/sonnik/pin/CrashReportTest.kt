@@ -146,6 +146,8 @@ class CrashReportTest {
         val window = Robolectric.buildActivity(Activity::class.java).setup().get()
         assertFalse("без неудачи запуска окно показывает приложение", CrashReport.showScreenInsteadOfApp(window))
 
+        var exited = false
+        CrashReport.exit = { exited = true }
         CrashReport.startupFailed(context, IllegalStateException("не удалось запустить"))
         assertTrue(CrashReport.needsScreen(context))
         val report = CrashReport.read(context)
@@ -158,6 +160,25 @@ class CrashReportTest {
         val screen = shadowOf(context).nextStartedActivity
         assertEquals(ComponentName(context, CrashActivity::class.java), screen.component)
         assertTrue("окно приложения закрывается — остаётся экран ошибки", window.isFinishing)
+        assertTrue("процесс с неудачным запуском завершается: «Открыть Pin заново» начнёт новый", exited)
+    }
+
+    @Test
+    fun `запуск без окна — процесс завершается, с окном — живёт и показывает экран ошибки`() {
+        var exited = false
+        CrashReport.exit = { exited = true }
+        CrashReport.startupFailed(context, IllegalStateException("без окна"))
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        assertTrue("процесс запущен приёмником или будильником: окна не будет — завершиться, как прежде", exited)
+
+        CrashReport.resetForTests()
+        exited = false
+        CrashReport.exit = { exited = true }
+        CrashReport.install(context, Thread.UncaughtExceptionHandler { _, _ -> })
+        CrashReport.startupFailed(context, IllegalStateException("с окном"))
+        Robolectric.buildActivity(Activity::class.java).setup()
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        assertFalse("окно открылось — процесс живёт, экран ошибки покажет окно", exited)
     }
 
     @Test
