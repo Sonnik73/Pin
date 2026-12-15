@@ -1,10 +1,12 @@
 package com.sonnik.pin
 
+import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
 import java.io.File
@@ -24,6 +26,13 @@ import kotlin.system.exitProcess
  * в любом потоке процесса записывается в файл, а поверх открывается [CrashActivity] с текстом отчёта, кнопками
  * «Скопировать» и «Отправить». Затем процесс завершается как прежде — прежним обработчиком системы.
  *
+ * Падение при запуске показывается и вопреки запрету Android 15 (процессу, у которого ещё нет окна, система не даёт
+ * открыть новое) — двумя обходами:
+ * - [PinApp.onCreate] не роняет процесс, а ловит неудачу запуска ([startupFailed]) — экран ошибки открывает первое окно
+ *   приложения ([needsScreen], [showScreenInsteadOfApp]);
+ * - падение до первого окна, которое показать не удалось, запоминается ([unshownLaunchCrash]) — отчёт покажет следующее
+ *   открытие приложения.
+ *
  * Экран живёт в своём процессе (суффикс [PROCESS_SUFFIX], манифест), и в нём [PinApp] ничего не инициализирует: иначе
  * падение при запуске повторилось бы и в этом процессе. Поэтому экран и отчёт не трогают ничего из приложения.
  * В отчёте — версия, система, устройство, поток и след стека с причинами; данных задач в нём нет.
@@ -38,6 +47,15 @@ object CrashReport {
     /** В кэше: в облачную копию кэш не входит, а отчёт нужен, пока пользователь его не отправит. */
     private const val FILE = "last.txt"
 
+    /** Пометка рядом с отчётом: падение было до первого окна, и отчёт ещё не показывали. */
+    private const val UNSHOWN = "unshown"
+
+    /** Пометка живёт неделю: давнее падение не встречает пользователя экраном ошибки. */
+    private const val UNSHOWN_MAX_MS = 7 * 24 * 60 * 60 * 1000L
+
+    /** Окно приложения только что открылось: запуск нового окна из него система ещё мгновение блокирует. */
+    private const val SCREEN_DELAY_MS = 1000L
+
     fun isDiagnosticProcess(processName: String?, packageName: String): Boolean = processName == packageName + PROCESS_SUFFIX
 
     /** Этот процесс создан ради экрана ошибки? */
@@ -47,11 +65,30 @@ object CrashReport {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             Application.getProcessName()
         } else {
-            // До Android 9 имени своего процесса напрямую не спросить — по своему pid в списка процессов приложения.
+            // До Android 9 имени своего процесса напрямую не спросить — по своему pid в списке процессов приложения.
             val pid = Process.myPid()
             (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.runningAppProcesses?.firstOrNull { it.pid == pid }?.processName
         }
     }.getOrNull()
+
+    /** Запуск приложения в этом процессе не удался ([startupFailed]): окно приложения показывает экран ошибки. */
+    @Volatile private var startupFailure = false
+
+    /** Открытые окна приложения: ноль — падение при запуске, до первого окна. */
+    private val windows = object : Application.ActivityLifecycleCallbacks {
+        @Volatile var started = 0
+
+        override fun onActivityStarted(activity: Activity) { started++ }
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityResumed(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivityStopped(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
+    }
+
+    /** Экран ошибки из окна приложения уже назначен (одно окно — один показ). */
+    private var scheduled = false
 
     /**
      * Ставит обработчик падений, если он ещё не стоит ([CrashGuard] — при создании процесса, [PinApp] — на случай,
@@ -62,6 +99,51 @@ object CrashReport {
         val current = Thread.getDefaultUncaughtExceptionHandler()
         if (previous == null && current is CrashHandler) return
         Thread.setDefaultUncaughtExceptionHandler(CrashHandler(context.applicationContext, previous ?: current))
+        (context.applicationContext as? Application)?.registerActivityLifecycleCallbacks(windows)
+    }
+
+    /**
+     * [PinApp.onCreate] не смог запустить приложение. Отчёт записывается здесь же, а экран ошибки открывает первое окно
+     * приложения ([needsScreen], [showScreenInsteadOfApp]): из процесса, у которого ещё нет окна, Android 15 окно
+     * открыть не даёт.
+     */
+    fun startupFailed(context: Context, error: Throwable) {
+        startupFailure = true
+        runCatching { write(context, Thread.currentThread(), error) }
+    }
+
+    /**
+     * Окну приложения ([MainActivity]) нужно показать экран ошибки, а не приложение: запуск в этом процессе не удался
+     * или прошлое падение было до первого окна, и его отчёт ещё не показывали ([unshownLaunchCrash]).
+     */
+    fun needsScreen(context: Context): Boolean = startupFailure || unshownLaunchCrash(context)
+
+    /**
+     * Падение при запуске в прошлом процессе, отчёт о котором не показали (система не дала открыть экран). Пометку
+     * снимает экран ошибки, когда показывает отчёт ([markShown]).
+     */
+    fun unshownLaunchCrash(context: Context): Boolean {
+        val mark = File(dir(context), UNSHOWN)
+        return mark.isFile && System.currentTimeMillis() - mark.lastModified() < UNSHOWN_MAX_MS
+    }
+
+    fun markShown(context: Context) { File(dir(context), UNSHOWN).delete() }
+
+    /**
+     * Вместо приложения открыть экран ошибки — когда окно уже показано: из только что открытого окна запуск нового
+     * Android 15 блокирует ещё мгновение, поэтому экран открывается с задержкой. Возвращает, назначен ли экран;
+     * повторные вызовы (следующие onResume) ничего не делают.
+     */
+    fun showScreenInsteadOfApp(activity: Activity): Boolean {
+        if (!needsScreen(activity)) return false
+        if (!scheduled) {
+            scheduled = true
+            activity.window.decorView.postDelayed({
+                runCatching { activity.startActivity(Intent(activity, CrashActivity::class.java)) }
+                activity.finish()
+            }, SCREEN_DELAY_MS)
+        }
+        return true
     }
 
     /** Отчёт последнего падения или `null`, если приложения не падало (файл не читается — тоже `null`). */
@@ -81,6 +163,9 @@ object CrashReport {
             part.copyTo(target, overwrite = true)
             part.delete()
         }
+        // До первого окна: экран из этого процесса система может не открыть — отчёт покажет следующее открытие приложения.
+        val mark = File(target.parentFile, UNSHOWN)
+        if (windows.started == 0) mark.writeText("") else mark.delete()
         return report
     }
 
@@ -92,9 +177,10 @@ object CrashReport {
         append("Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append("), build ")
             .append(Build.DISPLAY).append('\n')
         append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n')
-        // Сколько процесс прожил: секунды — падение при запуске.
+        // Сколько процесс прожил (секунды — падение при запуске) и было ли открыто окно приложения.
         append("process ").append(processName(context) ?: context.packageName).append(", thread \"").append(thread.name)
-            .append("\", age ").append((SystemClock.uptimeMillis() - Process.getStartUptimeMillis()) / 1000).append(" s\n")
+            .append("\", age ").append((SystemClock.uptimeMillis() - Process.getStartUptimeMillis()) / 1000)
+            .append(" s, window ").append(if (windows.started == 0) "none" else "open").append('\n')
         append("locale ").append(Locale.getDefault().toLanguageTag()).append('\n')
         append(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss 'UTC'").withZone(ZoneOffset.UTC).format(Instant.now()))
             .append("\n\n")
@@ -104,7 +190,16 @@ object CrashReport {
         append(trace.toString().replace("\r\n", "\n"))
     }
 
-    private fun file(context: Context): File = File(context.cacheDir, "crash/$FILE")
+    private fun dir(context: Context): File = File(context.cacheDir, "crash")
+
+    private fun file(context: Context): File = File(dir(context), FILE)
+
+    /** Чистое состояние для тестов: объект один на JVM. */
+    internal fun resetForTests() {
+        startupFailure = false
+        scheduled = false
+        windows.started = 0
+    }
 }
 
 /**

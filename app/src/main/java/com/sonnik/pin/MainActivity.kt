@@ -28,6 +28,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         // Заставка с булавкой — до первого кадра приложения.
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        // Запуск не удался или прошлое падение было до первого окна, и его отчёт не показали: интерфейс на
+        // полуинициализированном приложении не собираем — экран ошибки откроет onResume.
+        if (CrashReport.needsScreen(this)) return
         // Виджет или уведомление открыли приложение, а его окно уже запущено — с рабочего стола другим алиасом значка
         // (палитру сменили после запуска). Для системы это другой компонент, и поверх прежнего окна встаёт второе;
         // от него избавляемся: остаётся прежнее окно со всем его состоянием.
@@ -82,6 +85,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (CrashReport.showScreenInsteadOfApp(this)) return
         // Пока приложение было в фоне, могла пройти граница дня.
         viewModel.refresh()
         // Хранение файлом: подтянуть правки с другого телефона.
@@ -94,7 +98,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         super.onStop()
         // Окно ушло с экрана — запереть, если включена блокировка. Пересоздание окна (поворот, смена темы или шрифта)
         // окно с экрана не убирает: запирать нечего, иначе каждое пересоздание спрашивало бы подтверждение.
-        if (!isChangingConfigurations) (application as PinApp).appLock.lock()
+        // Окно, которое сменил экран ошибки, тоже не запирает: приложение так и не открылось.
+        if (!isChangingConfigurations && !CrashReport.needsScreen(this)) (application as PinApp).appLock.lock()
     }
 }
 

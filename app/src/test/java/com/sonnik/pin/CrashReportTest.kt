@@ -1,5 +1,6 @@
 package com.sonnik.pin
 
+import android.app.Activity
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
@@ -9,11 +10,13 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ContentProviderController
@@ -23,8 +26,9 @@ import java.io.File
 /**
  * Отчёт о падении: непойманное исключение записывается в файл, поверх открывается экран ошибки, затем процесс
  * завершается прежним обработчиком — как прежде. Отчёт должен быть и тогда, когда приложение падает при запуске
- * (1.17 и 1.18 не открывались ни на одном телефоне, а узнать причину на телефоне было нельзя).
- * Само открытие экрана из падающего процесса в отдельном процессе проверяется на эмуляторе (ветка `smoke-*`).
+ * (1.17 и 1.18 не открывались ни на одном телефоне, а узнать причину на телефоне было нельзя): неудачу запуска
+ * ловит PinApp, и экран ошибки открывает окно приложения; падение до окна, которое показать не удалось,
+ * встречает следующее открытие. Само открытие экрана на настоящей системе проверяет workflow crash-screen.yml.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -34,12 +38,14 @@ class CrashReportTest {
 
     @Before
     fun keep() {
+        CrashReport.resetForTests()
         saved = Thread.getDefaultUncaughtExceptionHandler()
     }
 
     @After
     fun restore() {
         Thread.setDefaultUncaughtExceptionHandler(saved)
+        CrashReport.resetForTests()
     }
 
     private fun manifest(): String {
@@ -56,7 +62,7 @@ class CrashReportTest {
         assertTrue(report, Regex("""Pin \S+ \(\d+\)""").matches(lines[0]))
         assertEquals("Android 14 (API 34), build ${android.os.Build.DISPLAY}", lines[1])
         assertEquals("${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}", lines[2])
-        assertTrue(report, Regex("""process com\.sonnik\.pin, thread "${Regex.escape(thread.name)}", age \d+ s""").matches(lines[3]))
+        assertTrue(report, Regex("""process com\.sonnik\.pin, thread "${Regex.escape(thread.name)}", age \d+ s, window none""").matches(lines[3]))
         assertTrue(report, Regex("""locale [a-z]{2}(-[A-Z]{2})?""").matches(lines[4]))
         assertTrue(report, Regex("""\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC""").matches(lines[5]))
         assertEquals("", lines[6])
@@ -129,5 +135,71 @@ class CrashReportTest {
         Thread.setDefaultUncaughtExceptionHandler(null)
         ContentProviderController.of(CrashGuard()).create(context.packageName)
         assertTrue(Thread.getDefaultUncaughtExceptionHandler() is CrashHandler)
+    }
+
+    // Android 15 не даёт процессу без окна открыть новое: упавшее при запуске приложение показывало бы только
+    // «Приложение остановлено». Поэтому неудачу запуска ловит PinApp, а экран ошибки открывает окно приложения.
+
+    @Test
+    fun `неудача запуска — отчёт записан, окно приложения открывает экран ошибки и закрывается`() {
+        assertFalse(CrashReport.needsScreen(context))
+        val window = Robolectric.buildActivity(Activity::class.java).setup().get()
+        assertFalse("без неудачи запуска окно показывает приложение", CrashReport.showScreenInsteadOfApp(window))
+
+        CrashReport.startupFailed(context, IllegalStateException("не удалось запустить"))
+        assertTrue(CrashReport.needsScreen(context))
+        val report = CrashReport.read(context)
+        assertTrue(report, report!!.contains("java.lang.IllegalStateException: не удалось запустить\n"))
+        assertTrue(report, report.contains("window none"))
+
+        assertTrue(CrashReport.showScreenInsteadOfApp(window))
+        assertNull("экран открывается не сразу: окно только что открылось", shadowOf(context as Application).nextStartedActivity)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        val screen = shadowOf(context).nextStartedActivity
+        assertEquals(ComponentName(context, CrashActivity::class.java), screen.component)
+        assertTrue("окно приложения закрывается — остаётся экран ошибки", window.isFinishing)
+    }
+
+    @Test
+    fun `экран ошибки из окна назначается один раз`() {
+        CrashReport.startupFailed(context, IllegalStateException("не удалось запустить"))
+        val window = Robolectric.buildActivity(Activity::class.java).setup().get()
+        assertTrue(CrashReport.showScreenInsteadOfApp(window))
+        assertTrue(CrashReport.showScreenInsteadOfApp(window))
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        shadowOf(context as Application).nextStartedActivity
+        assertNull("второго экрана нет", shadowOf(context).nextStartedActivity)
+    }
+
+    @Test
+    fun `падение до окна помечается — следующее открытие покажет отчёт, экран ошибки пометку снимает`() {
+        CrashReport.install(context, Thread.UncaughtExceptionHandler { _, _ -> })
+        assertFalse(CrashReport.unshownLaunchCrash(context))
+        val report = CrashReport.write(context, Thread.currentThread(), RuntimeException("до окна"))
+        assertTrue(CrashReport.unshownLaunchCrash(context))
+        assertTrue(CrashReport.needsScreen(context))
+        assertEquals(report, CrashReport.read(context))
+
+        CrashReport.markShown(context)
+        assertFalse(CrashReport.unshownLaunchCrash(context))
+        assertFalse(CrashReport.needsScreen(context))
+    }
+
+    @Test
+    fun `падение при открытом окне следующее открытие не встречает`() {
+        CrashReport.install(context, Thread.UncaughtExceptionHandler { _, _ -> })
+        Robolectric.buildActivity(Activity::class.java).setup()
+        val report = CrashReport.write(context, Thread.currentThread(), RuntimeException("на открытом окне"))
+        assertFalse(CrashReport.unshownLaunchCrash(context))
+        assertTrue(report, report.contains("window open"))
+    }
+
+    @Test
+    fun `давнее падение до окна следующее открытие не встречает`() {
+        CrashReport.install(context, Thread.UncaughtExceptionHandler { _, _ -> })
+        CrashReport.write(context, Thread.currentThread(), RuntimeException("старое"))
+        val mark = File(File(context.cacheDir, "crash"), "unshown")
+        assertTrue(mark.setLastModified(System.currentTimeMillis() - 8 * 24 * 60 * 60 * 1000L))
+        assertFalse(CrashReport.unshownLaunchCrash(context))
     }
 }

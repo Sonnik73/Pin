@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,8 +32,14 @@ class CrashActivityTest {
 
     @Before
     fun report() {
+        CrashReport.resetForTests()
         File(context.cacheDir, "crash").deleteRecursively()
         CrashReport.write(context, Thread.currentThread(), RuntimeException("ошибка из теста"))
+    }
+
+    @After
+    fun clean() {
+        CrashReport.resetForTests()
     }
 
     private fun open(): Screen = Screen(Robolectric.buildActivity(CrashActivity::class.java).setup())
@@ -49,6 +56,16 @@ class CrashActivityTest {
         assertEquals(CrashReport.read(context), screen.shown)
         assertTrue(screen.shown.contains("java.lang.RuntimeException: ошибка из теста"))
         assertEquals(context.getString(R.string.crash_title), screen.activity.title.toString())
+    }
+
+    @Test
+    fun `показанный отчёт больше не встречает следующее открытие приложения`() {
+        File(context.cacheDir, "crash").deleteRecursively()
+        CrashReport.install(context, Thread.UncaughtExceptionHandler { _, _ -> })
+        CrashReport.write(context, Thread.currentThread(), RuntimeException("до окна"))
+        assertTrue(CrashReport.unshownLaunchCrash(context))
+        open()
+        assertFalse(CrashReport.unshownLaunchCrash(context))
     }
 
     @Test

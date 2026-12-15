@@ -40,6 +40,8 @@ class CrashActivity : Activity() {
     private fun show(text: String?) {
         report = text ?: getString(R.string.crash_no_report)
         reportView.text = report
+        // Отчёт показан: следующее открытие приложения больше не встречает этим падением.
+        CrashReport.markShown(this)
     }
 
     private fun copy() {
