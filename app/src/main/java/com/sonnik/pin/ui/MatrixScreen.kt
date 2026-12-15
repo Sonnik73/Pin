@@ -6,18 +6,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,6 +30,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryList
@@ -54,6 +55,9 @@ import com.sonnik.pin.engine.tr
 
 /** Открытые задачи и планы — то, что раскладывается по матрице; правило общее с Windows ([matrixItems]) и со списком квадранта. */
 fun PinUi.matrixItems(): List<MatrixItem> = matrixItems(entries.values, today)
+
+/** Сколько строк поля показывают на самой матрице; остальные — за ссылкой «Ещё N →» в списке поля. */
+private const val QUADRANT_ROWS = 4
 
 /** Матрица Эйзенхауэра: срочно — сегодня, завтра и перенесённое; важно — высокий приоритет. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -79,41 +83,45 @@ fun MatrixScreen(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                tr("Срочно — на сегодня, завтра и перенесённое. Важно — ★ (высокий приоритет). Звёздочка переносит задачу между полями, заголовок поля открывает его задачи списком."),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-            listOf(Quadrant.DO to Quadrant.SCHEDULE, Quadrant.QUICK to Quadrant.LATER).forEach { (left, right) ->
-                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuadrantCard(left, board.getValue(left), ui, onOpen, onToggle, onImportant, Modifier.weight(1f))
-                    QuadrantCard(right, board.getValue(right), ui, onOpen, onToggle, onImportant, Modifier.weight(1f))
+            // Поля — секциями во всю ширину, друг под другом, по порядку важности, каждое высотой по своему содержимому.
+            // Сетка 2×2 делила экран пополам: в половине ширины названия рвались и обрезались, а пустое «Сделать сейчас»
+            // занимало четверть экрана.
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item(key = "intro") {
+                    Text(
+                        tr("Срочно — на сегодня, завтра и перенесённое. Важно — ★ (высокий приоритет)."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+                listOf(Quadrant.DO, Quadrant.SCHEDULE, Quadrant.QUICK, Quadrant.LATER).forEach { q ->
+                    item(key = q.name) { QuadrantCard(q, board.getValue(q), ui, onOpen, onToggle, onImportant) }
                 }
             }
-        }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
 
+/** Оттенок поля. Свои, а не роли палитры: в некоторых темах primary и error почти совпадают. */
 @Composable
-private fun quadrantColors(q: Quadrant): Pair<Color, Color> {
-    // Свои оттенки, а не роли палитры: в некоторых темах primary и error почти совпадают.
-    val tint = when (q) {
+private fun quadrantTint(q: Quadrant): Color =
+    when (q) {
         Quadrant.DO -> com.sonnik.pin.engine.ListColor.RED
         Quadrant.SCHEDULE -> com.sonnik.pin.engine.ListColor.BLUE
         Quadrant.QUICK -> com.sonnik.pin.engine.ListColor.AMBER
         Quadrant.LATER -> com.sonnik.pin.engine.ListColor.GRAY
     }.color()
-    val surface = MaterialTheme.colorScheme.surface
-    return tint.copy(alpha = 0.18f).compositeOver(surface) to MaterialTheme.colorScheme.onSurface
-}
 
+/**
+ * Поле матрицы: заголовок со счётом — вход в список его задач строками «Сегодня» ([ListStack]); счётчик в нём тот же, что и в
+ * списке, их считает одно правило. Под ним — строки, не больше [QUADRANT_ROWS]; остальные — ссылкой под ними.
+ */
 @Composable
 private fun QuadrantCard(
     q: Quadrant,
@@ -122,84 +130,105 @@ private fun QuadrantCard(
     onOpen: (String) -> Unit,
     onToggle: (String, Boolean) -> Unit,
     onImportant: (String, Boolean) -> Unit,
-    modifier: Modifier,
 ) {
-    val (bg, fg) = quadrantColors(q)
-    Surface(color = bg, contentColor = fg, shape = RoundedCornerShape(16.dp), modifier = modifier.fillMaxSize()) {
-        Column(Modifier.padding(top = 10.dp)) {
-            // Заголовок поля — вход в список его задач строками «Сегодня» ([ListStack]): счётчик в нём тот же, что и в списке,
-            // их считает одно правило. Число — отдельно справа, чтобы при переносе заголовка не уезжало на свою строку.
-            val openList = LocalEntryLists.current
+    val tint = quadrantTint(q)
+    val surface = MaterialTheme.colorScheme.surface
+    val openList = LocalEntryLists.current
+    /** Заголовок поля и ссылка «Ещё» открывают один и тот же список. */
+    fun open() = openList(EntryList(EntryList.Kind.QUADRANT, q.name).code())
+    Surface(color = tint.copy(alpha = 0.18f).compositeOver(surface), contentColor = MaterialTheme.colorScheme.onSurface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(top = 10.dp, bottom = 4.dp)) {
             Row(
-                Modifier.fillMaxWidth().clickable(onClickLabel = tr("Открыть списком")) { openList(EntryList(EntryList.Kind.QUADRANT, q.name).code()) }.padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.Top,
+                Modifier.fillMaxWidth().clickable(onClickLabel = tr("Открыть списком")) { open() }.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(q.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("${items.count { !it.done }}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 6.dp))
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp, top = 1.dp))
+                Text(q.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("${items.count { !it.done }}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp))
             }
             Text(q.hint, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 12.dp))
             if (items.isEmpty()) {
                 Text(
                     if (q == Quadrant.DO) tr("Пусто — хорошо.") else "—",
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 6.dp),
                 )
             }
-            LazyColumn(Modifier.fillMaxSize()) {
-                items(items, key = { it.id }) { item ->
-                    val entry = ui.entries[item.id] ?: return@items
-                    // Отметка ставится сразу, а галочка на это мгновение закрашивается; пока запись не ответила (строка не
-                    // сменилась), второе нажатие не отправляется: двойное иначе закрывало два повтора периодической задачи.
-                    var completing by remember(item.id, item) { mutableStateOf(false) }
-                    LaunchedEffect(completing) {
-                        // Правило отказало, и данные не изменились: галочка снимается сама.
-                        if (completing) {
-                            delay(REJECT_RESET_MS)
-                            completing = false
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().clickable { onOpen(item.id) }, verticalAlignment = Alignment.CenterVertically) {
-                        if (item.type == EntryType.PLAN) {
-                            Text("💡", modifier = Modifier.padding(horizontal = 12.dp))
-                        } else {
-                            Checkbox(
-                                checked = item.done || completing,
-                                onCheckedChange = { checked ->
-                                    when {
-                                        completing -> Unit
-                                        checked && !item.done -> {
-                                            completing = true
-                                            onToggle(item.id, true)
-                                        }
-                                        else -> onToggle(item.id, checked)
-                                    }
-                                },
-                                modifier = Modifier.size(40.dp),
-                            )
-                        }
-                        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                            Text(
-                                entry.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                textDecoration = if (item.done || completing) TextDecoration.LineThrough else null,
-                            )
-                            val meta = listOfNotNull(
-                                item.day?.let { RuText.relativeDay(it, ui.today) },
-                                item.timeMinutes?.let { RuText.time(it) },
-                                entry.listId?.let { ui.listsById[it]?.name },
-                            )
-                            if (meta.isNotEmpty()) {
-                                Text(meta.joinToString(" · "), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        ImportanceStar(q.important, { onImportant(item.id, it) })
-                    }
-                }
+            items.take(QUADRANT_ROWS).forEach { item ->
+                key(item.id) { QuadrantRow(item, ui, q.important, tint, onOpen, onToggle, onImportant) }
+            }
+            val rest = items.size - QUADRANT_ROWS
+            if (rest > 0) {
+                Text(
+                    tr("Ещё {0} →", rest),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clickable(onClickLabel = tr("Открыть списком")) { open() }.padding(horizontal = 12.dp, vertical = 10.dp),
+                )
             }
         }
+    }
+}
+
+/**
+ * Строка поля: круглая галочка — как на «Сегодня», кольцо — цветом поля; у плана вместо галочки 💡 (план не отмечают);
+ * в конце — звёздочка важности. Отметка ставится сразу, а галочка на это мгновение закрашивается; пока запись не ответила
+ * (строка не сменилась), второе нажатие не отправляется: двойное иначе закрывало два повтора периодической задачи.
+ */
+@Composable
+private fun QuadrantRow(
+    item: MatrixItem,
+    ui: PinUi,
+    important: Boolean,
+    ring: Color,
+    onOpen: (String) -> Unit,
+    onToggle: (String, Boolean) -> Unit,
+    onImportant: (String, Boolean) -> Unit,
+) {
+    val entry = ui.entries[item.id] ?: return
+    var completing by remember(item.id, item) { mutableStateOf(false) }
+    LaunchedEffect(completing) {
+        // Правило отказало, и данные не изменились: галочка снимается сама.
+        if (completing) {
+            delay(REJECT_RESET_MS)
+            completing = false
+        }
+    }
+    Row(Modifier.fillMaxWidth().clickable { onOpen(item.id) }, verticalAlignment = Alignment.CenterVertically) {
+        if (item.type == EntryType.PLAN) {
+            // Место галочки пустое: название стоит там же, где у остальных строк.
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Text("💡") }
+        } else {
+            RoundCheck(item.done || completing, { checked ->
+                when {
+                    completing -> Unit
+                    checked && !item.done -> {
+                        completing = true
+                        onToggle(item.id, true)
+                    }
+                    else -> onToggle(item.id, checked)
+                }
+            }, ring)
+        }
+        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+            Text(
+                entry.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (item.done || completing) null else FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textDecoration = if (item.done || completing) TextDecoration.LineThrough else null,
+            )
+            val meta = listOfNotNull(
+                item.day?.let { RuText.relativeDay(it, ui.today) },
+                item.timeMinutes?.let { RuText.time(it) },
+                entry.listId?.let { ui.listsById[it]?.name },
+            )
+            if (meta.isNotEmpty()) {
+                Text(meta.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        ImportanceStar(important, { onImportant(item.id, it) })
     }
 }
 

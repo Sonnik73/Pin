@@ -72,8 +72,8 @@ internal object EnPhone2 {
 
         // Матрица (MatrixScreen.kt).
         "Матрица" to "Matrix",
-        "Срочно — на сегодня, завтра и перенесённое. Важно — ★ (высокий приоритет). Звёздочка переносит задачу между полями, заголовок поля открывает его задачи списком." to
-            "Urgent — due today, tomorrow or overdue. Important — ★ (high priority). The star moves a task between quadrants; a quadrant's heading opens its tasks as a list.",
+        "Срочно — на сегодня, завтра и перенесённое. Важно — ★ (высокий приоритет)." to "Urgent — due today, tomorrow or overdue. Important — ★ (high priority).",
+        "Ещё {0} →" to "{0} more →",
         "Открыть списком" to "Open as list",
         "Сделать не важной" to "Mark as not important",
         "Сделать важной" to "Mark as important",
