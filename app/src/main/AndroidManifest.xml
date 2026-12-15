@@ -54,6 +54,12 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Pin">
+        <!-- Обработчик падений — раньше всех (CrashGuard): провайдеры создаются до PinApp.onCreate.
+             Должен стоять в манифесте первым — проверяет CrashReportTest. -->
+        <provider
+            android:name=".CrashGuard"
+            android:authorities="com.sonnik.pin.crashguard"
+            android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -72,6 +78,18 @@
                 <data android:mimeType="application/x-zip-compressed" />
             </intent-filter>
         </activity>
+
+        <!-- Экран ошибки после падения (CrashReport, CrashHandler). Его открывает падающий процесс, поэтому экран живёт
+             в своём процессе: PinApp в нём ничего не инициализирует — иначе падение при запуске повторилось бы и здесь.
+             Своё задание и singleTask: окно одно на все падения, новое приходит в открытое. Другим приложениям недоступен. -->
+        <activity
+            android:name=".CrashActivity"
+            android:exported="false"
+            android:label="@string/crash_title"
+            android:launchMode="singleTask"
+            android:process=":crash"
+            android:taskAffinity="com.sonnik.pin.crash"
+            android:theme="@style/Theme.Pin.Crash" />
 
         <!-- Значок на рабочем столе меняется вместе с темой: свой алиас на каждую палитру,
              включён ровно один (переключает LauncherIcon при смене темы). Имена алиасов

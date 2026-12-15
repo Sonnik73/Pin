@@ -8,4 +8,17 @@
     <string name="share_label">Task in Pin</string>
     <string name="people_import_label">People in Pin</string>
     <string name="calendar_widget_description">Month calendar: tasks, repeats, birthdays and holidays</string>
+
+    <!-- Error screen after a crash (CrashActivity): it runs in a separate process where the app is not initialised. -->
+    <string name="crash_title">Pin stopped with an error</string>
+    <string name="crash_explanation">The app closed because of an unexpected error. Send the report to the developer — it shows the cause. The report contains only the version, device details and the error text; no task data.</string>
+    <string name="crash_report_label">Report</string>
+    <string name="crash_copy">Copy</string>
+    <string name="crash_copied">Report copied</string>
+    <string name="crash_send">Send</string>
+    <string name="crash_send_title">Send the report with</string>
+    <string name="crash_send_subject">Pin error report</string>
+    <string name="crash_restart">Open Pin again</string>
+    <string name="crash_close">Close</string>
+    <string name="crash_no_report">There is no crash report: this screen was opened without a crash.</string>
 </resources>

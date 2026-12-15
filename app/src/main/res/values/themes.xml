@@ -19,4 +19,18 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:backgroundDimEnabled">true</item>
     </style>
+
+    <!-- Экран ошибки после падения (CrashActivity): системные виджеты без Compose — палитра приложения здесь ни при чём,
+         процесс экрана не читает настройки. Акцент — как у значка и виджета. Ночью наследуется тёмная Theme.Pin. -->
+    <style name="Theme.Pin.Crash">
+        <item name="android:colorPrimary">@color/widget_accent</item>
+        <item name="android:colorPrimaryDark">@color/widget_accent</item>
+        <item name="android:colorAccent">@color/widget_accent</item>
+        <item name="android:statusBarColor">@color/pin_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="CrashButton.Accent" parent="android:Widget.Material.Button.Colored">
+        <item name="android:textColor">@color/crash_on_accent</item>
+    </style>
 </resources>

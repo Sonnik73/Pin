@@ -74,6 +74,13 @@ class PinApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Этот процесс создан ради экрана ошибки (CrashActivity в «:crash»): приложение в нём не запускается —
+        // иначе падение при запуске повторилось бы и здесь, и экран не открылся бы.
+        if (CrashReport.inDiagnosticProcess(this)) return
+        // Первым в процессе падения ловит CrashGuard (провайдер, он создаётся раньше приложения); здесь — на случай,
+        // если он не создался. Ставится один раз: непойманное исключение где угодно в процессе запишется в отчёт
+        // и откроет экран ошибки с кнопками «Скопировать» и «Отправить» (CrashReport).
+        CrashReport.install(this)
         // Язык — самым первым: уведомления, виджеты и сообщения правил правок пишутся уже на нём.
         themeSettings.applyLanguage()
         Notifier.createChannels(this)

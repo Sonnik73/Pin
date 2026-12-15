@@ -10,4 +10,8 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:backgroundDimEnabled">true</item>
     </style>
+
+    <style name="Theme.Pin.Crash">
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
 </resources>

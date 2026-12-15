@@ -9,4 +9,8 @@
     <color name="widget_task">#FF8A80</color>
     <color name="widget_today">#B8453C</color>
     <color name="widget_holiday">#FF8A80</color>
+
+    <!-- Экран ошибки после падения (см. values/colors.xml). -->
+    <color name="crash_box">#14FFFFFF</color>
+    <color name="crash_on_accent">#16181C</color>
 </resources>

@@ -8,4 +8,18 @@
     <string name="share_label">Задача в Pin</string>
     <string name="people_import_label">Люди в Pin</string>
     <string name="calendar_widget_description">Календарь месяца: задачи, повторы, дни рождения и праздники</string>
+
+    <!-- Экран ошибки после падения (CrashActivity). Он живёт в отдельном процессе, где приложение не инициализировано,
+         поэтому берёт системные строки по языку телефона, а не из Strings. -->
+    <string name="crash_title">Pin остановился с ошибкой</string>
+    <string name="crash_explanation">Приложение закрылось из-за непредвиденной ошибки. Пришлите отчёт разработчику — по нему найдётся причина. В отчёте только версия, сведения о телефоне и текст ошибки; данных задач в нём нет.</string>
+    <string name="crash_report_label">Отчёт</string>
+    <string name="crash_copy">Скопировать</string>
+    <string name="crash_copied">Отчёт скопирован</string>
+    <string name="crash_send">Отправить</string>
+    <string name="crash_send_title">Куда отправить отчёт</string>
+    <string name="crash_send_subject">Отчёт об ошибке Pin</string>
+    <string name="crash_restart">Открыть Pin заново</string>
+    <string name="crash_close">Закрыть</string>
+    <string name="crash_no_report">Отчёта о падении нет: экран открыт без падения.</string>
 </resources>
