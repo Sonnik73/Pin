@@ -93,6 +93,9 @@ earn bonuses in Крепость.
 - Sync as you prefer: a single `Pin.zip` through Google Drive, a shared folder in the local network, or Google Drive
   as a folder of `.md` files.
 - Export and import everything as a zip at any time.
+- Coming from another planner: import from Todoist and TickTick (CSV) or from a calendar file (`.ics`). A preview shows
+  what will be transferred and what is skipped; importing the same file again creates no duplicates. Tasks and dates can be
+  exported to a calendar `.ics` file that opens in Google Calendar and Outlook.
 - A password for the shared file `Pin.zip` — one for all devices: a device with the password locks the file on every
   save, the locked archive opens in 7-Zip and WinRAR. On the phone — a lock on opening: a fingerprint, a face or the
   phone's PIN.
