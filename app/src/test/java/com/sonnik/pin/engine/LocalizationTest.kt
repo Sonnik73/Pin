@@ -136,7 +136,7 @@ class LocalizationTest {
     fun `каждая русская строка интерфейса переведена`() {
         val only = System.getenv("PIN_L10N_FILES")?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)
         val all = Source.ruLiterals().filter { (file, literal) ->
-            !literal.wrapped && !literal.pluralForm && !Allowed.isAllowed(file, literal.value)
+            !literal.wrapped && !literal.pluralForm && !literal.regex && !Allowed.isAllowed(file, literal.value)
         }
         val left = all.filter { (file, _) -> only == null || only.any { file.replace('\\', '/').contains(it) } }
         val byFile = left.groupBy({ it.first }, { it.second })
@@ -150,7 +150,26 @@ class LocalizationTest {
             }
         }
         println(report)
+        // PIN_L10N_ALLOW="engine/QuickAdd.kt" — непереведённые строки выбранных файлов готовыми элементами setOf(…):
+        // так то, что не надпись, переносят в [Allowed] без перепечатывания.
+        System.getenv("PIN_L10N_ALLOW")?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)?.let { parts ->
+            val ready = all.filter { (file, _) -> parts.any { file.replace('\\', '/').contains(it) } }.sortedWith(compareBy({ it.first }, { it.second.line }))
+            println("ALLOW ${ready.size}\n" + ready.joinToString("\n") { (_, l) -> "            \"" + kotlinQuoted(l.value) + "\"," })
+        }
         if (REQUIRE_FULL) assertTrue(report, left.isEmpty())
+    }
+
+    /** Строка как литерал Kotlin: экранированы обратная косая, кавычка, доллар и управляющие знаки. */
+    private fun kotlinQuoted(s: String): String = buildString {
+        for (c in s) when (c) {
+            '\\' -> append("\\\\")
+            '"' -> append("\\\"")
+            '$' -> append("\\$")
+            '\n' -> append("\\n")
+            '\r' -> append("\\r")
+            '\t' -> append("\\t")
+            else -> if (c.isISOControl()) append("\\u%04x".format(c.code)) else append(c)
+        }
     }
 
     @Test
@@ -196,8 +215,14 @@ private val CYRILLIC = '\u0400'..'\u04FF'
 private fun placeholders(template: String): Set<Int> =
     Regex("""\{(\d+)}""").findAll(template).map { it.groupValues[1].toInt() }.toSet()
 
-/** Одна строка в исходнике: значение, есть ли в ней подстановка «\$», обёрнута ли в `tr(`, форма ли она `RuText.plural`, и на какой она строке. */
-internal class RuLiteral(val value: String, val template: Boolean, val wrapped: Boolean, val line: Int, val pluralForm: Boolean = false)
+/**
+ * Одна строка в исходнике: значение, есть ли в ней подстановка «\$», обёрнута ли в `tr(`, форма ли она `RuText.plural`,
+ * образец ли регулярного выражения, и на какой она строке.
+ */
+internal class RuLiteral(
+    val value: String, val template: Boolean, val wrapped: Boolean, val line: Int,
+    val pluralForm: Boolean = false, val regex: Boolean = false,
+)
 
 /** Чтение Kotlin-исходников: строковые литералы без комментариев — так же, как их видит компилятор. */
 internal object KotlinLiterals {
@@ -336,6 +361,94 @@ internal object Allowed {
         "app/src/main/java/com/sonnik/pin/engine/Import.kt" to setOf(
             "кажд", "ежедневно", "дн,ден", "недел", "месяц", "год", "лет", "через", "назад", "последн", "будн", "выходн", "рабоч",
         ),
+        // Маркер, по которому ядро узнаёт день рождения в строке повода, собранной не этим файлом.
+        "app/src/main/java/com/sonnik/pin/engine/PhoneEvents.kt" to setOf(
+            "рождения",
+        ),
+        // Словарь распознавания русского ввода быстрого добавления: слова и начала слов, по которым узнают день и время.
+        "app/src/main/java/com/sonnik/pin/engine/QuickAdd.kt" to setOf(
+            "январ|янв",
+            "феврал|фев",
+            "март|мар",
+            "апрел|апр",
+            "ма[йя]",
+            "июн",
+            "июл",
+            "август|авг",
+            "сентябр|сен|сент",
+            "октябр|окт",
+            "ноябр|ноя|нояб",
+            "декабр|дек",
+            "понедельник|пн",
+            "вторник|вт",
+            "сред[ау]|ср",
+            "четверг|чт",
+            "пятниц[ау]|пт",
+            "суббот[ау]|сб",
+            "воскресенье|вс",
+            "(?:(?:на|к|ко|в|во|до)\\s+)?",
+            "|дн|день|недел|раз|сло|экземпляр|месяц|мес|год|человек|людей|штук|шт|литр|кг|км|см|мм|мин|страниц|стр|руб|процент|%",
+            "двадцать четыре",
+            "двадцать три",
+            "двадцать два",
+            "двадцать один",
+            "четырнадцать",
+            "одиннадцать",
+            "шестнадцать",
+            "семнадцать",
+            "восемнадцать",
+            "девятнадцать",
+            "пятнадцать",
+            "двенадцать",
+            "двадцать",
+            "четыре",
+            "восемь",
+            "девять",
+            "десять",
+            "пять",
+            "шесть",
+            "семь",
+            "три",
+            "два",
+            "один",
+            "\$L\${PREP}послезавтра\$R",
+            "\$L\${PREP}завтра\$R",
+            "\$L\${PREP}сегодня\$R",
+            "\${L}через\\s+(\\d{1,3})\\s+(дн[яей]|день|недел[юиь]|месяц[аев]*)\$R",
+            "\${L}через\\s+(неделю|месяц)\$R",
+            "\${L}в\\s+полдень\$R",
+            "\${L}в\\s+полночь\$R",
+            "\$L(?:в\\s+)?(\\d{1,2})\\s*(утра|дня|вечера|ночи)\$R",
+            "\${L}в\\s+(\$NUMWORDS)(?:\\s+(утра|дня|вечера|ночи))?\$R(?!\\s*(?:\$NOT_TIME))",
+            "\${L}в\\s+(\\d{1,2})(?::(\\d{2}))?\$R(?!\\s*(?:\$NOT_TIME))",
+            "\${L}(?:(?:в|во)\\s+)?(?:\$words)\$R",
+            "нед",
+            "мес",
+            "неделю",
+            "утра",
+            "дня",
+            "вечера",
+            "ночи",
+        ),
+        // Ключи таблицы английских форм: с ними сравнивают тройки из вызовов RuText.plural, пользователю не показывают.
+        "app/src/main/java/com/sonnik/pin/engine/RuText.kt" to setOf(
+            "день|дня|дней",
+            "задача|задачи|задач",
+            "запись|записи|записей",
+            "год|года|лет",
+            "месяц|месяца|месяцев",
+            "период|периода|периодов",
+            "событие|события|событий",
+            "пункт|пункта|пунктов",
+            "пункта|пунктов|пунктов",
+            "раз|раза|раз",
+            "минуту|минуты|минут",
+            "час|часа|часов",
+            "важная|важные|важных",
+            "перенесена|перенесены|перенесено",
+            "список|списка|списков",
+            "которую|которые|которые",
+        ),
         // Шаблон «, N лет» — запятая и число перед формой множественного числа: русского текста в нём нет.
         "app/src/main/java/com/sonnik/pin/ui/CalendarScreen.kt" to setOf(
             ", \$it \${RuText.plural(it, \"год\", \"года\", \"лет\")}",
@@ -355,7 +468,9 @@ internal object Source {
 
     private val beforeTr = Regex("""(?<!\w)tr\s*\(\s*$""")
     /** Аргумент-форма в `RuText.plural(n, "день", "дня", "дней")`: английские формы даёт таблица ядра, переводить литерал не нужно. */
-    private val beforePlural = Regex("""(?<!\w)RuText\s*\.\s*plural\s*\([^()]*,\s*$""")
+    private val beforePlural = Regex("""(?<!\w)(?:RuText\s*\.\s*)?plural\s*\([^()]*,\s*$""")
+    /** Образец регулярного выражения: по нему узнают слова, пользователю его не показывают. */
+    private val beforeRegex = Regex("""(?<!\w)Regex\s*\(\s*$""")
     private val cyrillic = Regex("""[\u0400-\u04FF]""")
 
     private val all: List<Pair<String, RuLiteral>> by lazy {
@@ -376,6 +491,7 @@ internal object Source {
                         wrapped = beforeTr.containsMatchIn(before),
                         line = text.substring(0, raw.start).count { it == '\n' },
                         pluralForm = beforePlural.containsMatchIn(beforeForm),
+                        regex = beforeRegex.containsMatchIn(before),
                     )
                 }
             }
