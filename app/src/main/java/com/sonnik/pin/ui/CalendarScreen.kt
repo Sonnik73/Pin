@@ -5,6 +5,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -68,8 +69,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import com.sonnik.pin.data.toMoment
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.EntryList
@@ -522,8 +521,7 @@ private fun PhoneEventRow(e: PhoneEvent, time: String, onClick: () -> Unit) {
     }
 }
 
-/** Подсказка под календарём: что значат значки. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Подсказка под календарём: что значат значки. Одной строкой: не влезшее («праздник», на узком экране — и «день рождения») уезжает за край и прокручивается — вторая строка подписей под сеткой была ради одного слова. */
 @Composable
 private fun CalendarLegend(phone: Boolean) {
     val colors = MaterialTheme.colorScheme
@@ -534,9 +532,9 @@ private fun CalendarLegend(phone: Boolean) {
             Text(" $label", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         }
     }
-    FlowRow(
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
     ) {
         dot(colors.primary, tr("задача"))
         dot(colors.tertiary, tr("повтор"))

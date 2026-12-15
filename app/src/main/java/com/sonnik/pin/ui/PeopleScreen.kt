@@ -99,7 +99,7 @@ class PeopleIndex(ui: PinUi) {
         (own[personId] ?: emptyList()).filter { it.entryType == EntryType.GIFT }.sortedBy { GiftStatus.parse(it.giftStatus).ordinal }
 }
 
-/** «5 марта, через 124 дня · исполнится 31». */
+/** «5 марта, через 124 дня» — ближайший день рождения; возраст к нему — отдельно ([birthdayAge]). */
 private fun birthdayLine(birthday: EntryEntity, today: Long): String {
     val rule = birthday.rule as? RepeatRule.Yearly ?: return ""
     val day = birthday.dueDay ?: return RuText.dayMonth(rule.day, rule.month)
@@ -109,9 +109,15 @@ private fun birthdayLine(birthday: EntryEntity, today: Long): String {
         1L -> tr("завтра")
         else -> tr("через {0} {1}", left, RuText.plural(left, "день", "дня", "дней"))
     }
-    val age = Occasions.ageOn(birthday.birthYear, day)?.let { tr(" · исполнится {0}", it) } ?: ""
     // Запятая между датой и словами — одна и та же в обоих языках; сами слова переведены выше.
-    return "${RuText.dayMonth(rule.day, rule.month)}, $whenText$age"
+    return "${RuText.dayMonth(rule.day, rule.month)}, $whenText"
+}
+
+/** «исполнится 31» — возраст на ближайший день рождения; null — год рождения не записан или день не назначен. */
+private fun birthdayAge(birthday: EntryEntity): String? {
+    val rule = birthday.rule as? RepeatRule.Yearly ?: return null
+    val day = birthday.dueDay ?: return null
+    return Occasions.ageOn(birthday.birthYear, day)?.let { tr("исполнится {0}", it) }
 }
 
 /**
@@ -246,15 +252,20 @@ fun PeopleScreen(
                     }
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
                         Text(person.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                        val lines = buildList {
-                            add(Relation.title(person.relation))
-                            birthday?.let { add("🎂 " + birthdayLine(it, ui.today)) }
-                            val ideas = gifts.count { GiftStatus.parse(it.giftStatus) == GiftStatus.IDEA }
-                            val bought = gifts.count { GiftStatus.parse(it.giftStatus) == GiftStatus.BOUGHT }
-                            if (ideas + bought > 0) add(tr("🎁 идей: {0}, куплено: {1}", ideas, bought))
-                            taskCounts[person.id]?.let { add(tr("👤 задач: {0}", it)) }
+                        // Кто это и когда день рождения — первой строкой; возраст, подарки и задачи — второй, и только когда они есть.
+                        // Одной строкой «жена · 🎂 10 ноября, через 6 дней · исполнится 29 · 🎁 …» рвалась где придётся.
+                        val first = listOfNotNull(Relation.title(person.relation), birthday?.let { "🎂 " + birthdayLine(it, ui.today) })
+                        val ideas = gifts.count { GiftStatus.parse(it.giftStatus) == GiftStatus.IDEA }
+                        val bought = gifts.count { GiftStatus.parse(it.giftStatus) == GiftStatus.BOUGHT }
+                        val second = listOfNotNull(
+                            birthday?.let { birthdayAge(it) },
+                            if (ideas + bought > 0) tr("🎁 идей: {0}, куплено: {1}", ideas, bought) else null,
+                            taskCounts[person.id]?.let { tr("👤 задач: {0}", it) },
+                        )
+                        Text(first.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (second.isNotEmpty()) {
+                            Text(second.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(lines.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 }

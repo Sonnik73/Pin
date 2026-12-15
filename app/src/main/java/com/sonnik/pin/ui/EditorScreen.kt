@@ -461,7 +461,10 @@ private fun AdvanceDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> 
     )
 }
 
-/** Напоминания задачи: строка на каждое, крестик убирает строку, «Добавить напоминание» — новую (до пяти). */
+/**
+ * Напоминания задачи: строка на каждое, крестик убирает строку, «Добавить напоминание» — новую (до пяти).
+ * Без времени задачи — только подсказка: не от чего считать, и нерабочие строки с крестиками были бы пустым местом.
+ */
 @Composable
 private fun RemindersSection(
     reminders: List<Int>,
@@ -479,22 +482,26 @@ private fun RemindersSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        reminders.forEachIndexed { i, minutes ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { onEdit(i) }, enabled = hasTime, modifier = Modifier.weight(1f)) {
-                    Text(
-                        "🔔 " + reminderLine(minutes),
-                        modifier = Modifier.fillMaxWidth(),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
-                IconButton(onClick = { onRemove(i) }) {
-                    Icon(Icons.Filled.Close, contentDescription = tr("Убрать напоминание"))
+        // Строки и кнопка — только когда время есть: прежде они стояли недоступными, и у новой задачи без времени
+        // раздел занимал четверть экрана серым.
+        if (hasTime) {
+            reminders.forEachIndexed { i, minutes ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { onEdit(i) }, modifier = Modifier.weight(1f)) {
+                        Text(
+                            "🔔 " + reminderLine(minutes),
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                    IconButton(onClick = { onRemove(i) }) {
+                        Icon(Icons.Filled.Close, contentDescription = tr("Убрать напоминание"))
+                    }
                 }
             }
-        }
-        if (reminders.size < Reminders.MAX_REMINDERS) {
-            TextButton(onClick = onAdd, enabled = hasTime) { Text(tr("+ Добавить напоминание")) }
+            if (reminders.size < Reminders.MAX_REMINDERS) {
+                TextButton(onClick = onAdd) { Text(tr("+ Добавить напоминание")) }
+            }
         }
     }
 }

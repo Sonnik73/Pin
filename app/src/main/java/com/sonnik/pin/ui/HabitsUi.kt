@@ -237,11 +237,7 @@ fun HabitScreen(
                 }
                 Text(tr("Год"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Heatmap(habit, ui.today)
-                Text(
-                    tr("Сегодняшний день отмечается кружком на «Сегодня». Прошлые дни недели — кружками ниже."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                // Пояснение «сегодняшний день — кружком, прошлые — кружками ниже» убрано: оно описывает то, что видно под ним.
                 LastWeek(habit, ui.today, onToggle)
             }
             Spacer(Modifier.height(24.dp))

@@ -156,7 +156,7 @@ internal object EnPhone2 {
         "сегодня!" to "today!",
         "завтра" to "tomorrow",
         "через {0} {1}" to "in {0} {1}",
-        " · исполнится {0}" to " · turning {0}",
+        "исполнится {0}" to "turning {0}",
         "Не похоже на дату" to "Doesn't look like a date",
         "Год рождения в будущем" to "The birth year is in the future",
         "Год — от {0} до {1}" to "The year is from {0} to {1}",
@@ -215,8 +215,6 @@ internal object EnPhone2 {
             "Arrives on the chosen days if the habit is not checked off yet. The notification has a “Done” button.",
         "Лучшая" to "Best",
         "30 дней" to "30 days",
-        "Сегодняшний день отмечается кружком на «Сегодня». Прошлые дни недели — кружками ниже." to
-            "Today is marked by a circle in Today. The past days of the week are circles below.",
         "Когда напомнить" to "When to remind",
         "Удалить привычку?" to "Delete the habit?",
         "Отметки останутся в журнале, но привычка пропадёт из списков." to "The check-offs will remain in the log, but the habit will disappear from the lists.",
