@@ -16,6 +16,7 @@ import com.sonnik.pin.ui.ThemeSettings
 import com.sonnik.pin.widget.TodayWidget
 import com.sonnik.pin.work.RolloverWorker
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
@@ -94,15 +95,17 @@ class PinApp : Application() {
         // Включили или выключили функцию (постоянное уведомление, привычки) — пересчитать уведомления.
         scope.launch { featureSettings.disabled.drop(1).collect { changes.trySend(Unit) } }
         // Сменили тему, палитру или язык — перекрасить виджеты и значок на рабочем столе, уведомления и названия их каналов —
-        // на новом языке.
-        scope.launch {
+        // на новом языке. Каналы — первыми: это быстро, а виджетам и значку нужна база.
+        // Подписка начинается сразу в onCreate, не дожидаясь фонового потока: иначе смена темы или языка, случившаяся
+        // в первые миллисекунды процесса, пропускалась бы как «начальное значение» (drop(1)).
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             kotlinx.coroutines.flow.combine(themeSettings.mode, themeSettings.palette, themeSettings.language) { m, p, _ -> m to p }
                 .drop(1)
                 .collect {
+                    runCatching { renameChannels() }
                     runCatching { com.sonnik.pin.ui.LauncherIcon.apply(this@PinApp, it.second) }
                     runCatching { TodayWidget.refresh(this@PinApp, repository) }
                     runCatching { com.sonnik.pin.widget.CalendarWidget.refresh(this@PinApp, repository) }
-                    runCatching { renameChannels() }
                     changes.trySend(Unit)
                 }
         }

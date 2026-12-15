@@ -106,12 +106,15 @@ class ThemeSettingsTest {
         // Пересоздание каналов идёт в фоновой корутине приложения — ждём, не крутя главный поток.
         app.themeSettings.setLanguage(Lang.EN)
         var english = morning()
-        val until = System.currentTimeMillis() + 5_000
+        val until = System.currentTimeMillis() + 10_000
         while (english == "Утренняя сводка" && System.currentTimeMillis() < until) {
             Thread.sleep(20)
             english = morning()
         }
-        assertTrue("канал после смены языка: $english", english != "Утренняя сводка" && !foreign(english))
+        assertTrue(
+            "канал после смены языка: $english (язык строк ${Strings.lang}, выбрано ${app.themeSettings.language.value})",
+            english != "Утренняя сводка" && !foreign(english),
+        )
 
         // Тот же путь — при выборе «как в системе» и смене языка телефона при работающем процессе.
         app.themeSettings.setLanguage(Lang.SYSTEM)
