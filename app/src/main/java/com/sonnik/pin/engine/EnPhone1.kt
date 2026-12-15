@@ -120,6 +120,7 @@ internal object EnPhone1 {
         "Архив выполненных" to "Done archive",
         "Привычки" to "Habits",
         "Разобрать перенесённые · {0}" to "Review overdue · {0}",
+        "Разобрать" to "Review",
         "По одной: сегодня, на дату, в планы или удалить" to "One by one: today, a date, plans, or delete",
         "Не получилось выполнить" to "Didn't work out",
         "Не получилось выполнить?" to "Didn't work out?",

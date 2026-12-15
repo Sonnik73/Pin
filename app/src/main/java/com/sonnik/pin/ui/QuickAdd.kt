@@ -135,6 +135,9 @@ private fun AttrChip(label: String, active: Boolean = false, onClick: (() -> Uni
 
 private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
 
+/** Сколько задач добавляют быстрой строкой с примерами под полем; дальше пустое поле — без них. */
+private const val EXAMPLES_WHILE = 10
+
 /** Строка быстрого добавления: распознанное подсвечивается, атрибуты — чипами, тап поправит их. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -147,6 +150,9 @@ fun QuickAddField(
 ) {
     var text by rememberSaveable { mutableStateOf(initialText) }
     val context = LocalContext.current
+    // Примеры под пустым полем — пока приём не освоен: после [EXAMPLES_WHILE] добавлений их место на «Сегодня» свободно.
+    val prefs = remember { context.getSharedPreferences("quick_add", android.content.Context.MODE_PRIVATE) }
+    var added by remember { mutableStateOf(prefs.getInt("added", 0)) }
     // Голосовой ввод: распознавание речи Android (по возможности без интернета); результат — в строку для проверки.
     val speechAvailable = remember { SpeechRecognizer.isRecognitionAvailable(context) }
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -180,6 +186,8 @@ fun QuickAddField(
         if (d.title.isBlank()) return
         onAdd(d)
         text = ""
+        added++
+        prefs.edit().putInt("added", added).apply()
     }
     OutlinedTextField(
         value = text,
@@ -188,11 +196,13 @@ fun QuickAddField(
         supportingText = {
             when {
                 // Пустое поле — примеры одним тапом: видно, что вообще можно писать.
-                draft == null && text.isBlank() -> Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                draft == null && text.isBlank() && added < EXAMPLES_WHILE -> Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(tr("завтра в 9 тренировка"), tr("в пятницу отчёт #работа"), tr("! срочно позвонить")).forEach { ex ->
                         ExampleChip(ex) { text = ex }
                     }
                 }
+                // Поле пусто, примеры уже освоены — без подписи.
+                draft == null -> Unit
                 draft != null && draft.title.isBlank() -> Text(tr("Добавьте, что сделать"))
                 draft != null -> Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     AttrChip(RuText.relativeDay(draft.day, today), active = overrides.day != null, onClick = { pickDate = true })

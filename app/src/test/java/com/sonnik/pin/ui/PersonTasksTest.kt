@@ -15,12 +15,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
@@ -92,8 +90,8 @@ class PersonTasksTest {
             personId = personId, createdAt = t0 + id.hashCode(), updatedAt = t0,
         )
 
-    /** Кнопка «Не получилось выполнить» в строке задачи — у неё только подпись действия, текста нет. */
-    private fun failButton() = SemanticsMatcher("Не получилось выполнить") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Не получилось выполнить" }
+    /** Меню строки за «⋮»: в нём «Не получилось выполнить» (прежде — своя кнопка в строке, с одной подписью действия). */
+    private fun rowMenu() = hasContentDescription("Ещё")
 
     private fun ui(entries: List<EntryEntity>, people: List<PersonEntity>): PinUi {
         val byId = entries.associateBy { it.id }
@@ -193,14 +191,14 @@ class PersonTasksTest {
         compose.onNodeWithText("☑ 0/2  ▲").assertExists()
         compose.onAllNodesWithText("Выключить автомат", substring = true).onFirst().assertExists()
 
-        // Строка без дня: ни галочки, ни «Не получилось» — открыть и унести «на завтра» остаётся.
+        // Строка без дня: ни галочки, ни меню с «Не получилось» — открыть и унести «на завтра» остаётся.
         compose.onNodeWithText("Без дня").performScrollTo()
         val bare = compose.onNodeWithText("Без дня").fetchSemanticsNode().boundsInRoot.center.y
         fun sameRow(other: Float) = other in (bare - 100)..(bare + 100)
         compose.onAllNodes(isToggleable()).fetchSemanticsNodes().forEach { assertFalse("галочка в строке без дня", sameRow(it.boundsInRoot.center.y)) }
-        compose.onAllNodes(failButton()).fetchSemanticsNodes().forEach { assertFalse("«Не получилось» в строке без дня", sameRow(it.boundsInRoot.center.y)) }
-        // У датированных строк раздела они есть.
-        compose.onNode(failButton() and hasAnyAncestor(hasText("Зарядка"))).performScrollTo().assertExists()
+        compose.onAllNodes(rowMenu()).fetchSemanticsNodes().forEach { assertFalse("меню действий в строке без дня", sameRow(it.boundsInRoot.center.y)) }
+        // У датированных строк раздела оно есть.
+        compose.onNode(rowMenu() and hasAnyAncestor(hasText("Зарядка"))).performScrollTo().assertExists()
 
         // Задача из списка — экраном над ним: список для спец. экранов закрыт, «назад» возвращает к списку.
         compose.onNodeWithText("Без дня").performClick()
@@ -218,7 +216,8 @@ class PersonTasksTest {
         compose.onAllNodes(isToggleable()).onFirst().performClick()
         // Галочка сначала закрашивается, отметка уходит в хранилище через мгновение.
         compose.waitUntil(5_000) { toggled.size == 1 }
-        compose.onNode(failButton() and hasAnyAncestor(hasText("Зарядка"))).performScrollTo().performClick()
+        compose.onNode(rowMenu() and hasAnyAncestor(hasText("Зарядка"))).performScrollTo().performClick()
+        compose.onNodeWithText("Не получилось выполнить").performClick()
         compose.onNodeWithText("Не получилось выполнить?").assertIsDisplayed()
         compose.onNodeWithText("Не получилось").performClick()
         assertEquals(listOf("1" to true), toggled)

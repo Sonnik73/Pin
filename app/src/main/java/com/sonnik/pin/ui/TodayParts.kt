@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -50,7 +51,10 @@ fun ProgressRing(fraction: Float, size: Dp, stroke: Dp, color: Color, track: Col
     }
 }
 
-/** Шапка «Сегодня»: кольцо «сделано из», что осталось. */
+/**
+ * Шапка «Сегодня»: кольцо «сделано из», что осталось. На четверть ниже прежней (кольцо 44 вместо 56): задачи дня
+ * начинаются на первом экране, а не под ним — шапка держит день за взгляд, не занимая его.
+ */
 @Composable
 fun ProgressHeader(progress: DayProgress, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
@@ -60,22 +64,22 @@ fun ProgressHeader(progress: DayProgress, modifier: Modifier = Modifier) {
         shape = RoundedCornerShape(20.dp),
         modifier = modifier,
     ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             ProgressRing(
                 fraction = progress.fraction,
-                size = 56.dp,
-                stroke = 7.dp,
+                size = 44.dp,
+                stroke = 6.dp,
                 color = colors.primary,
                 track = colors.primary.copy(alpha = 0.15f),
             ) {
                 Text(
                     if (done) "✓" else "${(progress.fraction * 100).toInt()}%",
-                    style = if (done) MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelMedium,
+                    style = if (done) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.primary,
                 )
             }
-            Column(Modifier.weight(1f).padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     progress.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -93,7 +97,8 @@ fun ProgressHeader(progress: DayProgress, modifier: Modifier = Modifier) {
 
 /**
  * Заголовок раздела «Сегодня». Прилипает к верху при прокрутке (фон — как у экрана),
- * у сворачиваемых — стрелка и нажатие.
+ * у сворачиваемых — стрелка и нажатие. [action] — действие в конце строки (название и что делает):
+ * у «Перенесённых» это разбор. Кнопка невысокая, чтобы заголовок не вырастал на треть.
  */
 @Composable
 fun SectionHeader(
@@ -103,6 +108,7 @@ fun SectionHeader(
     collapsible: Boolean,
     collapsed: Boolean,
     onToggle: () -> Unit,
+    action: Pair<String, () -> Unit>? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val rotation by animateFloatAsState(if (collapsed) -90f else 0f, label = "arrow")
@@ -110,7 +116,7 @@ fun SectionHeader(
         Modifier
             .fillMaxWidth()
             .then(Modifier.clickable(enabled = collapsible, onClick = onToggle))
-            .padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 6.dp),
+            .padding(start = 22.dp, end = 16.dp, top = 16.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -125,6 +131,18 @@ fun SectionHeader(
             color = colors.onSurfaceVariant,
             modifier = Modifier.weight(1f).padding(start = 8.dp),
         )
+        action?.let { (label, run) ->
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = if (accent) colors.tertiary else colors.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = run)
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
+            )
+        }
         if (collapsible) {
             Text("▾", style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant, modifier = Modifier.rotate(rotation))
         }

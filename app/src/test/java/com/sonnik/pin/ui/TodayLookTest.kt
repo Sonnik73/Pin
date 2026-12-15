@@ -1,0 +1,149 @@
+package com.sonnik.pin.ui
+
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.ext.junit.rules.ActivityScenarioRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.SettingsEntity
+import com.sonnik.pin.engine.EntryType
+import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.TodayBoard
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/**
+ * «Сегодня» после разбора внешнего вида: задачи дня — первыми, под строкой добавления (привычки и перенесённые — за ними);
+ * разбор перенесённых — действием в заголовке раздела, а не второй плашкой над ним с тем же числом; «На завтра» и
+ * «Не получилось выполнить» — пунктами меню за «⋮» в конце строки (кружок с крестиком читался как «убрать из списка»).
+ * Проверяется, что ушло наружу с каждого нажатия.
+ *
+ * Экран собирается прямо на окне с готовым [PinUi], все шаги — в одном тесте, окно — лёгкая [QuickAddActivity]: как
+ * в [ScreenGuardsTest].
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34], qualifiers = "ru-w400dp-h860dp-xxhdpi")
+class TodayLookTest {
+    @get:Rule
+    val compose: AndroidComposeTestRule<ActivityScenarioRule<QuickAddActivity>, QuickAddActivity> = createAndroidComposeRule()
+
+    /** Понедельник, 14 декабря 2026. */
+    private val today = LocalDate.of(2026, 12, 14).toEpochDay()
+    private val t0 = 1_780_000_000_000L
+
+    private fun entry(id: String, title: String, day: Long? = today, original: Long? = day, rollovers: Int = 0, type: EntryType = EntryType.ONE_TIME) =
+        EntryEntity(
+            id = id, type = type.name, title = title, dueDay = day, originalDay = original, rollovers = rollovers,
+            status = TaskStatus.OPEN.name, createdAt = t0 + id.hashCode(), updatedAt = t0,
+        )
+
+    private fun ui(entries: List<EntryEntity>): PinUi {
+        val byId = entries.associateBy { it.id }
+        return PinUi(
+            today = today,
+            board = TodayBoard.build(entries.mapNotNull { it.toSnapshot() }, today, doneDayOf = { byId[it.id]?.completedDay }),
+            entries = byId,
+            settings = SettingsEntity(),
+        )
+    }
+
+    private val entries = listOf(
+        entry("1", "Помыть машину", original = today - 2, rollovers = 2),
+        entry("2", "Звонок"),
+        entry("3", "Зарядка", type = EntryType.RECURRING),
+    )
+
+    private val opened = mutableListOf<String>()
+    private val moved = mutableListOf<String>()
+    private val failed = mutableListOf<String>()
+    private var reviewed = 0
+
+    private fun show(list: List<EntryEntity>) {
+        compose.mainClock.autoAdvance = true
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                PinTheme {
+                    Surface(Modifier.fillMaxSize()) {
+                        TodayScreen(
+                            ui(list),
+                            onOpen = { opened += it },
+                            onAdd = {},
+                            onToggle = { _, _ -> },
+                            onSettings = {},
+                            onTomorrow = { moved += it },
+                            onFail = { failed += it },
+                            onReview = { reviewed++ },
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    /** Меню строки с таким названием: кнопка «⋮» в строке, где лежит этот текст. */
+    private fun rowMenu(title: String) = hasContentDescription("Ещё") and hasAnyAncestor(hasText(title))
+
+    private fun y(text: String) = compose.onAllNodesWithText(text).onLast().fetchSemanticsNode().positionInRoot.y
+
+    @Test
+    fun todayOrderReviewAndRowMenu() {
+        show(entries)
+
+        // Задачи дня — над перенесёнными и выполненными; строки — на первом экране.
+        assertTrue(y("На сегодня") < y("Звонок"))
+        assertTrue(y("Звонок") < y("Зарядка"))
+        assertTrue(y("Зарядка") < y("Перенесённые"))
+        assertTrue(y("Перенесённые") < y("Помыть машину"))
+        compose.onNodeWithText("Зарядка").assertIsDisplayed()
+
+        // Разбор — действием в заголовке «Перенесённых»; отдельной плашки с тем же числом нет.
+        compose.onNodeWithText("Разобрать →").performScrollTo().performClick()
+        assertEquals(1, reviewed)
+        compose.onAllNodesWithText("Разобрать перенесённые · 1").assertCountEquals(0)
+
+        // Действия строки — за «⋮»: сначала «На завтра», нажатие уносит задачу.
+        compose.onNode(rowMenu("Звонок")).performScrollTo().performClick()
+        compose.onNodeWithText("На завтра").assertIsDisplayed()
+        compose.onNodeWithText("Не получилось выполнить").assertIsDisplayed()
+        compose.onNodeWithText("На завтра").performClick()
+        assertEquals(listOf("2"), moved)
+        compose.onAllNodesWithText("На завтра").assertCountEquals(0)
+
+        // «Не получилось» — в том же меню другой строки.
+        compose.onNode(rowMenu("Зарядка")).performScrollTo().performClick()
+        compose.onNodeWithText("Не получилось выполнить").performClick()
+        assertEquals(listOf("3"), failed)
+
+        // Строку по-прежнему открывают нажатием — меню не перехватывает его.
+        compose.onNodeWithText("Звонок").performClick()
+        assertEquals(listOf("2"), opened)
+    }
+
+    @Test
+    fun noReviewActionWithoutOverdue() {
+        show(entries.filter { it.id != "1" })
+        compose.onAllNodesWithText("Перенесённые").assertCountEquals(0)
+        compose.onAllNodesWithText("Разобрать →").assertCountEquals(0)
+        assertEquals(0, reviewed)
+    }
+}

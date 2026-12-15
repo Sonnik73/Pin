@@ -2,7 +2,6 @@ package com.sonnik.pin.ui
 
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -12,13 +11,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import com.sonnik.pin.data.ListEntity
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,19 +33,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -209,32 +208,9 @@ fun TodayScreen(
             if (ui.events.isNotEmpty()) {
                 item(key = "events") { EventsStrip(ui.events) }
             }
-            if (reviewOn && board.rolledOver.isNotEmpty()) {
-                item(key = "review") {
-                    Surface(
-                        onClick = onReview,
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                    ) {
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    tr("Разобрать перенесённые · {0}", board.rolledOver.size),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                )
-                                Text(
-                                    tr("По одной: сегодня, на дату, в планы или удалить"),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                )
-                            }
-                            Text("→", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                        }
-                    }
-                }
-            }
+            // Сначала задачи дня: они на первом экране, под строкой добавления. Перенесённые и привычки — за ними:
+            // перенесённые разбирают, когда с сегодняшним уже определились.
+            section(tr("На сегодня"), inList(board.today), shown, onOpen, onToggle, onBodyChange, expandedIds, onTomorrow = onTomorrow, onFail = fail)
             // Привычки на сегодня (и отмеченные сегодня вне расписания).
             val todayHabits = if (!habitsOn) emptyList() else ui.habits.filter { Habits.isScheduled(it, ui.today) || ui.today in it.doneDays }
             if (todayHabits.isNotEmpty()) {
@@ -254,8 +230,11 @@ fun TodayScreen(
                 }
             }
             // Название раздела — заодно ключ свёрнутых: и в заголовке, и в collapsed его берут через tr, одним языком.
-            section(tr("Перенесённые"), inList(board.rolledOver), shown, onOpen, onToggle, onBodyChange, expandedIds, accent = true, onTomorrow = onTomorrow, onFail = fail)
-            section(tr("На сегодня"), inList(board.today), shown, onOpen, onToggle, onBodyChange, expandedIds, onTomorrow = onTomorrow, onFail = fail)
+            // Разбор перенесённых — действием в заголовке раздела: отдельная плашка над ним повторяла то же число.
+            section(
+                tr("Перенесённые"), inList(board.rolledOver), shown, onOpen, onToggle, onBodyChange, expandedIds, accent = true, onTomorrow = onTomorrow, onFail = fail,
+                action = if (reviewOn) tr("Разобрать") + " →" to onReview else null,
+            )
             section(tr("Выполнено"), inList(board.done), shown, onOpen, onToggle, onBodyChange, expandedIds, collapsible = true, collapsed = tr("Выполнено") in collapsed, onCollapse = toggleSection)
             // Выполненное видно здесь до конца дня; с завтрашнего — в архиве.
             item(key = "archive") {
@@ -354,6 +333,8 @@ internal fun LazyListScope.section(
     /** Кнопка «Не получилось выполнить» — только у открытых задач на сегодня и раньше. */
     onFail: (TaskSnapshot, EntryEntity) -> Unit = { _, _ -> },
     look: (TaskSnapshot) -> RowLook = { RowLook() },
+    /** Действие в конце заголовка (название и что делает) — у «Перенесённых» на «Сегодня» это разбор. */
+    action: Pair<String, () -> Unit>? = null,
 ) {
     if (tasks.isEmpty()) return
     val prefix = title ?: "rows"
@@ -361,7 +342,7 @@ internal fun LazyListScope.section(
     if (title != null) {
         stickyHeader(key = "header-$title") {
             Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
-                SectionHeader(title, tasks.size, accent, collapsible, collapsed, onToggle = { onCollapse(title) })
+                SectionHeader(title, tasks.size, accent, collapsible, collapsed, onToggle = { onCollapse(title) }, action = action)
             }
         }
     }
@@ -422,11 +403,14 @@ internal fun TaskLine(
     // Свайпы: вправо — готово, влево — на завтра. Пока строка «уходится» (отметка отправлена, ответа ещё нет), оба выключены:
     // «вернуть» дослало бы снятие отметки и отменило бы только что поставленную.
     val swiping = !completing
+    // «На завтра» — свайпом влево и через меню строки: одно и то же действие, одни и те же строки (план и будущее не уносят).
+    val tomorrow: (() -> Unit)? = if (swiping && canSwipeTomorrow(task, ui.today)) onTomorrow?.let { move -> { move(task.id) } } else null
     Box(modifier) {
         SwipeTask(
             done = realDone,
             onDone = if (checkable && swiping && com.sonnik.pin.engine.Feature.SWIPE_DONE.on()) ({ onToggle(task.id, it) }) else null,
-            onTomorrow = if (swiping && com.sonnik.pin.engine.Feature.SWIPE_TOMORROW.on() && canSwipeTomorrow(task, ui.today)) onTomorrow?.let { move -> { move(task.id) } } else null,
+            // Жест включают и выключают в «Функциях»; пункт меню от этого не зависит.
+            onTomorrow = if (com.sonnik.pin.engine.Feature.SWIPE_TOMORROW.on()) tomorrow else null,
         ) {
             TaskRow(
                 task,
@@ -440,6 +424,7 @@ internal fun TaskLine(
                 startExpanded = task.id in expandedIds,
                 canToggle = checkable,
                 onFail = if (realDone || !checkable || task.currentDay > ui.today) null else ({ onFail(task, entry) }),
+                onTomorrow = tomorrow,
                 notes = notes,
                 trailing = trailing,
                 completing = completing,
@@ -492,18 +477,23 @@ internal fun failWithConfirm(onFail: (String) -> Unit): (TaskSnapshot, EntryEnti
     }
 }
 
-/** Кнопка «Не получилось выполнить» в строке задачи: кружок с крестиком, тише галочки. Зона нажатия — 48. */
+/**
+ * Действия строки — за «⋮» в её конце: название и что делает ([items]); пусто — кнопки нет.
+ *
+ * «Не получилось выполнить» закрывает задачу и не нужно на каждой строке каждого дня. Прежде это была вторая круглая кнопка,
+ * зеркально галочке (кружок с крестиком), и читалась она как «убрать из списка»: крестик в конце строки — знак удаления.
+ * В меню у действия есть название.
+ */
 @Composable
-private fun FailButton(onFail: () -> Unit) {
-    Box(
-        Modifier.size(48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = tr("Не получилось выполнить"), onClick = onFail),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.size(26.dp).clip(CircleShape).border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Filled.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+private fun RowMenu(items: List<Pair<String, () -> Unit>>) {
+    if (items.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = tr("Ещё"), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            items.forEach { (label, run) ->
+                DropdownMenuItem(text = { Text(label) }, onClick = { open = false; run() })
+            }
         }
     }
 }
@@ -526,7 +516,9 @@ internal fun TaskRow(
     startExpanded: Boolean = false,
     /** [false] — строку нельзя отметить (задача без дня): галочки нет, только открыть. */
     canToggle: Boolean = true,
+    /** «Не получилось выполнить» и «На завтра» — пунктами меню за «⋮»; null — действия у строки нет (и меню, если нет ни одного). */
     onFail: (() -> Unit)? = null,
+    onTomorrow: (() -> Unit)? = null,
     /** Дополнительные сведения в строке — после дня, времени и повтора, перед тегами (поиск: «выполнено вчера»). */
     notes: List<String> = emptyList(),
     /** Действие в конце строки перед «Не получилось» — звёздочка важности в списке квадранта матрицы. */
@@ -546,6 +538,11 @@ internal fun TaskRow(
     // отметки, только смотреть.
     val completedOccurrence = entry.isCompletedOccurrence(task)
     val body = entry.bodyFor(task)
+    // Меню строки: «На завтра», затем редкое «Не получилось выполнить».
+    val menu = buildList {
+        onTomorrow?.let { add(tr("На завтра") to it) }
+        onFail?.let { add(tr("Не получилось выполнить") to it) }
+    }
     // Карточка: кружок галочки — цвета списка, а без списка — важности.
     val ring = when {
         list != null -> list.color()
@@ -561,7 +558,7 @@ internal fun TaskRow(
     ) {
     Column {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 4.dp, end = if (onFail != null || trailing != null) 4.dp else 14.dp, top = 4.dp, bottom = 4.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 4.dp, end = if (menu.isNotEmpty() || trailing != null) 4.dp else 14.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Место галочки пустое: название стоит там же, где у остальных строк раздела.
@@ -617,8 +614,7 @@ internal fun TaskRow(
             }
         }
         trailing?.invoke()
-        // «Не получилось выполнить»: вторая круглая кнопка, зеркально галочке слева.
-        if (onFail != null) FailButton(onFail)
+        RowMenu(menu)
     }
     if (expanded && body.isNotBlank()) {
         val modifier = Modifier.fillMaxWidth().padding(start = 52.dp, end = 14.dp, bottom = 10.dp)
