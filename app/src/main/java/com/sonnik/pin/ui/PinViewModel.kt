@@ -270,6 +270,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val habitDoneWindow = today.filterNotNull().flatMapLatest { repo.habitDoneSince(it - 800) }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val ui: StateFlow<PinUi?> = combine(repo.allEntries, today.filterNotNull(), repo.settings, combine(repo.people, repo.lists) { p, l -> p to l }, habitDoneWindow) { all, day, settings, (people, lists), habitDone ->
         val list = all.filter { it.dueDay != null && !it.disabled }
         val byId = all.associateBy { it.id }
@@ -297,7 +298,14 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
             },
         )
         // Сборка (доска, поводы, привычки) тяжёлая на большой базе — не на главном потоке.
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }.flowOn(Dispatchers.Default)
+        // Готовое состояние пишет на главный поток — его читает Compose. Одного flowOn для этого мало: сборка идёт на
+        // Default, а подписчик (viewModelScope) — Main.immediate, и библиотека передаёт значение ему прямо с рабочего
+        // потока. В экранных тестах тестовый Recomposer Compose применял такое изменение на том же рабочем потоке, и
+        // Robolectric падал с CalledFromWrongThreadException (EntryListTest, SearchRowsTest — изредка, на медленных
+        // машинах CI). На телефоне настоящий Recomposer всегда на главном потоке, приложению это не мешало.
+        .flowOn(Dispatchers.Main.immediate)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val updates = (app as PinApp).updates
 

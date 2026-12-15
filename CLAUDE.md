@@ -48,11 +48,13 @@ Pin — таск-трекер в экосистеме приложений ав�
   `PIN_LOAD=1 … --tests "*LoadTest"` — проверка нагрузкой;
   `PIN_UI=1 ./gradlew testReleaseUnitTest --tests "com.sonnik.pin.ui.PersonTasksTest" --tests "com.sonnik.pin.ui.EntryListTest" --tests "com.sonnik.pin.ui.SearchRowsTest" --tests "com.sonnik.pin.ui.QuadrantDayTest" --tests "com.sonnik.pin.ui.LaunchIntentTest" --tests "com.sonnik.pin.ui.TabStateTest" --tests "com.sonnik.pin.ui.UndoBarsTest"`
   — экранные тесты с настоящим приложением. При `PIN_UI=1` каждый класс идёт в своём процессе (`forkEvery = 1`), поэтому все экранные классы
-  пускают одной командой — и на GitHub они идут одним шагом. Шаг при неудаче повторяется один раз: изредка
-  (примерно каждый двенадцатый прогон) экранное состояние, собранное на `Dispatchers.Default` (`PinViewModel.ui`),
-  тестовый Recomposer применяет на том же рабочем потоке, и Robolectric падает с `CalledFromWrongThreadException`
-  (`EntryListTest`, `SearchRowsTest`) — на телефоне Recomposer всегда на главном потоке, приложению это не вредит;
-  настоящий провал повторяется и во второй раз. Такому тесту, который добавляет данные через модель окна, главную
+  пускают одной командой — и на GitHub они идут одним шагом. Экранное состояние, собранное на `Dispatchers.Default`
+  (`PinViewModel.ui`), записывается на главный поток — `flowOn(Dispatchers.Main.immediate)` перед `stateIn`: один `flowOn`
+  передаёт значение подписчику-`Main.immediate` прямо с рабочего потока, и тестовый Recomposer Compose применял изменение
+  там же — Robolectric падал с `CalledFromWrongThreadException` (`EntryListTest`, `SearchRowsTest`; изредка, на медленных
+  машинах CI, локально не повторяется). На телефоне настоящий Recomposer всегда на главном потоке. Шаг экранных тестов на
+  GitHub при неудаче всё равно повторяется один раз — на случай другой гонки тестовой среды; настоящий провал повторяется
+  и во второй раз. Такому тесту, который добавляет данные через модель окна, главную
   очередь крутят вручную (`shadowOf(Looper.getMainLooper()).idle()` в ожидании — `await` в `EntryListTest`): одного `waitUntil` мало.
   Касание в Robolectric не доходит до содержимого нижней панели календаря (`BottomSheetScaffold`) — так же ведёт себя и прежняя
   кнопка «Задача» в ней; действие строки в панели вызывают напрямую (`performSemanticsAction(OnClick)` в `QuadrantDayTest`).
