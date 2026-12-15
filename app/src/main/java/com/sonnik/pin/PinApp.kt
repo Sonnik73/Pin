@@ -96,12 +96,19 @@ class PinApp : Application() {
         scope.launch { featureSettings.disabled.drop(1).collect { changes.trySend(Unit) } }
         // Сменили тему, палитру или язык — перекрасить виджеты и значок на рабочем столе, уведомления и названия их каналов —
         // на новом языке. Каналы — первыми: это быстро, а виджетам и значку нужна база.
-        // Подписка начинается сразу в onCreate, не дожидаясь фонового потока: иначе смена темы или языка, случившаяся
-        // в первые миллисекунды процесса, пропускалась бы как «начальное значение» (drop(1)).
+        // Подписка начинается сразу в onCreate. Её первое значение — состояние на момент подписки, но приходит оно позже
+        // самого запуска подписки (источники читаются в фоновом потоке). Поэтому оно сверяется с запомненным состоянием,
+        // а не просто пропускается: иначе смена темы или языка, случившаяся в первые миллисекунды процесса, пропускалась
+        // как «начальная» — так изредка падал ThemeSettingsTest (названия каналов не успевали смениться).
+        val appearance = Triple(themeSettings.mode.value, themeSettings.palette.value, themeSettings.language.value)
+        var first = true
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            kotlinx.coroutines.flow.combine(themeSettings.mode, themeSettings.palette, themeSettings.language) { m, p, _ -> m to p }
-                .drop(1)
+            kotlinx.coroutines.flow.combine(themeSettings.mode, themeSettings.palette, themeSettings.language) { m, p, l -> Triple(m, p, l) }
                 .collect {
+                    if (first) {
+                        first = false
+                        if (it == appearance) return@collect
+                    }
                     runCatching { renameChannels() }
                     runCatching { com.sonnik.pin.ui.LauncherIcon.apply(this@PinApp, it.second) }
                     runCatching { TodayWidget.refresh(this@PinApp, repository) }
