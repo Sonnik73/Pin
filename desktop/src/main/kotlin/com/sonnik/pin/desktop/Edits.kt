@@ -250,6 +250,24 @@ object Edits {
         return data.withChange(c) to done
     }
 
+    // ---------- Импорт из других планировщиков ----------
+
+    /**
+     * Задачи, важные даты и списки из выгрузки Todoist или TickTick либо из календаря `.ics` (прочитанное — [ImportReport]
+     * от `PlannersImport`) — общим правилом ([ImportEdits.apply]), без людей. «Уже было» считается по всем записям [data],
+     * включая удалённые: удалённое после прошлого импорта снова не заводится. Возвращает новые данные и итог; проба для
+     * предпросмотра — тот же вызов без `store.commit`: прежние данные не меняются, а пустое изменение даёт те же данные.
+     */
+    fun importPlanners(
+        data: PinData, report: com.sonnik.pin.engine.ImportReport, includeDone: Boolean, today: Long, now: Long, zone: ZoneId,
+    ): Pair<PinData, com.sonnik.pin.data.ImportTotals> {
+        val (c, totals) = com.sonnik.pin.data.ImportEdits.apply(
+            report, data.lists, today, now, zone, { UUID.randomUUID().toString() }, includeDone,
+            existing = com.sonnik.pin.data.ImportEdits.sourceKeys(data.entries),
+        )
+        return data.withChange(c) to totals
+    }
+
     // ---------- Подарки ----------
 
 

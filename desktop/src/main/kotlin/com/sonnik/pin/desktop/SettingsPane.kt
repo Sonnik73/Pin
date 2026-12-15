@@ -75,6 +75,7 @@ internal fun SettingsPane(
             PaneHeader(tr("Настройки"), tr("Pin {0} для Windows", APP_VERSION), null) {}
             FileCard(path, modified, offlineSince, onChoose, onCreate)
             PasswordFields(store)
+            ImportExportFields(data, store)
             LanguageFields()
             ThemeFields()
             if (data != null) {
