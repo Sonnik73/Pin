@@ -128,4 +128,19 @@ class CrashActivityTest {
         assertTrue(screen.shown.contains("java.lang.RuntimeException: второе падение"))
         assertEquals(CrashReport.read(context), screen.shown)
     }
+
+    @Test
+    fun `окно от края до края — прокрутка отступает от системных панелей, конец отчёта виден над панелью навигации`() {
+        // Android 15 рисует окно от края до края: без отступа последняя строка отчёта уходила под панель навигации.
+        val root = open().activity.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup
+        val content = root.getChildAt(0)
+        val padding = intArrayOf(content.paddingLeft, content.paddingTop, content.paddingRight, content.paddingBottom)
+        val bars = android.view.WindowInsets.Builder()
+            .setInsets(android.view.WindowInsets.Type.systemBars(), android.graphics.Insets.of(0, 60, 0, 130))
+            .build()
+        root.dispatchApplyWindowInsets(bars)
+        assertEquals(60, root.paddingTop)
+        assertEquals(130, root.paddingBottom)
+        assertTrue("содержимое от системных панелей не отступает — отступ сделан прокруткой", content.paddingLeft == padding[0] && content.paddingTop == padding[1] && content.paddingBottom == padding[3])
+    }
 }

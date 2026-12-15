@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Экран ошибки после падения (CrashActivity): системные виджеты, без Compose — экран живёт в отдельном процессе,
-     где приложение не инициализировано. Всё в одной прокрутке: кнопки сверху, отчёт ниже. -->
+     где приложение не инициализировано. Всё в одной прокрутке: кнопки сверху, отчёт ниже.
+     Android 15 рисует окно от края до края: прокрутка отступает от системных панелей (fitsSystemWindows), иначе конец
+     отчёта уходит под панель навигации. На старых Android отступ уже сделан системой — второго не будет. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true">
+    android:fillViewport="true"
+    android:fitsSystemWindows="true">
 
     <LinearLayout
         android:layout_width="match_parent"
