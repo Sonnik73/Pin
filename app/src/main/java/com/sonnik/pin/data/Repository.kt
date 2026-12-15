@@ -100,6 +100,13 @@ class PinRepository(
 
     fun now(): Long = clock().millis()
 
+    /**
+     * Часы и пояс логического дня. Их же передают разбору чужого файла и сборке календаря: «завтра» в выгрузке считается
+     * от того же момента и в том же поясе, что и сегодняшний день, иначе файл, прочитанный у границы дня, ставил бы задачи
+     * на день раньше или позже.
+     */
+    fun dayClock(): Clock = clock()
+
     private suspend fun touch(at: Long = now()) {
         settingsDao.put(settings().copy(lastChangedAt = at))
     }
@@ -363,6 +370,51 @@ class PinRepository(
         }
         if (done > 0) onChanged?.invoke()
         return done
+    }
+
+    // ---------- Импорт из Todoist, TickTick и календаря (1.17) ----------
+
+    /**
+     * Проба импорта: что выйдет из прочитанного чужого файла ([com.sonnik.pin.engine.ImportReport] от `PlannersImport`)
+     * с переносом закрытых задач ([includeDone]) или без — ничего не записывая. Для окна предпросмотра; читает то же,
+     * что и [importPlanners], поэтому совпадает с записью, пока базу не меняли.
+     */
+    suspend fun previewImport(report: com.sonnik.pin.engine.ImportReport, includeDone: Boolean): ImportTotals =
+        db.withTransaction { importPlan(report, includeDone, now()).second }
+
+    /**
+     * Импорт прочитанного — одной транзакцией, как остальные правила. Правило общее ([ImportEdits.apply]); здесь — свежие
+     * списки и записи, включая удалённые (удалённое после прошлого импорта снова не заводится), логический день, момент
+     * и пояс. Ничего не стирает и не переписывает: добавляется только то, чего ещё нет. Открытые задачи с прошедшим днём
+     * после записи переносятся на сегодня ([rollover]) — как после правки в редакторе и импорта из zip. Возвращает итог
+     * для сообщения.
+     */
+    suspend fun importPlanners(report: com.sonnik.pin.engine.ImportReport, includeDone: Boolean): ImportTotals {
+        var changed = false
+        val totals = db.withTransaction {
+            val at = now()
+            val (c, totals) = importPlan(report, includeDone, at)
+            if (!c.isEmpty) {
+                apply(c)
+                touch(at)
+                changed = true
+            }
+            totals
+        }
+        if (changed) {
+            rollover()
+            onChanged?.invoke()
+        }
+        return totals
+    }
+
+    /** Что записать при импорте [report] на момент [at]: правило по спискам и записям базы, какие записи уже занесены — по ключам источников. */
+    private suspend fun importPlan(report: com.sonnik.pin.engine.ImportReport, includeDone: Boolean, at: Long): Pair<Change, ImportTotals> {
+        val day = logicalDay()
+        return ImportEdits.apply(
+            report, listDao.allWithDeleted(), day.today(), at, day.zone, { UUID.randomUUID().toString() }, includeDone,
+            existing = ImportEdits.sourceKeys(entries.allWithDeleted()),
+        )
     }
 
     /** Сохранить человека и его день рождения (null — без дня рождения). Возвращает id человека. [relation] — имя встроенной категории ([Relation]) или своя текстом. */

@@ -347,6 +347,7 @@ fun SettingsScreen(
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             SecuritySection(onMessage)
+            ImportExportSection(onMessage)
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section(tr("О приложении"))
@@ -526,7 +527,7 @@ private fun canExactAlarms(context: Context): Boolean =
     Build.VERSION.SDK_INT < 31 || context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
 @Composable
-private fun Section(title: String) {
+internal fun Section(title: String) {
     Text(
         title,
         style = MaterialTheme.typography.titleSmall,
@@ -536,7 +537,7 @@ private fun Section(title: String) {
 }
 
 @Composable
-private fun SettingRow(title: String, subtitle: String = "", warning: Boolean = false, onClick: (() -> Unit)? = null) {
+internal fun SettingRow(title: String, subtitle: String = "", warning: Boolean = false, onClick: (() -> Unit)? = null) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -549,7 +550,7 @@ private fun SettingRow(title: String, subtitle: String = "", warning: Boolean = 
 }
 
 @Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
