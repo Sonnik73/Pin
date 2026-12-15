@@ -158,14 +158,77 @@ jobs:
           echo "::error::Релиз не опубликован: добавьте секреты SIGNING_* в настройках репозитория (те же, что в SonnikToPoer и Garnizon)."
           exit 1
 
+      # APK остаётся и для проверки запуска на эмуляторе: на main и dev (там сборка с общим ключом), когда он подписан.
       - name: Keep APK for release
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.SIGNING_STORE_FILE != ''
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') && env.SIGNING_STORE_FILE != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: apk
           path: |
             dist/*.apk
             release-notes.md
+
+  # APK, собранный с R8, запускают на настоящем Android. Юнит-тесты гоняют неупакованный код на JVM, а там другие
+  # регулярные выражения (Android — ICU) и другие края системы: 1.17 и 1.18 не открывались ни на одном телефоне, а сборка
+  # была зелёной. Ставится предыдущий выпуск, открывается, обновляется новым и открывается снова, затем — начисто.
+  # Падение или закрытое после запуска приложение — ошибка проверки: выпуск не публикуется.
+  launch:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 29, 31, 34, 35]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: APK сборки
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: apk
+          path: dist
+
+      - name: Без подписи APK нет
+        if: hashFiles('dist/**/*.apk') == ''
+        run: echo "::notice::Секреты SIGNING_* не заданы — APK с общим ключом не собран, запуск не на чём проверять."
+
+      - name: Предыдущий выпуск
+        if: hashFiles('dist/**/*.apk') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PREV=$(awk '/^## /{n++; if (n == 2) {sub(/^## +/, ""); print; exit}}' changelog/changelog_ru.md | tr -d '\r')
+          [ -n "$PREV" ] || { echo "::notice::Предыдущего выпуска в журнале нет — проверка только начисто."; exit 0; }
+          gh release download "v$PREV" -p "Pin-$PREV.apk" || echo "::notice::APK выпуска $PREV не скачался — проверка только начисто."
+          ls -l Pin-*.apk 2>/dev/null || true
+
+      - name: KVM
+        if: hashFiles('dist/**/*.apk') != ''
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Эмулятор
+        if: hashFiles('dist/**/*.apk') != ''
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: default
+          profile: pixel_5
+          disable-animations: true
+          script: bash .github/emulator/launch.sh
+
+      - name: Журналы и снимки
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: launch-api-${{ matrix.api }}
+          path: launch-out/
+          if-no-files-found: ignore
 
   # Программа для Windows: тот же Pin.zip, что у телефона. Установщик .msi собирается на Windows.
   desktop:
@@ -233,8 +296,9 @@ jobs:
           path: dist/*.msi
 
   # Релиз только с общим ключом: APK с отладочной подписью не встанет рядом с остальными приложениями.
+  # И только после проверки запуска на эмуляторе.
   release:
-    needs: [build, desktop]
+    needs: [build, desktop, launch]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Публиковать выпуск — единственное, чему нужно право записи, кроме снимков экранов сборки.
@@ -243,8 +307,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
+          name: apk
           path: dist
-          merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: msi
+          path: dist
 
       - name: Version
         run: |

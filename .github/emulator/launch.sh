@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Запуск настоящего APK на эмуляторе Android — проверка сборки (внутри android-emulator-runner).
+# Если скачан предыдущий выпуск (Pin-<старая>.apk рядом): поставить его, открыть, обновить новым поверх, открыть снова.
+# Затем поставить новый начисто и открыть. Снимки экрана, журнал падений и состояние окон — в launch-out/.
+# Код возврата 1 — за сессию было падение или после запуска процесс приложения не жив.
+#
+# Зачем: юнит-тесты гоняют неупакованный код на JVM, где другие регулярные выражения (Android — ICU) и края системы.
+# 1.17 и 1.18 не открывались ни на одном телефоне, а сборка была зелёной.
+set -u
+PKG=com.sonnik.pin
+OUT=launch-out
+mkdir -p "$OUT"
+
+adb() { command timeout 60 adb "$@"; }  # ни один вызов не длиннее минуты: на старых Android «am start -W» мог ждать вечно
+
+TO_APK=$(find dist -name "Pin-*.apk" 2>/dev/null | head -1)
+[ -n "$TO_APK" ] || { echo "::error::Нет APK сборки в dist/"; exit 1; }
+TO=$(basename "$TO_APK" .apk | sed 's/^Pin-//')
+FROM_APK=$(ls Pin-*.apk 2>/dev/null | head -1 || true)
+API=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+REL=$(adb shell getprop ro.build.version.release | tr -d '\r')
+echo "Эмулятор: Android $REL (API $API); проверяем $TO${FROM_APK:+ поверх $(basename "$FROM_APK" .apk | sed 's/^Pin-//')}"
+
+launch() { adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$PKG/.LauncherPin" 2>&1 | tail -2; }
+shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
+state() {  # $1 — подпись, $2 — имя снимка
+  sleep 5
+  echo "=== $1"
+  echo "процесс: $(adb shell pidof "$PKG" | tr -d '\r')"
+  echo "переднее окно: $(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | head -2 | tr -d '\r')"
+  echo "падений за сессию: $(adb logcat -d -b crash | grep -c 'FATAL EXCEPTION')"
+  shot "$2"
+}
+dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1; }
+center() {  # $1 — regexp атрибутов узла; печатает координаты центра первого подходящего узла
+  local b
+  b=$(grep -o "<node[^>]*$1[^>]*" "$OUT/ui.xml" | head -1 | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -1)
+  [ -n "$b" ] || return 1
+  local x1 y1 x2 y2
+  IFS='[],' read -r _ x1 y1 _ x2 y2 <<< "$(echo "$b" | sed 's/\]\[/],[/')"
+  echo $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
+}
+tap_node() {  # $1 — regexp атрибута (например text="OK")
+  dump
+  local p
+  p=$(center "$1") || { echo "узла $1 на экране нет"; return 1; }
+  adb shell input tap $p
+}
+add_tasks() {  # несколько задач строкой быстрого добавления — чтобы в базе были записи, сделанные прежней версией
+  local text p
+  for text in "Buy milk" "Call John at 5pm" "Read the report" "Plan the trip"; do
+    dump || continue
+    p=$(center 'class="android.widget.EditText"') || { echo "строки быстрого добавления нет"; break; }
+    adb shell input tap $p
+    sleep 1
+    adb shell input text "$(echo "$text" | sed 's/ /%s/g')"
+    sleep 1
+    adb shell input keyevent 66
+    sleep 2
+  done
+}
+
+if [ -n "$FROM_APK" ]; then
+  FROM=$(basename "$FROM_APK" .apk | sed 's/^Pin-//')
+  echo "### Ставим $FROM"
+  adb install -r "$FROM_APK" | tail -1
+  launch
+  state "после установки $FROM" "1-from-first"
+  add_tasks
+  state "$FROM после добавления задач" "2-from-tasks"
+  adb shell input keyevent 3
+  sleep 2
+  echo "### Обновляем до $TO поверх"
+  adb install -r "$TO_APK" | tail -1
+else
+  echo "### Предыдущего выпуска нет — только свежая установка"
+  adb uninstall "$PKG" >/dev/null 2>&1
+  echo "### Ставим $TO"
+  adb install "$TO_APK" | tail -1
+fi
+launch
+state "после запуска $TO — первый запуск" "3-to-first"
+sleep 2
+tap_node 'text="Allow"'   # Android 13+: разрешение на уведомления
+sleep 1
+tap_node 'text="OK"'      # окно «Что нового»
+sleep 2
+state "$TO после «OK»" "4-to-after-ok"
+for i in 1 2; do
+  adb shell input keyevent 3
+  sleep 2
+  launch >/dev/null
+  state "$TO — запуск $((i + 1))" "5-to-relaunch-$i"
+done
+adb shell input keyevent 3
+sleep 2
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+state "$TO — запуск, как с рабочего стола" "6-to-monkey"
+
+if [ -n "$FROM_APK" ]; then
+  echo "### Ставим $TO начисто (язык системы — английский)"
+  adb uninstall "$PKG" >/dev/null 2>&1
+  adb install "$TO_APK" | tail -1
+  launch
+  sleep 2
+  tap_node 'text="Allow"'
+  state "свежая установка $TO" "7-fresh"
+  tap_node 'text="OK"'
+  sleep 2
+  state "свежая установка $TO после «OK»" "8-fresh-after-ok"
+fi
+
+adb logcat -d -v threadtime > "$OUT/logcat.txt"
+adb logcat -d -b crash -v threadtime > "$OUT/crash.txt"
+adb shell dumpsys activity activities > "$OUT/activities.txt"
+adb shell dumpsys activity lastanr > "$OUT/lastanr.txt" 2>/dev/null
+adb shell dumpsys package "$PKG" > "$OUT/package.txt"
+
+fatal=$(adb logcat -d -b crash | grep -c 'FATAL EXCEPTION')
+alive=$(adb shell pidof "$PKG" | tr -d '\r' | wc -w)
+if [ "$fatal" != "0" ] || [ "$alive" = "0" ]; then
+  echo "::error::Android $REL (API $API) — падений за сессию: $fatal; процесс после запуска жив: $alive"
+  grep -A12 -m1 'FATAL EXCEPTION' "$OUT/crash.txt" | cut -c1-200 | while IFS= read -r line; do echo "::error::$line"; done
+  exit 1
+fi
+echo "Android $REL (API $API) — без падений, приложение открыто"
