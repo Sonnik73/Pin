@@ -49,22 +49,53 @@ class UpdateChecker(private val context: Context) {
         data class Failed(val reason: String) : Result
     }
 
-    /** При входе в приложение: не чаще раза в 6 часов, без пропущенной версии; ошибки молча. */
+    /** Последний выпуск с GitHub; в тестах заменяется ответом без сети. */
+    internal var latest: suspend () -> ReleaseInfo = { fetch() }
+
+    /**
+     * При входе в приложение: не чаще раза в 6 часов, без пропущенной версии; ошибки молча. Пока есть скачанное
+     * и не установленное обновление — чаще ([isDue]): его ставят при входе, не спрашивая сеть.
+     */
     suspend fun checkIfDue(now: Long = System.currentTimeMillis()): ReleaseInfo? {
-        if (!enabled || !Updates.isDue(prefs.getLong(KEY_LAST, 0), now)) return null
-        val release = runCatching { fetch() }.getOrNull() ?: return null
+        if (!enabled || !isDue(now)) return null
+        val release = runCatching { latest() }.getOrNull() ?: return null
         prefs.edit().putLong(KEY_LAST, now).apply()
-        return release.takeIf { Updates.shouldOffer(it, currentVersion, prefs.getString(KEY_SKIPPED, null)) }
+        if (!Updates.shouldOffer(release, currentVersion, prefs.getString(KEY_SKIPPED, null))) return null
+        supersedePending(release)
+        return release
     }
 
     /** Кнопка «Проверить сейчас»: всегда спрашивает GitHub и показывает даже пропущенную версию. */
-    suspend fun checkNow(): Result = runCatching { fetch() }.fold(
+    suspend fun checkNow(): Result = runCatching { latest() }.fold(
         onSuccess = { r ->
             prefs.edit().putLong(KEY_LAST, System.currentTimeMillis()).apply()
-            if (Updates.isNewer(r.version, currentVersion)) Result.Available(r) else Result.UpToDate(r)
+            if (!Updates.isNewer(r.version, currentVersion)) return@fold Result.UpToDate(r)
+            supersedePending(r)
+            Result.Available(r)
         },
         onFailure = { Result.Failed(describeFailure(it)) },
     )
+
+    /**
+     * Скачанное обновление ([pendingVersion]) сменяется выпуском [release], когда тот новее: ждём уже новый.
+     * Повод: 1.18 скачалась в фоне, установку отложили — и при каждом входе приложение открывало установщик
+     * с ней, хотя тем временем вышла 1.18.1. Файл старой убирается, недокачанное другой версии не трогается.
+     */
+    private fun supersedePending(release: ReleaseInfo) {
+        val pending = pendingVersion ?: return
+        if (!Updates.isNewer(release.version, pending)) return
+        pendingVersion = null
+        File(File(context.filesDir, UPDATES_DIR), Updates.apkName(pending)).delete()
+    }
+
+    /**
+     * Пора ли спросить GitHub: раз в 6 часов, а пока есть скачанное обновление — ещё и раз в 15 минут:
+     * установщик для него открывается при входе без проверки, и надо вовремя узнать, что выпуск новее уже вышел.
+     */
+    private fun isDue(now: Long): Boolean {
+        val last = prefs.getLong(KEY_LAST, 0)
+        return Updates.isDue(last, now) || (pendingVersion != null && now - last >= PENDING_RECHECK_MS)
+    }
 
     /** Понятный текст ошибки проверки: «нет связи» вместо имени узла и трассировки исключения. */
     fun describeFailure(e: Throwable): String = when (e) {
@@ -254,5 +285,8 @@ class UpdateChecker(private val context: Context) {
         const val KEY_SKIPPED = "skipped"
         const val KEY_PENDING = "pending"
         const val UPDATES_DIR = "updates"
+
+        /** Пока обновление скачано, GitHub спрашивают не реже ([isDue]). */
+        const val PENDING_RECHECK_MS = 15 * 60 * 1000L
     }
 }

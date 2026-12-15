@@ -7,6 +7,7 @@ import com.sonnik.pin.PinApp
 import com.sonnik.pin.data.UpdateChecker
 import com.sonnik.pin.engine.ReleaseInfo
 import com.sonnik.pin.engine.Updates
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -43,6 +44,87 @@ class UpdateFlowTest {
             writeText("apk")
         }
         app.getSharedPreferences("updates", Context.MODE_PRIVATE).edit().putString("pending", version).commit()
+    }
+
+    private fun release(version: String) = ReleaseInfo(version, "", "http://127.0.0.1:9/x.apk", "")
+
+    /** GitHub отвечает выпуском [version]; null — связи нет. Сети в тестах нет. */
+    private fun github(version: String?) {
+        app.updates.enabled = true
+        app.updates.latest = { version?.let(::release) ?: throw java.io.IOException("offline") }
+    }
+
+    // 1.18 скачалась в фоне, установку отложили — и приложение при каждом входе открывало установщик с ней,
+    // хотя тем временем вышла 1.18.1: скачанное сверялось только с установленной версией.
+
+    @Test
+    fun `выпуск новее скачанного ждёт установки вместо скачанного`() {
+        pendingApk("v9.9")
+        github("v9.10")
+        assertEquals("v9.10", runBlocking { app.updates.checkIfDue() }?.version)
+        assertNull("скачанная 9.9 больше не ждёт установки", app.updates.pendingVersion)
+        assertFalse("её файл убран", File(File(app.filesDir, "updates"), Updates.apkName("v9.9")).exists())
+    }
+
+    @Test
+    fun `«Проверить сейчас» тоже сменяет скачанное новым выпуском`() {
+        pendingApk("v9.9")
+        github("v9.10")
+        assertEquals(UpdateChecker.Result.Available(release("v9.10")), runBlocking { app.updates.checkNow() })
+        assertNull(app.updates.pendingVersion)
+    }
+
+    @Test
+    fun `выпуск, который не предлагают, не отбирает скачанное`() {
+        pendingApk("v9.9")
+        val now = System.currentTimeMillis()
+        // Последний выпуск — тот, что стоит: предложить нечего, скачанное ждёт установки.
+        github(app.updates.currentVersion)
+        assertNull(runBlocking { app.updates.checkIfDue(now) })
+        assertEquals("v9.9", app.updates.pendingVersion)
+        // Новый выпуск пропустили — без скачанного он не оставляет.
+        app.getSharedPreferences("updates", Context.MODE_PRIVATE).edit().putString("skipped", "v9.10").commit()
+        github("v9.10")
+        assertNull(runBlocking { app.updates.checkIfDue(now + 20 * 60_000L) })
+        assertEquals("v9.9", app.updates.pendingVersion)
+        assertTrue(File(File(app.filesDir, "updates"), Updates.apkName("v9.9")).exists())
+    }
+
+    @Test
+    fun `со скачанным обновлением GitHub спрашивают раз в 15 минут, а не раз в 6 часов`() {
+        val now = System.currentTimeMillis()
+        app.getSharedPreferences("updates", Context.MODE_PRIVATE).edit().putLong("last_check", now - 20 * 60_000L).commit()
+        var asked = 0
+        app.updates.enabled = true
+        app.updates.latest = { asked++; release("v9.10") }
+        assertNull("без скачанного спустя двадцать минут — не пора", runBlocking { app.updates.checkIfDue(now) })
+        assertEquals(0, asked)
+
+        pendingApk("v9.9")
+        assertEquals("v9.10", runBlocking { app.updates.checkIfDue(now) }?.version)
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun `при входе установщик скачанного не открывается, если вышел выпуск новее`() {
+        pendingApk("v9.9")
+        github("v9.10")
+        val vm = PinViewModel(app)
+        vm.offerPendingInstall()
+        awaitMain("окно нового выпуска") { vm.update.value?.version == "v9.10" }
+        settle()
+        assertNull("установщик скачанной 9.9 не открывался", shadowOf(app).nextStartedActivity)
+        assertNull(app.updates.pendingVersion)
+    }
+
+    @Test
+    fun `без сети скачанное предлагают установить как прежде`() {
+        pendingApk("v9.9")
+        github(null)
+        val vm = PinViewModel(app)
+        vm.offerPendingInstall()
+        awaitMain("установщик") { shadowOf(app).nextStartedActivity != null }
+        assertEquals("v9.9", app.updates.pendingVersion)
     }
 
     @Test

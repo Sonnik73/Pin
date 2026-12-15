@@ -46,6 +46,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import com.sonnik.pin.data.ListEntity
@@ -315,6 +316,12 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
     /** Ручная проверка («Проверяем обновления…»): окно скрыли — проверка отменяется вместе с ним. */
     private var checkJob: Job? = null
 
+    /** Проверка при входе: её досматривает [offerPendingInstall], прежде чем открыть установщик скачанного. */
+    private var startCheck: Job? = null
+
+    /** Сколько её ждать: таймауты проверки — 10 с на соединение и 10 с на чтение. */
+    private val startCheckWaitMs = 30_000L
+
     /** Версия, которую уже предлагали установить в этом запуске (после отказа не дёргаем до следующего входа). */
     @Volatile private var installOffered: String? = null
 
@@ -338,7 +345,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         )
         refresh()
         // Новая версия — окно предложения; APK качается по кнопке «Скачать», установщик — при следующем входе.
-        viewModelScope.launch { update.value = updates.checkIfDue() }
+        startCheck = viewModelScope.launch { update.value = updates.checkIfDue() }
     }
 
     override fun onCleared() {
@@ -430,10 +437,15 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
      * Раз за запуск: отказ от установщика не зацикливается, следующая попытка — при следующем входе.
      * Установщик открывается только здесь: по окончании загрузки он не выскакивает поверх того, что делают, —
      * окно обещает «при следующем входе».
+     *
+     * Сначала досматривается проверка при входе: пока она идёт, неизвестно, не вышел ли выпуск новее скачанного
+     * (тогда ждут уже его — [UpdateChecker.checkIfDue]). Без сети проверка кончается за свои таймауты, и скачанное
+     * предлагают как прежде.
      */
     fun offerPendingInstall() {
         viewModelScope.launch(Dispatchers.IO) {
             installLock.withLock {
+                startCheck?.takeIf { it.isActive }?.let { withTimeoutOrNull(startCheckWaitMs) { it.join() } }
                 updates.clearPendingIfStale()
                 // Версия, которую ядро всё ещё ждёт к установке: пропущенная им уже снята вместе с файлом.
                 val version = updates.wantedPending() ?: return@withLock
