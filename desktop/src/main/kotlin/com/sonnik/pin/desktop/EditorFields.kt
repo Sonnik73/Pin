@@ -4,9 +4,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,8 +29,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
@@ -54,10 +60,46 @@ import kotlinx.coroutines.withContext
  * состояния и читает заново в момент события — как раньше читал само окно.
  */
 
+/** Ширина окна задачи по умолчанию — короткие поля идут в две колонки. */
+internal val EDITOR_WIDTH = 760
+
+/** Отступ между колонками коротких полей окна задачи. */
+internal val EDITOR_COLUMN_GAP = 28.dp
+
+/** Широкая часть формы, с которой короткие поля идут в две колонки: каждой достаётся не меньше 330 dp. */
+internal fun editorTwoColumns(contentWidth: Dp): Boolean = contentWidth >= 330.dp * 2 + EDITOR_COLUMN_GAP
+
+/**
+ * Остановки Tab на границах колонок окна задачи. Следующий элемент Compose ищет по раскладке, и порядок «сначала вся левая
+ * колонка, затем правая» держался бы на удачном соседстве полей; поэтому переходы между колонками заданы явно. Внутри колонки
+ * порядок остаётся прежним — сверху вниз, слева направо; из «Повтор» фокус уходит дальше сам, через ответственного.
+ */
+internal class EditorTabs {
+    val title = FocusRequester()
+    val date = FocusRequester()
+
+    /** «Через неделю» — последний из быстрых выборов дня. */
+    val week = FocusRequester()
+
+    /** «✕» строк напоминаний. */
+    val remove = Array(Reminders.MAX_REMINDERS) { FocusRequester() }
+
+    /** «+ Добавить напоминание». */
+    val add = FocusRequester()
+
+    /** «Низкий» — первая остановка правой колонки. */
+    val low = FocusRequester()
+
+    /** Последняя остановка левой колонки — зависит от того, какие напоминания показаны и доступны ли они. */
+    var lastLeft: FocusRequester = week
+}
+
 /**
  * «Когда»: дата и время текстом; под датой — какой это день или пример, под ними три быстрых выбора дня. Поле краснеет, когда
  * из него ушли с неверной записью или после неудачного «Сохранить» ([showError]) — а не с первого знака правки: пока печатают
- * «4.1», это ещё не ошибка.
+ * «4.1», это ещё не ошибка. [inColumn] — блок в колонке: дата занимает остальную ширину, время — ровно столько, сколько нужно
+ * его подписи; во всю ширину — как раньше. [tabs] — остановки Tab: в дату приходят из названия, из последнего быстрого выбора
+ * дня — в правую колонку, когда напоминаний в левой больше нет.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -72,6 +114,8 @@ internal fun WhenFields(
     /** Быстрый выбор дня меняет только дату и снимает строку ошибки окна. */
     onPickDay: (Long) -> Unit,
     showError: Boolean = true,
+    inColumn: Boolean,
+    tabs: EditorTabs,
 ) {
     Label(tr("Когда"))
     val dateFocus = remember { MutableInteractionSource() }
@@ -87,7 +131,7 @@ internal fun WhenFields(
             isError = day == null && (showError || !dateActive),
             supportingText = { Text(day?.let { RuText.relativeDayWithDate(it, today) } ?: tr("например, 4.11.2026")) },
             interactionSource = dateFocus,
-            modifier = Modifier.width(200.dp),
+            modifier = (if (inColumn) Modifier.weight(1f) else Modifier.width(200.dp)).focusRequester(tabs.date),
         )
         OutlinedTextField(
             timeText, onTimeText,
@@ -97,25 +141,35 @@ internal fun WhenFields(
             isError = timeText.isNotBlank() && time == null && (showError || !timeActive),
             supportingText = { Text(if (timeText.isNotBlank() && time == null) tr("например, 18:30") else tr("можно пусто")) },
             interactionSource = timeFocus,
-            modifier = Modifier.width(150.dp),
+            modifier = Modifier.width(if (inColumn) 120.dp else 150.dp),
         )
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(tr("Сегодня") to today, tr("Завтра") to today + 1, tr("Через неделю") to today + 7).forEach { (label, d) ->
-            FilterChip(selected = day == d, onClick = { onPickDay(d) }, label = { Text(label) })
+        listOf(tr("Сегодня") to today, tr("Завтра") to today + 1, tr("Через неделю") to today + 7).forEachIndexed { i, (label, d) ->
+            FilterChip(
+                selected = day == d,
+                onClick = { onPickDay(d) },
+                label = { Text(label) },
+                // Последний быстрый выбор дня замыкает левую колонку, когда напоминаний в ней нет.
+                modifier = if (i == 2) Modifier.focusRequester(tabs.week).focusProperties { next = if (tabs.lastLeft === tabs.week) tabs.low else FocusRequester.Default } else Modifier,
+            )
         }
     }
 }
 
 /**
  * «Напоминания»: по строке на каждое («за сколько» и снять), пока есть место — добавить; без времени задачи ([timeKnown] = false)
- * — пояснение, и менять нечего: напоминания считаются от времени задачи и без него никогда не срабатывают, а сохранялись.
+ * — только пояснение: напоминания считаются от времени задачи и без него никогда не срабатывают, а сохранялись. Прежде строки
+ * и кнопка стояли недоступными — как на телефоне до 1.18, там их убрали первыми.
+ * [tabs] — остановки Tab: последняя строка напоминаний или «+ Добавить напоминание» передаёт фокус правой колонке.
  */
 @Composable
-internal fun ReminderFields(reminders: () -> List<Int>, onChange: (List<Int>) -> Unit, timeKnown: Boolean) {
+internal fun ReminderFields(reminders: () -> List<Int>, onChange: (List<Int>) -> Unit, timeKnown: Boolean, tabs: EditorTabs) {
     Label(tr("Напоминания"))
     if (!timeKnown) {
         Text(tr("Укажите время задачи — напоминания считаются от него."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Строк и кнопки нет — значит, нет и их остановок Tab: левую колонку замыкает последний быстрый выбор дня ([EditorTabs.lastLeft]).
+        return
     }
     val shown = reminders()
     shown.forEachIndexed { i, minutes ->
@@ -124,56 +178,65 @@ internal fun ReminderFields(reminders: () -> List<Int>, onChange: (List<Int>) ->
             val presets = (REMINDER_PRESETS + minutes).distinct().sorted()
             Choice(
                 current = Reminders.describeAdvance(minutes),
-                enabled = timeKnown,
                 options = presets.map { m -> Reminders.describeAdvance(m) to { onChange(reminders().mapIndexed { j, v -> if (j == i) m else v }.distinct()) } },
             )
-            TextButton(onClick = { onChange(reminders().filterIndexed { j, _ -> j != i }) }) { Text("✕") }
+            TextButton(
+                onClick = { onChange(reminders().filterIndexed { j, _ -> j != i }) },
+                // Последняя строка напоминаний замыкает левую колонку.
+                modifier = Modifier.focusRequester(tabs.remove[i]).focusProperties { next = if (tabs.lastLeft === tabs.remove[i]) tabs.low else FocusRequester.Default },
+            ) { Text("✕") }
         }
     }
     if (shown.size < Reminders.MAX_REMINDERS) {
-        TextButton(onClick = { onChange(reminders() + Reminders.suggestNext(reminders())) }, enabled = timeKnown) { Text(tr("+ Добавить напоминание")) }
+        TextButton(
+            onClick = { onChange(reminders() + Reminders.suggestNext(reminders())) },
+            // Добавить напоминание — последняя остановка левой колонки: дальше по Tab — правая.
+            modifier = Modifier.focusRequester(tabs.add).focusProperties { next = tabs.low },
+        ) { Text(tr("+ Добавить напоминание")) }
+    }
+}
+
+/** «Приоритет»: «Низкий» — первая остановка правой колонки, возврат по Tab из него ведёт в конец левой ([EditorTabs.lastLeft]). */
+@Composable
+internal fun PriorityFields(priority: Priority, onPriority: (Priority) -> Unit, tabs: EditorTabs) {
+    Label(tr("Приоритет"))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(Priority.LOW to tr("Низкий"), Priority.NORMAL to tr("Обычный"), Priority.HIGH to tr("Важный")).forEachIndexed { i, (p, label) ->
+            FilterChip(
+                selected = priority == p,
+                onClick = { onPriority(p) },
+                label = { Text(label) },
+                modifier = if (i == 0) Modifier.focusRequester(tabs.low).focusProperties { previous = tabs.lastLeft } else Modifier,
+            )
+        }
     }
 }
 
 /**
- * «Повтор», «Приоритет» и «Список» — где задача живёт; новый список создаётся тут же, а выбирается сам окном, как только
- * появится в данных (до тех пор окно не сохраняет задачу). [onCreateList] получает имя; [target] — что правят (память поля).
+ * «Список»: выбор списка, поле нового списка и «Создать». В колонке ([inColumn]) они в одну строку не помещаются: выбор списка
+ * идёт строкой, новый список — строкой ниже; во всю ширину — как раньше, одной строкой. Новый список создаётся тут же,
+ * а выбирается сам окном, как только появится в данных (до тех пор окно не сохраняет задачу). [onCreateList] получает имя;
+ * [target] — что правят (память поля).
  */
 @Composable
-internal fun OrganizeFields(
-    day: Long,
-    repeat: RepeatRule?,
-    onRepeat: (RepeatRule?) -> Unit,
-    priority: Priority,
-    onPriority: (Priority) -> Unit,
+internal fun ListFields(
     lists: List<ListEntity>,
     listId: String?,
     onListId: (String?) -> Unit,
     onCreateList: (String) -> Unit,
     target: EditTarget,
+    inColumn: Boolean,
 ) {
-    Label(tr("Повтор"))
-    val choices = repeatChoices(day, repeat)
-    Choice(
-        current = choices.firstOrNull { it.second == repeat }?.first ?: tr("Не повторять"),
-        options = choices.map { it.first to { onRepeat(it.second) } },
-    )
-
-    Label(tr("Приоритет"))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(Priority.LOW to tr("Низкий"), Priority.NORMAL to tr("Обычный"), Priority.HIGH to tr("Важный")).forEach { (p, label) ->
-            FilterChip(selected = priority == p, onClick = { onPriority(p) }, label = { Text(label) })
-        }
-    }
-
     Label(tr("Список"))
     var newList by remember(target) { mutableStateOf("") }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    val listChoice: @Composable () -> Unit = {
         Choice(
             current = lists.firstOrNull { it.id == listId }?.name ?: tr("Без списка"),
             options = listOf(tr("Без списка") to { onListId(null) }) + lists.map { l -> l.name to { onListId(l.id) } },
         )
-        OutlinedTextField(newList, { newList = it }, placeholder = { Text(tr("Новый список")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.width(180.dp))
+    }
+    val newListField: @Composable RowScope.() -> Unit = {
+        OutlinedTextField(newList, { newList = it }, placeholder = { Text(tr("Новый список")) }, textStyle = fieldTextStyle, singleLine = true, modifier = if (inColumn) Modifier.weight(1f) else Modifier.width(180.dp))
         TextButton(onClick = {
             val name = newList.trim()
             if (name.isNotEmpty()) {
@@ -182,6 +245,27 @@ internal fun OrganizeFields(
             }
         }) { Text(tr("Создать")) }
     }
+    if (inColumn) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            listChoice()
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { newListField() }
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            listChoice()
+            newListField()
+        }
+    }
+}
+
+@Composable
+internal fun RepeatFields(day: Long, repeat: RepeatRule?, onRepeat: (RepeatRule?) -> Unit) {
+    Label(tr("Повтор"))
+    val choices = repeatChoices(day, repeat)
+    Choice(
+        current = choices.firstOrNull { it.second == repeat }?.first ?: tr("Не повторять"),
+        options = choices.map { it.first to { onRepeat(it.second) } },
+    )
 }
 
 /**

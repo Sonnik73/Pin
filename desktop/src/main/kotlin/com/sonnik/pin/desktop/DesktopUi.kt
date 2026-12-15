@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -78,6 +79,19 @@ internal fun Hint(text: String) {
 @Composable
 internal fun FieldLabel(text: String) {
     Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/**
+ * Раздел панели настроек: заголовок и его блоки в 14 dp друг от друга. Над заголовком 10 dp и под последним блоком 2 dp:
+ * с шагом самой панели (14) от последнего блока одного раздела до заголовка следующего выходит 26 dp — разделы читаются
+ * группами, а не одной лентой.
+ */
+@Composable
+internal fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.padding(top = 10.dp, bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        content()
+    }
 }
 
 /**

@@ -52,10 +52,9 @@ import kotlinx.coroutines.withContext
  * решает панель; настройки этого компьютера части читают и меняют сами, как и раньше.
  */
 
-/** «Файл»: где лежит Pin.zip, когда изменён и есть ли с ним связь; открыть другой или завести новый. */
+/** «Файл» — карточка раздела настроек «Файл»: где лежит Pin.zip, когда изменён и есть ли с ним связь; открыть другой или завести новый. */
 @Composable
 internal fun FileCard(path: String?, modified: Long?, offlineSince: Long?, onChoose: () -> Unit, onCreate: () -> Unit) {
-    FieldLabel(tr("Файл"))
     Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -186,10 +185,9 @@ internal fun DayBoundaryFields() {
     Hint(tr("Поставьте так же, как на телефоне (Настройки → «Граница дня»): до этого времени ещё «вчера», ночью ничего не переносится."))
 }
 
-/** «Напоминания и запуск»: напоминания Windows, утренняя сводка, крестик в трей, запуск при входе в Windows. */
+/** Карточка раздела настроек «Напоминания»: напоминания Windows, утренняя сводка, крестик в трей, запуск при входе в Windows. */
 @Composable
 internal fun ReminderSettings() {
-    FieldLabel(tr("Напоминания и запуск"))
     Card {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SwitchLine(tr("Напоминания Windows"), tr("Время задач, привычки, утренняя сводка с днями рождения — пока Pin запущен (можно в трее)"), DesktopReminders.enabled) {
@@ -262,10 +260,9 @@ private fun AutostartLine() {
     problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 }
 
-/** «Обновления»: проверка, самостоятельная установка и общая папка сети; [store] — открытый файл, рядом с ним предлагают папку. */
+/** Карточка раздела настроек «Обновление»: проверка, самостоятельная установка и общая папка сети; [store] — открытый файл, рядом с ним предлагают папку. */
 @Composable
 internal fun UpdateSettings(store: PinStore?) {
-    FieldLabel(tr("Обновления"))
     Card {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SwitchLine(tr("Проверять обновления"), tr("Не чаще раза в 6 часов спросить GitHub, нет ли новой версии"), UpdateCheck.enabled) { UpdateCheck.switch(it) }
@@ -335,10 +332,9 @@ internal fun UpdateSettings(store: PinStore?) {
     }
 }
 
-/** «Функции»: что показывать; выключенное только прячется. */
+/** Раздел настроек «Функции»: что показывать; выключенное только прячется. */
 @Composable
 internal fun FeatureFields() {
-    FieldLabel(tr("Функции"))
     Hint(tr("Выключенное только прячется: данные остаются, включите — всё на месте. Хранится на этом компьютере."))
     Card {
         Column {

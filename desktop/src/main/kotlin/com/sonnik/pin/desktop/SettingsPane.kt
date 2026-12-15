@@ -73,26 +73,31 @@ internal fun SettingsPane(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             PaneHeader(tr("Настройки"), tr("Pin {0} для Windows", APP_VERSION), null) {}
-            FileCard(path, modified, offlineSince, onChoose, onCreate)
-            PasswordFields(store)
-            ImportExportFields(data, store)
-            LanguageFields()
-            ThemeFields()
-            if (data != null) {
-                ListsFields(
-                    data,
-                    onEditList = { listEditing = it },
-                    onHolidays = { holidays = true },
-                    onChangelog = { changelog = true },
-                )
+            // Блоки собраны по разделам с заголовками ([SettingsSection]); подпись блока, повторявшую заголовок раздела, убрали.
+            SettingsSection(tr("Файл")) {
+                FileCard(path, modified, offlineSince, onChoose, onCreate)
+                PasswordFields(store)
+                ImportExportFields(data, store)
             }
-
-            DayBoundaryFields()
-
-            ReminderSettings()
-            UpdateSettings(store)
-
-            FeatureFields()
+            SettingsSection(tr("Оформление")) {
+                LanguageFields()
+                ThemeFields()
+            }
+            if (data != null) {
+                SettingsSection(tr("Списки и праздники")) {
+                    ListsFields(
+                        data,
+                        onEditList = { listEditing = it },
+                        onHolidays = { holidays = true },
+                        onChangelog = { changelog = true },
+                    )
+                }
+            }
+            SettingsSection(tr("День")) { DayBoundaryFields() }
+            // Автозапуск — в этой карточке с напоминаниями (так и было): он нужен ради утренней сводки.
+            SettingsSection(tr("Напоминания")) { ReminderSettings() }
+            SettingsSection(tr("Обновление")) { UpdateSettings(store) }
+            SettingsSection(tr("Функции")) { FeatureFields() }
         }
     }
 

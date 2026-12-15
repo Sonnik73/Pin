@@ -1,8 +1,11 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,6 +27,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -39,6 +44,7 @@ import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.History
 import com.sonnik.pin.engine.Lists
 import com.sonnik.pin.engine.Markdown
+import com.sonnik.pin.engine.Reminders
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.TaskListRef
@@ -100,7 +106,9 @@ internal fun EditorWindow(
     DialogWindow(
         onCloseRequest = onClose,
         title = if (target.id == null) tr("Новая задача") else tr("Задача"),
-        state = rememberDialogState(size = dialogSize(620, 780)),
+        // Широкое окно (760): короткие поля идут в две колонки — «Когда» и «Напоминания» слева, «Приоритет», «Список» и
+        // «Повтор» справа; остальное — во всю ширину. В узком окне колонки снова складываются в одну.
+        state = rememberDialogState(size = dialogSize(EDITOR_WIDTH, 780)),
         resizable = true,
     ) {
         DarkTitleBar()
@@ -233,6 +241,16 @@ internal fun EditorContent(
     val time = if (timeText.isBlank()) null else DateText.parseTime(timeText)
     val editable = entry == null || entry.entryType == EntryType.ONE_TIME || entry.entryType == EntryType.RECURRING
 
+    // Порядок Tab в двух колонках — по границам ([EditorTabs]); какая остановка левой колонки последняя, решают показанные напоминания.
+    val tabs = remember(target) { EditorTabs() }
+    tabs.lastLeft = when {
+        // Без времени задачи строк напоминаний нет — левую колонку замыкает последний быстрый выбор дня.
+        time == null -> tabs.week
+        reminders.size < Reminders.MAX_REMINDERS -> tabs.add
+        reminders.isNotEmpty() -> tabs.remove[reminders.lastIndex]
+        else -> tabs.week
+    }
+
     /** Всё, что сейчас в окне, одним черновиком — его сохраняют и печатают. Нетронутые дату и описание — из записи на сегодня: их за ночь мог перенести ночной перенос. */
     fun draft() = settled.copy(
         title = title,
@@ -304,29 +322,58 @@ internal fun EditorContent(
                 title, { title = it; error = null },
                 label = { Text(tr("Что сделать")) }, textStyle = fieldTextStyle, singleLine = true,
                 isError = error != null && title.isBlank(),
-                modifier = Modifier.fillMaxWidth(),
+                // По Tab из названия — в дату, первую остановку левой колонки.
+                modifier = Modifier.fillMaxWidth().focusRequester(tabs.title).focusProperties { next = tabs.date },
             )
 
-            WhenFields(
-                dateText, { dateText = it; dateEdited = true; error = null },
-                day, today,
-                timeText, { timeText = it; error = null },
-                time,
-                showError = error != null,
-                // Быстрый выбор дня — тоже правка поля: исправляет дату, строка ошибки о ней больше не верна.
-                onPickDay = { dateText = DateText.format(it); dateEdited = true; error = null },
-            )
-
-            ReminderFields({ reminders }, onChange = { reminders = it }, timeKnown = time != null)
-
-            OrganizeFields(
-                day = day ?: today, repeat = repeat, onRepeat = { repeat = it },
-                priority = priority, onPriority = { priority = it },
-                lists = lists,
-                // Список выбрали руками — ожидание созданного снимается.
-                listId = listId, onListId = { listId = it; pendingList = null },
-                onCreateList = { name -> onCreateList(name); pendingList = name }, target = target,
-            )
+            // Короткие поля — в две колонки ([editorTwoColumns]): слева «Когда» и «Напоминания», справа «Приоритет», «Список»
+            // и «Повтор». Название, ответственные, теги, описание и вложения — во всю ширину. Каждая колонка — группа фокуса:
+            // внутри неё Tab идёт сверху вниз и не выпрыгивает в соседнюю, пока не дойдёт до конца. Из «Повтор» фокус уходит
+            // дальше сам, через ответственного; явной связи с тегами здесь нет — она пропускала бы ответственного.
+            BoxWithConstraints {
+                val two = editorTwoColumns(maxWidth)
+                val left: @Composable () -> Unit = {
+                    WhenFields(
+                        dateText, { dateText = it; dateEdited = true; error = null },
+                        day, today,
+                        timeText, { timeText = it; error = null },
+                        time,
+                        showError = error != null,
+                        // Быстрый выбор дня — тоже правка поля: исправляет дату, строка ошибки о ней больше не верна.
+                        onPickDay = { dateText = DateText.format(it); dateEdited = true; error = null },
+                        inColumn = two,
+                        tabs = tabs,
+                    )
+                    ReminderFields({ reminders }, onChange = { reminders = it }, timeKnown = time != null, tabs = tabs)
+                }
+                val priorityFields: @Composable () -> Unit = { PriorityFields(priority, { priority = it }, tabs) }
+                val listFields: @Composable () -> Unit = {
+                    ListFields(
+                        lists,
+                        // Список выбрали руками — ожидание созданного снимается.
+                        listId, { listId = it; pendingList = null },
+                        onCreateList = { name -> onCreateList(name); pendingList = name }, target = target, inColumn = two,
+                    )
+                }
+                val repeatFields: @Composable () -> Unit = { RepeatFields(day ?: today, repeat, { repeat = it }) }
+                if (two) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EDITOR_COLUMN_GAP)) {
+                        Column(Modifier.weight(1f).focusGroup(), verticalArrangement = Arrangement.spacedBy(14.dp)) { left() }
+                        Column(Modifier.weight(1f).focusGroup(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            priorityFields()
+                            listFields()
+                            repeatFields()
+                        }
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        left()
+                        priorityFields()
+                        listFields()
+                        repeatFields()
+                    }
+                }
+            }
 
             if (who.isNotEmpty()) {
                 Label(if (personIds.size > 1) tr("Ответственные") else tr("Ответственный"))
