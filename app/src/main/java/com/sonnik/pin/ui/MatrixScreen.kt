@@ -50,6 +50,7 @@ import com.sonnik.pin.engine.MatrixItem
 import com.sonnik.pin.engine.Quadrant
 import com.sonnik.pin.engine.RuText
 import kotlinx.coroutines.delay
+import com.sonnik.pin.engine.tr
 
 /** Открытые задачи и планы — то, что раскладывается по матрице; правило общее с Windows ([matrixItems]) и со списком квадранта. */
 fun PinUi.matrixItems(): List<MatrixItem> = matrixItems(entries.values, today)
@@ -72,8 +73,8 @@ fun MatrixScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Матрица") },
-                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                title = { Text(tr("Матрица")) },
+                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
             )
         },
     ) { padding ->
@@ -83,7 +84,7 @@ fun MatrixScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "Срочно — на сегодня, завтра и перенесённое. Важно — ★ (высокий приоритет). Звёздочка переносит задачу между полями, заголовок поля открывает его задачи списком.",
+                tr("Срочно — на сегодня, завтра и перенесённое. Важно — ★ (высокий приоритет). Звёздочка переносит задачу между полями, заголовок поля открывает его задачи списком."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),
@@ -130,7 +131,7 @@ private fun QuadrantCard(
             // их считает одно правило. Число — отдельно справа, чтобы при переносе заголовка не уезжало на свою строку.
             val openList = LocalEntryLists.current
             Row(
-                Modifier.fillMaxWidth().clickable(onClickLabel = "Открыть списком") { openList(EntryList(EntryList.Kind.QUADRANT, q.name).code()) }.padding(horizontal = 12.dp),
+                Modifier.fillMaxWidth().clickable(onClickLabel = tr("Открыть списком")) { openList(EntryList(EntryList.Kind.QUADRANT, q.name).code()) }.padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
                 Text(q.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -140,7 +141,7 @@ private fun QuadrantCard(
             Text(q.hint, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 12.dp))
             if (items.isEmpty()) {
                 Text(
-                    if (q == Quadrant.DO) "Пусто — хорошо." else "—",
+                    if (q == Quadrant.DO) tr("Пусто — хорошо.") else "—",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(12.dp),
                 )
@@ -209,7 +210,7 @@ internal fun ImportanceStar(important: Boolean, onToggle: (Boolean) -> Unit) {
         Text(
             if (important) "★" else "☆",
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.semantics { contentDescription = if (important) "Сделать не важной" else "Сделать важной" },
+            modifier = Modifier.semantics { contentDescription = if (important) tr("Сделать не важной") else tr("Сделать важной") },
         )
     }
 }

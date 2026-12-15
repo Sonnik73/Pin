@@ -10,6 +10,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import com.sonnik.pin.engine.tr
 
 /** Копии конфликтов старше стольких дней удаляются после успешной синхронизации. */
 const val CONFLICT_KEEP_DAYS = 30L
@@ -23,8 +24,8 @@ const val CONFLICT_DELETE_BATCH = 20
  */
 data class SyncReport(val downloaded: Int, val uploaded: Int, val created: Int, val conflicts: Int, val renamed: Int = 0) {
     fun describe(): String = buildString {
-        append("Получено файлов: $downloaded, отправлено: ${uploaded + created}")
-        if (conflicts > 0) append(", конфликтов: $conflicts (копии — в папке Pin/conflicts)")
+        append(tr("Получено файлов: {0}, отправлено: {1}", downloaded, uploaded + created))
+        if (conflicts > 0) append(tr(", конфликтов: {0} (копии — в папке Pin/conflicts)", conflicts))
     }
 }
 
@@ -83,7 +84,7 @@ class SyncEngine(private val repo: PinRepository, private val store: DriveStore,
                 val afterText = localAfterByKey[key]?.text
                 val loser = if (afterText == remoteText || updatedOf(remoteText) > updatedOf(before.text)) before.text else remoteText
                 val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm").withZone(zone).format(Instant.ofEpochMilli(startedAt))
-                store.create("conflicts", "${r.name.removeSuffix(".md")} (конфликт $stamp).md", null, loser, conflict = true)
+                store.create("conflicts", "${r.name.removeSuffix(".md")} ${tr("(конфликт {0})", stamp)}.md", null, loser, conflict = true)
                 conflicts++
             }
         }

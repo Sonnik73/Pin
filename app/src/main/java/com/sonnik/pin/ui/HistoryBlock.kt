@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.History
 import com.sonnik.pin.engine.OccurrenceHistory
+import com.sonnik.pin.engine.tr
 
 /** Сколько повторов показано, пока список не развёрнут. */
 private const val HISTORY_PREVIEW = 5
@@ -32,7 +33,7 @@ fun HistoryBlock(history: OccurrenceHistory, today: Long, modifier: Modifier = M
     val colors = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
-            "История повторов · " + History.summary(history),
+            tr("История повторов · {0}", History.summary(history)),
             style = MaterialTheme.typography.labelLarge,
             color = colors.primary,
         )
@@ -40,9 +41,9 @@ fun HistoryBlock(history: OccurrenceHistory, today: Long, modifier: Modifier = M
             Text(History.describe(o, today), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
         if (history.occurrences.size > shown.size) {
-            TextButton(onClick = { showAll = true }) { Text("Ещё ${history.occurrences.size - shown.size}") }
+            TextButton(onClick = { showAll = true }) { Text(tr("Ещё {0}", history.occurrences.size - shown.size)) }
         } else if (showAll) {
-            TextButton(onClick = { showAll = false }) { Text("Свернуть") }
+            TextButton(onClick = { showAll = false }) { Text(tr("Свернуть")) }
         }
     }
 }

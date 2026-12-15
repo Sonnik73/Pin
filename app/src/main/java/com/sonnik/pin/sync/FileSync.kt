@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import com.sonnik.pin.engine.tr
 
 /**
  * Одна синхронизация в один момент: периодическая и разовая работы — разные уникальные имена, WorkManager запускает
@@ -272,12 +273,12 @@ object FileSyncEngine {
                     if (!sealing) secret?.forget()
                     return FileSyncReport(imported, written, repaired, brokenCopy, brokenAt)
                 }
-                check(pass == 0) { "файл после записи не совпадает с записанным" }
+                check(pass == 0) { tr("файл после записи не совпадает с записанным") }
                 // Пишет кто-то ещё: читаем, что там теперь, сливаем — и записываем объединение.
                 has = readDocument()
                 currentHash = if (has) md5(current) else null
             }
-            error("недостижимо")
+            error(tr("недостижимо"))
         } finally {
             // Запомнить, с чем сошлись: файл теперь совпадает с [fresh], база — с отпечатком.
             // Только после нормального конца: при ошибке файл может быть чужим.
@@ -422,7 +423,7 @@ class FileSyncWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 write = { f ->
                     withContext(Dispatchers.IO) {
                         // «wt» — перезаписать целиком (обрезать старое содержимое); после записи — сверка.
-                        val out = resolver.openOutputStream(uri, "wt") ?: error("Файл недоступен для записи")
+                        val out = resolver.openOutputStream(uri, "wt") ?: error(tr("Файл недоступен для записи"))
                         out.use { o -> f.inputStream().use { it.copyTo(o) } }
                     }
                 },
@@ -461,7 +462,7 @@ class FileSyncWorker(context: Context, params: WorkerParameters) : CoroutineWork
             // Запуск отменён новой работой (следующая правка) или выключением синхронизации — это не ошибка.
             throw e
         } catch (e: SecurityException) {
-            settings.update { it.copy(error = "Нет доступа к файлу — выберите его заново") }
+            settings.update { it.copy(error = tr("Нет доступа к файлу — выберите его заново")) }
             Result.success()
         } catch (e: SecretArchive.Problem) {
             // Файл закрыт паролем, которого на этом телефоне нет или который не тот: он не тронут. Повторять бессмысленно —
@@ -469,10 +470,10 @@ class FileSyncWorker(context: Context, params: WorkerParameters) : CoroutineWork
             settings.update { it.copy(error = e.message) }
             Result.success()
         } catch (e: java.io.FileNotFoundException) {
-            settings.update { it.copy(error = "Файл не найден — возможно, его удалили или нет связи") }
+            settings.update { it.copy(error = tr("Файл не найден — возможно, его удалили или нет связи")) }
             if (runAttemptCount < 2) Result.retry() else Result.success()
         } catch (e: java.io.IOException) {
-            settings.update { it.copy(error = "Не получилось прочитать или записать файл — проверьте связь и попробуйте ещё раз") }
+            settings.update { it.copy(error = tr("Не получилось прочитать или записать файл — проверьте связь и попробуйте ещё раз")) }
             if (runAttemptCount < 2) Result.retry() else Result.success()
         } catch (e: Exception) {
             settings.update { it.copy(error = e.message ?: e.javaClass.simpleName) }

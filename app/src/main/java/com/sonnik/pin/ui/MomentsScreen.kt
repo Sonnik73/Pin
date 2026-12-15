@@ -53,6 +53,7 @@ import com.sonnik.pin.engine.Moments
 import com.sonnik.pin.engine.Search
 import com.sonnik.pin.engine.Tags
 import java.time.LocalDate
+import com.sonnik.pin.engine.tr
 
 private const val DAY_MS = 24L * 60 * 60 * 1000
 
@@ -91,19 +92,18 @@ fun MomentsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { switcher?.invoke() ?: Text("Важные даты", fontWeight = FontWeight.SemiBold) },
-                actions = { IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = "Настройки") } },
+                title = { switcher?.invoke() ?: Text(tr("Важные даты"), fontWeight = FontWeight.SemiBold) },
+                actions = { IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = tr("Настройки")) } },
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { editing = "" }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Дата") })
+            ExtendedFloatingActionButton(onClick = { editing = "" }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text(tr("Дата")) })
         },
     ) { padding ->
         if (all.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    "Отмечайте здесь важное: «пришла награда», «начался отпуск на 17 дней», «переехали». " +
-                        "Потом легко найти, когда это было, а под каждой датой видно, сколько прошло времени.",
+                    tr("Отмечайте здесь важное: «пришла награда», «начался отпуск на 17 дней», «переехали». Потом легко найти, когда это было, а под каждой датой видно, сколько прошло времени."),
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -115,9 +115,9 @@ fun MomentsScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Найти: отпуск, награда…", maxLines = 1) },
+                    placeholder = { Text(tr("Найти: отпуск, награда…"), maxLines = 1) },
                     leadingIcon = { Icon(Icons.Filled.Search, null) },
-                    trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, "Очистить") } },
+                    trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, tr("Очистить")) } },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 )
@@ -126,7 +126,7 @@ fun MomentsScreen(
                 item(key = "groups") {
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         ChipRow {
-                            androidx.compose.material3.FilterChip(selected = activeGroup == null, onClick = { group = null }, label = { Text("Все") })
+                            androidx.compose.material3.FilterChip(selected = activeGroup == null, onClick = { group = null }, label = { Text(tr("Все")) })
                             groups.forEach { g ->
                                 androidx.compose.material3.FilterChip(
                                     selected = Moments.sameGroup(activeGroup, g),
@@ -148,7 +148,7 @@ fun MomentsScreen(
             }
             if (found.isEmpty()) {
                 item(key = "none") {
-                    Text("Ничего не нашлось.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
+                    Text(tr("Ничего не нашлось."), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
                 }
             }
             found.groupBy { LocalDate.ofEpochDay(it.momentDay!!).year }.forEach { (year, list) ->
@@ -220,18 +220,19 @@ private fun MomentDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (moment == null) "Новая важная дата" else "Важная дата") },
+        title = { Text(if (moment == null) tr("Новая важная дата") else tr("Важная дата")) },
         // Окно учитывает клавиатуру: сжимается над ней, а поле прокручивается к курсору.
         properties = KeyboardAwareDialog,
         modifier = Modifier.keyboardAware(),
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("Что произошло") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = SENTENCES)
+                OutlinedTextField(title, { title = it }, label = { Text(tr("Что произошло")) }, modifier = Modifier.fillMaxWidth(), keyboardOptions = SENTENCES)
                 OutlinedButton(onClick = { pickDay = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text((if (isPeriod) "С " else "") + Moments.describe(day, null) + if (day == today) " (сегодня)" else "")
+                    // «С 10 ноября 2026» / «10 ноября 2026 (сегодня)»; по-английски дату с запятой перед годом даёт само ядро.
+                    Text((if (isPeriod) tr("С") + " " else "") + Moments.describe(day, null) + if (day == today) " " + tr("(сегодня)") else "")
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Период — несколько дней", modifier = Modifier.weight(1f))
+                    Text(tr("Период — несколько дней"), modifier = Modifier.weight(1f))
                     Switch(checked = isPeriod, onCheckedChange = { isPeriod = it })
                 }
                 if (isPeriod) {
@@ -244,12 +245,12 @@ private fun MomentDialog(
                         },
                     ) {
                         androidx.compose.material3.Checkbox(checked = ongoing, onCheckedChange = null)
-                        Text("По настоящее время", modifier = Modifier.padding(start = 8.dp))
+                        Text(tr("По настоящее время"), modifier = Modifier.padding(start = 8.dp))
                     }
                 }
                 if (isPeriod && ongoing) {
                     Text(
-                        "Когда закончится — снимите галочку и укажите дату окончания.",
+                        tr("Когда закончится — снимите галочку и укажите дату окончания."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -258,14 +259,14 @@ private fun MomentDialog(
                     OutlinedTextField(
                         daysText,
                         { t -> daysText = t.filter(Char::isDigit).take(Moments.DAYS_DIGITS) },
-                        label = { Text("Сколько дней") },
+                        label = { Text(tr("Сколько дней")) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        supportingText = { Text("Например, 17 — или выберите дату окончания ниже") },
+                        supportingText = { Text(tr("Например, 17 — или выберите дату окончания ниже")) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedButton(onClick = { pickEnd = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(end?.let { "По " + Moments.describe(it, null) } ?: "По какое число…")
+                        Text(end?.let { tr("По {0}", Moments.describe(it, null)) } ?: tr("По какое число…"))
                     }
                 }
                 Text(
@@ -276,7 +277,7 @@ private fun MomentDialog(
                 RemindPicker(remind, day) { remindText = it?.let(Moments::format).orEmpty() }
                 OutlinedTextField(
                     group, { group = it },
-                    label = { Text("Группа — например, «Отпуска»") },
+                    label = { Text(tr("Группа — например, «Отпуска»")) },
                     singleLine = true,
                     keyboardOptions = SENTENCES,
                     modifier = Modifier.fillMaxWidth(),
@@ -290,16 +291,16 @@ private fun MomentDialog(
                     }
                 }
                 TagField(tags, { tags = it }, allTags, Modifier.fillMaxWidth())
-                MarkdownField(body = body, onChange = { body = it }, modifier = Modifier.fillMaxWidth(), label = "Заметка")
+                MarkdownField(body = body, onChange = { body = it }, modifier = Modifier.fillMaxWidth(), label = tr("Заметка"))
                 if (moment != null) {
-                    TextButton(onClick = { confirmDelete = true }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { confirmDelete = true }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) }
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = canSave, onClick = { onSave(title, body, day, end, Tags.parse(tags), Moments.groupName(group), running, remind) }) { Text("Сохранить") }
+            TextButton(enabled = canSave, onClick = { onSave(title, body, day, end, Tags.parse(tags), Moments.groupName(group), running, remind) }) { Text(tr("Сохранить")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
     )
 
     // Годы для выбора — обычный диапазон, расширенный, если дата записи выходит за него (иначе выбор даты падает на начальной дате).
@@ -311,10 +312,10 @@ private fun MomentDialog(
                 TextButton(onClick = {
                     state.selectedDateMillis?.let { day = Math.floorDiv(it, DAY_MS) }
                     pickDay = false
-                }) { Text("Готово") }
+                }) { Text(tr("Готово")) }
             },
-            dismissButton = { TextButton(onClick = { pickDay = false }) { Text("Отмена") } },
-        ) { DatePicker(state = state, showModeToggle = true) }
+            dismissButton = { TextButton(onClick = { pickDay = false }) { Text(tr("Отмена")) } },
+        ) { UiLanguage { DatePicker(state = state, showModeToggle = true) } }
     }
 
     if (pickEnd) {
@@ -329,18 +330,21 @@ private fun MomentDialog(
                         daysText = Moments.length(s, e).toString()
                     }
                     pickEnd = false
-                }) { Text("Готово") }
+                }) { Text(tr("Готово")) }
             },
-            dismissButton = { TextButton(onClick = { pickEnd = false }) { Text("Отмена") } },
-        ) { DatePicker(state = state, showModeToggle = true, title = { Text("По какое число", Modifier.padding(start = 24.dp, top = 16.dp)) }) }
+            dismissButton = { TextButton(onClick = { pickEnd = false }) { Text(tr("Отмена")) } },
+        ) {
+            // Окно диалога даёт пикеру локаль системы — внутри нужна локаль интерфейса.
+            UiLanguage { DatePicker(state = state, showModeToggle = true, title = { Text(tr("По какое число"), Modifier.padding(start = 24.dp, top = 16.dp)) }) }
+        }
     }
 
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Удалить «${title.trim()}»?") },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Удалить", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+            title = { Text(tr("Удалить «{0}»?", title.trim())) },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
         )
     }
 }
@@ -354,11 +358,11 @@ private fun RemindPicker(remind: Moments.Remind?, start: Long, onChange: (Moment
         modifier = Modifier.fillMaxWidth().clickable { onChange(if (remind == null) Moments.Remind(Moments.Every.YEAR, startWeekday) else null) },
     ) {
         androidx.compose.material3.Checkbox(checked = remind != null, onCheckedChange = null)
-        Text("Напоминать каждый…", modifier = Modifier.padding(start = 8.dp))
+        Text(tr("Напоминать каждый…"), modifier = Modifier.padding(start = 8.dp))
     }
     if (remind == null) return
     ChipRow {
-        listOf(Moments.Every.WEEK to "неделю", Moments.Every.MONTH to "месяц", Moments.Every.YEAR to "год").forEach { (every, label) ->
+        listOf(Moments.Every.WEEK to tr("неделю"), Moments.Every.MONTH to tr("месяц"), Moments.Every.YEAR to tr("год")).forEach { (every, label) ->
             androidx.compose.material3.FilterChip(
                 selected = remind.every == every,
                 onClick = { onChange(remind.copy(every = every)) },
@@ -378,7 +382,7 @@ private fun RemindPicker(remind: Moments.Remind?, start: Long, onChange: (Moment
         }
     }
     Text(
-        Moments.describeRemind(remind, start) + ", утром — вместе со сводкой",
+        tr("{0}, утром — вместе со сводкой", Moments.describeRemind(remind, start)),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

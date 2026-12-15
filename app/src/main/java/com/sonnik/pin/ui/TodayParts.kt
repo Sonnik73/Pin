@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.DayProgress
 import androidx.compose.ui.graphics.drawscope.rotate as rotateDraw
+import com.sonnik.pin.engine.tr
 
 /** Кольцо прогресса: дорожка и дуга по доле [fraction]; дуга плавно доезжает при изменении. */
 @Composable
@@ -81,7 +82,7 @@ fun ProgressHeader(progress: DayProgress, modifier: Modifier = Modifier) {
                     fontWeight = FontWeight.SemiBold,
                     color = if (done) colors.onPrimaryContainer else colors.onSurface,
                 )
-                val sub = if (done) "Свободный вечер — заслужили 📌" else progress.subtitle
+                val sub = if (done) tr("Свободный вечер — заслужили 📌") else progress.subtitle
                 if (sub.isNotEmpty()) {
                     Text(sub, style = MaterialTheme.typography.bodySmall, color = if (done) colors.onPrimaryContainer else colors.onSurfaceVariant)
                 }
@@ -185,7 +186,7 @@ fun SwipeTask(
             ) {
                 if (bg != Color.Transparent) {
                     Text(
-                        if (toRight) (if (done) "↺ Вернуть" else "✓ Готово") else "Завтра →",
+                        if (toRight) (if (done) tr("↺ Вернуть") else tr("✓ Готово")) else tr("Завтра →"),
                         style = MaterialTheme.typography.titleSmall,
                         color = if (toRight) colors.onPrimaryContainer else colors.onTertiaryContainer,
                         modifier = Modifier.padding(horizontal = 20.dp),

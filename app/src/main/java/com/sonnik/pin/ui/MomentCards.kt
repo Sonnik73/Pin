@@ -36,6 +36,7 @@ import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.engine.Moments
 import com.sonnik.pin.engine.RuText
 import java.time.LocalDate
+import com.sonnik.pin.engine.tr
 
 /** Цвета групп важных дат: середина яркости — читаются и в светлой, и в тёмной теме. */
 internal val GROUP_PALETTE = listOf(
@@ -127,7 +128,7 @@ internal fun MomentCard(
                             color = colors.onSurfaceVariant,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        if (m.momentRemind != null) Icon(PinIcons.Bell, "С напоминанием", tint = colors.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                        if (m.momentRemind != null) Icon(PinIcons.Bell, tr("С напоминанием"), tint = colors.onSurfaceVariant, modifier = Modifier.size(14.dp))
                     }
                 }
                 m.momentGroup?.let { GroupChip(it, groupColor(it, groupColors)) }
@@ -148,7 +149,7 @@ internal fun MomentCard(
                 }
                 if (big.phase == Moments.Phase.NOW) {
                     Surface(color = colors.primary, shape = RoundedCornerShape(50)) {
-                        Text("сейчас", style = MaterialTheme.typography.labelMedium, color = colors.onPrimary, modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp))
+                        Text(tr("сейчас"), style = MaterialTheme.typography.labelMedium, color = colors.onPrimary, modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp))
                     }
                 }
             }

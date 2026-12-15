@@ -19,6 +19,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import com.sonnik.pin.engine.tr
 
 /**
  * Google Drive REST v3 без сторонних библиотек. Область `drive.file`: приложение видит только свои файлы,
@@ -67,8 +68,8 @@ class DriveRest(token: String, private val refresh: (suspend () -> String)? = nu
                 val text = stream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
                 when {
                     code == 401 -> throw NeedsSignInException()
-                    code == 403 && text.contains("insufficient", ignoreCase = true) -> throw NeedsSignInException("Нет доступа к Диску — войдите заново")
-                    code !in 200..299 -> throw IOException("Google Диск ответил $code: ${text.take(300)}")
+                    code == 403 && text.contains("insufficient", ignoreCase = true) -> throw NeedsSignInException(tr("Нет доступа к Диску — войдите заново"))
+                    code !in 200..299 -> throw IOException(tr("Google Диск ответил {0}: {1}", code, text.take(300)))
                 }
                 text
             } finally {

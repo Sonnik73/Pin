@@ -69,6 +69,7 @@ import com.sonnik.pin.engine.QuickAdd.QuickMarkKind
 import com.sonnik.pin.engine.QuickDraft
 import com.sonnik.pin.engine.RuText
 import kotlinx.coroutines.launch
+import com.sonnik.pin.engine.tr
 
 /** Подсветка распознанного в поле: дата/время/«!» — акцентом, теги и список — вторым акцентом. */
 internal class QuickAddHighlight(marks: List<com.sonnik.pin.engine.QuickAdd.QuickMark>, accent: androidx.compose.ui.graphics.Color, second: androidx.compose.ui.graphics.Color) :
@@ -183,29 +184,29 @@ fun QuickAddField(
     OutlinedTextField(
         value = text,
         onValueChange = { text = it },
-        placeholder = { Text("Быстро: «завтра в 18 позвонить»", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+        placeholder = { Text(tr("Быстро: «завтра в 18 позвонить»"), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
         supportingText = {
             when {
                 // Пустое поле — примеры одним тапом: видно, что вообще можно писать.
                 draft == null && text.isBlank() -> Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("завтра в 9 тренировка", "в пятницу отчёт #работа", "! срочно позвонить").forEach { ex ->
+                    listOf(tr("завтра в 9 тренировка"), tr("в пятницу отчёт #работа"), tr("! срочно позвонить")).forEach { ex ->
                         ExampleChip(ex) { text = ex }
                     }
                 }
-                draft != null && draft.title.isBlank() -> Text("Добавьте, что сделать")
+                draft != null && draft.title.isBlank() -> Text(tr("Добавьте, что сделать"))
                 draft != null -> Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     AttrChip(RuText.relativeDay(draft.day, today), active = overrides.day != null, onClick = { pickDate = true })
                     if (draft.timeMinutes != null) {
                         AttrChip(RuText.time(draft.timeMinutes), active = overrides.hasTime, onClick = { pickTime = true })
                     } else {
-                        AttrChip("+ время", onClick = { pickTime = true })
+                        AttrChip(tr("+ время"), onClick = { pickTime = true })
                     }
                     // «важная» выключается тапом, «+ важно» — включает; правка сбрасывается к тому, что в строке.
                     if (draft.priority == com.sonnik.pin.engine.Priority.HIGH) {
                         // Явное «не важная»: «то, что в строке» при «!» в строке — та же важность, чип бы не снимался.
-                        AttrChip("важная", active = true, onClick = { overrides = overrides.copy(priority = com.sonnik.pin.engine.Priority.NORMAL) })
+                        AttrChip(tr("важная"), active = true, onClick = { overrides = overrides.copy(priority = com.sonnik.pin.engine.Priority.NORMAL) })
                     } else {
-                        AttrChip("+ важно", onClick = { overrides = overrides.copy(priority = com.sonnik.pin.engine.Priority.HIGH) })
+                        AttrChip(tr("+ важно"), onClick = { overrides = overrides.copy(priority = com.sonnik.pin.engine.Priority.HIGH) })
                     }
                     draft.tags.forEach { AttrChip("#$it") }
                     draft.list?.let { AttrChip("@$it") }
@@ -225,11 +226,11 @@ fun QuickAddField(
                             .putExtra(RecognizerIntent.EXTRA_PROMPT, "Например: «завтра в шесть позвонить маме»")
                         runCatching { speech.launch(intent) }
                     }) {
-                        Icon(PinIcons.Mic, contentDescription = "Сказать голосом")
+                        Icon(PinIcons.Mic, contentDescription = tr("Сказать голосом"))
                     }
                 }
                 IconButton(onClick = ::submit, enabled = draft?.title?.isNotBlank() == true) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Добавить")
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = tr("Добавить"))
                 }
             }
         },
@@ -247,11 +248,12 @@ fun QuickAddField(
                 TextButton(onClick = {
                     state.selectedDateMillis?.let { overrides = overrides.copy(day = Math.floorDiv(it, DAY_MILLIS)) }
                     pickDate = false
-                }) { Text("Готово") }
+                }) { Text(tr("Готово")) }
             },
-            dismissButton = { TextButton(onClick = { pickDate = false }) { Text("Отмена") } },
+            dismissButton = { TextButton(onClick = { pickDate = false }) { Text(tr("Отмена")) } },
         ) {
-            DatePicker(state = state, showModeToggle = false)
+            // Окно диалога даёт пикеру локаль системы — внутри нужна локаль интерфейса.
+            UiLanguage { DatePicker(state = state, showModeToggle = false) }
         }
     }
     if (pickTime) {
@@ -259,13 +261,13 @@ fun QuickAddField(
         val state = rememberTimePickerState(initialHour = initial / 60, initialMinute = initial % 60, is24Hour = true)
         AlertDialog(
             onDismissRequest = { pickTime = false },
-            title = { Text("Время") },
-            text = { TimePicker(state = state) },
+            title = { Text(tr("Время")) },
+            text = { UiLanguage { TimePicker(state = state) } },
             confirmButton = {
-                TextButton(onClick = { overrides = overrides.copy(time = state.hour * 60 + state.minute, hasTime = true); pickTime = false }) { Text("Готово") }
+                TextButton(onClick = { overrides = overrides.copy(time = state.hour * 60 + state.minute, hasTime = true); pickTime = false }) { Text(tr("Готово")) }
             },
             dismissButton = {
-                TextButton(onClick = { overrides = overrides.copy(time = null, hasTime = true); pickTime = false }) { Text("Без времени") }
+                TextButton(onClick = { overrides = overrides.copy(time = null, hasTime = true); pickTime = false }) { Text(tr("Без времени")) }
             },
         )
     }
@@ -303,7 +305,7 @@ class QuickAddActivity : ComponentActivity() {
                         ) {
                             Column(Modifier.padding(20.dp)) {
                                 Text(
-                                    if (shared != null) "📌 Задача из «Поделиться»" else "📌 Новая задача",
+                                    if (shared != null) tr("📌 Задача из «Поделиться»") else tr("📌 Новая задача"),
                                     style = MaterialTheme.typography.titleMedium,
                                     modifier = Modifier.padding(bottom = 8.dp),
                                 )
@@ -315,7 +317,7 @@ class QuickAddActivity : ComponentActivity() {
                                         lifecycleScope.launch {
                                             repo.quickAdd(d, shared?.body.orEmpty())
                                             if (shared != null) {
-                                                android.widget.Toast.makeText(this@QuickAddActivity, "Добавлено в Pin", android.widget.Toast.LENGTH_SHORT).show()
+                                                android.widget.Toast.makeText(this@QuickAddActivity, tr("Добавлено в Pin"), android.widget.Toast.LENGTH_SHORT).show()
                                             }
                                             finish()
                                         }
@@ -324,7 +326,7 @@ class QuickAddActivity : ComponentActivity() {
                                 )
                                 if (!shared?.body.isNullOrBlank()) {
                                     Text(
-                                        "В описание: " + shared!!.body.replace("\n", " · "),
+                                        tr("В описание: {0}", shared!!.body.replace("\n", " · ")),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 3,

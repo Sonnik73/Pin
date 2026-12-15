@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.ImportAction
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.SharedPerson
+import com.sonnik.pin.engine.tr
 
 /** Строка для выбора: галочка, имя и подпись. */
 private data class PickRow(val key: String, val title: String, val subtitle: String, val enabled: Boolean = true)
@@ -60,7 +61,7 @@ private fun PickPanel(
             if (selectable.size > 1) {
                 val all = selected.containsAll(selectable)
                 TextButton(onClick = { onSelected(if (all) emptySet() else selectable) }, modifier = Modifier.padding(start = 12.dp)) {
-                    Text(if (all) "Снять все" else "Выбрать всех")
+                    Text(if (all) tr("Снять все") else tr("Выбрать всех"))
                 }
             }
             HorizontalDivider()
@@ -96,7 +97,7 @@ private fun PickPanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onDismiss) { Text("Отмена") }
+                TextButton(onClick = onDismiss) { Text(tr("Отмена")) }
                 Button(onClick = onAction, enabled = selected.isNotEmpty()) {
                     Text(if (selected.isEmpty()) action else "$action · ${selected.size}")
                 }
@@ -105,21 +106,21 @@ private fun PickPanel(
     }
 }
 
+/** «🎂 8 марта 1996»; дату с годом собирает ядро — по-английски перед годом нужна запятая (March 8, 1996). */
 private fun birthdayText(month: Int?, day: Int?, year: Int?): String =
-    if (month == null || day == null) "без дня рождения" else "🎂 " + RuText.dayMonth(day, month) + (year?.let { " $it" } ?: "")
+    if (month == null || day == null) tr("без дня рождения") else "🎂 " + (year?.let { RuText.dayMonthYear(day, month, it) } ?: RuText.dayMonth(day, month))
 
 /** Содержимое «Поделиться людьми»: выбрать, кого отправить (по умолчанию — никого, выбираете сами). */
 @Composable
 fun SharePeoplePanel(people: List<SharedPersonRow>, onShare: (List<String>) -> Unit, onDismiss: () -> Unit, initial: Set<String> = emptySet()) {
     var selected by rememberSaveable { mutableStateOf(initial) }
     PickPanel(
-        title = "Поделиться людьми",
-        hint = "Отметьте, кого отправить. Уйдут имя, кто это, заметка и день рождения — подарки остаются у вас. " +
-            "Уйдёт файл .zip — его можно переслать в Telegram; на другом телефоне откройте его в Pin.",
+        title = tr("Поделиться людьми"),
+        hint = tr("Отметьте, кого отправить. Уйдут имя, кто это, заметка и день рождения — подарки остаются у вас. Уйдёт файл .zip — его можно переслать в Telegram; на другом телефоне откройте его в Pin."),
         rows = people.map { PickRow(it.id, it.name, it.subtitle) },
         selected = selected,
         onSelected = { selected = it },
-        action = "Поделиться",
+        action = tr("Поделиться"),
         onAction = { onShare(people.map { it.id }.filter { it in selected }) },
         onDismiss = onDismiss,
     )
@@ -140,16 +141,15 @@ fun ImportPeoplePanel(plan: List<Pair<SharedPerson, ImportAction>>, onImport: (L
     val keyed = plan.mapIndexed { i, (p, a) -> "$i" to (p to a) }
     var selected by rememberSaveable { mutableStateOf(keyed.filter { it.second.second != ImportAction.SKIP }.map { it.first }.toSet()) }
     PickPanel(
-        title = "Люди из файла",
-        hint = "Отметьте, кого добавить. Тех, кто уже есть, Pin не трогает — только допишет день рождения, если его не было. " +
-            "Напоминания — за 7 дней и за день.",
+        title = tr("Люди из файла"),
+        hint = tr("Отметьте, кого добавить. Тех, кто уже есть, Pin не трогает — только допишет день рождения, если его не было. Напоминания — за 7 дней и за день."),
         rows = keyed.map { (k, pa) ->
             val (p, a) = pa
             PickRow(k, p.name, birthdayText(p.month, p.day, p.year) + " · " + a.title, enabled = a != ImportAction.SKIP)
         },
         selected = selected,
         onSelected = { selected = it },
-        action = "Добавить",
+        action = tr("Добавить"),
         onAction = { onImport(keyed.filter { it.first in selected }.map { it.second.first }) },
         onDismiss = onDismiss,
     )

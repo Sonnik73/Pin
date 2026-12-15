@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import com.sonnik.pin.data.SecretStore
+import com.sonnik.pin.engine.tr
 import java.security.KeyStore
 import java.util.Base64
 import javax.crypto.Cipher
@@ -39,12 +40,12 @@ class KeystoreSecretStore(context: Context) : SecretStore {
             prefs.edit().remove(name).apply()
             return
         }
-        val key = key() ?: throw IllegalStateException("хранилище ключей недоступно")
+        val key = key() ?: throw IllegalStateException(tr("хранилище ключей недоступно"))
         val sealed = runCatching {
             val cipher = Cipher.getInstance(TRANSFORM)
             cipher.init(Cipher.ENCRYPT_MODE, key)
             cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        }.getOrElse { throw IllegalStateException("не удалось закрыть секрет", it) }
+        }.getOrElse { throw IllegalStateException(tr("не удалось закрыть секрет"), it) }
         prefs.edit().putString(name, Base64.getEncoder().encodeToString(sealed)).apply()
     }
 

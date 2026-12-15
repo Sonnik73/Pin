@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.sonnik.pin.engine.tr
 
 /**
  * Фокус-таймер (помодоро). Состояние — в SharedPreferences, конец фазы — точный будильник, обратный отсчёт —
@@ -173,15 +174,15 @@ class FocusController(private val context: Context) {
         }
         if (!Notifier.canNotify(context)) return
         val title = when (s.phase) {
-            FocusPhase.WORK -> "Фокус · ${s.minutes} мин"
-            FocusPhase.BREAK -> "Перерыв · ${s.minutes} мин"
-            FocusPhase.LONG_BREAK -> "Длинный перерыв · ${s.minutes} мин"
+            FocusPhase.WORK -> tr("Фокус · {0} мин", s.minutes)
+            FocusPhase.BREAK -> tr("Перерыв · {0} мин", s.minutes)
+            FocusPhase.LONG_BREAK -> tr("Длинный перерыв · {0} мин", s.minutes)
         }
         val task = s.taskId?.let { (context.applicationContext as PinApp).focusTaskTitle(it) }
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(task ?: "Помодоро")
+            .setContentText(task ?: tr("Помодоро"))
             .setUsesChronometer(true)
             .setChronometerCountDown(true)
             .setWhen(s.endsAt)
@@ -190,7 +191,7 @@ class FocusController(private val context: Context) {
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setContentIntent(openFocus())
-            .addAction(0, "Стоп", action(42, ACTION_STOP))
+            .addAction(0, tr("Стоп"), action(42, ACTION_STOP))
             .build()
         runCatching { nm.notify(NOTIFICATION_ID, n) }
     }
@@ -200,10 +201,10 @@ class FocusController(private val context: Context) {
         if (!Notifier.canNotify(context)) return
         val n = NotificationCompat.Builder(context, CHANNEL_DONE)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Перерыв окончен")
-            .setContentText("Ещё один отрезок фокуса?")
+            .setContentTitle(tr("Перерыв окончен"))
+            .setContentText(tr("Ещё один отрезок фокуса?"))
             .setContentIntent(openFocus())
-            .addAction(0, "Ещё 25 минут", action(43, ACTION_AGAIN))
+            .addAction(0, tr("Ещё 25 минут"), action(43, ACTION_AGAIN))
             .setAutoCancel(true)
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, n) }
@@ -222,14 +223,15 @@ class FocusController(private val context: Context) {
         fun createChannels(context: Context) {
             val nm = context.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Фокус-таймер", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Обратный отсчёт помодоро."
+                // Названия и описания каналов — на языке интерфейса: система обновляет их при пересоздании.
+                NotificationChannel(CHANNEL, tr("Фокус-таймер"), NotificationManager.IMPORTANCE_LOW).apply {
+                    description = tr("Обратный отсчёт помодоро.")
                     setSound(null, null)
                 },
             )
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_DONE, "Конец фокуса и перерыва", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Сигнал, когда отрезок закончился."
+                NotificationChannel(CHANNEL_DONE, tr("Конец фокуса и перерыва"), NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = tr("Сигнал, когда отрезок закончился.")
                 },
             )
         }
@@ -272,8 +274,8 @@ class FocusReceiver : BroadcastReceiver() {
             if (!Notifier.canNotify(context)) return
             val n = NotificationCompat.Builder(context, FocusController.CHANNEL_DONE)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Отрезок фокуса закончен")
-                .setContentText("Время перерыва")
+                .setContentTitle(tr("Отрезок фокуса закончен"))
+                .setContentText(tr("Время перерыва"))
                 .setTimeoutAfter(60_000)
                 .setAutoCancel(true)
                 .build()

@@ -1,6 +1,9 @@
 package com.sonnik.pin.ui
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
@@ -9,9 +12,12 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sonnik.pin.PinApp
@@ -119,7 +125,9 @@ fun isDarkTheme(mode: ThemeMode): Boolean = when (mode) {
 fun PinTheme(content: @Composable () -> Unit) {
     val settings = (LocalContext.current.applicationContext as? PinApp)?.themeSettings
     if (settings == null) {
-        MaterialTheme(colorScheme = colorSchemeFor(ThemePalette.PIN, isSystemInDarkTheme()), content = content)
+        UiLanguage {
+            MaterialTheme(colorScheme = colorSchemeFor(ThemePalette.PIN, isSystemInDarkTheme()), content = content)
+        }
         return
     }
     val mode by settings.mode.collectAsStateWithLifecycle()
@@ -128,6 +136,44 @@ fun PinTheme(content: @Composable () -> Unit) {
     val language by settings.language.collectAsStateWithLifecycle()
     // Смена языка пересобирает весь интерфейс: строки переведены в момент показа, и иначе экраны остались бы на старом языке.
     key(language) {
-        MaterialTheme(colorScheme = colorSchemeFor(palette, isDarkTheme(mode), pureBlack), content = content)
+        UiLanguage {
+            MaterialTheme(colorScheme = colorSchemeFor(palette, isDarkTheme(mode), pureBlack), content = content)
+        }
     }
+}
+
+/**
+ * Язык системных компонентов Material — `DatePicker` и `TimePicker`. Месяцы, дни недели и «AM/PM» они берут из
+ * [LocalConfiguration], служебные подписи («Select date») — из ресурсов [LocalContext], а не из [Strings]: в английском
+ * интерфейсе на русском телефоне календарь остался бы русским. Даёт локаль [Strings.locale] — по-русски системную, так
+ * что по-русски ничего не меняется.
+ *
+ * Окно Compose-диалога — отдельное представление, и оно заново предоставляет обе локали из контекста окна: подмена из
+ * корня ([PinTheme]) туда не доходит. Поэтому содержимое диалога с пикером оборачивают в [UiLanguage] ещё раз.
+ *
+ * Контекст — обёртка над прежним ([ContextWrapper]) с ресурсами нужной локали, а не тот, что вернул
+ * `createConfigurationContext`: так `LocalContext.current` по-прежнему разворачивается в окно приложения через
+ * `baseContext` (вход в Google Диск ищет его так), и запуск экранов настроек идёт от окна, без флага новой задачи.
+ */
+@Composable
+fun UiLanguage(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    // Конфигурацию берём живую — её обновляет система (поворот, шрифт); меняется в ней только локаль.
+    val configuration = LocalConfiguration.current
+    val settings = (context.applicationContext as? PinApp)?.themeSettings
+    // Вне приложения (превью) языка в настройках нет — как в системе.
+    val chosen by (settings?.language ?: remember { MutableStateFlow(Lang.SYSTEM) }).collectAsStateWithLifecycle()
+    val locale = Strings.locale()
+    val localized = remember(context, configuration, chosen, locale) {
+        val withLocale = Configuration(configuration).apply { setLocale(locale) }
+        val resources = context.createConfigurationContext(Configuration(withLocale)).resources
+        withLocale to object : ContextWrapper(context) {
+            override fun getResources(): Resources = resources
+        }
+    }
+    CompositionLocalProvider(
+        LocalConfiguration provides localized.first,
+        LocalContext provides localized.second,
+        content = content,
+    )
 }

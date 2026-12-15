@@ -32,6 +32,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import com.sonnik.pin.engine.tr
 
 /**
  * Очередь перерисовки виджетов. Щелчки по «‹ ›» приходят быстрее, чем рисуется месяц, и каждая корутина сама по себе
@@ -118,11 +119,14 @@ class CalendarWidget : AppWidgetProvider() {
         private const val ACTION_PREV = "com.sonnik.pin.widget.CAL_PREV"
         private const val ACTION_NEXT = "com.sonnik.pin.widget.CAL_NEXT"
         private const val ACTION_TODAY = "com.sonnik.pin.widget.CAL_TODAY"
-        private val WEEKDAYS = listOf("пн", "вт", "ср", "чт", "пт", "сб", "вс")
-        private val MONTHS = listOf(
-            "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
-            "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь",
-        )
+        // Дни недели и месяцы — на языке интерфейса; геттеры, а не значения: язык меняется в настройках.
+        private val WEEKDAYS: List<String>
+            get() = listOf(tr("пн"), tr("вт"), tr("ср"), tr("чт"), tr("пт"), tr("сб"), tr("вс"))
+        private val MONTHS: List<String>
+            get() = listOf(
+                tr("Январь"), tr("Февраль"), tr("Март"), tr("Апрель"), tr("Май"), tr("Июнь"),
+                tr("Июль"), tr("Август"), tr("Сентябрь"), tr("Октябрь"), tr("Ноябрь"), tr("Декабрь"),
+            )
 
         private fun key(id: Int) = "offset_$id"
 

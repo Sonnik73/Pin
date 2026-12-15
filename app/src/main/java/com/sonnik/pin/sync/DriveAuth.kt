@@ -13,6 +13,7 @@ import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import java.util.concurrent.TimeUnit
+import com.sonnik.pin.engine.tr
 
 /**
  * Вход в Google Диск через Authorization API: только область `drive.file`.
@@ -42,7 +43,7 @@ object DriveAuth {
         val result = try {
             Tasks.await(Identity.getAuthorizationClient(context).authorize(request), 30, TimeUnit.SECONDS)
         } catch (e: java.util.concurrent.TimeoutException) {
-            throw java.io.IOException("Google не ответил — проверьте связь и попробуйте ещё раз")
+            throw java.io.IOException(tr("Google не ответил — проверьте связь и попробуйте ещё раз"))
         } catch (e: java.util.concurrent.ExecutionException) {
             val cause = e.cause ?: e
             if ((cause as? ApiException)?.statusCode == 7) throw java.io.IOException(describe(cause))
@@ -55,16 +56,14 @@ object DriveAuth {
     /** Понятное описание ошибки входа. */
     fun describe(e: Throwable): String = when {
         e.message?.contains("UNREGISTERED_ON_API_CONSOLE") == true ->
-            "Google не нашёл OAuth-клиент Android для Pin. Проверьте в Google Cloud: тип клиента Android, пакет com.sonnik.pin, " +
-                "SHA-1 3A:ED:4A:D2:91:BF:82:D9:E1:12:0A:9E:2F:B3:E3:C5:56:60:2E:96 и что он в том же проекте, где включён Drive API. " +
-                "Новый клиент начинает работать через 5–30 минут."
+            tr("Google не нашёл OAuth-клиент Android для Pin. Проверьте в Google Cloud: тип клиента Android, пакет com.sonnik.pin, SHA-1 3A:ED:4A:D2:91:BF:82:D9:E1:12:0A:9E:2F:B3:E3:C5:56:60:2E:96 и что он в том же проекте, где включён Drive API. Новый клиент начинает работать через 5–30 минут.")
         else -> describeCode(e)
     }
 
     private fun describeCode(e: Throwable): String = when ((e as? ApiException)?.statusCode) {
-        10 -> "Google не узнал приложение: проверьте OAuth-клиент Android в Google Cloud (пакет com.sonnik.pin и SHA-1)"
-        7 -> "Нет связи с Google — проверьте интернет или попробуйте через VPN"
-        16 -> "Вход отменён"
+        10 -> tr("Google не узнал приложение: проверьте OAuth-клиент Android в Google Cloud (пакет com.sonnik.pin и SHA-1)")
+        7 -> tr("Нет связи с Google — проверьте интернет или попробуйте через VPN")
+        16 -> tr("Вход отменён")
         else -> e.message ?: e.javaClass.simpleName
     }
 }

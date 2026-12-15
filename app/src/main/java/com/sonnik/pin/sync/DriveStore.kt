@@ -1,6 +1,7 @@
 package com.sonnik.pin.sync
 
 import java.security.MessageDigest
+import com.sonnik.pin.engine.tr
 
 /** Файл в папке «Pin» на Диске. [folder] — подпапка (`tasks`, `people`…), [key] — ключ записи из appProperties. */
 data class RemoteFile(
@@ -25,4 +26,4 @@ fun md5Hex(text: String): String =
     MessageDigest.getInstance("MD5").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
 /** Нужен повторный вход в Google (доступ отозван или истёк). */
-class NeedsSignInException(message: String = "Нужно войти в Google заново") : Exception(message)
+class NeedsSignInException(message: String = tr("Нужно войти в Google заново")) : Exception(message)

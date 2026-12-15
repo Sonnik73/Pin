@@ -54,7 +54,7 @@ fun AppearanceSection() {
         // FlowRow: при крупном шрифте название языка уходит на следующую строку целиком, а не по слогам.
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Lang.entries.forEach { lang ->
-                FilterChip(selected = lang == language, onClick = { settings.setLanguage(lang) }, label = { Text(tr(lang.title), maxLines = 1, softWrap = false) })
+                FilterChip(selected = lang == language, onClick = { settings.setLanguage(lang) }, label = { Text(lang.title, maxLines = 1, softWrap = false) })
             }
         }
         // FlowRow: при крупном шрифте «Тёмная» уходит на следующую строку целиком, а не по слогам.
@@ -63,7 +63,7 @@ fun AppearanceSection() {
                 FilterChip(selected = m == mode, onClick = { settings.setMode(m) }, label = { Text(m.title, maxLines = 1, softWrap = false) })
             }
         }
-        Text("Цветовая тема", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tr("Цветовая тема"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ThemePalette.available.chunked(COLUMNS).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { p ->
@@ -82,9 +82,9 @@ fun AppearanceSection() {
         if (mode != ThemeMode.LIGHT) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Чёрный фон")
+                    Text(tr("Чёрный фон"))
                     Text(
-                        "В тёмной теме — для AMOLED-экранов, бережёт батарею",
+                        tr("В тёмной теме — для AMOLED-экранов, бережёт батарею"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

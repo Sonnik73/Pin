@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Markdown.Block
 import com.sonnik.pin.engine.Markdown.Inline
+import com.sonnik.pin.engine.Strings
+import com.sonnik.pin.engine.tr
 
 /**
  * Адрес ссылки, который можно открыть: `http`, `https`, `mailto`, `tel`; адрес без схемы — сайт, если выглядит доменом.
@@ -79,7 +81,7 @@ fun MarkdownView(
     /** Открыть ссылку: нет приложения для схемы или система запретила адрес — сообщением, а не падением всего окна. */
     val openLink: (String) -> Unit = remember(uriHandler, context) {
         { url ->
-            if (runCatching { uriHandler.openUri(url) }.isFailure) Toast.makeText(context, "Не удалось открыть ссылку", Toast.LENGTH_SHORT).show()
+            if (runCatching { uriHandler.openUri(url) }.isFailure) Toast.makeText(context, tr("Не удалось открыть ссылку"), Toast.LENGTH_SHORT).show()
         }
     }
     /** Метка человека в строке чекбокса [line] (null — строка не чекбокс): в редакторе — кому поручена, иначе — открыть человека. */
@@ -94,7 +96,7 @@ fun MarkdownView(
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (blocks.isEmpty()) {
-            Text("Пусто", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr("Пусто"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         for (block in blocks) {
             when (block) {
@@ -132,10 +134,10 @@ fun MarkdownView(
                     // Редактору — кому поручена строка: «Кому» у строки, где человека ещё нет; где он есть, метка сама открывает выбор.
                     if (onAssign != null && block.inlines.none { it is Inline.Mention && people.idOf(it.text) != null }) {
                         Text(
-                            "Кому",
+                            tr("Кому"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable(onClickLabel = "Кто выполняет", onClick = { onAssign(block.line) }).padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.clickable(onClickLabel = tr("Кто выполняет"), onClick = { onAssign(block.line) }).padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
                 }
@@ -188,13 +190,13 @@ private fun annotated(inlines: List<Inline>, linkColor: Color, codeBg: Color, pe
 @Composable
 fun BodyToggle(body: String, expanded: Boolean, onExpand: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     if (body.isBlank()) return
-    // Текст разбирается один раз на текст: подпись строки не зависит от перерисовок списка.
-    val label = remember(body) {
+    // Текст разбирается один раз на текст и язык: подпись строки не зависит от перерисовок списка.
+    val label = remember(body, Strings.lang) {
         val (done, total) = Markdown.checklist(body)
         when {
             total > 0 -> "☑ $done/$total"
-            Markdown.parse(body).any { b -> b is Block.Item } -> "список"
-            else -> "описание"
+            Markdown.parse(body).any { b -> b is Block.Item } -> tr("список")
+            else -> tr("описание")
         }
     }
     Text(

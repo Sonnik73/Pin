@@ -33,9 +33,7 @@ internal object EnImportPhone {
         "нет доступа к файлу" to "no access to the file",
         "файл не найден" to "file not found",
         "файл не читается" to "the file cannot be read",
-        "не удалось открыть файл" to "could not open the file",
         "Экспорт не удался: {0}" to "Export failed: {0}",
-        "не удалось записать файл" to "could not write the file",
         "Календарь сохранён: событий: {0}" to "Calendar saved: events: {0}",
         "Файл слишком большой для этого телефона." to "The file is too large for this phone.",
     )

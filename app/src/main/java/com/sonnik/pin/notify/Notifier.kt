@@ -21,6 +21,7 @@ import com.sonnik.pin.engine.Reminders
 import com.sonnik.pin.engine.TodayBoard
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.sonnik.pin.engine.tr
 
 /**
  * Уведомления: утренняя сводка и напоминания по времени задач.
@@ -63,19 +64,20 @@ object Notifier {
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_MORNING, "Утренняя сводка", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Что запланировано на день."
+            // Названия и описания каналов — на языке интерфейса: система обновляет их при пересоздании.
+            NotificationChannel(CHANNEL_MORNING, tr("Утренняя сводка"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = tr("Что запланировано на день.")
             },
         )
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_REMINDERS, "Напоминания", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Задачи со временем."
+            NotificationChannel(CHANNEL_REMINDERS, tr("Напоминания"), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = tr("Задачи со временем.")
             },
         )
         // Минимальная важность — узкая свёрнутая строка внизу шторки, без звука и всплываний.
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_PINNED, "Постоянное уведомление", NotificationManager.IMPORTANCE_MIN).apply {
-                description = "Сколько дел на сегодня — коротко, всё время в шторке."
+            NotificationChannel(CHANNEL_PINNED, tr("Постоянное уведомление"), NotificationManager.IMPORTANCE_MIN).apply {
+                description = tr("Сколько дел на сегодня — коротко, всё время в шторке.")
                 setShowBadge(false)
             },
         )
@@ -248,10 +250,10 @@ object Notifier {
         val snooze60 = action(2, AlarmReceiver.ACTION_SNOOZE) { it.putExtra(AlarmReceiver.EXTRA_MINUTES, 60) }
         val tomorrow = action(3, AlarmReceiver.ACTION_TOMORROW)
         val text = com.sonnik.pin.engine.Reminders.noticeText(before, timeMinutes) ?: when {
-            timeMinutes == null -> "Напоминание"
+            timeMinutes == null -> tr("Напоминание")
             else -> {
                 val left = RemindersTime.minutesUntil(timeMinutes, at, zone)
-                if (left in 1..180) "В ${com.sonnik.pin.engine.RuText.time(timeMinutes)} — через $left мин" else "Пора: на ${com.sonnik.pin.engine.RuText.time(timeMinutes)}"
+                if (left in 1..180) tr("В {0} — через {1} мин", com.sonnik.pin.engine.RuText.time(timeMinutes), left) else tr("Пора: на {0}", com.sonnik.pin.engine.RuText.time(timeMinutes))
             }
         }
         val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
@@ -262,10 +264,10 @@ object Notifier {
             .setShowWhen(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(openApp(context))
-            .addAction(0, "Готово", done)
-            .addAction(0, "+15 мин", snooze15)
-            .addAction(0, "+1 ч", snooze60)
-            .addAction(0, "Завтра", tomorrow)
+            .addAction(0, tr("Готово"), done)
+            .addAction(0, tr("+15 мин"), snooze15)
+            .addAction(0, tr("+1 ч"), snooze60)
+            .addAction(0, tr("Завтра"), tomorrow)
             // Повторный показ того же напоминания (два пересчёта подряд) не звенит второй раз.
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
@@ -288,10 +290,10 @@ object Notifier {
         val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("🔥 $title")
-            .setContentText("Привычка на сегодня — не прервите серию")
+            .setContentText(tr("Привычка на сегодня — не прервите серию"))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(openApp(context))
-            .addAction(0, "Отмечено", mark)
+            .addAction(0, tr("Отмечено"), mark)
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .build()
@@ -318,7 +320,7 @@ object Notifier {
             .setContentIntent(openApp(context))
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
-            .apply { if (rolledOver > 0) addAction(0, "Разобрать перенесённые", review) }
+            .apply { if (rolledOver > 0) addAction(0, tr("Разобрать перенесённые"), review) }
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(MORNING_ID, notification) }
     }

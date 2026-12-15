@@ -41,6 +41,7 @@ import com.sonnik.pin.engine.Changelog
 import com.sonnik.pin.engine.ChangelogEntry
 import com.sonnik.pin.engine.Lang
 import com.sonnik.pin.engine.Strings
+import com.sonnik.pin.engine.tr
 
 /** Журнал на языке интерфейса (русский или английский) из assets. */
 fun loadChangelog(context: Context): List<ChangelogEntry> {
@@ -59,8 +60,8 @@ fun ChangelogScreen(loaded: List<ChangelogEntry>? = null, onClose: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("История версий") },
-                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                title = { Text(tr("История версий")) },
+                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
             )
         },
     ) { padding ->
@@ -73,7 +74,7 @@ fun ChangelogScreen(loaded: List<ChangelogEntry>? = null, onClose: () -> Unit) {
                 // Журнал не прочитался (ресурса нет или он пуст) — объяснение вместо пустого экрана.
                 item {
                     Text(
-                        "История версий недоступна: журнал выпусков не прочитался.",
+                        tr("История версий недоступна: журнал выпусков не прочитался."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -88,10 +89,10 @@ fun ChangelogScreen(loaded: List<ChangelogEntry>? = null, onClose: () -> Unit) {
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row {
-                            Text("Версия ${entry.version}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(tr("Версия {0}", entry.version), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             if (entry.version == current) {
                                 Text(
-                                    "  · установлена",
+                                    tr("  · установлена"),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -115,7 +116,7 @@ fun ChangelogScreen(loaded: List<ChangelogEntry>? = null, onClose: () -> Unit) {
 fun WhatsNewDialog(entry: ChangelogEntry, onShowAll: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Что нового в версии ${entry.version}") },
+        title = { Text(tr("Что нового в версии {0}", entry.version)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 entry.items.forEach { item ->
@@ -127,7 +128,7 @@ fun WhatsNewDialog(entry: ChangelogEntry, onShowAll: () -> Unit, onDismiss: () -
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
-        dismissButton = { TextButton(onClick = { onDismiss(); onShowAll() }) { Text("Вся история") } },
+        dismissButton = { TextButton(onClick = { onDismiss(); onShowAll() }) { Text(tr("Вся история")) } },
     )
 }
 

@@ -31,6 +31,7 @@ import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.tr
 
 /**
  * Быстрая правка задачи — панель снизу: название, день, время, важность. «Развернуть» — полный редактор: он начинает
@@ -85,12 +86,12 @@ fun QuickEditContent(entry: EntryEntity, today: Long, onSave: (TaskDraft) -> Uni
         OutlinedTextField(
             value = title,
             onValueChange = { title = it },
-            label = { Text("Что сделать") },
+            label = { Text(tr("Что сделать")) },
             keyboardOptions = SENTENCES,
             modifier = Modifier.fillMaxWidth(),
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf(today to "Сегодня", today + 1 to "Завтра", today + 7 to "Через неделю").forEach { (d, label) ->
+            listOf(today to tr("Сегодня"), today + 1 to tr("Завтра"), today + 7 to tr("Через неделю")).forEach { (d, label) ->
                 FilterChip(selected = day == d, onClick = { day = d }, label = { Text(label) })
             }
             if (day !in listOf(today, today + 1, today + 7)) {
@@ -98,13 +99,13 @@ fun QuickEditContent(entry: EntryEntity, today: Long, onSave: (TaskDraft) -> Uni
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FilterChip(selected = time != null, onClick = { pickTime = true }, label = { Text(time?.let { "🕑 " + RuText.time(it) } ?: "🕑 Без времени") })
-            FilterChip(selected = important, onClick = { important = !important }, label = { Text(if (important) "❗ Важная" else "Важная") })
+            FilterChip(selected = time != null, onClick = { pickTime = true }, label = { Text(time?.let { "🕑 " + RuText.time(it) } ?: tr("🕑 Без времени")) })
+            FilterChip(selected = important, onClick = { important = !important }, label = { Text(if (important) tr("❗ Важная") else tr("Важная")) })
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { onExpand(draft()) }) { Text("Развернуть ↗") }
+            TextButton(onClick = { onExpand(draft()) }) { Text(tr("Развернуть ↗")) }
             Text("", Modifier.weight(1f))
-            Button(onClick = ::save, enabled = title.isNotBlank()) { Text("Сохранить") }
+            Button(onClick = ::save, enabled = title.isNotBlank()) { Text(tr("Сохранить")) }
         }
     }
     if (pickTime) {
@@ -112,10 +113,11 @@ fun QuickEditContent(entry: EntryEntity, today: Long, onSave: (TaskDraft) -> Uni
         val state = rememberTimePickerState(initialHour = initial / 60, initialMinute = initial % 60, is24Hour = true)
         AlertDialog(
             onDismissRequest = { pickTime = false },
-            title = { Text("Время") },
-            text = { TimePicker(state = state) },
-            confirmButton = { TextButton(onClick = { time = state.hour * 60 + state.minute; pickTime = false }) { Text("Готово") } },
-            dismissButton = { TextButton(onClick = { time = null; pickTime = false }) { Text("Без времени") } },
+            title = { Text(tr("Время")) },
+            // Окно диалога даёт пикеру локаль системы — внутри нужна локаль интерфейса.
+            text = { UiLanguage { TimePicker(state = state) } },
+            confirmButton = { TextButton(onClick = { time = state.hour * 60 + state.minute; pickTime = false }) { Text(tr("Готово")) } },
+            dismissButton = { TextButton(onClick = { time = null; pickTime = false }) { Text(tr("Без времени")) } },
         )
     }
 }

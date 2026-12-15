@@ -121,13 +121,13 @@ internal fun applyCheckboxChanges(current: String, changes: Map<Int, Boolean>): 
 
 /** Почему не скачалось обновление — словами для окна обновления. */
 internal fun downloadProblem(e: Throwable?): String = when (e) {
-    null -> "файл не скачался целиком"
-    is java.net.UnknownHostException -> "нет связи с интернетом"
-    is java.net.SocketTimeoutException, is java.net.ConnectException -> "GitHub не отвечает"
+    null -> tr("файл не скачался целиком")
+    is java.net.UnknownHostException -> tr("нет связи с интернетом")
+    is java.net.SocketTimeoutException, is java.net.ConnectException -> tr("GitHub не отвечает")
     // Свои слова проверщика («у выпуска нет файла для телефона») — они; иное «не найдено» — файл не выложен.
-    is java.io.FileNotFoundException -> e.message?.takeIf(::explained) ?: "файл обновления не найден на GitHub"
-    is java.io.IOException -> e.message?.takeIf(::explained) ?: "связь прервалась"
-    else -> e.message?.takeIf(::explained) ?: "не получилось сохранить файл"
+    is java.io.FileNotFoundException -> e.message?.takeIf(::explained) ?: tr("файл обновления не найден на GitHub")
+    is java.io.IOException -> e.message?.takeIf(::explained) ?: tr("связь прервалась")
+    else -> e.message?.takeIf(::explained) ?: tr("не получилось сохранить файл")
 }
 
 /** Проверщик обновлений может объяснить неудачу своим текстом; сырой текст исключения пользователю не показываем. */
@@ -149,13 +149,13 @@ internal sealed interface PeopleFileRead {
 internal fun readPeopleFile(resolver: ContentResolver, uri: Uri, year: Int, limit: Long = MAX_PEOPLE_FILE_BYTES): PeopleFileRead {
     fun problem(e: Exception?) = PeopleFileRead.Problem(
         when (e) {
-            is SecurityException -> "нет доступа к файлу"
-            is java.io.FileNotFoundException -> "файл не найден"
-            is java.io.IOException -> "файл не читается"
-            else -> "не удалось открыть файл"
+            is SecurityException -> tr("нет доступа к файлу")
+            is java.io.FileNotFoundException -> tr("файл не найден")
+            is java.io.IOException -> tr("файл не читается")
+            else -> tr("не удалось открыть файл")
         },
     )
-    val tooBig = PeopleFileRead.Problem("файл больше 64 МБ — это не список людей")
+    val tooBig = PeopleFileRead.Problem(tr("файл больше 64 МБ — это не список людей"))
     // Размер знает провайдер — не читаем вовсе; не знает (или ошибается) — читаем не больше предела.
     val size = runCatching {
         resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
@@ -203,7 +203,7 @@ internal fun exportArchive(context: Context, uri: Uri, files: List<MdFiles.File>
     try {
         tmp.outputStream().use { o -> Archive.writeSources(o, files, blobs.map { (path, f) -> path to { f.inputStream() } }) }
         try {
-            val out = context.contentResolver.openOutputStream(uri, "wt") ?: error("Не удалось открыть файл")
+            val out = context.contentResolver.openOutputStream(uri, "wt") ?: error(tr("Не удалось открыть файл"))
             out.use { o -> tmp.inputStream().use { it.copyTo(o) } }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -224,14 +224,14 @@ internal fun exportArchive(context: Context, uri: Uri, files: List<MdFiles.File>
 internal fun readArchive(context: Context, uri: Uri, onBlob: ((String, InputStream) -> Unit)? = null): Archive.Content {
     val tmp = File.createTempFile("import", ".zip", context.cacheDir)
     try {
-        (context.contentResolver.openInputStream(uri) ?: error("Не удалось открыть файл")).use { input ->
+        (context.contentResolver.openInputStream(uri) ?: error(tr("Не удалось открыть файл"))).use { input ->
             tmp.outputStream().use { input.copyTo(it) }
         }
         if (Archive.isComplete(tmp)) return tmp.inputStream().use { Archive.readContent(it, onBlob = onBlob) }
         var streamed = 0
         val content = tmp.inputStream().use { Archive.readContent(it, onBlob = onBlob?.let { save -> { path, stream -> streamed++; save(path, stream) } }, salvage = true) }
         if (content.files.isEmpty() && content.blobs.isEmpty() && streamed == 0) {
-            error("архив оборван — файл передан не целиком, данные из него не читаются")
+            error(tr("архив оборван — файл передан не целиком, данные из него не читаются"))
         }
         // Сколько не дошло, известно, только если оглавление архива уцелело (файл испорчен посреди, а не оборван с конца).
         val total = runCatching { java.util.zip.ZipFile(tmp).use { it.size() } }.getOrNull()
@@ -405,7 +405,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
                     // Окно уже скрыли («Скрыть» во время загрузки): иначе о неудаче никто не узнает — само оно вернётся
                     // только на следующей проверке.
                     if (update.value == null) {
-                        message.value = "Обновление не скачалось ($reason). Проверьте интернет и запустите загрузку заново — «Проверить сейчас» в настройках."
+                        message.value = tr("Обновление не скачалось ({0}). Проверьте интернет и запустите загрузку заново — «Проверить сейчас» в настройках.", reason)
                     }
                 }
             }
@@ -544,15 +544,14 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (read is PeopleFileRead.Problem) {
                 importSkipped = emptyList()
-                message.value = "Не удалось прочитать файл: ${read.reason}."
+                message.value = tr("Не удалось прочитать файл: {0}.", read.reason)
                 return@launch
             }
             val parsed = (read as PeopleFileRead.Ok).parsed
             importSkipped = parsed.skipped
             val people = parsed.people
             if (people.isEmpty()) {
-                message.value = "В файле не нашлось людей. Подойдёт .zip или .vcf из «Поделиться людьми», .vcf из «Контактов» " +
-                    "или .txt, где на каждой строке имя и дата: «Аня 10.11.1997»."
+                message.value = tr("В файле не нашлось людей. Подойдёт .zip или .vcf из «Поделиться людьми», .vcf из «Контактов» или .txt, где на каждой строке имя и дата: «Аня 10.11.1997».")
             } else {
                 peopleImport.value = com.sonnik.pin.engine.PeopleImport.plan(repo.peopleBirthdays(), people)
             }
@@ -567,9 +566,9 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val n = repo.importPeople(selected)
             val skipped = importSkipped.takeIf { it.isNotEmpty() }
-                ?.let { " Строки без даты пропущены: " + it.take(10).joinToString(", ") + if (it.size > 10) "…" else "." }
+                ?.let { tr(" Строки без даты пропущены: {0}{1}", it.take(10).joinToString(", "), if (it.size > 10) "…" else ".") }
                 .orEmpty()
-            message.value = (if (n == 0) "Никого нового — все уже есть." else "Добавлено: $n.") + skipped
+            message.value = (if (n == 0) tr("Никого нового — все уже есть.") else tr("Добавлено: {0}.", n)) + skipped
         }
     }
 
@@ -590,9 +589,9 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
             val send = android.content.Intent(android.content.Intent.ACTION_SEND)
                 .setType("application/zip")
                 .putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                .putExtra(android.content.Intent.EXTRA_SUBJECT, "Дни рождения из Pin")
+                .putExtra(android.content.Intent.EXTRA_SUBJECT, tr("Дни рождения из Pin"))
                 .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            val chooser = android.content.Intent.createChooser(send, "Поделиться людьми")
+            val chooser = android.content.Intent.createChooser(send, tr("Поделиться людьми"))
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { app.startActivity(chooser) }
         }
@@ -606,7 +605,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
                 val name = withContext(Dispatchers.IO) {
                     app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
                         ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-                } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "файл"
+                } ?: uri.lastPathSegment?.substringAfterLast('/') ?: tr("файл")
                 val bytes = withContext(Dispatchers.IO) {
                     app.contentResolver.openInputStream(uri)?.use { input ->
                         val out = java.io.ByteArrayOutputStream()
@@ -615,14 +614,14 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
                             val n = input.read(buf)
                             if (n < 0) break
                             out.write(buf, 0, n)
-                            if (out.size() > com.sonnik.pin.engine.Attachments.MAX_BYTES) error("файл больше 10 МБ")
+                            if (out.size() > com.sonnik.pin.engine.Attachments.MAX_BYTES) error(tr("файл больше 10 МБ"))
                         }
                         out.toByteArray()
-                    } ?: error("не удалось открыть файл")
+                    } ?: error(tr("не удалось открыть файл"))
                 }
                 repo.addAttachment(entryId, name, bytes)
             }
-            result.exceptionOrNull()?.let { message.value = "Не удалось приложить файл: ${it.message}" }
+            result.exceptionOrNull()?.let { message.value = tr("Не удалось приложить файл: {0}", it.message) }
         }
     }
 
@@ -635,7 +634,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         val file = repo.attachmentFile(a)
         if (file == null || !file.isFile) {
-            message.value = "Файла «${a.name}» пока нет на этом телефоне — он придёт со следующей синхронизацией."
+            message.value = tr("Файла «{0}» пока нет на этом телефоне — он придёт со следующей синхронизацией.", a.name)
             return
         }
         val uri = androidx.core.content.FileProvider.getUriForFile(app, "com.sonnik.pin.files", file)
@@ -643,7 +642,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
             .setDataAndType(uri, a.mime)
             .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { app.startActivity(view) }
-            .onFailure { message.value = "Нет приложения, чтобы открыть «${a.name}»." }
+            .onFailure { message.value = tr("Нет приложения, чтобы открыть «{0}».", a.name) }
     }
 
     /** Перерисовать виджеты (после смены прозрачности). */
@@ -802,11 +801,11 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
                 // Формирование файлов — чистый счёт по всем записям и всему журналу: не на главном потоке.
                 val (files, blobs) = withContext(Dispatchers.Default) { repo.exportFiles() to repo.blobFiles() }
                 withContext(Dispatchers.IO) { exportArchive(getApplication(), uri, files, blobs) }
-                "Сохранено файлов: ${files.size}."
+                tr("Сохранено файлов: {0}.", files.size)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                "Экспорт не удался: ${e.message ?: "не удалось записать файл"}"
+                tr("Экспорт не удался: {0}", e.message ?: tr("не удалось записать файл"))
             }
         }
     }
@@ -819,14 +818,14 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
                     readArchive(getApplication(), uri) { path, stream -> repo.importBlob(path, stream) }
                 }
                 val files = content.files
-                if (files.isEmpty()) error("в архиве нет .md-файлов")
+                if (files.isEmpty()) error(tr("в архиве нет .md-файлов"))
                 // Слишком большой файл не отбрасывается молча: сколько пропущено — в итогах.
-                repo.importFiles(files).describe() + "." + (if (content.skipped.isNotEmpty()) " Пропущено файлов: ${content.skipped.size}." else "") +
+                repo.importFiles(files).describe() + "." + (if (content.skipped.isNotEmpty()) tr(" Пропущено файлов: {0}.", content.skipped.size) else "") +
                     brokenNote(content.brokenAt, content.missing)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                "Импорт не удался: ${e.message ?: "не удалось прочитать файл"}"
+                tr("Импорт не удался: {0}", e.message ?: tr("не удалось прочитать файл"))
             }
         }
     }
@@ -836,7 +835,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
             repo.updateSettings { it.copy(syncEnabled = true, lastSyncError = null) }
             SyncWorker.schedule(getApplication())
             SyncWorker.requestSoon(getApplication(), delaySeconds = 0)
-            message.value = "Google Диск подключён. Первая синхронизация уже идёт — папка «Pin» появится на Диске."
+            message.value = tr("Google Диск подключён. Первая синхронизация уже идёт — папка «Pin» появится на Диске.")
         }
     }
 
@@ -849,7 +848,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
 
     fun syncNow() {
         SyncWorker.requestSoon(getApplication(), delaySeconds = 0)
-        message.value = "Синхронизация запущена."
+        message.value = tr("Синхронизация запущена.")
     }
 
     fun review(id: String, action: ReviewAction) {

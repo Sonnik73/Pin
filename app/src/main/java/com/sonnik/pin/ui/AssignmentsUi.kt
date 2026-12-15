@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.engine.Markdown
+import com.sonnik.pin.engine.tr
 
 /**
  * Люди для экранов задач: по имени из «[[Имя]]» найти человека и открыть его. Даёт AppRoot, а читают разметка описания
@@ -83,7 +84,7 @@ fun PersonPickerDialog(
     onPick: (String?) -> Unit,
     onDismiss: () -> Unit,
     /** Название варианта «без человека»; null — обязательно выбрать кого-то. */
-    none: String? = "Никто",
+    none: String? = tr("Никто"),
 ) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = KeyboardAwareDialog) {
         PersonPickerCard(people, title, selected, onPick, onDismiss, none)
@@ -98,13 +99,13 @@ internal fun PersonPickerCard(
     selected: String?,
     onPick: (String?) -> Unit,
     onDismiss: () -> Unit,
-    none: String? = "Никто",
+    none: String? = tr("Никто"),
     modifier: Modifier = Modifier,
 ) {
     PickerCard(
         title,
         modifier,
-        buttons = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        buttons = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
     ) {
         PersonPickerBody(remember(people) { people.mentionable() }, none, { it == selected }, selected == null, onPick)
     }
@@ -176,8 +177,8 @@ internal fun PeoplePickerCard(
         title,
         modifier,
         buttons = {
-            TextButton(onClick = onDismiss) { Text("Отмена") }
-            TextButton(onClick = { onChange(chosen); onDismiss() }) { Text("Готово") }
+            TextButton(onClick = onDismiss) { Text(tr("Отмена")) }
+            TextButton(onClick = { onChange(chosen); onDismiss() }) { Text(tr("Готово")) }
         },
     ) {
         PersonPickerBody(
@@ -211,10 +212,10 @@ private fun PersonPickerBody(
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Имя, кто это, заметка", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            placeholder = { Text(tr("Имя, кто это, заметка"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = {
-                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, "Очистить") }
+                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, tr("Очистить")) }
             },
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
@@ -237,7 +238,7 @@ private fun PersonPickerBody(
                 }
             }
             if (found.isEmpty()) {
-                Text("Никого не нашлось", modifier = Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("Никого не нашлось"), modifier = Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

@@ -45,6 +45,7 @@ import com.sonnik.pin.engine.FocusPhase
 import com.sonnik.pin.engine.FocusState
 import com.sonnik.pin.engine.StatEvent
 import kotlinx.coroutines.delay
+import com.sonnik.pin.engine.tr
 
 /** Минуты фокуса за день из журнала. */
 fun focusMinutes(events: List<StatEvent>, day: Long): Int = events.filter { it.event == "FOCUS" && it.day == day }.sumOf { it.rollovers }
@@ -98,8 +99,8 @@ fun FocusScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Фокус") },
-                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                title = { Text(tr("Фокус")) },
+                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
             )
         },
     ) { padding ->
@@ -111,7 +112,7 @@ fun FocusScreen(
             // Не больше двух строк: колонка не прокручивается, и длинное название (его длина не ограничена) уводило кольцо
             // и кнопки за нижний край — остановить таймер с экрана было нельзя.
             Text(
-                taskTitle ?: "Без задачи",
+                taskTitle ?: tr("Без задачи"),
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -133,28 +134,27 @@ fun FocusScreen(
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(Focus.format(remaining), style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Light)
-                    Text(state?.phase?.title ?: "25 минут", style = MaterialTheme.typography.titleMedium, color = ring)
+                    Text(state?.phase?.title ?: tr("25 минут"), style = MaterialTheme.typography.titleMedium, color = ring)
                 }
             }
             if (state == null) {
-                Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Начать 25 минут") }
+                Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text(tr("Начать 25 минут")) }
             } else {
                 OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (state.phase == FocusPhase.WORK) "Остановить (минуты засчитаются)" else "Закончить перерыв")
+                    Text(if (state.phase == FocusPhase.WORK) tr("Остановить (минуты засчитаются)") else tr("Закончить перерыв"))
                 }
                 if (state.phase != FocusPhase.WORK) {
-                    Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Сразу следующий отрезок") }
+                    Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text(tr("Сразу следующий отрезок")) }
                 }
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "Сегодня в фокусе: $todayMinutes мин" + (state?.round?.takeIf { it > 0 }?.let { " · отрезков подряд: $it" } ?: ""),
+                tr("Сегодня в фокусе: {0} мин", todayMinutes) + (state?.round?.takeIf { it > 0 }?.let { tr(" · отрезков подряд: {0}", it) } ?: ""),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                "25 минут работы, 5 минут перерыв, каждый четвёртый перерыв — 15 минут. Отсчёт виден в уведомлении, " +
-                    "даже если закрыть Pin.",
+                tr("25 минут работы, 5 минут перерыв, каждый четвёртый перерыв — 15 минут. Отсчёт виден в уведомлении, даже если закрыть Pin."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

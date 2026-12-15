@@ -469,6 +469,23 @@ internal object Allowed {
         "app/src/main/java/com/sonnik/pin/ui/CalendarScreen.kt" to setOf(
             ", \$it \${RuText.plural(it, \"год\", \"года\", \"лет\")}",
         ),
+        // Телефон: сообщения исключений поставщика контента — для приложений, которые читают записи Pin, а не надписи.
+        "app/src/main/java/com/sonnik/pin/ecosystem/PinProvider.kt" to setOf(
+            "Неизвестный путь: \$uri",
+            "Параметр \$name должен быть числом: \$raw",
+            "Неизвестная колонка: \$it",
+            "Только чтение",
+        ),
+        // Телефон: сообщение исключения оборванного архива — его ловят и перечитывают файл, пользователь его не видит.
+        "app/src/main/java/com/sonnik/pin/sync/FileSync.kt" to setOf("архив оборван"),
+        // Телефон: имя копии конфликта — имя записи, переведённое слово в tr и штамп времени; своего русского текста нет.
+        "app/src/main/java/com/sonnik/pin/sync/SyncEngine.kt" to setOf(
+            "\${r.name.removeSuffix(\".md\")} \${tr(\"(конфликт {0})\", stamp)}.md",
+        ),
+        // Телефон: подсказка распознавателя речи — он слушает по-русски (ru-RU), и пример ему нужен русский.
+        "app/src/main/java/com/sonnik/pin/ui/QuickAdd.kt" to setOf("Например: «завтра в шесть позвонить маме»"),
+        // Телефон: образец состояния в предпросмотре окна обновления — в программе этот текст собирает ядро.
+        "app/src/main/java/com/sonnik/pin/ui/UpdateUi.kt" to setOf("GitHub временно ограничил запросы"),
     )
 
     fun isAllowed(file: String, literal: String): Boolean = files[file]?.let { ALL in it || literal in it } ?: false

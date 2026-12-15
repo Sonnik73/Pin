@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sonnik.pin.engine.tr
 
 /**
  * Вкладки с их экранами: «Сегодня», «Календарь», «Люди», «Итоги» или «Привычки» (встаёт на место «Итогов», когда их
@@ -224,12 +225,12 @@ internal fun PlansSwitcher(section: PlansSection, onSelect: (PlansSection) -> Un
         androidx.compose.material3.FilterChip(
             selected = section == PlansSection.PLANS,
             onClick = { onSelect(PlansSection.PLANS) },
-            label = { Text("Планы") },
+            label = { Text(tr("Планы")) },
         )
         androidx.compose.material3.FilterChip(
             selected = section == PlansSection.MOMENTS,
             onClick = { onSelect(PlansSection.MOMENTS) },
-            label = { Text("Важные даты") },
+            label = { Text(tr("Важные даты")) },
         )
     }
 }

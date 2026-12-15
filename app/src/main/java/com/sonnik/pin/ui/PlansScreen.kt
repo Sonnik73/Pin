@@ -237,7 +237,7 @@ private fun PlanDialog(
                 }) { Text(tr("Дальше")) }
             },
             dismissButton = { TextButton(onClick = { pickDay = false }) { Text(tr("Отмена")) } },
-        ) { DatePicker(state = state, showModeToggle = false) }
+        ) { UiLanguage { DatePicker(state = state, showModeToggle = false) } }
     }
 
     taskDay?.let { day ->

@@ -30,6 +30,7 @@ import com.sonnik.pin.engine.Feature
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.sonnik.pin.engine.tr
 
 /** Какие функции выключены — на этом устройстве (SharedPreferences), в синхронизацию не попадает. */
 class FeatureSettings(context: Context) {
@@ -65,15 +66,15 @@ fun FeaturesScreen(disabled: Set<Feature>, onSet: (Feature, Boolean) -> Unit, on
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Функции") },
-                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                title = { Text(tr("Функции")) },
+                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
             )
         },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 32.dp)) {
             item {
                 Text(
-                    "Выключенное просто прячется: задачи, привычки, люди и планы остаются в памяти и в файлах. Включите — всё вернётся.",
+                    tr("Выключенное просто прячется: задачи, привычки, люди и планы остаются в памяти и в файлах. Включите — всё вернётся."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),

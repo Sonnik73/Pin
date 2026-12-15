@@ -17,6 +17,7 @@ import com.sonnik.pin.engine.TodayBoard
 import com.sonnik.pin.notify.AlarmReceiver
 import com.sonnik.pin.notify.Notifier
 import com.sonnik.pin.ui.QuickAddActivity
+import com.sonnik.pin.engine.tr
 
 /** Строка виджета. */
 data class WidgetLine(val id: String, val title: String, val meta: String, val rolled: Boolean)
@@ -135,8 +136,8 @@ class TodayWidget : AppWidgetProvider() {
                 views.addView(R.id.widget_rows, row)
             }
             val footer = when {
-                lines.isEmpty() -> "На сегодня всё 📌"
-                more > 0 -> "и ещё $more"
+                lines.isEmpty() -> tr("На сегодня всё 📌")
+                more > 0 -> tr("и ещё {0}", more)
                 else -> ""
             }
             views.setTextViewText(R.id.widget_footer, footer)

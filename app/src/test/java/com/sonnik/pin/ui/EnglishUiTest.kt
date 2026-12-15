@@ -1,13 +1,12 @@
 package com.sonnik.pin.ui
 
-import android.content.Context
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -16,6 +15,7 @@ import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.sonnik.pin.MainActivity
+import com.sonnik.pin.PinApp
 import com.sonnik.pin.engine.Lang
 import com.sonnik.pin.engine.Strings
 import kotlinx.coroutines.flow.first
@@ -45,15 +45,21 @@ class EnglishUiTest {
     private val screen: AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>? =
         if (onDemand) createAndroidComposeRule<MainActivity>() else null
 
-    /** Язык выбирается до запуска окна — как на телефоне, где его выбрали в прошлый раз; окно сразу рисуется по-английски. */
+    /**
+     * Язык — английский, до запуска окна. Задаётся настройками приложения, а не только файлом настроек: Robolectric, как
+     * и телефон, создаёт приложение раньше правил теста, и `PinApp` успевает прочитать прежнее значение. Старт процесса
+     * со сохранённым языком проверяет `ThemeSettingsTest`.
+     */
     private val english = TestRule { base, _ ->
         object : Statement() {
             override fun evaluate() {
-                InstrumentationRegistry.getInstrumentation().targetContext
-                    .getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().putString("language", "EN").commit()
+                val settings = (InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as PinApp).themeSettings
+                val before = settings.language.value
+                settings.setLanguage(Lang.EN)
                 try {
                     base.evaluate()
                 } finally {
+                    settings.setLanguage(before)
                     Strings.setLang(Lang.RU)
                 }
             }
@@ -73,7 +79,7 @@ class EnglishUiTest {
     fun `на каждой вкладке и в настройках — ни одной русской надписи, кроме данных`() {
         assumeTrue(onDemand)
         val compose = requireNotNull(screen)
-        val app = compose.activity.application as com.sonnik.pin.PinApp
+        val app = compose.activity.application as PinApp
 
         // Приложение рисует вкладки, когда данные загружены; на медленной машине это дольше, чем занимает запуск правила.
         compose.waitUntil(20_000) { compose.onAllNodes(tab).fetchSemanticsNodes().isNotEmpty() }
@@ -85,11 +91,13 @@ class EnglishUiTest {
                 .filter { it.isNotBlank() }
         }
         val problems = ArrayList<String>()
+        var checked = 0
         fun check(where: String) {
             compose.waitForIdle()
             compose.onAllNodes(spoken, useUnmergedTree = true).fetchSemanticsNodes().forEach { node ->
                 val texts = node.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty() +
                     node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                checked += texts.size
                 texts.filter { t -> t.any { it in CYRILLIC } && data.none { t.contains(it) } }.forEach { problems += "$where: «$it»" }
             }
         }
@@ -101,12 +109,19 @@ class EnglishUiTest {
             check("вкладка $title")
         }
 
-        compose.onNodeWithContentDescription("Settings").performClick()
+        // Кнопка настроек ищется и по-английски, и по-русски: пока перевод не закончен, тест должен перечислить русские
+        // надписи, а не свалиться на навигации.
+        val settings = SemanticsMatcher("кнопка настроек") { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it == "Settings" || it == "Настройки" } == true
+        }
+        compose.onAllNodes(settings).onFirst().performClick()
         repeat(10) {
             check("настройки")
             compose.onRoot().performTouchInput { swipeUp() }
         }
 
+        // Страховка от пустого прохождения: надписей на вкладках и в настройках — сотни.
+        assertTrue("проверено надписей: $checked", checked >= 50)
         assertTrue("русские надписи в английском интерфейсе:\n" + problems.distinct().joinToString("\n"), problems.isEmpty())
     }
 

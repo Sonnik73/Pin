@@ -337,7 +337,8 @@ fun EditorScreen(
             },
             dismissButton = { TextButton(onClick = { pickDate = false }) { Text(tr("Отмена")) } },
         ) {
-            DatePicker(state = state, showModeToggle = false)
+            // Окно диалога — отдельное представление: локаль языка интерфейса в него не доходит из корня.
+            UiLanguage { DatePicker(state = state, showModeToggle = false) }
         }
     }
 

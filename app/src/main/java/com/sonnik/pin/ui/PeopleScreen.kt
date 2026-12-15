@@ -75,6 +75,7 @@ import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
 import java.time.LocalDate
+import com.sonnik.pin.engine.tr
 
 /** День рождения человека из записей. */
 internal fun PinUi.birthdayOf(personId: String): EntryEntity? =
@@ -104,11 +105,12 @@ private fun birthdayLine(birthday: EntryEntity, today: Long): String {
     val day = birthday.dueDay ?: return RuText.dayMonth(rule.day, rule.month)
     val left = day - today
     val whenText = when (left) {
-        0L -> "сегодня!"
-        1L -> "завтра"
-        else -> "через $left ${RuText.plural(left, "день", "дня", "дней")}"
+        0L -> tr("сегодня!")
+        1L -> tr("завтра")
+        else -> tr("через {0} {1}", left, RuText.plural(left, "день", "дня", "дней"))
     }
-    val age = Occasions.ageOn(birthday.birthYear, day)?.let { " · исполнится $it" } ?: ""
+    val age = Occasions.ageOn(birthday.birthYear, day)?.let { tr(" · исполнится {0}", it) } ?: ""
+    // Запятая между датой и словами — одна и та же в обоих языках; сами слова переведены выше.
     return "${RuText.dayMonth(rule.day, rule.month)}, $whenText$age"
 }
 
@@ -120,14 +122,14 @@ private fun birthdayLine(birthday: EntryEntity, today: Long): String {
 internal fun dateProblem(digits: String, today: Long): String? {
     if (digits.length != 4 && digits.length != 8) return null
     // День и месяц проверяем без года: общее правило даты отвергает и год вне диапазона, а о годе нужно сказать отдельно.
-    val dayMonth = RuText.parseDayMonth(RuText.dateFromDigits(digits.take(4))) ?: return "Не похоже на дату"
+    val dayMonth = RuText.parseDayMonth(RuText.dateFromDigits(digits.take(4))) ?: return tr("Не похоже на дату")
     if (digits.length == 4) return null
-    val year = digits.substring(4).toIntOrNull() ?: return "Не похоже на дату"
+    val year = digits.substring(4).toIntOrNull() ?: return tr("Не похоже на дату")
     return when {
         // 29 февраля в обычном году.
-        !runCatching { LocalDate.of(year, dayMonth.month, dayMonth.day) }.isSuccess -> "Не похоже на дату"
-        year > LocalDate.ofEpochDay(today).year -> "Год рождения в будущем"
-        !RuText.yearAllowed(year) -> "Год — от ${RuText.MIN_YEAR} до ${RuText.MAX_YEAR}"
+        !runCatching { LocalDate.of(year, dayMonth.month, dayMonth.day) }.isSuccess -> tr("Не похоже на дату")
+        year > LocalDate.ofEpochDay(today).year -> tr("Год рождения в будущем")
+        !RuText.yearAllowed(year) -> tr("Год — от {0} до {1}", RuText.MIN_YEAR, RuText.MAX_YEAR)
         else -> null
     }
 }
@@ -163,18 +165,18 @@ fun PeopleScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Люди и подарки", fontWeight = FontWeight.SemiBold) },
+                title = { Text(tr("Люди и подарки"), fontWeight = FontWeight.SemiBold) },
                 actions = {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Ещё") }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = tr("Ещё")) }
                     androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("Поделиться людьми…") },
+                            text = { Text(tr("Поделиться людьми…")) },
                             leadingIcon = { Icon(Icons.Filled.Share, null) },
                             enabled = ui.people.isNotEmpty(),
                             onClick = { menu = false; sharing = true },
                         )
                         androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("Добавить из файла (.zip, .vcf, .txt)…") },
+                            text = { Text(tr("Добавить из файла (.zip, .vcf, .txt)…")) },
                             leadingIcon = { Icon(Icons.Filled.Add, null) },
                             onClick = {
                                 menu = false
@@ -182,12 +184,12 @@ fun PeopleScreen(
                             },
                         )
                     }
-                    IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = "Настройки") }
+                    IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = tr("Настройки")) }
                 },
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = onAdd, icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Человек") })
+            ExtendedFloatingActionButton(onClick = onAdd, icon = { Icon(Icons.Filled.Add, null) }, text = { Text(tr("Человек")) })
         },
     ) { padding ->
         if (all.isEmpty()) {
@@ -195,7 +197,7 @@ fun PeopleScreen(
                 androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 EmptyIllustration(EmptyArt.PEOPLE, Modifier.padding(bottom = 16.dp))
                 Text(
-                    "Добавьте жену, друзей и родных — Pin напомнит о днях рождения и подскажет купить подарок заранее.",
+                    tr("Добавьте жену, друзей и родных — Pin напомнит о днях рождения и подскажет купить подарок заранее."),
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -208,10 +210,10 @@ fun PeopleScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Имя, кто это, заметка, подарок", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    placeholder = { Text(tr("Имя, кто это, заметка, подарок"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = { Icon(Icons.Filled.Search, null) },
                     trailingIcon = {
-                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, "Очистить") }
+                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, tr("Очистить")) }
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
@@ -221,7 +223,7 @@ fun PeopleScreen(
             if (people.isEmpty()) {
                 item(key = "nothing") {
                     Text(
-                        "Никого не нашлось",
+                        tr("Никого не нашлось"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth().padding(24.dp),
                         textAlign = TextAlign.Center,
@@ -249,8 +251,8 @@ fun PeopleScreen(
                             birthday?.let { add("🎂 " + birthdayLine(it, ui.today)) }
                             val ideas = gifts.count { GiftStatus.parse(it.giftStatus) == GiftStatus.IDEA }
                             val bought = gifts.count { GiftStatus.parse(it.giftStatus) == GiftStatus.BOUGHT }
-                            if (ideas + bought > 0) add("🎁 идей: $ideas, куплено: $bought")
-                            taskCounts[person.id]?.let { add("👤 задач: $it") }
+                            if (ideas + bought > 0) add(tr("🎁 идей: {0}, куплено: {1}", ideas, bought))
+                            taskCounts[person.id]?.let { add(tr("👤 задач: {0}", it)) }
                         }
                         Text(lines.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -324,11 +326,11 @@ fun PersonScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (person == null) "Новый человек" else person.name) },
-                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                title = { Text(if (person == null) tr("Новый человек") else person.name) },
+                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
                 actions = {
-                    if (person != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Удалить") }
-                    TextButton(onClick = ::save, enabled = canSave) { Text("Сохранить") }
+                    if (person != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, tr("Удалить")) }
+                    TextButton(onClick = ::save, enabled = canSave) { Text(tr("Сохранить")) }
                 },
             )
         },
@@ -340,7 +342,7 @@ fun PersonScreen(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Имя") },
+                label = { Text(tr("Имя")) },
                 singleLine = true,
                 // Имя со знаками [ ] | не подходит для «[[Имя]]» — поле говорит об этом сразу, а не молча принимает.
                 isError = nameProblem != null,
@@ -348,7 +350,7 @@ fun PersonScreen(
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
             )
-            Text("Кто это", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr("Кто это"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Relation.entries.forEach { r ->
                     FilterChip(
@@ -370,15 +372,15 @@ fun PersonScreen(
                 FilterChip(
                     selected = customRelation,
                     onClick = { customRelation = true },
-                    label = { Text("+ Своя…") },
+                    label = { Text(tr("+ Своя…")) },
                 )
             }
             if (customRelation) {
                 OutlinedTextField(
                     value = customText,
                     onValueChange = { customText = it },
-                    label = { Text("Своя категория") },
-                    placeholder = { Text("крёстный, тренер, сосед") },
+                    label = { Text(tr("Своя категория")) },
+                    placeholder = { Text(tr("крёстный, тренер, сосед")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -386,15 +388,15 @@ fun PersonScreen(
             DateField(
                 digits = date,
                 onDigits = { date = it },
-                label = "День рождения",
+                label = tr("День рождения"),
                 isError = dateError != null,
                 // Когда дата введена целиком — сразу видно ближайший день рождения и сколько исполнится.
                 supportingText = dateError ?: when {
                     parsedDate != null && date.length == 8 ->
                         "🎂 " + Occasions.nextBirthdayText(parsedDate.month, parsedDate.day, parsedDate.year, ui.today)
                     parsedDate != null && date.length == 4 ->
-                        "🎂 " + Occasions.nextBirthdayText(parsedDate.month, parsedDate.day, null, ui.today) + " · год можно не указывать"
-                    else -> "ДД.ММ.ГГГГ — год, чтобы видеть возраст"
+                        "🎂 " + Occasions.nextBirthdayText(parsedDate.month, parsedDate.day, null, ui.today) + tr(" · год можно не указывать")
+                    else -> tr("ДД.ММ.ГГГГ — год, чтобы видеть возраст")
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -402,8 +404,8 @@ fun PersonScreen(
                 OutlinedTextField(
                     value = remind,
                     onValueChange = { v -> remind = v.filter { it.isDigit() || it == ',' || it == ' ' } },
-                    label = { Text("Напомнить за, дней") },
-                    supportingText = { Text("Через запятую; в сам день появится задача «Поздравить»") },
+                    label = { Text(tr("Напомнить за, дней")) },
+                    supportingText = { Text(tr("Через запятую; в сам день появится задача «Поздравить»")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -417,22 +419,22 @@ fun PersonScreen(
                     Modifier.fillMaxWidth().clickable(onClick = onOpenTasks).padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Задачи · $tasks", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text(tr("Задачи · {0}", tasks), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 HorizontalDivider()
             }
-            OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Заметка") }, minLines = 2, modifier = Modifier.fillMaxWidth(), keyboardOptions = SENTENCES)
+            OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text(tr("Заметка")) }, minLines = 2, modifier = Modifier.fillMaxWidth(), keyboardOptions = SENTENCES)
 
             if (person != null) {
                 HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Подарки", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { giftEditor = "" }) { Text("+ Идея") }
+                    Text(tr("Подарки"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { giftEditor = "" }) { Text(tr("+ Идея")) }
                 }
                 val gifts = index.giftsOf(person.id)
                 if (gifts.isEmpty()) {
-                    Text("Идей пока нет.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("Идей пока нет."), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 gifts.forEach { gift -> GiftRow(gift, ui, onClick = { giftEditor = gift.id }, onStatus = { onGiftStatus(gift.id, it) }) }
             }
@@ -454,10 +456,10 @@ fun PersonScreen(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Удалить «${person?.name}»?") },
-            text = { Text("Вместе с днём рождения и подарками. Задачи останутся — только без этого человека.") },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete(); onClose() }) { Text("Удалить") } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+            title = { Text(tr("Удалить «{0}»?", person?.name)) },
+            text = { Text(tr("Вместе с днём рождения и подарками. Задачи останутся — только без этого человека.")) },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete(); onClose() }) { Text(tr("Удалить")) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
         )
     }
     // Тёзка: с двумя людьми одного имени упоминание «[[Имя]]» в описаниях не находит ни того, ни другого — все такие
@@ -466,10 +468,10 @@ fun PersonScreen(
         val typed = name.trim()
         AlertDialog(
             onDismissRequest = { confirmTwin = false },
-            title = { Text("Уже есть человек с таким именем") },
-            text = { Text("«$typed» теперь у двоих. Упоминание «[[$typed]]» в описаниях задач перестанет обозначать человека — поручения по имени не найдут ни одного из них.") },
-            confirmButton = { TextButton(onClick = { confirmTwin = false; write() }) { Text("Всё равно сохранить") } },
-            dismissButton = { TextButton(onClick = { confirmTwin = false }) { Text("Отмена") } },
+            title = { Text(tr("Уже есть человек с таким именем")) },
+            text = { Text(tr("«{0}» теперь у двоих. Упоминание «[[{1}]]» в описаниях задач перестанет обозначать человека — поручения по имени не найдут ни одного из них.", typed, typed)) },
+            confirmButton = { TextButton(onClick = { confirmTwin = false; write() }) { Text(tr("Всё равно сохранить")) } },
+            dismissButton = { TextButton(onClick = { confirmTwin = false }) { Text(tr("Отмена")) } },
         )
     }
 }
@@ -477,7 +479,7 @@ fun PersonScreen(
 /** Название повода для подарка. */
 private fun occasionTitle(ui: PinUi, occasionId: String?): String? {
     val e = occasionId?.let { ui.entries[it] } ?: return null
-    return if (e.entryType == EntryType.BIRTHDAY) "день рождения" else e.title
+    return if (e.entryType == EntryType.BIRTHDAY) tr("день рождения") else e.title
 }
 
 @Composable
@@ -487,7 +489,7 @@ private fun GiftRow(gift: EntryEntity, ui: PinUi, onClick: () -> Unit, onStatus:
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(gift.title)
-            val meta = listOfNotNull(gift.price, occasionTitle(ui, gift.occasionId)?.let { "к: $it" })
+            val meta = listOfNotNull(gift.price, occasionTitle(ui, gift.occasionId)?.let { tr("к: {0}", it) })
             if (meta.isNotEmpty()) {
                 Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -529,42 +531,42 @@ private fun GiftDialog(
     val birthday = ui.birthdayOf(person.id)
     var occasion by rememberSaveable { mutableStateOf(gift?.occasionId ?: birthday?.id) }
     val occasions = buildList {
-        birthday?.let { add(it.id to "День рождения") }
+        birthday?.let { add(it.id to tr("День рождения")) }
         ui.entries.values.filter { it.entryType == EntryType.HOLIDAY && !it.disabled }
             .sortedBy { it.dueDay }
             .forEach { add(it.id to it.title) }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (gift == null) "Идея подарка" else "Подарок") },
+        title = { Text(if (gift == null) tr("Идея подарка") else tr("Подарок")) },
         // Окно учитывает клавиатуру: сжимается над ней, а поле прокручивается к курсору.
         properties = KeyboardAwareDialog,
         modifier = Modifier.keyboardAware(),
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("Что подарить") }, singleLine = true, keyboardOptions = SENTENCES)
-                OutlinedTextField(price, { price = it }, label = { Text("Цена") }, singleLine = true)
+                OutlinedTextField(title, { title = it }, label = { Text(tr("Что подарить")) }, singleLine = true, keyboardOptions = SENTENCES)
+                OutlinedTextField(price, { price = it }, label = { Text(tr("Цена")) }, singleLine = true)
                 OutlinedTextField(
                     link,
                     { link = it },
-                    label = { Text("Ссылка") },
+                    label = { Text(tr("Ссылка")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
-                Text("Повод", style = MaterialTheme.typography.labelLarge)
+                Text(tr("Повод"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = occasion == null, onClick = { occasion = null }, label = { Text("Без повода") })
+                    FilterChip(selected = occasion == null, onClick = { occasion = null }, label = { Text(tr("Без повода")) })
                     occasions.forEach { (id, label) ->
                         FilterChip(selected = occasion == id, onClick = { occasion = id }, label = { Text(label) })
                     }
                 }
-                Text("Статус", style = MaterialTheme.typography.labelLarge)
+                Text(tr("Статус"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     GiftStatus.entries.forEach { s ->
                         FilterChip(selected = s.name == statusName, onClick = { statusName = s.name }, label = { Text(s.title) })
                     }
                 }
-                if (gift != null) TextButton(onClick = { confirmDelete = true }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                if (gift != null) TextButton(onClick = { confirmDelete = true }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
@@ -583,9 +585,9 @@ private fun GiftDialog(
                         ),
                     )
                 },
-            ) { Text("Сохранить") }
+            ) { Text(tr("Сохранить")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
     )
 
     // Удаление — с вопросом, как у момента, списка и человека: отмены у него нет.
@@ -593,9 +595,9 @@ private fun GiftDialog(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             // В вопросе — название подарка как оно сохранено, а не то, что успели набрать в поле.
-            title = { Text("Удалить подарок «${gift?.title.orEmpty()}»?") },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Удалить", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+            title = { Text(tr("Удалить подарок «{0}»?", gift?.title.orEmpty())) },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
         )
     }
 }

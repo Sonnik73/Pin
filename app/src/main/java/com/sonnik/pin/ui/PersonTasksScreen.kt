@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.sonnik.pin.engine.tr
 
 /**
  * Карточка человека и то, что открывают из неё, слоями снизу вверх: карточка → список его задач («Задачи · N») → список
@@ -96,10 +97,10 @@ internal fun PersonTasksScreen(
     val sections = remember(index, personId) { index.assignments.sections(person) }
     TaskListScreen(
         ui = ui,
-        caption = "ЗАДАЧИ",
+        caption = tr("ЗАДАЧИ"),
         title = person.name,
         sections = sections,
-        emptyText = "Задач нет.\nОтветственного выбирают в задаче, а пункт поручают кнопкой «👤 кому» в её описании.",
+        emptyText = tr("Задач нет.\nОтветственного выбирают в задаче, а пункт поручают кнопкой «👤 кому» в её описании."),
         onBack = onBack,
         onOpen = onOpen,
         onToggle = onToggle,

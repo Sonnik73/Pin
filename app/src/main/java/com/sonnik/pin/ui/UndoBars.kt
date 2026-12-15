@@ -5,6 +5,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import com.sonnik.pin.engine.tr
 
 /** Запрос на плашку отмены: запись и её заголовок. */
 internal data class Undo(val id: String, val title: String)
@@ -33,7 +34,7 @@ internal fun UndoBars(
         val request = done ?: return@LaunchedEffect
         snackbar.currentSnackbarData?.dismiss()
         val result = snackbar.showSnackbar(
-            "Выполнено: ${request.title}", actionLabel = "Отменить", withDismissAction = true, duration = SnackbarDuration.Short,
+            tr("Выполнено: {0}", request.title), actionLabel = tr("Отменить"), withDismissAction = true, duration = SnackbarDuration.Short,
         )
         if (result == SnackbarResult.ActionPerformed) onUndoDone(request)
         onShown(true)
@@ -43,7 +44,7 @@ internal fun UndoBars(
         val request = failed ?: return@LaunchedEffect
         snackbar.currentSnackbarData?.dismiss()
         val result = snackbar.showSnackbar(
-            "Не выполнено: ${request.title}", actionLabel = "Вернуть", withDismissAction = true, duration = SnackbarDuration.Short,
+            tr("Не выполнено: {0}", request.title), actionLabel = tr("Вернуть"), withDismissAction = true, duration = SnackbarDuration.Short,
         )
         if (result == SnackbarResult.ActionPerformed) onUndoFailed(request)
         onShown(false)

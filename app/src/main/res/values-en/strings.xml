@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Строки, которые показывает система, а не интерфейс Pin (они идут мимо tr): метки манифеста и описания виджетов. -->
+<resources>
+    <string name="permission_read_label">Ecosystem data access</string>
+    <string name="permission_read_description">Reads summaries from the author\'s apps: workouts, tasks and others.</string>
+    <string name="widget_description">Tasks for today and quick add</string>
+    <string name="quick_add">Quick add</string>
+    <string name="share_label">Task in Pin</string>
+    <string name="people_import_label">People in Pin</string>
+    <string name="calendar_widget_description">Month calendar: tasks, repeats, birthdays and holidays</string>
+</resources>

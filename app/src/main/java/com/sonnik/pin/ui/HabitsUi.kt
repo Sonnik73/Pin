@@ -64,11 +64,14 @@ import com.sonnik.pin.engine.Habits
 import com.sonnik.pin.engine.RepeatRule
 import java.time.DayOfWeek
 import kotlin.math.roundToInt
+import com.sonnik.pin.engine.tr
 
-private val WEEK = listOf(
-    DayOfWeek.MONDAY to "пн", DayOfWeek.TUESDAY to "вт", DayOfWeek.WEDNESDAY to "ср", DayOfWeek.THURSDAY to "чт",
-    DayOfWeek.FRIDAY to "пт", DayOfWeek.SATURDAY to "сб", DayOfWeek.SUNDAY to "вс",
-)
+/** Дни недели — на языке интерфейса, поэтому список геттер, а не значение: язык меняется при работающем приложении. */
+private val WEEK: List<Pair<DayOfWeek, String>>
+    get() = listOf(
+        DayOfWeek.MONDAY to tr("пн"), DayOfWeek.TUESDAY to tr("вт"), DayOfWeek.WEDNESDAY to tr("ср"), DayOfWeek.THURSDAY to tr("чт"),
+        DayOfWeek.FRIDAY to tr("пт"), DayOfWeek.SATURDAY to tr("сб"), DayOfWeek.SUNDAY to tr("вс"),
+    )
 
 /** Строка привычки: кружок-отметка за сегодня, название, серия. */
 @Composable
@@ -104,16 +107,16 @@ fun HabitRow(title: String, habit: HabitInfo, today: Long, onToggle: () -> Unit,
                     .clickable { toggle(!stats.doneToday) },
                 contentAlignment = Alignment.Center,
             ) {
-                if (stats.doneToday) Icon(Icons.Filled.Check, contentDescription = "Отмечено", tint = doneMark, modifier = Modifier.size(18.dp))
+                if (stats.doneToday) Icon(Icons.Filled.Check, contentDescription = tr("Отмечено"), tint = doneMark, modifier = Modifier.size(18.dp))
             }
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(
                 buildList {
-                    if (week.second > 0) add("неделя ${week.first}/${week.second}")
-                    if (!stats.scheduledToday) add("сегодня не по плану")
-                    stats.rate30?.let { add("${(it * 100).roundToInt()}% за 30 дней") }
+                    if (week.second > 0) add(tr("неделя {0}/{1}", week.first, week.second))
+                    if (!stats.scheduledToday) add(tr("сегодня не по плану"))
+                    stats.rate30?.let { add(tr("{0}% за 30 дней", (it * 100).roundToInt())) }
                 }.joinToString(" · "),
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.onSurfaceVariant,
@@ -167,11 +170,11 @@ fun HabitScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (entry == null) "Новая привычка" else "Привычка") },
-                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
+                title = { Text(if (entry == null) tr("Новая привычка") else tr("Привычка")) },
+                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
                 actions = {
-                    if (entry != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Удалить") }
-                    TextButton(onClick = ::save, enabled = title.isNotBlank()) { Text("Сохранить") }
+                    if (entry != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, tr("Удалить")) }
+                    TextButton(onClick = ::save, enabled = title.isNotBlank()) { Text(tr("Сохранить")) }
                 },
             )
         },
@@ -183,23 +186,22 @@ fun HabitScreen(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("Привычка") },
-                placeholder = { Text("Зарядка, 2 литра воды, читать 20 минут") },
+                label = { Text(tr("Привычка")) },
+                placeholder = { Text(tr("Зарядка, 2 литра воды, читать 20 минут")) },
                 singleLine = true,
                 keyboardOptions = SENTENCES,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Text("По каким дням", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr("По каким дням"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             foreignRule?.let {
                 Text(
-                    "Расписание привычки — «${RepeatRule.describe(it)}», его задали вне телефона. Здесь можно выбрать только " +
-                        "«каждый день» или дни недели; пока дни не выбраны, остаётся прежнее расписание.",
+                    tr("Расписание привычки — «{0}», его задали вне телефона. Здесь можно выбрать только «каждый день» или дни недели; пока дни не выбраны, остаётся прежнее расписание.", RepeatRule.describe(it)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = !foreign && mask == 0x7f, onClick = { keepRule = false; mask = 0x7f }, label = { Text("Каждый день") })
+                FilterChip(selected = !foreign && mask == 0x7f, onClick = { keepRule = false; mask = 0x7f }, label = { Text(tr("Каждый день")) })
                 WEEK.forEach { (d, label) ->
                     val bit = 1 shl d.ordinal
                     FilterChip(selected = !foreign && mask != 0x7f && mask and bit != 0, onClick = {
@@ -208,20 +210,20 @@ fun HabitScreen(
                     }, label = { Text(label) })
                 }
             }
-            Text("Напоминание", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr("Напоминание"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(
                     selected = remindAt != null,
                     onClick = { pickTime = true },
-                    label = { Text(remindAt?.let { "🔔 в ${RuText.time(it)}" } ?: "🔔 Выбрать время") },
+                    label = { Text(remindAt?.let { tr("🔔 в {0}", RuText.time(it)) } ?: tr("🔔 Выбрать время")) },
                 )
                 if (remindAt != null) {
-                    FilterChip(selected = false, onClick = { remindAt = null }, label = { Text("Без напоминания") })
+                    FilterChip(selected = false, onClick = { remindAt = null }, label = { Text(tr("Без напоминания")) })
                 }
             }
             if (remindAt != null) {
                 Text(
-                    "Придёт в выбранные дни, если привычка ещё не отмечена. В уведомлении — кнопка «Отмечено».",
+                    tr("Придёт в выбранные дни, если привычка ещё не отмечена. В уведомлении — кнопка «Отмечено»."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -229,14 +231,14 @@ fun HabitScreen(
             if (habit != null) {
                 val stats = Habits.stats(habit, ui.today)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatTile("Серия", "🔥 ${stats.current}", Modifier.weight(1f))
-                    StatTile("Лучшая", "${stats.best}", Modifier.weight(1f))
-                    StatTile("30 дней", stats.rate30?.let { "${(it * 100).roundToInt()}%" } ?: "—", Modifier.weight(1f))
+                    StatTile(tr("Серия"), "🔥 ${stats.current}", Modifier.weight(1f))
+                    StatTile(tr("Лучшая"), "${stats.best}", Modifier.weight(1f))
+                    StatTile(tr("30 дней"), stats.rate30?.let { "${(it * 100).roundToInt()}%" } ?: "—", Modifier.weight(1f))
                 }
-                Text("Год", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("Год"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Heatmap(habit, ui.today)
                 Text(
-                    "Сегодняшний день отмечается кружком на «Сегодня». Прошлые дни недели — кружками ниже.",
+                    tr("Сегодняшний день отмечается кружком на «Сегодня». Прошлые дни недели — кружками ниже."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -250,19 +252,20 @@ fun HabitScreen(
         val state = rememberTimePickerState(initialHour = initial / 60, initialMinute = initial % 60, is24Hour = true)
         AlertDialog(
             onDismissRequest = { pickTime = false },
-            title = { Text("Когда напомнить") },
-            text = { TimePicker(state = state) },
-            confirmButton = { TextButton(onClick = { remindAt = state.hour * 60 + state.minute; pickTime = false }) { Text("Готово") } },
-            dismissButton = { TextButton(onClick = { remindAt = null; pickTime = false }) { Text("Без напоминания") } },
+            title = { Text(tr("Когда напомнить")) },
+            // Окно диалога даёт пикеру локаль системы — внутри нужна локаль интерфейса.
+            text = { UiLanguage { TimePicker(state = state) } },
+            confirmButton = { TextButton(onClick = { remindAt = state.hour * 60 + state.minute; pickTime = false }) { Text(tr("Готово")) } },
+            dismissButton = { TextButton(onClick = { remindAt = null; pickTime = false }) { Text(tr("Без напоминания")) } },
         )
     }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Удалить привычку?") },
-            text = { Text("Отметки останутся в журнале, но привычка пропадёт из списков.") },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete(); onClose() }) { Text("Удалить") } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+            title = { Text(tr("Удалить привычку?")) },
+            text = { Text(tr("Отметки останутся в журнале, но привычка пропадёт из списков.")) },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete(); onClose() }) { Text(tr("Удалить")) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
         )
     }
 }
@@ -381,23 +384,22 @@ fun HabitsTabScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Привычки", fontWeight = FontWeight.SemiBold) },
-                actions = { IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = "Настройки") } },
+                title = { Text(tr("Привычки"), fontWeight = FontWeight.SemiBold) },
+                actions = { IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = tr("Настройки")) } },
             )
         },
         floatingActionButton = {
             androidx.compose.material3.ExtendedFloatingActionButton(
                 onClick = { onHabitOpen(null) },
                 icon = { Icon(Icons.Filled.Add, null) },
-                text = { Text("Привычка") },
+                text = { Text(tr("Привычка")) },
             )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
             if (ui.habits.isEmpty()) {
                 Text(
-                    "Ежедневные действия с сериями: зарядка, вода, чтение. Отмечаются кружком здесь и на «Сегодня»; " +
-                        "можно поставить напоминание.",
+                    tr("Ежедневные действия с сериями: зарядка, вода, чтение. Отмечаются кружком здесь и на «Сегодня»; можно поставить напоминание."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(20.dp),
                 )
@@ -406,7 +408,7 @@ fun HabitsTabScreen(
                 HabitRow(ui.entries[h.id]?.title ?: "", h, ui.today, onToggle = { onHabitToggle(h.id) }, onOpen = { onHabitOpen(h.id) })
             }
             if (com.sonnik.pin.engine.Feature.FOCUS.on()) {
-                TextButton(onClick = onFocus, modifier = Modifier.padding(start = 8.dp, top = 8.dp)) { Text("⏱ Начать фокус") }
+                TextButton(onClick = onFocus, modifier = Modifier.padding(start = 8.dp, top = 8.dp)) { Text(tr("⏱ Начать фокус")) }
             }
         }
     }

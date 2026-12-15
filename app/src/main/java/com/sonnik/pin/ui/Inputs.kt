@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.Tags
+import com.sonnik.pin.engine.tr
 
 /** Показывает цифры даты с точками: «0503» → «05.03». В состоянии поля хранятся только цифры. */
 private object DateDotsTransformation : VisualTransformation {
@@ -68,7 +69,8 @@ fun DateField(
         value = digits,
         onValueChange = { v -> onDigits(v.filter(Char::isDigit).take(if (withYear) 8 else 4)) },
         label = { Text(label) },
-        placeholder = { Text(if (withYear) "ДД.ММ.ГГГГ" else "ДД.ММ") },
+        // Подпись формата: по-английски «DD.MM.YYYY» / «DD.MM» — сам формат остаётся числовым.
+        placeholder = { Text(if (withYear) tr("ДД.ММ.ГГГГ") else tr("ДД.ММ")) },
         supportingText = supportingText?.let { { Text(it) } },
         isError = isError,
         singleLine = true,
@@ -95,8 +97,8 @@ fun TagField(value: String, onValue: (String) -> Unit, allTags: Collection<Strin
                 dismissed = false
                 onValue(it.text)
             },
-            label = { Text("Теги через запятую") },
-            placeholder = { Text("дом, работа") },
+            label = { Text(tr("Теги через запятую")) },
+            placeholder = { Text(tr("дом, работа")) },
             singleLine = true,
             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryEditable).fillMaxWidth(),
         )

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import com.sonnik.pin.engine.tr
 
 /** Синхронизация с Google Диском в фоне: раз в несколько часов и вскоре после изменений. */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -50,7 +51,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             repo.updateSettingsQuietly { it.copy(lastSyncError = e.message) }
             Result.success()
         } catch (e: IOException) {
-            repo.updateSettingsQuietly { it.copy(lastSyncError = "Нет связи с Google Диском: ${e.message?.take(120)}") }
+            repo.updateSettingsQuietly { it.copy(lastSyncError = tr("Нет связи с Google Диском: {0}", e.message?.take(120))) }
             if (runAttemptCount < 3) Result.retry() else Result.success()
         } catch (e: Exception) {
             repo.updateSettingsQuietly { it.copy(lastSyncError = e.message ?: e.javaClass.simpleName) }

@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.tr
 
 /** Что сделать с перенесённой задачей. */
 sealed interface ReviewAction {
@@ -102,8 +103,8 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Разбор перенесённых") },
-                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Закрыть") } },
+                title = { Text(tr("Разбор перенесённых")) },
+                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.Close, tr("Закрыть")) } },
             )
         },
     ) { padding ->
@@ -114,7 +115,7 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 )
                 Text(
-                    if (entry != null) "${position + 1} из ${queue.size}" else "Разобрано: ${queue.size}",
+                    if (entry != null) tr("{0} из {1}", position + 1, queue.size) else tr("Разобрано: {0}", queue.size),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -125,12 +126,12 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
                         Text("📌", style = MaterialTheme.typography.displayMedium)
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            if (queue.isEmpty()) "Перенесённых задач нет." else "Готово! Хвосты разобраны.",
+                            if (queue.isEmpty()) tr("Перенесённых задач нет.") else tr("Готово! Хвосты разобраны."),
                             style = MaterialTheme.typography.titleMedium,
                             textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(16.dp))
-                        Button(onClick = onClose) { Text("К задачам") }
+                        Button(onClick = onClose) { Text(tr("К задачам")) }
                     }
                 }
                 return@Column
@@ -145,9 +146,9 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
                     Text(entry.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     val meta = buildList {
                         add(RuText.rollovers(entry.rollovers))
-                        entry.originalDay?.let { add("изначально на ${RuText.relativeDayWithDate(it, ui.today)}") }
+                        entry.originalDay?.let { add(tr("изначально на {0}", RuText.relativeDayWithDate(it, ui.today))) }
                         entry.rule?.let { add("↻ " + RepeatRule.describe(it)) }
-                        entry.timeMinutes?.let { add("в " + RuText.time(it)) }
+                        entry.timeMinutes?.let { add(tr("в {0}", RuText.time(it))) }
                     }
                     Text(meta.joinToString(" · "), color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodyMedium)
                     if (entry.tagList.isNotEmpty()) {
@@ -155,28 +156,28 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
                     }
                     if (entry.body.isNotBlank()) MarkdownView(entry.body)
                     Markdown.checklist(entry.body).takeIf { it.second > 0 }?.let { (d, t) ->
-                        Text("Подпункты: $d из $t", style = MaterialTheme.typography.labelMedium)
+                        Text(tr("Подпункты: {0} из {1}", d, t), style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
             Button(onClick = { act(ReviewAction.Keep(ui.today)) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Сделаю сегодня")
+                Text(tr("Сделаю сегодня"))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                FilledTonalButton(onClick = { act(ReviewAction.Keep(ui.today + 1)) }, modifier = Modifier.weight(1f)) { Text("Завтра") }
-                FilledTonalButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f)) { Text("На дату…") }
+                FilledTonalButton(onClick = { act(ReviewAction.Keep(ui.today + 1)) }, modifier = Modifier.weight(1f)) { Text(tr("Завтра")) }
+                FilledTonalButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f)) { Text(tr("На дату…")) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                OutlinedButton(onClick = { act(ReviewAction.Done) }, modifier = Modifier.weight(1f)) { Text("Уже сделано") }
+                OutlinedButton(onClick = { act(ReviewAction.Done) }, modifier = Modifier.weight(1f)) { Text(tr("Уже сделано")) }
                 if (recurring) {
-                    OutlinedButton(onClick = { act(ReviewAction.SkipOccurrence) }, modifier = Modifier.weight(1f)) { Text("Пропустить") }
+                    OutlinedButton(onClick = { act(ReviewAction.SkipOccurrence) }, modifier = Modifier.weight(1f)) { Text(tr("Пропустить")) }
                 } else {
-                    OutlinedButton(onClick = { act(ReviewAction.ToPlans) }, modifier = Modifier.weight(1f)) { Text("В планы") }
+                    OutlinedButton(onClick = { act(ReviewAction.ToPlans) }, modifier = Modifier.weight(1f)) { Text(tr("В планы")) }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { act(ReviewAction.Delete) }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
-                TextButton(onClick = { act(null) }) { Text("Не сейчас →") }
+                TextButton(onClick = { act(ReviewAction.Delete) }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { act(null) }) { Text(tr("Не сейчас →")) }
             }
         }
     }
@@ -190,9 +191,9 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
                 TextButton(onClick = {
                     state.selectedDateMillis?.let { act(ReviewAction.Keep(Math.floorDiv(it, DAY_MS))) }
                     pickDate = false
-                }) { Text("Перенести") }
+                }) { Text(tr("Перенести")) }
             },
-            dismissButton = { TextButton(onClick = { pickDate = false }) { Text("Отмена") } },
-        ) { DatePicker(state = state, showModeToggle = false) }
+            dismissButton = { TextButton(onClick = { pickDate = false }) { Text(tr("Отмена")) } },
+        ) { UiLanguage { DatePicker(state = state, showModeToggle = false) } }
     }
 }

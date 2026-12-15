@@ -5,6 +5,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import com.sonnik.pin.engine.tr
 
 // Палитры без Android: этот файл собирается и в программу для Windows (модуль desktop).
 
@@ -28,16 +29,24 @@ object PinColors {
 fun doneColors(dark: Boolean): Pair<Color, Color> =
     if (dark) PinColors.DoneDark to PinColors.DoneMark else PinColors.Done to Color.White
 
-/** Светлая, тёмная или как в системе. */
-enum class ThemeMode(val title: String) { SYSTEM("Как в системе"), LIGHT("Светлая"), DARK("Тёмная") }
+/** Светлая, тёмная или как в системе. Название — на языке интерфейса, поэтому оно геттер, а не поле перечисления. */
+enum class ThemeMode {
+    SYSTEM, LIGHT, DARK;
+
+    val title: String get() = when (this) {
+        SYSTEM -> tr("Как в системе")
+        LIGHT -> tr("Светлая")
+        DARK -> tr("Тёмная")
+    }
+}
 
 /**
  * Палитры — как в SonnikToPower: основной акцент, второй акцент (у Pin — переносы и графики) и лёгкий оттенок фона;
  * [tintStrength] — насколько сильно оттенок окрашивает фон и карточки. [PIN] — родная палитра Pin (красная булавка
  * на бумаге), [DYNAMIC] — цвета обоев (Android 12+). Имена enum хранятся в настройках — не переименовывать.
+ * Название палитры показывают и телефон, и Windows — на языке интерфейса ([title]).
  */
 enum class ThemePalette(
-    val title: String,
     val lightPrimary: Color,
     val darkPrimary: Color,
     val lightTertiary: Color,
@@ -47,23 +56,38 @@ enum class ThemePalette(
     /** Сколько тёмной основы подмешивать в контейнер акцента тёмной темы: меньше — ярче контейнер (кнопки, чипы). */
     val containerMix: Float = 0.68f,
 ) {
-    PIN("Булавка", PinColors.Red, PinColors.RedLight, PinColors.Amber, PinColors.AmberLight, Color(0xFFB59A5A)),
-    STEEL("Сталь", Color(0xFF2F5C8F), Color(0xFFA9C7F0), Color(0xFF2E7D5B), Color(0xFF8FD6AE), Color(0xFF2F5C8F)),
-    FOREST("Лес", Color(0xFF2E6B3F), Color(0xFF94D3A2), Color(0xFF7A5A14), Color(0xFFE0C27A), Color(0xFF3F6B4A)),
-    SUNSET("Закат", Color(0xFFB4501C), Color(0xFFFFB68F), Color(0xFF00796B), Color(0xFF7FD3C6), Color(0xFFB4501C)),
-    AMETHYST("Аметист", Color(0xFF6A4BA8), Color(0xFFCDB8FF), Color(0xFF2E7D7A), Color(0xFF86D5CF), Color(0xFF6A4BA8)),
-    GRAPHITE("Графит", Color(0xFF3C4043), Color(0xFFD0D3D6), Color(0xFF5B6B78), Color(0xFFB4C2CC), Color(0xFF6B6F73)),
+    PIN(PinColors.Red, PinColors.RedLight, PinColors.Amber, PinColors.AmberLight, Color(0xFFB59A5A)),
+    STEEL(Color(0xFF2F5C8F), Color(0xFFA9C7F0), Color(0xFF2E7D5B), Color(0xFF8FD6AE), Color(0xFF2F5C8F)),
+    FOREST(Color(0xFF2E6B3F), Color(0xFF94D3A2), Color(0xFF7A5A14), Color(0xFFE0C27A), Color(0xFF3F6B4A)),
+    SUNSET(Color(0xFFB4501C), Color(0xFFFFB68F), Color(0xFF00796B), Color(0xFF7FD3C6), Color(0xFFB4501C)),
+    AMETHYST(Color(0xFF6A4BA8), Color(0xFFCDB8FF), Color(0xFF2E7D7A), Color(0xFF86D5CF), Color(0xFF6A4BA8)),
+    GRAPHITE(Color(0xFF3C4043), Color(0xFFD0D3D6), Color(0xFF5B6B78), Color(0xFFB4C2CC), Color(0xFF6B6F73)),
 
     /** «Кузница»: тёмный металл и раскалённое железо. */
-    FORGE("Кузница", Color(0xFFB8441A), Color(0xFFFF8A50), Color(0xFF8D6E2A), Color(0xFFE3B95C), Color(0xFF7A4A30), tintStrength = 2.5f),
+    FORGE(Color(0xFFB8441A), Color(0xFFFF8A50), Color(0xFF8D6E2A), Color(0xFFE3B95C), Color(0xFF7A4A30), tintStrength = 2.5f),
 
     /** «Гарнизон»: олива, бронза и пергамент — в тон «Крепости». */
-    GARRISON("Гарнизон", Color(0xFF56682F), Color(0xFFBFD08A), Color(0xFF8C5A2B), Color(0xFFE2A66B), Color(0xFFA68A4E), tintStrength = 3f),
+    GARRISON(Color(0xFF56682F), Color(0xFFBFD08A), Color(0xFF8C5A2B), Color(0xFFE2A66B), Color(0xFFA68A4E), tintStrength = 3f),
 
     /** «Киберпанк»: неоновый жёлтый и циан на ночной фиолетовой подложке; контейнеры акцента — ярче обычного. */
-    CYBER("Киберпанк", Color(0xFF8F6B00), Color(0xFFFCEE0A), Color(0xFF00696E), Color(0xFF00E0F0), Color(0xFF5A4395), tintStrength = 3f, containerMix = 0.35f),
+    CYBER(Color(0xFF8F6B00), Color(0xFFFCEE0A), Color(0xFF00696E), Color(0xFF00E0F0), Color(0xFF5A4395), tintStrength = 3f, containerMix = 0.35f),
 
-    DYNAMIC("Обои", Color(0xFF2F5C8F), Color(0xFFA9C7F0), Color(0xFF2E7D5B), Color(0xFF8FD6AE), Color(0xFF2F5C8F));
+    /** «Обои»: цвета обоев телефона, задаёт система (Android 12+). */
+    DYNAMIC(Color(0xFF2F5C8F), Color(0xFFA9C7F0), Color(0xFF2E7D5B), Color(0xFF8FD6AE), Color(0xFF2F5C8F));
+
+    /** Название палитры на языке интерфейса; перевод — в словаре ([tr]). */
+    val title: String get() = when (this) {
+        PIN -> tr("Булавка")
+        STEEL -> tr("Сталь")
+        FOREST -> tr("Лес")
+        SUNSET -> tr("Закат")
+        AMETHYST -> tr("Аметист")
+        GRAPHITE -> tr("Графит")
+        FORGE -> tr("Кузница")
+        GARRISON -> tr("Гарнизон")
+        CYBER -> tr("Киберпанк")
+        DYNAMIC -> tr("Обои")
+    }
 
     companion object {
         fun parse(name: String?): ThemePalette = entries.firstOrNull { it.name == name } ?: PIN

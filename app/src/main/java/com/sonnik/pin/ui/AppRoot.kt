@@ -36,19 +36,30 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sonnik.pin.LaunchRequest
 import com.sonnik.pin.engine.EntryType
+import com.sonnik.pin.engine.tr
 
 /** Значение editorId для новой задачи. */
 private const val NEW = ""
 
-internal enum class Tab(val title: String, val icon: ImageVector, val feature: com.sonnik.pin.engine.Feature? = null) {
-    TODAY("Сегодня", Icons.Filled.Home),
-    CALENDAR("Календарь", Icons.Filled.DateRange),
-    PEOPLE("Люди", Icons.Filled.Person, com.sonnik.pin.engine.Feature.PEOPLE),
-    PLANS("Планы", Icons.Filled.Star, com.sonnik.pin.engine.Feature.PLANS),
-    STATS("Итоги", PinIcons.Chart, com.sonnik.pin.engine.Feature.STATS),
+/** Название вкладки — на языке интерфейса, поэтому оно геттер, а не поле перечисления. */
+internal enum class Tab(val icon: ImageVector, val feature: com.sonnik.pin.engine.Feature? = null) {
+    TODAY(Icons.Filled.Home),
+    CALENDAR(Icons.Filled.DateRange),
+    PEOPLE(Icons.Filled.Person, com.sonnik.pin.engine.Feature.PEOPLE),
+    PLANS(Icons.Filled.Star, com.sonnik.pin.engine.Feature.PLANS),
+    STATS(PinIcons.Chart, com.sonnik.pin.engine.Feature.STATS),
     /** Встаёт на место «Итогов», когда их выключили, а привычки — нет. */
-    HABITS("Привычки", Icons.Filled.CheckCircle, com.sonnik.pin.engine.Feature.HABITS),
+    HABITS(Icons.Filled.CheckCircle, com.sonnik.pin.engine.Feature.HABITS),
     ;
+
+    val title: String get() = when (this) {
+        TODAY -> tr("Сегодня")
+        CALENDAR -> tr("Календарь")
+        PEOPLE -> tr("Люди")
+        PLANS -> tr("Планы")
+        STATS -> tr("Итоги")
+        HABITS -> tr("Привычки")
+    }
 
     fun visible(disabled: Set<com.sonnik.pin.engine.Feature>): Boolean = when (this) {
         HABITS -> com.sonnik.pin.engine.Feature.STATS in disabled && com.sonnik.pin.engine.Feature.HABITS !in disabled
@@ -59,7 +70,7 @@ internal enum class Tab(val title: String, val icon: ImageVector, val feature: c
 
     /** Подпись на панели: без планов вкладка — только «Даты». */
     fun label(disabled: Set<com.sonnik.pin.engine.Feature>): String =
-        if (this == PLANS && com.sonnik.pin.engine.Feature.PLANS in disabled) "Даты" else title
+        if (this == PLANS && com.sonnik.pin.engine.Feature.PLANS in disabled) tr("Даты") else title
 }
 
 private const val SCREEN_SETTINGS = "settings"
