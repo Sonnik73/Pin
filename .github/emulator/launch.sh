@@ -32,9 +32,9 @@ state() {  # $1 — подпись, $2 — имя снимка
   shot "$2"
 }
 dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1; }
-center() {  # $1 — regexp атрибутов узла; печатает координаты центра первого подходящего узла
+center() {  # $1 — regexp атрибутов узла (без учёта регистра: системные окна пишут «ALLOW»); печатает центр первого узла
   local b
-  b=$(grep -o "<node[^>]*$1[^>]*" "$OUT/ui.xml" | head -1 | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -1)
+  b=$(grep -oi "<node[^>]*$1[^>]*" "$OUT/ui.xml" | head -1 | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -1)
   [ -n "$b" ] || return 1
   local x1 y1 x2 y2
   IFS='[],' read -r _ x1 y1 _ x2 y2 <<< "$(echo "$b" | sed 's/\]\[/],[/')"
@@ -45,6 +45,17 @@ tap_node() {  # $1 — regexp атрибута (например text="OK")
   local p
   p=$(center "$1") || { echo "узла $1 на экране нет"; return 1; }
   adb shell input tap $p
+}
+dismiss() {  # закрыть вопрос системы об уведомлениях и окно «Что нового», если они на экране (до трёх попыток каждое)
+  local i
+  for i in 1 2 3; do
+    tap_node 'text="Allow"' || break
+    sleep 2
+  done
+  for i in 1 2 3; do
+    tap_node 'text="OK"' || break
+    sleep 2
+  done
 }
 add_tasks() {  # несколько задач строкой быстрого добавления — чтобы в базе были записи, сделанные прежней версией
   local text p
@@ -78,14 +89,14 @@ else
   echo "### Ставим $TO"
   adb install "$TO_APK" | tail -1
 fi
+# С этого момента считаются падения: прежний выпуск мог падать сам (1.17 и 1.18 не открывались) — проверяется новый.
+adb logcat -c
 launch
 state "после запуска $TO — первый запуск" "3-to-first"
 sleep 2
-tap_node 'text="Allow"'   # Android 13+: разрешение на уведомления
-sleep 1
-tap_node 'text="OK"'      # окно «Что нового»
+dismiss
 sleep 2
-state "$TO после «OK»" "4-to-after-ok"
+state "$TO после закрытия окон" "4-to-after-ok"
 for i in 1 2; do
   adb shell input keyevent 3
   sleep 2
@@ -103,11 +114,9 @@ if [ -n "$FROM_APK" ]; then
   adb install "$TO_APK" | tail -1
   launch
   sleep 2
-  tap_node 'text="Allow"'
-  state "свежая установка $TO" "7-fresh"
-  tap_node 'text="OK"'
+  dismiss
   sleep 2
-  state "свежая установка $TO после «OK»" "8-fresh-after-ok"
+  state "свежая установка $TO после закрытия окон" "8-fresh-after-ok"
 fi
 
 adb logcat -d -v threadtime > "$OUT/logcat.txt"
