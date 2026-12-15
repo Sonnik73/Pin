@@ -514,9 +514,9 @@ private object MomentStatsText {
 
     fun ahead(e: com.sonnik.pin.engine.Moments.Entry, today: Long): String = tr("через {0}", com.sonnik.pin.engine.Moments.span(today, e.start))
 
-    // Приставка «идёт: » и хвост « · по настоящее время» — как в тексте [com.sonnik.pin.engine.Moments.counter] (ядро): строка сверяется с ним.
+    // Приставку «идёт: » и хвост « · по настоящее время» снимает само ядро (Moments.Counter.detailShort): строка больше не сверяется с его текстом.
     fun activeDetail(e: com.sonnik.pin.engine.Moments.Entry, today: Long): String =
-        com.sonnik.pin.engine.Moments.counter(e.start, e.end, today, e.ongoing).detail.orEmpty().removePrefix("идёт: ").removeSuffix(" · по настоящее время")
+        com.sonnik.pin.engine.Moments.counter(e.start, e.end, today, e.ongoing).detailShort.orEmpty()
 
     fun year(y: com.sonnik.pin.engine.Moments.YearRow): String =
         listOfNotNull(

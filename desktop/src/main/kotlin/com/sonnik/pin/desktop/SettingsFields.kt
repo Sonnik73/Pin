@@ -90,7 +90,7 @@ internal fun LanguageFields() {
     FieldLabel(tr("Язык"))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Lang.entries.forEach { lang ->
-            FilterChip(selected = Appearance.language == lang, onClick = { Appearance.setLanguage(lang) }, label = { Text(tr(lang.title)) })
+            FilterChip(selected = Appearance.language == lang, onClick = { Appearance.setLanguage(lang) }, label = { Text(lang.title) })
         }
     }
 }

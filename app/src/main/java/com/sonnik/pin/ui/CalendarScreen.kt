@@ -181,7 +181,8 @@ fun CalendarScreen(
     val title = if (weekMode) {
         val a = LocalDate.ofEpochDay(week.first)
         val b = LocalDate.ofEpochDay(week.last)
-        if (a.month == b.month) "${a.dayOfMonth}–${b.dayOfMonth} ${RuText.dayMonth(b.dayOfMonth, b.monthValue).substringAfter(' ')}"
+        // Дни одного месяца: «10–16 ноября», по-английски «November 10–16» — месяц ставит ядро (RuText.daysOfMonth через monthName).
+        if (a.month == b.month) RuText.daysOfMonth(a.dayOfMonth, b.dayOfMonth, b.monthValue)
         else "${RuText.dayMonth(a.dayOfMonth, a.monthValue)} – ${RuText.dayMonth(b.dayOfMonth, b.monthValue)}"
     } else {
         "${MONTHS[month.monthValue - 1]} ${month.year}"

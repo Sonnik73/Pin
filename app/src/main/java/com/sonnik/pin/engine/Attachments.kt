@@ -14,7 +14,7 @@ object Attachments {
     /** Все вложения вместе: Pin.zip переписывается целиком при каждой синхронизации, большой архив — долго и тяжело. */
     const val MAX_TOTAL_BYTES = 50L * 1024 * 1024
 
-    /** Сколько мегабайт — для сообщений: в локали интерфейса (по-русски «1,5», по-английски «1.5»). */
+    /** Сколько мегабайт — для сообщений: разделитель дроби — языка интерфейса ([Strings.locale]: по-русски «1,5», по-английски «1.5»). */
     fun megabytes(bytes: Long): String = String.format(Strings.locale(), "%.1f", bytes / 1024.0 / 1024.0)
 
     /** Символы, запрещённые в именах файлов Windows и Android. */
@@ -61,7 +61,7 @@ object Attachments {
      */
     fun safeName(name: String): String {
         val cleaned = name.substringAfterLast('/').substringAfterLast('\\').replace(ILLEGAL, "_")
-        val base = if (cleaned.all { it == '.' || it.isWhitespace() }) "файл" else notDevice(cleaned.trim().trimStart('.'))
+        val base = if (cleaned.all { it == '.' || it.isWhitespace() }) tr("файл") else notDevice(cleaned.trim().trimStart('.'))
         if (base.length <= 80) return base
         val ext = base.substringAfterLast('.', "").take(10)
         return RuText.cut(base, 80 - ext.length - 1).trimEnd() + if (ext.isEmpty()) "" else ".$ext"

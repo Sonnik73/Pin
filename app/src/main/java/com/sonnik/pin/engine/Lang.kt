@@ -7,8 +7,16 @@ import java.util.concurrent.CopyOnWriteArrayList
  * Язык интерфейса. Русский — основной: строки в коде написаны по-русски и видны как есть; английский — словарь
  * ([Strings.english]). SYSTEM — как в системе.
  */
-enum class Lang(val title: String) {
-    SYSTEM("Как в системе"), RU("Русский"), EN("English");
+enum class Lang {
+    SYSTEM, RU, EN;
+
+    /** Название в настройках — на текущем языке интерфейса: геттер, а не поле, потому что язык меняется при работающем приложении. */
+    val title: String
+        get() = when (this) {
+            SYSTEM -> tr("Как в системе")
+            RU -> tr("Русский")
+            EN -> "English"
+        }
 
     /** Конкретный язык для этого выбора: при SYSTEM — по языку системы ([systemLanguage], `Locale.getDefault().language`). */
     fun resolve(systemLanguage: String = Locale.getDefault().language): Lang = when (this) {
@@ -65,16 +73,35 @@ object Strings {
     /** Шаблон с подстановками «{0}», «{1}» на текущем языке: `tr("Задач: {0}", n)`. */
     fun tr(ru: String, vararg args: Any?): String = format(tr(ru), *args)
 
-    /** Подставить аргументы в шаблон: `{0}` — первый, `{1}` — второй; null — пустая строка. */
-    fun format(template: String, vararg args: Any?): String {
-        var out = template
-        args.forEachIndexed { i, arg -> out = out.replace("{$i}", arg?.toString() ?: "") }
-        return out
+    /**
+     * Строка на заданном языке [lang] — каким бы ни был текущий. Нужно словарям распознавания русского текста (импорт,
+     * быстрое добавление): при английском интерфейсе русские слова «завтра» и «марта» должны оставаться русскими.
+     */
+    fun tr(ru: String, lang: Lang, vararg args: Any?): String {
+        val text = if (lang == Lang.EN) english[ru] ?: ru else ru
+        return if (args.isEmpty()) text else format(text, *args)
+    }
+
+    /** Слоты подстановки в шаблоне: `{0}`, `{1}`… Без ведущих нулей — «{01}» и прежде оставался как написан. */
+    private val SLOT = Regex("""\{(0|[1-9]\d*)}""")
+
+    /**
+     * Подставить аргументы в шаблон одним проходом: `{0}` — первый аргумент, `{1}` — второй; `null` — пустая строка;
+     * слот, у которого аргумента нет (`{5}` при двух), остаётся как написан.
+     *
+     * Одним проходом — а не заменой по очереди — потому что при последовательной замене текст раннего аргумента, в котором
+     * встречается «{1}», подставлялся бы поздним аргументом: имя файла `a{1}.txt` превращалось в чужой текст. Здесь
+     * каждый слот ищется в самом шаблоне, а не в уже подставленном.
+     */
+    fun format(template: String, vararg args: Any?): String = SLOT.replace(template) { m ->
+        val i = m.groupValues[1].toInt()
+        if (i < args.size) args[i]?.toString() ?: "" else m.value
     }
 
     /**
      * Язык чисел и дат в текстах — язык интерфейса, а не системы: по-английски английская локаль, по-русски русская
-     * (разделитель дроби, имена месяцев). Русский интерфейс на системе с другим языком остаётся русским и в числах.
+     * (разделитель дроби, имена месяцев), каким бы ни было устройство. Иначе русский интерфейс на нерусской системе
+     * форматировал бы даты по-английски.
      */
     fun locale(): Locale = if (lang == Lang.EN) Locale.ENGLISH else Locale.forLanguageTag("ru")
 

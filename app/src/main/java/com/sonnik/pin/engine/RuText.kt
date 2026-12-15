@@ -3,21 +3,51 @@ package com.sonnik.pin.engine
 import java.time.DayOfWeek
 import java.time.LocalDate
 
-/** Русские подписи дат и чисел — чистые функции, чтобы проверять их тестами. */
+/**
+ * Подписи дат и чисел — чистые функции, чтобы проверять их тестами. Русский — основной: по-русски вывод тот же, что написан
+ * в коде. При английском интерфейсе ([Strings.lang] или явный [lang]) те же функции дают английский текст, и порядок слов
+ * английский: «8 марта» → «March 8», «пн» → «Mon».
+ */
 object RuText {
-    private val MONTHS_GENITIVE = listOf(
-        "января", "февраля", "марта", "апреля", "мая", "июня",
-        "июля", "августа", "сентября", "октября", "ноября", "декабря",
+    /**
+     * Английские формы для троек [plural]: «единственное|множественное». Ключ — русская тройка через «|».
+     * `RuTextPluralTableTest` читает исходники и требует, чтобы каждая тройка, написанная в вызове `RuText.plural(…)`,
+     * была здесь — иначе по-английски в тексте оставалось бы русское слово.
+     */
+    private val ENGLISH_FORMS: Map<String, String> = mapOf(
+        "день|дня|дней" to "day|days",
+        "задача|задачи|задач" to "task|tasks",
+        "запись|записи|записей" to "entry|entries",
+        "год|года|лет" to "year|years",
+        "месяц|месяца|месяцев" to "month|months",
+        "период|периода|периодов" to "period|periods",
+        "событие|события|событий" to "single date|single dates",
+        "пункт|пункта|пунктов" to "item|items",
+        "пункта|пунктов|пунктов" to "item|items",
+        "раз|раза|раз" to "time|times",
+        "минуту|минуты|минут" to "minute|minutes",
+        "час|часа|часов" to "hour|hours",
+        "важная|важные|важных" to "important|important",
+        "перенесена|перенесены|перенесено" to "overdue|overdue",
+        "список|списка|списков" to "list|lists",
+        "которую|которые|которые" to "which|which",
     )
 
-    private val WEEKDAYS_SHORT = mapOf(
-        DayOfWeek.MONDAY to "пн", DayOfWeek.TUESDAY to "вт", DayOfWeek.WEDNESDAY to "ср",
-        DayOfWeek.THURSDAY to "чт", DayOfWeek.FRIDAY to "пт", DayOfWeek.SATURDAY to "сб", DayOfWeek.SUNDAY to "вс",
-    )
+    /** Английские формы тройки «одна | несколько | много»: единственное и множественное; null — тройки нет в таблице. */
+    internal fun englishForms(one: String, few: String, many: String): Pair<String, String>? =
+        ENGLISH_FORMS["$one|$few|$many"]?.split('|')?.let { it[0] to it[1] }
 
-    /** Форма слова для числа: plural(5, "раз", "раза", "раз"). */
+    /**
+     * Форма слова для числа: plural(5, "раз", "раза", "раз"). По-русски — по правилам склонения (11–14 и всё, что кончается
+     * на 0, 5–9, — третья форма). По-английски вызовы те же, а форму даёт таблица [ENGLISH_FORMS]: 1 — единственное число,
+     * всё остальное (и 0, и 11) — множественное. Тройки, которой в таблице нет, склоняется по-русски, как и прежде.
+     */
     fun plural(n: Long, one: String, few: String, many: String): String {
         val abs = kotlin.math.abs(n)
+        if (Strings.lang == Lang.EN) {
+            val forms = englishForms(one, few, many)
+            if (forms != null) return if (abs == 1L) forms.first else forms.second
+        }
         val mod100 = abs % 100
         val mod10 = abs % 10
         return when {
@@ -30,34 +60,35 @@ object RuText {
 
     fun plural(n: Int, one: String, few: String, many: String): String = plural(n.toLong(), one, few, many)
 
-    /** «перенесено 3 раза». */
-    fun rollovers(n: Int): String = "перенесено $n ${plural(n, "раз", "раза", "раз")}"
+    /** «перенесено 3 раза»; по-английски — «carried over 3 times». */
+    fun rollovers(n: Int): String = tr("перенесено {0} {1}", n, plural(n, "раз", "раза", "раз"))
 
     /** «7 ноября», с годом, если он не совпадает с годом [today]. */
-    fun date(day: Long, today: Long): String {
+    fun date(day: Long, today: Long, lang: Lang = Strings.lang): String {
         val d = LocalDate.ofEpochDay(day)
-        return dayMonth(d.dayOfMonth, d.monthValue) + if (d.year == LocalDate.ofEpochDay(today).year) "" else " ${d.year}"
+        return if (d.year == LocalDate.ofEpochDay(today).year) dayMonth(d.dayOfMonth, d.monthValue, lang)
+        else withYear(dayMonth(d.dayOfMonth, d.monthValue, lang), d.year, lang)
     }
 
     /** «7 ноября 2026» — с годом всегда: для листа бумаги, который живёт дольше экрана. */
-    fun dateWithYear(day: Long): String {
+    fun dateWithYear(day: Long, lang: Lang = Strings.lang): String {
         val d = LocalDate.ofEpochDay(day)
-        return "${dayMonth(d.dayOfMonth, d.monthValue)} ${d.year}"
+        return dayMonthYear(d.dayOfMonth, d.monthValue, d.year, lang)
     }
 
-    /** «сегодня», «завтра», «вчера», «пт, 7 ноября». */
-    fun relativeDay(day: Long, today: Long): String = when (day - today) {
-        0L -> "сегодня"
-        1L -> "завтра"
-        2L -> "послезавтра"
-        -1L -> "вчера"
-        else -> "${WEEKDAYS_SHORT.getValue(LocalDate.ofEpochDay(day).dayOfWeek)}, ${date(day, today)}"
+    /** «сегодня», «завтра», «вчера», «пт, 7 ноября»; по-английски — today, tomorrow, yesterday, «Fri, November 7». */
+    fun relativeDay(day: Long, today: Long, lang: Lang = Strings.lang): String = when (day - today) {
+        0L -> Strings.tr("сегодня", lang)
+        1L -> Strings.tr("завтра", lang)
+        2L -> Strings.tr("послезавтра", lang)
+        -1L -> Strings.tr("вчера", lang)
+        else -> "${weekdayShort(LocalDate.ofEpochDay(day).dayOfWeek, lang)}, ${date(day, today, lang)}"
     }
 
     /** Как [relativeDay], но у «завтра» и «послезавтра» — ещё и дата: «завтра, 2 ноября». */
-    fun relativeDayWithDate(day: Long, today: Long): String = when (day - today) {
-        1L, 2L -> "${relativeDay(day, today)}, ${date(day, today)}"
-        else -> relativeDay(day, today)
+    fun relativeDayWithDate(day: Long, today: Long, lang: Lang = Strings.lang): String = when (day - today) {
+        1L, 2L -> "${relativeDay(day, today, lang)}, ${date(day, today, lang)}"
+        else -> relativeDay(day, today, lang)
     }
 
     /** «09:05». Цифры — всегда обычные: строка уходит в .md-файл, а `format` без локали в арабской даёт другие цифры. */
@@ -131,21 +162,65 @@ object RuText {
     fun formatDayMonth(day: Int, month: Int, year: Int?): String =
         "%02d.%02d".format(day, month) + (year?.let { ".$it" } ?: "")
 
-    /** «5 марта». */
-    fun dayMonth(day: Int, month: Int): String = "$day ${MONTHS_GENITIVE[month - 1]}"
+    /** Название месяца на языке [lang]: по-русски — родительный падеж («марта»), по-английски — «March». */
+    fun monthName(month: Int, lang: Lang = Strings.lang): String = when (month) {
+        1 -> Strings.tr("января", lang)
+        2 -> Strings.tr("февраля", lang)
+        3 -> Strings.tr("марта", lang)
+        4 -> Strings.tr("апреля", lang)
+        5 -> Strings.tr("мая", lang)
+        6 -> Strings.tr("июня", lang)
+        7 -> Strings.tr("июля", lang)
+        8 -> Strings.tr("августа", lang)
+        9 -> Strings.tr("сентября", lang)
+        10 -> Strings.tr("октября", lang)
+        11 -> Strings.tr("ноября", lang)
+        12 -> Strings.tr("декабря", lang)
+        // Как и прежде — список из двенадцати названий: месяц вне 1..12 — ошибка вызывающего.
+        else -> throw IndexOutOfBoundsException("month: $month")
+    }
+
+    /** День недели кратко: «пн», по-английски — «Mon». */
+    fun weekdayShort(day: DayOfWeek, lang: Lang = Strings.lang): String = when (day) {
+        DayOfWeek.MONDAY -> Strings.tr("пн", lang)
+        DayOfWeek.TUESDAY -> Strings.tr("вт", lang)
+        DayOfWeek.WEDNESDAY -> Strings.tr("ср", lang)
+        DayOfWeek.THURSDAY -> Strings.tr("чт", lang)
+        DayOfWeek.FRIDAY -> Strings.tr("пт", lang)
+        DayOfWeek.SATURDAY -> Strings.tr("сб", lang)
+        DayOfWeek.SUNDAY -> Strings.tr("вс", lang)
+    }
+
+    /** День недели полностью, с большой буквы: «Понедельник», по-английски — «Monday». */
+    fun weekdayName(day: DayOfWeek, lang: Lang = Strings.lang): String = when (day) {
+        DayOfWeek.MONDAY -> Strings.tr("Понедельник", lang)
+        DayOfWeek.TUESDAY -> Strings.tr("Вторник", lang)
+        DayOfWeek.WEDNESDAY -> Strings.tr("Среда", lang)
+        DayOfWeek.THURSDAY -> Strings.tr("Четверг", lang)
+        DayOfWeek.FRIDAY -> Strings.tr("Пятница", lang)
+        DayOfWeek.SATURDAY -> Strings.tr("Суббота", lang)
+        DayOfWeek.SUNDAY -> Strings.tr("Воскресенье", lang)
+    }
+
+    /** «5 марта»; по-английски месяц стоит первым: «March 5». */
+    fun dayMonth(day: Int, month: Int, lang: Lang = Strings.lang): String =
+        if (lang == Lang.EN) "${monthName(month, lang)} $day" else "$day ${monthName(month, lang)}"
+
+    /** «5 марта 1996»; по-английски перед годом запятая: «March 5, 1996». */
+    fun dayMonthYear(day: Int, month: Int, year: Int, lang: Lang = Strings.lang): String =
+        withYear(dayMonth(day, month, lang), year, lang)
+
+    /** Дни одного месяца подряд: «10–26 ноября»; по-английски месяц впереди: «November 10–26». */
+    fun daysOfMonth(first: Int, last: Int, month: Int, lang: Lang = Strings.lang): String =
+        if (lang == Lang.EN) "${monthName(month, lang)} $first–$last" else "$first–$last ${monthName(month, lang)}"
+
+    /** Дата с годом: по-русски через пробел («5 марта 1996», «10–26 ноября 2026»), по-английски через запятую («March 5, 1996»). */
+    fun withYear(date: String, year: Int, lang: Lang = Strings.lang): String = if (lang == Lang.EN) "$date, $year" else "$date $year"
 
     /** «Воскресенье, 1 ноября» — заголовок экрана «Сегодня»; с [year] — ещё и год, для печати. */
-    fun headline(day: Long, year: Boolean = false): String {
+    fun headline(day: Long, year: Boolean = false, lang: Lang = Strings.lang): String {
         val d = LocalDate.ofEpochDay(day)
-        val weekday = when (d.dayOfWeek) {
-            DayOfWeek.MONDAY -> "Понедельник"
-            DayOfWeek.TUESDAY -> "Вторник"
-            DayOfWeek.WEDNESDAY -> "Среда"
-            DayOfWeek.THURSDAY -> "Четверг"
-            DayOfWeek.FRIDAY -> "Пятница"
-            DayOfWeek.SATURDAY -> "Суббота"
-            else -> "Воскресенье"
-        }
-        return "$weekday, ${dayMonth(d.dayOfMonth, d.monthValue)}" + if (year) " ${d.year}" else ""
+        val text = "${weekdayName(d.dayOfWeek, lang)}, ${dayMonth(d.dayOfMonth, d.monthValue, lang)}"
+        return if (year) withYear(text, d.year, lang) else text
     }
 }

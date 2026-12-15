@@ -721,4 +721,20 @@ class ImportTest {
         assertEquals("Первая", report.tasks.single().title)
         assertEquals("В файле не закрыта кавычка — последняя строка не прочитана", report.problem)
     }
+
+    /** Словарь русских слов даты не зависит от языка интерфейса: при английском «завтра» в чужом файле всё равно дата. */
+    @Test
+    fun `русские слова даты узнаются и при английском интерфейсе`() {
+        val was = Strings.lang
+        try {
+            Strings.setLang(Lang.EN)
+            val words = PlannersImport.dayWords()
+            assertEquals(1L, words["завтра"])
+            assertEquals(0L, words["сегодня"])
+            assertEquals(-1L, words["вчера"])
+            assertEquals(2L, words["послезавтра"])
+        } finally {
+            Strings.setLang(was)
+        }
+    }
 }

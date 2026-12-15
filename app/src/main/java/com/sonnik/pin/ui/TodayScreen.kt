@@ -630,7 +630,9 @@ internal fun TaskRow(
 
 /**
  * Ближайшие дни рождения, праздники и важные даты — лентой карточек.
- * Строка «Завтра — день рождения: Аня, 34 года» делится на «когда» и «что».
+ * Строка «Завтра — день рождения: Аня, 34 года» разбирается ядром на «когда», «что» и тип ([com.sonnik.pin.engine.DayEvent.parse]);
+ * значок и цвет — по типу. Разбором строк лента занимается, пока источник отдаёт строки: у поводов без эмодзи тип ядро
+ * узнаёт по словам «день рождения» / «birthday» — как раньше узнавала сама лента.
  */
 @Composable
 private fun EventsStrip(events: List<String>) {
@@ -641,13 +643,10 @@ private fun EventsStrip(events: List<String>) {
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
     ) {
         items(events) { raw ->
-            val moment = raw.startsWith("📍")
-            val holiday = raw.startsWith("🎉")
-            val text = raw.removePrefix("📍").removePrefix("🎉").trim()
-            val (whenText, what) = text.split(" — ", limit = 2).let { if (it.size == 2) it[0] to it[1] else tr("Сегодня") to it[0] }
-            val tint = when {
-                moment -> colors.primary
-                holiday -> colors.tertiary
+            val event = com.sonnik.pin.engine.DayEvent.parse(raw)
+            val tint = when (event.kind) {
+                com.sonnik.pin.engine.DayEvent.Kind.MOMENT -> colors.primary
+                com.sonnik.pin.engine.DayEvent.Kind.HOLIDAY -> colors.tertiary
                 else -> colors.secondary
             }
             Surface(
@@ -656,10 +655,10 @@ private fun EventsStrip(events: List<String>) {
                 modifier = Modifier.width(168.dp),
             ) {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (moment) Icon(PinIcons.Place, null, tint = tint, modifier = Modifier.size(20.dp))
-                    else Text(if (holiday) "🎉" else if ("рождения" in what) "🎂" else "🎁", fontSize = 18.sp)
-                    Text(what.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Text(whenText, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    if (event.kind == com.sonnik.pin.engine.DayEvent.Kind.MOMENT) Icon(PinIcons.Place, null, tint = tint, modifier = Modifier.size(20.dp))
+                    else Text(event.kind.emoji, fontSize = 18.sp)
+                    Text(event.what.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(event.whenText, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 }
             }
         }

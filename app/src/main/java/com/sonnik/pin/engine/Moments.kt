@@ -14,8 +14,16 @@ object Moments {
     /** Самый длинный период, дней (больше — скорее опечатка). */
     const val MAX_PERIOD_DAYS = 3660
 
-    /** Счётчик под событием: главная строка и пояснение (для периода — идёт ли он и сколько осталось). */
-    data class Counter(val main: String, val detail: String?)
+    /**
+     * Счётчик под событием: главная строка и пояснение (для периода — идёт ли он и сколько осталось).
+     *
+     * [detailShort] — пояснение без приставки «идёт: » и хвоста « · по настоящее время»: «день 3 из 17 · осталось 14 дней»;
+     * у пояснений без приставки («продлится 17 дней») — то же, что [detail]; когда пояснения нет — null. Это свойство, а не
+     * поле конструктора: счётчик по-прежнему строят и сравнивают двумя полями.
+     */
+    data class Counter(val main: String, val detail: String?) {
+        val detailShort: String? = detail?.removePrefix(running(""))?.removeSuffix(" · " + tr("по настоящее время"))
+    }
 
     /** «1 год 2 месяца 3 дня» между двумя днями (порядок не важен); одинаковые дни — «0 дней». */
     fun span(from: Long, to: Long): String {
@@ -46,6 +54,9 @@ object Moments {
     /** Последний день периода, который начинается [start] и длится [days] дней. */
     fun endOf(start: Long, days: Int): Long = start + days.coerceIn(1, MAX_PERIOD_DAYS) - 1
 
+    /** Приставка пояснения идущего периода: «идёт: день 3 из 17». */
+    private fun running(short: String): String = tr("идёт: {0}", short)
+
     /**
      * [ongoing] — период «по настоящее время»: даты окончания ещё нет, дни прибавляются каждый день.
      */
@@ -53,26 +64,29 @@ object Moments {
         val period = end?.takeIf { it > start && !ongoing }
         val total = today - start
         val main = when {
-            total < 0 -> "Через " + span(today, start)
-            total == 0L -> "Сегодня"
+            total < 0 -> tr("Через {0}", span(today, start))
+            total == 0L -> tr("Сегодня")
             // Когда счёт идёт на месяцы и годы, полезно видеть и сами дни.
-            total >= 32 -> "Прошло " + span(start, today) + " (" + days(total) + ")"
-            else -> "Прошло " + span(start, today)
+            total >= 32 -> tr("Прошло {0} ({1})", span(start, today), days(total))
+            else -> tr("Прошло {0}", span(start, today))
         }
         if (ongoing) {
-            val detail = if (today < start) "без даты окончания" else "идёт: день ${today - start + 1} · по настоящее время"
-            return Counter(main, detail)
+            if (today < start) return Counter(main, tr("без даты окончания"))
+            return Counter(main, running(tr("день {0}", today - start + 1)) + " · " + tr("по настоящее время"))
         }
         val detail = period?.let { last ->
             val n = length(start, last)
             when {
-                today < start -> "продлится " + days(n)
+                today < start -> tr("продлится {0}", days(n))
                 today <= last -> {
                     val left = last - today
-                    "идёт: день ${today - start + 1} из $n · " + if (left == 0L) "последний день" else "осталось " + days(left)
+                    running(
+                        tr("день {0} из {1}", today - start + 1, n) + " · " +
+                            if (left == 0L) tr("последний день") else tr("осталось {0}", days(left)),
+                    )
                 }
-                today == last + 1 -> "закончился вчера"
-                else -> "закончился " + span(last, today) + " назад"
+                today == last + 1 -> tr("закончился вчера")
+                else -> tr("закончился {0} назад", span(last, today))
             }
         }
         return Counter(main, detail)
@@ -107,9 +121,9 @@ object Moments {
         val text: String
             get() = buildList {
                 add("$count " + RuText.plural(count, "запись", "записи", "записей"))
-                if (periods > 0) add("$periods " + RuText.plural(periods, "период", "периода", "периодов") + " — всего " + days(periodDays))
+                if (periods > 0) add(tr("{0} — всего {1}", "$periods " + RuText.plural(periods, "период", "периода", "периодов"), days(periodDays)))
                 if (periods > 0 && dates > 0) add("$dates " + RuText.plural(dates, "событие", "события", "событий"))
-                if (periods > 0 && daysThisYear != periodDays) add("в $year году — " + days(daysThisYear))
+                if (periods > 0 && daysThisYear != periodDays) add(tr("в {0} году — {1}", year, days(daysThisYear)))
             }.joinToString(" · ")
     }
 
@@ -141,13 +155,14 @@ object Moments {
     /** «10 ноября 2026» или для периода «10–26 ноября 2026 · 17 дней», «28 декабря 2026 – 8 января 2027 · 12 дней». */
     fun describe(start: Long, end: Long?, ongoing: Boolean = false, today: Long? = null): String {
         val s = LocalDate.ofEpochDay(start)
-        val full = { d: LocalDate -> RuText.dayMonth(d.dayOfMonth, d.monthValue) + " " + d.year }
+        val full = { d: LocalDate -> RuText.dayMonthYear(d.dayOfMonth, d.monthValue, d.year) }
         // «с 10 ноября 2026 по настоящее время · 17 дней».
-        if (ongoing) return "с " + full(s) + " по настоящее время" + if (today != null && today >= start) " · " + days(length(start, today)) else ""
+        if (ongoing) return tr("с {0} по настоящее время", full(s)) + if (today != null && today >= start) " · " + days(length(start, today)) else ""
         val last = end?.takeIf { it > start } ?: return full(s)
         val e = LocalDate.ofEpochDay(last)
         val range = when {
-            s.year == e.year && s.monthValue == e.monthValue -> "${s.dayOfMonth}–" + full(e)
+            // «10–26 ноября 2026»: год у второго числа — как в полной дате (через пробел, по-английски через запятую).
+            s.year == e.year && s.monthValue == e.monthValue -> RuText.withYear(RuText.daysOfMonth(s.dayOfMonth, e.dayOfMonth, e.monthValue), e.year)
             s.year == e.year -> RuText.dayMonth(s.dayOfMonth, s.monthValue) + " – " + full(e)
             else -> full(s) + " – " + full(e)
         }
@@ -234,8 +249,19 @@ object Moments {
         val text: String get() = format(this)
     }
 
-    private val WEEKDAYS_DATIVE = listOf("понедельникам", "вторникам", "средам", "четвергам", "пятницам", "субботам", "воскресеньям")
-    val WEEKDAYS_SHORT = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+    /** Заголовки дней недели для выбора «по каким дням»: «Пн»…, по-английски «Mon»…. Геттер: язык меняется при работающем приложении. */
+    val WEEKDAYS_SHORT: List<String> get() = listOf(tr("Пн"), tr("Вт"), tr("Ср"), tr("Чт"), tr("Пт"), tr("Сб"), tr("Вс"))
+
+    /** День недели во множественном числе, для «по вторникам»; по-английски — «Tuesdays». */
+    private fun weekdayPlural(weekday: Int): String = when (weekday) {
+        1 -> tr("понедельникам")
+        2 -> tr("вторникам")
+        3 -> tr("средам")
+        4 -> tr("четвергам")
+        5 -> tr("пятницам")
+        6 -> tr("субботам")
+        else -> tr("воскресеньям")
+    }
 
     /** «year», «month», «week:2»; что-то непонятное — без напоминаний. */
     fun parseRemind(text: String?): Remind? {
@@ -258,9 +284,9 @@ object Moments {
     fun describeRemind(r: Remind, start: Long): String {
         val s = LocalDate.ofEpochDay(start)
         return when (r.every) {
-            Every.YEAR -> "Каждый год — " + RuText.dayMonth(s.dayOfMonth, s.monthValue)
-            Every.MONTH -> "Каждый месяц — ${s.dayOfMonth}-го числа" + if (s.dayOfMonth > 28) " (в коротких месяцах — в последний день)" else ""
-            Every.WEEK -> "Каждую неделю — по " + WEEKDAYS_DATIVE[r.weekday.coerceIn(1, 7) - 1]
+            Every.YEAR -> tr("Каждый год — {0}", RuText.dayMonth(s.dayOfMonth, s.monthValue))
+            Every.MONTH -> tr("Каждый месяц — {0}-го числа", s.dayOfMonth) + if (s.dayOfMonth > 28) tr(" (в коротких месяцах — в последний день)") else ""
+            Every.WEEK -> tr("Каждую неделю — по {0}", weekdayPlural(r.weekday.coerceIn(1, 7)))
         }
     }
 
@@ -300,7 +326,7 @@ object Moments {
     }
 
     /** Подпись в календаре: «1 год с этого дня» или «важная дата» в сам день. */
-    fun calendarNote(e: Entry, day: Long): String = if (day <= e.start) "важная дата" else span(e.start, day) + " с этого дня"
+    fun calendarNote(e: Entry, day: Long): String = if (day <= e.start) tr("важная дата") else tr("{0} с этого дня", span(e.start, day))
 
     /** За сколько дней показывать в «Сегодня»: годовщину — за неделю, ежемесячное — накануне, еженедельное — в сам день. */
     private fun aheadDays(r: Remind): Int = when (r.every) {
@@ -317,16 +343,19 @@ object Moments {
         }
         .sortedWith(compareBy<Pair<Long, Entry>> { it.first }.thenBy { it.second.start })
 
-    /** «📍 Сегодня — Переехали: 1 год», «📍 Через 5 дней — Свадьба: 6 лет». */
-    fun upcomingText(day: Long, e: Entry, today: Long): String {
+    /** Важная дата в ленте «Сегодня» — с типом: «📍 Завтра — Переехали: 1 год»; «когда» и «что» разделены для карточки. */
+    fun upcomingEvent(day: Long, e: Entry, today: Long): DayEvent {
         val whenText = when (val left = day - today) {
-            0L -> "Сегодня"
-            1L -> "Завтра"
-            2L -> "Послезавтра"
-            else -> "Через " + days(left)
+            0L -> tr("Сегодня")
+            1L -> tr("Завтра")
+            2L -> tr("Послезавтра")
+            else -> tr("Через {0}", days(left))
         }
-        return "📍 $whenText — ${e.title}: ${span(e.start, day)}"
+        return DayEvent(whenText, "${e.title}: ${span(e.start, day)}", DayEvent.Kind.MOMENT)
     }
+
+    /** «📍 Сегодня — Переехали: 1 год», «📍 Через 5 дней — Свадьба: 6 лет». */
+    fun upcomingText(day: Long, e: Entry, today: Long): String = upcomingEvent(day, e, today).text
 
     /** События календаря (как дни рождения): «📍 10 — Переехали · 1 год с этого дня». */
     fun calendarEvents(entries: List<Entry>, from: Long, to: Long): List<CalendarEvent> =
@@ -350,29 +379,29 @@ object Moments {
             today < start -> {
                 val left = start - today
                 Big(
-                    "$left", daysWord(left) + if (last != null || ongoing) " до начала" else " до события",
-                    if (last != null) "продлится " + days(length(start, last)) else "через " + span(today, start),
+                    "$left", if (last != null || ongoing) tr("{0} до начала", daysWord(left)) else tr("{0} до события", daysWord(left)),
+                    if (last != null) tr("продлится {0}", days(length(start, last))) else tr("через {0}", span(today, start)),
                     Phase.FUTURE, progress = if (last != null) 0f else null, open = ongoing,
                 )
             }
             ongoing -> {
                 val n = today - start + 1
-                Big("$n", daysWord(n), if (today == start) "идёт · с сегодняшнего дня" else "идёт · " + span(start, today), Phase.NOW, 1f, open = true)
+                Big("$n", daysWord(n), if (today == start) tr("идёт · с сегодняшнего дня") else tr("идёт · {0}", span(start, today)), Phase.NOW, 1f, open = true)
             }
             last != null && today <= last -> {
                 val n = length(start, last)
                 val i = today - start + 1
                 val left = last - today
-                Big("$i", "день из $n", if (left == 0L) "последний день" else "осталось " + days(left), Phase.NOW, i.toFloat() / n)
+                Big("$i", tr("день из {0}", n), if (left == 0L) tr("последний день") else tr("осталось {0}", days(left)), Phase.NOW, i.toFloat() / n)
             }
             last != null -> {
                 val n = length(start, last)
-                Big("$n", daysWord(n), if (today == last + 1) "закончился вчера" else "закончился " + span(last, today) + " назад", Phase.PAST, 1f)
+                Big("$n", daysWord(n), if (today == last + 1) tr("закончился вчера") else tr("закончился {0} назад", span(last, today)), Phase.PAST, 1f)
             }
-            today == start -> Big("Сегодня", "", "", Phase.TODAY)
+            today == start -> Big(tr("Сегодня"), "", "", Phase.TODAY)
             else -> {
                 val n = today - start
-                Big("$n", daysWord(n) + " назад", span(start, today), Phase.PAST)
+                Big("$n", tr("{0} назад", daysWord(n)), span(start, today), Phase.PAST)
             }
         }
     }
@@ -399,8 +428,8 @@ object Moments {
     fun tiles(s: Summary): List<Pair<String, String>> = buildList {
         add("${s.count}" to RuText.plural(s.count, "запись", "записи", "записей"))
         if (s.periods > 0) {
-            add("${s.periodDays}" to daysWord(s.periodDays) + " в периодах")
-            add("${s.daysThisYear}" to "в ${s.year} году")
+            add("${s.periodDays}" to tr("{0} в периодах", daysWord(s.periodDays)))
+            add("${s.daysThisYear}" to tr("в {0} году", s.year))
         }
     }
 }

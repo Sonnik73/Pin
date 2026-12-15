@@ -157,6 +157,9 @@ object PlannersImport {
     const val MAX_FIELD_CHARS = 100_000
     const val MAX_TITLE_CHARS = 500
 
+    /** Слова «сегодня», «завтра»… чужого файла — и русские, и английские всегда, каким бы ни был язык интерфейса (проверяет тест). */
+    internal fun dayWords(): Map<String, Long> = Phrases.dayWords()
+
     /** Сколько знаков непонятой даты или повтора приводится в описании задачи. */
     const val MAX_QUOTE_CHARS = 200
 
@@ -1111,14 +1114,20 @@ private object Phrases {
         ).map { it.lowercase(Locale.ROOT) }
     }
 
-    /** «сегодня», «завтра»… → на сколько дней вперёд. Русские — те же слова, что показывает само приложение. */
-    private val DAY_WORDS: Map<String, Long> = buildMap {
+    /**
+     * «сегодня», «завтра»… → на сколько дней вперёд. Русские — те же слова, что показывает само приложение, — но всегда
+     * русские: словарь узнаёт слова чужого файла и при английском интерфейсе (тогда [RuText.relativeDay] без явного языка
+     * даёт английские слова).
+     */
+    internal fun dayWords(): Map<String, Long> = buildMap {
         put("today", 0L)
         put("tomorrow", 1L)
         put("yesterday", -1L)
         put("day after tomorrow", 2L)
-        for (offset in listOf(-1L, 0L, 1L, 2L)) put(RuText.relativeDay(offset, 0L).lowercase(Locale.ROOT), offset)
+        for (offset in listOf(-1L, 0L, 1L, 2L)) put(RuText.relativeDay(offset, 0L, Lang.RU).lowercase(Locale.ROOT), offset)
     }
+
+    private val DAY_WORDS: Map<String, Long> by lazy { dayWords() }
 
     private val ONE_WORDS = listOf("a", "an", "one")
     private val SPLIT = Regex("""[\s,;()—–]+""")
