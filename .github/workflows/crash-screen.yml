@@ -1,0 +1,94 @@
+name: Экран ошибки — проверка на эмуляторе
+
+# Запуск вручную: gh workflow run crash-screen.yml --ref dev
+# Проверяет экран ошибки (CrashReport, CrashActivity) на настоящем Android. Сборка — с искусственными падениями:
+# патч .github/emulator/crash-hooks.patch накладывается только на эту сборку (в dev его нет). Сценарий
+# .github/emulator/crash.sh на эмуляторах: приложение падает при запуске (как 1.17 и 1.18) и на открытом экране,
+# а на экране должен быть отчёт с работающими кнопками: «Скопировать», «Отправить», «Открыть Pin заново», «Закрыть».
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
+
+      - name: Prepare signing key
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+        run: |
+          printf '%s' "$SIGNING_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/sonnik.keystore"
+          echo "SIGNING_STORE_FILE=$RUNNER_TEMP/sonnik.keystore" >> "$GITHUB_ENV"
+
+      - name: Искусственные падения (только для этой проверки)
+        run: |
+          git apply --check .github/emulator/crash-hooks.patch
+          git apply .github/emulator/crash-hooks.patch
+
+      - name: Build APK
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon assembleRelease
+          VERSION=$(grep '^appVersion=' gradle.properties | cut -d= -f2 | tr -d '\r')
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release*.apk "dist/Pin-$VERSION.apk"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: apk
+          path: dist/*.apk
+
+  crash:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 29, 31, 34, 35]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: apk
+          path: dist
+
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Эмулятор
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: default
+          profile: pixel_5
+          disable-animations: true
+          script: bash .github/emulator/crash.sh
+
+      - name: Журналы и снимки
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: crash-api-${{ matrix.api }}
+          path: launch-out/
+          if-no-files-found: ignore

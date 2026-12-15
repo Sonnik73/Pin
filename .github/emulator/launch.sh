@@ -79,8 +79,10 @@ if [ -n "$FROM_APK" ]; then
   FROM=$(basename "$FROM_APK" .apk | sed 's/^Pin-//')
   echo "### Ставим $FROM"
   adb install -r "$FROM_APK" | tail -1
+  grant
   launch
   state "после установки $FROM" "1-from-first"
+  dismiss  # окно «Что нового» закрывает строку быстрого добавления
   add_tasks
   state "$FROM после добавления задач" "2-from-tasks"
   adb shell input keyevent 3

@@ -1,0 +1,34 @@
+diff --git a/app/src/main/java/com/sonnik/pin/CrashGuard.kt b/app/src/main/java/com/sonnik/pin/CrashGuard.kt
+index 0d3a125..10334c2 100644
+--- a/app/src/main/java/com/sonnik/pin/CrashGuard.kt
++++ b/app/src/main/java/com/sonnik/pin/CrashGuard.kt
+@@ -14,6 +14,9 @@ class CrashGuard : ContentProvider() {
+     override fun onCreate(): Boolean {
+         val context = context ?: return false
+         if (!CrashReport.inDiagnosticProcess(context)) CrashReport.install(context)
++        if (android.util.Log.isLoggable("PinSmokeGuard", android.util.Log.DEBUG)) {
++            throw IllegalStateException("PinSmoke: artificial crash before the app")
++        }
+         return false
+     }
+ 
+diff --git a/app/src/main/java/com/sonnik/pin/PinApp.kt b/app/src/main/java/com/sonnik/pin/PinApp.kt
+index dc13a8b..40f70e4 100644
+--- a/app/src/main/java/com/sonnik/pin/PinApp.kt
++++ b/app/src/main/java/com/sonnik/pin/PinApp.kt
+@@ -93,6 +93,15 @@ class PinApp : Application() {
+ 
+     /** Всё, что приложение делает при создании процесса. Бросила — запуск не удался (см. onCreate). */
+     private fun start() {
++        if (android.util.Log.isLoggable("PinSmokeStart", android.util.Log.DEBUG)) {
++            throw IllegalStateException("PinSmoke: artificial crash at startup")
++        }
++        if (android.util.Log.isLoggable("PinSmokeLater", android.util.Log.DEBUG)) {
++            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
++                { throw IllegalStateException("PinSmoke: artificial crash while running") },
++                8000,
++            )
++        }
+         // Язык — самым первым: уведомления, виджеты и сообщения правил правок пишутся уже на нём.
+         themeSettings.applyLanguage()
+         Notifier.createChannels(this)
