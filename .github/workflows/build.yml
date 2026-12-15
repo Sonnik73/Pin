@@ -132,6 +132,9 @@ jobs:
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release*.apk "dist/Pin-$VERSION.apk"
+          # Таблица переименований R8: по ней расшифровывают отчёты о падении с телефонов (имена классов в них запутаны).
+          # Сжатая: 4 МБ вместо 51. Распаковывают (gunzip) и подают retrace из SDK Android.
+          gzip -9 -c app/build/outputs/mapping/release/mapping.txt > "dist/Pin-$VERSION.mapping.txt.gz"
           awk '/^## /{n++} n==1' changelog/changelog_ru.md > release-notes.md
 
       # Сертификат APK должен совпадать с SonnikToPower, иначе Крепость не увидит данные задач.
@@ -166,6 +169,7 @@ jobs:
           name: apk
           path: |
             dist/*.apk
+            dist/*.mapping.txt.gz
             release-notes.md
 
   # APK, собранный с R8, запускают на настоящем Android. Юнит-тесты гоняют неупакованный код на JVM, а там другие
@@ -333,4 +337,5 @@ jobs:
           files: |
             dist/*.apk
             dist/*.msi
+            dist/*.mapping.txt.gz
           make_latest: true
