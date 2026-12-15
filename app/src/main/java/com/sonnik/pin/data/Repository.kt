@@ -31,6 +31,7 @@ import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Rollover
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.tr
 import java.time.Clock
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
@@ -585,7 +586,9 @@ class PinRepository(
      */
     suspend fun addAttachment(entryId: String, name: String, bytes: ByteArray): com.sonnik.pin.engine.Attachment = withContext(Dispatchers.IO) {
         attachmentMutex.withLock {
-            require(bytes.size <= com.sonnik.pin.engine.Attachments.MAX_BYTES) { "файл больше 10 МБ" }
+            // Текст этой проверки и лимита общего архива (RecordEdits.addAttachment) экран показывает после «Не удалось
+            // приложить файл: …» — поэтому он на языке интерфейса, а не только для программиста.
+            require(bytes.size <= com.sonnik.pin.engine.Attachments.MAX_BYTES) { tr("файл больше 10 МБ") }
             val id = UUID.randomUUID().toString().take(8)
             val a = com.sonnik.pin.engine.Attachment(id, com.sonnik.pin.engine.Attachments.safeName(name))
             // Файл — первым и под временным именем: запись в базе не должна ссылаться на то, чего нет на диске,
@@ -597,7 +600,7 @@ class PinRepository(
                 tmp?.writeBytes(bytes)
                 db.withTransaction {
                     val at = now()
-                    val old = entries.get(entryId) ?: error("запись не найдена")
+                    val old = entries.get(entryId) ?: error(tr("запись не найдена"))
                     // Лимит считается здесь же, под взаимным исключением: два одновременных вложения не проходят его оба.
                     apply(RecordEdits.addAttachment(old, name, bytes.size, attachmentsBytes(), id, at).first)
                     touch(at)
@@ -1030,9 +1033,9 @@ class PinRepository(
         val sameContent: Int = 0,
     ) {
         fun describe(): String = buildString {
-            append("Новых записей: $added, обновлено: $updated, без изменений: $unchanged")
-            if (journal > 0) append(", событий журнала: $journal")
-            if (skipped.isNotEmpty()) append(". Пропущено файлов: ${skipped.size} (${skipped.take(3).joinToString()})")
+            append(tr("Новых записей: {0}, обновлено: {1}, без изменений: {2}", added, updated, unchanged))
+            if (journal > 0) append(tr(", событий журнала: {0}", journal))
+            if (skipped.isNotEmpty()) append(tr(". Пропущено файлов: {0} ({1})", skipped.size, skipped.take(3).joinToString()))
         }
     }
 

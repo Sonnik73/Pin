@@ -175,10 +175,16 @@ object VCard {
 }
 
 /** Что сделает импорт с человеком из файла. */
-enum class ImportAction(val title: String) {
-    ADD("новый"),
-    ADD_BIRTHDAY("добавится день рождения"),
-    SKIP("уже есть"),
+enum class ImportAction {
+    ADD, ADD_BIRTHDAY, SKIP;
+
+    /** Название на экране — на языке интерфейса; геттер, потому что язык меняется при работающем приложении. */
+    val title: String
+        get() = when (this) {
+            ADD -> tr("новый")
+            ADD_BIRTHDAY -> tr("добавится день рождения")
+            SKIP -> tr("уже есть")
+        }
 }
 
 object PeopleImport {

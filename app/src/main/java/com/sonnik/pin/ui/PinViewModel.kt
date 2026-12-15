@@ -124,13 +124,14 @@ internal fun downloadProblem(e: Throwable?): String = when (e) {
     null -> tr("файл не скачался целиком")
     is java.net.UnknownHostException -> tr("нет связи с интернетом")
     is java.net.SocketTimeoutException, is java.net.ConnectException -> tr("GitHub не отвечает")
-    // Свои слова проверщика («у выпуска нет файла для телефона») — они; иное «не найдено» — файл не выложен.
-    is java.io.FileNotFoundException -> e.message?.takeIf(::explained) ?: tr("файл обновления не найден на GitHub")
-    is java.io.IOException -> e.message?.takeIf(::explained) ?: tr("связь прервалась")
-    else -> e.message?.takeIf(::explained) ?: tr("не получилось сохранить файл")
+    // Свои слова проверщика — с типом Explained: они на языке интерфейса, и кириллицы в них может не быть.
+    is com.sonnik.pin.data.UpdateChecker.Explained -> e.message ?: tr("файл не скачался целиком")
+    is java.io.FileNotFoundException -> tr("файл обновления не найден на GitHub")
+    is java.io.IOException -> e.message?.takeIf(::explained)?.let(::tr) ?: tr("связь прервалась")
+    else -> e.message?.takeIf(::explained)?.let(::tr) ?: tr("не получилось сохранить файл")
 }
 
-/** Проверщик обновлений может объяснить неудачу своим текстом; сырой текст исключения пользователю не показываем. */
+/** Иное исключение объясняет неудачу само, только если текст наш (с кириллицей) — и тогда он есть в словаре; сырой текст чужого не показываем. */
 private fun explained(text: String): Boolean = text.isNotBlank() && text.any { it in 'А'..'я' }
 
 /** Файл людей читается в память целиком, а «Открыть в Pin» предлагают любому zip на телефоне: больше этого не читаем. */

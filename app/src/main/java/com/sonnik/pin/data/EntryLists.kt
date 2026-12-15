@@ -7,6 +7,7 @@ import com.sonnik.pin.engine.Quadrant
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.tr
 
 /**
  * Какие задачи показывают строками «Сегодня», кроме задач человека: тега («#работа»), списка («Дом»), квадранта матрицы
@@ -34,7 +35,7 @@ data class EntryList(val kind: Kind, val id: String) {
      */
     fun title(listName: String?): String = when (kind) {
         Kind.TAG -> "#$id"
-        Kind.LIST -> listName ?: "удалённый список"
+        Kind.LIST -> listName ?: tr("удалённый список")
         Kind.DAY -> RuText.headline(day)
         Kind.QUADRANT -> quadrant().title
     }

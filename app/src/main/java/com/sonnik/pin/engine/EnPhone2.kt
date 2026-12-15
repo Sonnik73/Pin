@@ -114,7 +114,6 @@ internal object EnPhone2 {
         "Сколько дел на сегодня — коротко, всё время в шторке." to "How many things are on for today — briefly, always in the shade.",
         "Напоминание" to "Reminder",
         "В {0} — через {1} мин" to "At {0} — in {1} min",
-        "Пора: на {0}" to "Time: due at {0}",
         "+15 мин" to "+15 min",
         "+1 ч" to "+1 h",
         "Привычка на сегодня — не прервите серию" to "Today's habit — don't break the streak",
@@ -253,7 +252,6 @@ internal object EnPhone2 {
         "файл не скачался целиком" to "the file did not download completely",
         "нет связи с интернетом" to "no internet connection",
         "GitHub не отвечает" to "GitHub is not responding",
-        "файл обновления не найден на GitHub" to "the update file was not found on GitHub",
         "связь прервалась" to "the connection was interrupted",
         "не получилось сохранить файл" to "the file could not be saved",
         "файл не найден" to "file not found",
@@ -271,7 +269,6 @@ internal object EnPhone2 {
         "Никого нового — все уже есть." to "Nothing new — everyone is already there.",
         "Добавлено: {0}." to "Added: {0}.",
         "Дни рождения из Pin" to "Birthdays from Pin",
-        "файл больше 10 МБ" to "the file is larger than 10 MB",
         "Не удалось приложить файл: {0}" to "Could not attach the file: {0}",
         "Файла «{0}» пока нет на этом телефоне — он придёт со следующей синхронизацией." to
             "The file “{0}” is not on this phone yet — it will arrive with the next sync.",

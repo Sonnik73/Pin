@@ -64,22 +64,22 @@ object History {
 
     /** Итог над списком: «выполнено 12 раз · пропущено 2 · не получилось 1 · пунктов 48 из 55». */
     fun summary(h: OccurrenceHistory): String = buildList {
-        add("выполнено ${h.done} ${RuText.plural(h.done, "раз", "раза", "раз")}")
-        if (h.missed > 0) add("пропущено ${h.missed}")
-        if (h.failed > 0) add("не получилось ${h.failed}")
-        if (h.itemsTotal > 0) add("пунктов ${h.itemsDone} из ${h.itemsTotal}")
+        add(tr("выполнено {0} {1}", h.done, RuText.plural(h.done, "раз", "раза", "раз")))
+        if (h.missed > 0) add(tr("пропущено {0}", h.missed))
+        if (h.failed > 0) add(tr("не получилось {0}", h.failed))
+        if (h.itemsTotal > 0) add(tr("пунктов {0} из {1}", h.itemsDone, h.itemsTotal))
     }.joinToString(" · ")
 
     /** Строка повтора: «28 ноября · выполнено · 3 из 5 пунктов · перенесено 2 раза · с опозданием», «29 ноября · пропущено», «30 ноября · не получилось». */
     fun describe(o: Occurrence, today: Long): String = buildList {
         add(RuText.date(o.day, today))
         if (!o.done) {
-            add(if (o.failed) "не получилось" else "пропущено")
+            add(if (o.failed) tr("не получилось") else tr("пропущено"))
         } else {
-            add("выполнено")
-            if (o.itemsTotal != null && o.itemsTotal > 0) add("${o.itemsDone ?: 0} из ${o.itemsTotal} ${RuText.plural(o.itemsTotal, "пункта", "пунктов", "пунктов")}")
+            add(tr("выполнено"))
+            if (o.itemsTotal != null && o.itemsTotal > 0) add(tr("{0} из {1} {2}", o.itemsDone ?: 0, o.itemsTotal, RuText.plural(o.itemsTotal, "пункта", "пунктов", "пунктов")))
             if (o.rollovers > 0) add(RuText.rollovers(o.rollovers))
-            if (!o.onTime) add("с опозданием")
+            if (!o.onTime) add(tr("с опозданием"))
         }
     }.joinToString(" · ")
 }

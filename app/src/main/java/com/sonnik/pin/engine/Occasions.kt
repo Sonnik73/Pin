@@ -6,7 +6,10 @@ import java.time.LocalDate
  * Кто человек пользователю. Имена enum хранятся в базе и файлах; кроме них можно записать свою категорию
  * обычным текстом («крёстный», «тренер») — см. [key] и [title].
  */
-enum class Relation(val title: String) {
+enum class Relation(
+    /** Русское название — данные, а не надпись: по нему [known] узнаёт категорию, записанную словом, при любом языке интерфейса. */
+    val ruTitle: String,
+) {
     WIFE("жена"),
     HUSBAND("муж"),
     FAMILY("родственник"),
@@ -14,13 +17,16 @@ enum class Relation(val title: String) {
     COLLEAGUE("коллега"),
     OTHER("знакомый");
 
+    /** Название на экране — на языке интерфейса; геттер, потому что язык меняется при работающем приложении. */
+    val title: String get() = tr(ruTitle)
+
     companion object {
         fun parse(value: String?): Relation = entries.firstOrNull { it.name.equals(value?.trim(), ignoreCase = true) } ?: OTHER
 
         /** Встроенная категория по имени enum или по русскому названию; null — своя. */
         fun known(value: String?): Relation? {
             val v = value?.trim() ?: return null
-            return entries.firstOrNull { it.name.equals(v, ignoreCase = true) || it.title.equals(v, ignoreCase = true) }
+            return entries.firstOrNull { it.name.equals(v, ignoreCase = true) || it.ruTitle.equals(v, ignoreCase = true) }
         }
 
         /** Что хранить: имя enum для встроенных, текст — для своей категории (с маленькой буквы, без лишних пробелов). */
@@ -40,10 +46,16 @@ enum class Relation(val title: String) {
 }
 
 /** Статус подарка: идея → куплен → подарен. */
-enum class GiftStatus(val title: String) {
-    IDEA("идея"),
-    BOUGHT("куплен"),
-    GIVEN("подарен");
+enum class GiftStatus {
+    IDEA, BOUGHT, GIVEN;
+
+    /** Название на экране — на языке интерфейса; геттер, потому что язык меняется при работающем приложении. */
+    val title: String
+        get() = when (this) {
+            IDEA -> tr("идея")
+            BOUGHT -> tr("куплен")
+            GIVEN -> tr("подарен")
+        }
 
     companion object {
         fun parse(value: String?): GiftStatus = entries.firstOrNull { it.name.equals(value?.trim(), ignoreCase = true) } ?: IDEA
@@ -87,12 +99,12 @@ object Occasions {
         val next = runCatching { RepeatRule.Yearly(month, day).nextAfter(today - 1, today) }.getOrNull() ?: return ""
         val left = next - today
         val whenText = when (left) {
-            0L -> "сегодня!"
-            1L -> "завтра"
-            else -> "через $left ${RuText.plural(left, "день", "дня", "дней")}"
+            0L -> tr("сегодня!")
+            1L -> tr("завтра")
+            else -> tr("через {0} {1}", left, RuText.plural(left, "день", "дня", "дней"))
         }
         // Неразрывный пробел: при переносе «исполнится 51» не разрывается.
-        val age = ageOn(year, next)?.let { " · исполнится\u00A0$it" } ?: ""
+        val age = ageOn(year, next)?.let { tr(" · исполнится\u00A0{0}", it) } ?: ""
         return "${RuText.dayMonth(day, month)}, $whenText$age"
     }
 
@@ -153,21 +165,26 @@ object Occasions {
         if (remind || needGift) OccasionNotice(o, left, needGift) else null
     }.sortedBy { it.daysLeft }
 
-    /** «Через 7 дней — день рождения: Маша, 30 лет». */
-    fun describe(notice: OccasionNotice): String {
+    /**
+     * Повод как событие ленты «Сегодня» — «когда», «что» и тип отдельно, чтобы лента не разбирала готовую строку.
+     * Всё, что не день рождения, — GIFT: так различала их прежняя лента.
+     */
+    fun event(notice: OccasionNotice): DayEvent {
         val o = notice.occasion
         val whenText = when (notice.daysLeft) {
-            1L -> "Завтра"
-            2L -> "Послезавтра"
-            else -> "Через ${notice.daysLeft} ${RuText.plural(notice.daysLeft, "день", "дня", "дней")}"
+            1L -> tr("Завтра")
+            2L -> tr("Послезавтра")
+            else -> tr("Через {0} {1}", notice.daysLeft, RuText.plural(notice.daysLeft, "день", "дня", "дней"))
         }
-        val what = when (o.type) {
-            EntryType.BIRTHDAY -> "день рождения: ${o.title}" + (o.age?.let { ", ${it} ${RuText.plural(it, "год", "года", "лет")}" } ?: "")
-            else -> o.title
-        }
-        val gift = if (notice.needGift) " — купить подарок" else ""
-        return "$whenText — $what$gift"
+        // Возраст — тем же шаблоном: число и форму слова («30 лет») даёт RuText.plural, и по-английски они стоят там же.
+        val what = if (o.type != EntryType.BIRTHDAY) o.title else
+            o.age?.let { tr("день рождения: {0}, {1} {2}", o.title, it, RuText.plural(it, "год", "года", "лет")) } ?: tr("день рождения: {0}", o.title)
+        val kind = if (o.type == EntryType.BIRTHDAY) DayEvent.Kind.BIRTHDAY else DayEvent.Kind.GIFT
+        return DayEvent(whenText, what + if (notice.needGift) tr(" — купить подарок") else "", kind)
     }
+
+    /** «Через 7 дней — день рождения: Маша, 30 лет — купить подарок»: строка собирается из [event]. */
+    fun describe(notice: OccasionNotice): String = event(notice).text
 }
 
 /** Горизонт плана без точной даты. */
@@ -177,10 +194,23 @@ sealed interface PlanScope {
     data class Year(val year: Int) : PlanScope
 
     companion object {
-        private val MONTHS = listOf(
-            "январь", "февраль", "март", "апрель", "май", "июнь",
-            "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь",
-        )
+        /** Месяц в именительном падеже — заголовок горизонта («январь 2027»); по-английски — «January». */
+        private fun monthName(month: Int): String = when (month) {
+            1 -> tr("январь")
+            2 -> tr("февраль")
+            3 -> tr("март")
+            4 -> tr("апрель")
+            5 -> tr("май")
+            6 -> tr("июнь")
+            7 -> tr("июль")
+            8 -> tr("август")
+            9 -> tr("сентябрь")
+            10 -> tr("октябрь")
+            11 -> tr("ноябрь")
+            // Как и прежде — список из двенадцати названий: месяц вне 1..12 — ошибка вызывающего.
+            12 -> tr("декабрь")
+            else -> throw IndexOutOfBoundsException("month: $month")
+        }
 
         /** `someday`, `2026-12`, `2027`. Неизвестное — «когда-нибудь». */
         fun parse(text: String?): PlanScope {
@@ -201,9 +231,9 @@ sealed interface PlanScope {
         }
 
         fun describe(scope: PlanScope): String = when (scope) {
-            Someday -> "когда-нибудь"
-            is Month -> "${MONTHS[scope.month - 1]} ${scope.year}"
-            is Year -> "${scope.year} год"
+            Someday -> tr("когда-нибудь")
+            is Month -> "${monthName(scope.month)} ${scope.year}"
+            is Year -> tr("{0} год", scope.year)
         }
 
         /** Порядок в списке: ближние раньше, «когда-нибудь» в конце. */

@@ -1,7 +1,17 @@
 package com.sonnik.pin.engine
 
 /** Фаза фокус-таймера. */
-enum class FocusPhase(val title: String) { WORK("Фокус"), BREAK("Перерыв"), LONG_BREAK("Длинный перерыв") }
+enum class FocusPhase {
+    WORK, BREAK, LONG_BREAK;
+
+    /** Название на экране — на языке интерфейса; геттер, потому что язык меняется при работающем приложении. */
+    val title: String
+        get() = when (this) {
+            WORK -> tr("Фокус")
+            BREAK -> tr("Перерыв")
+            LONG_BREAK -> tr("Длинный перерыв")
+        }
+}
 
 /** Состояние таймера: сохраняется целиком, поэтому переживает закрытие приложения и перезагрузку. */
 data class FocusState(

@@ -9,6 +9,7 @@ import androidx.core.content.FileProvider
 import com.sonnik.pin.BuildConfigInfo
 import com.sonnik.pin.engine.ReleaseInfo
 import com.sonnik.pin.engine.Updates
+import com.sonnik.pin.engine.tr
 import java.io.File
 import java.io.IOException
 import kotlin.coroutines.coroutineContext
@@ -67,10 +68,23 @@ class UpdateChecker(private val context: Context) {
 
     /** Понятный текст ошибки проверки: «нет связи» вместо имени узла и трассировки исключения. */
     fun describeFailure(e: Throwable): String = when (e) {
-        is java.io.IOException -> "Нет связи — проверьте интернет и попробуйте ещё раз"
-        is org.json.JSONException -> "GitHub ответил неожиданно — попробуйте позже"
-        else -> e.message?.takeIf { it.isNotBlank() } ?: "Не получилось проверить обновления"
+        is java.io.IOException -> tr("Нет связи — проверьте интернет и попробуйте ещё раз")
+        is org.json.JSONException -> tr("GitHub ответил неожиданно — попробуйте позже")
+        else -> e.message?.takeIf { it.isNotBlank() } ?: tr("Не получилось проверить обновления")
     }
+
+    /**
+     * Неудача загрузки, которую проверщик уже объяснил словами ([Throwable.message] — на языке интерфейса): окно обновления
+     * показывает этот текст, а сырой текст чужого исключения (системы, сети) заменяет своим (`downloadProblem` в
+     * `ui/PinViewModel.kt`). Там свои сообщения узнавали по кириллице — по-английски это не работает, поэтому ставится тип.
+     */
+    sealed interface Explained
+
+    /** Объяснённая неудача — «не найдено»: окно обновления отличает её от обрыва связи. */
+    private class Missing(message: String) : java.io.FileNotFoundException(message), Explained
+
+    /** Объяснённая неудача — иной ответ GitHub. */
+    private class Rejected(message: String) : java.io.IOException(message), Explained
 
     /**
      * «Пропустить»: версию больше не предлагаем. Скачанное для неё убирается и ожидание установки снимается — иначе
@@ -106,12 +120,13 @@ class UpdateChecker(private val context: Context) {
     /**
      * Скачать APK в файлы приложения (фоном); прогресс — байтами в [onProgress].
      * null — скачанное не сошлось с GitHub (размер или сумма): частичный файл удаляется. Нет связи, обрыв, нет такого файла —
-     * исключение ([IOException], [java.io.FileNotFoundException]): причина уходит вызывающему, и окно обновления называет её словами.
+     * исключение ([IOException], [java.io.FileNotFoundException]): причина уходит вызывающему, и окно обновления называет её словами
+     * (свои тексты — с типом [Explained]).
      * «Пропустить» во время загрузки останавливает её: пометка «ждёт установки» не ставится у отменённого скачивания.
      */
     suspend fun download(release: ReleaseInfo, onProgress: (bytes: Long, total: Long?) -> Unit = { _, _ -> }): File? =
         withContext(Dispatchers.IO) {
-            val url = release.apkUrl ?: throw java.io.FileNotFoundException("у выпуска нет файла для телефона")
+            val url = release.apkUrl ?: throw Missing(tr("у выпуска нет файла для телефона"))
             val dir = File(context.filesDir, UPDATES_DIR).apply { mkdirs() }
             val target = File(dir, Updates.apkName(release.version))
             // Под временным именем: оборванное скачивание не оставляет половину APK, которую установщик сочтёт целой.
@@ -124,8 +139,8 @@ class UpdateChecker(private val context: Context) {
                     connection.readTimeout = 30_000
                     connection.setRequestProperty("User-Agent", "Pin-Android")
                     if (connection.responseCode != 200) {
-                        if (connection.responseCode == 404) throw java.io.FileNotFoundException("файл обновления не найден на GitHub")
-                        throw IOException("GitHub ответил кодом ${connection.responseCode}")
+                        if (connection.responseCode == 404) throw Missing(tr("файл обновления не найден на GitHub"))
+                        throw Rejected(tr("GitHub ответил кодом {0}", connection.responseCode))
                     }
                     val total = connection.contentLengthLong.takeIf { it > 0 }
                     connection.inputStream.use { input ->
@@ -199,9 +214,10 @@ class UpdateChecker(private val context: Context) {
             connection.setRequestProperty("User-Agent", "Pin-Android")
             when (val code = connection.responseCode) {
                 200 -> parse(connection.inputStream.bufferedReader().use { it.readText() })
-                404 -> error("выпуски не найдены — репозиторий закрыт или выпусков нет")
-                403, 429 -> error("GitHub временно ограничил запросы, попробуйте позже")
-                else -> error("ответ GitHub $code")
+                // Свои тексты — на языке интерфейса: окно «Проверить сейчас» показывает их как есть (describeFailure).
+                404 -> error(tr("выпуски не найдены — репозиторий закрыт или выпусков нет"))
+                403, 429 -> error(tr("GitHub временно ограничил запросы, попробуйте позже"))
+                else -> error(tr("ответ GitHub {0}", code))
             }
         } finally {
             connection.disconnect()

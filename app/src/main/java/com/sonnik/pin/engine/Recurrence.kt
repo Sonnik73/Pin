@@ -105,16 +105,6 @@ sealed interface RepeatRule {
             DayOfWeek.THURSDAY to "thu", DayOfWeek.FRIDAY to "fri", DayOfWeek.SATURDAY to "sat", DayOfWeek.SUNDAY to "sun",
         )
 
-        private val DAY_SHORT_RU = mapOf(
-            DayOfWeek.MONDAY to "пн", DayOfWeek.TUESDAY to "вт", DayOfWeek.WEDNESDAY to "ср",
-            DayOfWeek.THURSDAY to "чт", DayOfWeek.FRIDAY to "пт", DayOfWeek.SATURDAY to "сб", DayOfWeek.SUNDAY to "вс",
-        )
-
-        private val MONTHS_GENITIVE = listOf(
-            "января", "февраля", "марта", "апреля", "мая", "июня",
-            "июля", "августа", "сентября", "октября", "ноября", "декабря",
-        )
-
         fun format(rule: RepeatRule): String = when (rule) {
             Daily -> "daily"
             is EveryNDays -> if (rule.n == 1) "daily" else "every ${rule.n} days"
@@ -156,18 +146,18 @@ sealed interface RepeatRule {
             }.getOrNull()
         }
 
-        /** «каждый день», «каждые 3 дня», «по пн, ср, пт», «каждое 15-е число», «ежегодно 8 марта». */
+        /** «каждый день», «каждые 3 дня», «по пн, ср, пт», «каждое 15-е число», «ежегодно 8 марта»; по-английски — «every day», «on Mon, Wed, Fri». */
         fun describe(rule: RepeatRule): String = when (rule) {
-            Daily -> "каждый день"
-            is EveryNDays -> if (rule.n == 1) "каждый день" else "каждые ${rule.n} ${RuText.plural(rule.n, "день", "дня", "дней")}"
+            Daily -> tr("каждый день")
+            is EveryNDays -> if (rule.n == 1) tr("каждый день") else tr("каждые {0} {1}", rule.n, RuText.plural(rule.n, "день", "дня", "дней"))
             is Weekly -> when (rule.days) {
-                DayOfWeek.entries.toSet() -> "каждый день"
-                setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY) -> "по будням"
-                setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY) -> "по выходным"
-                else -> "по " + DAY_CODES.filter { it.first in rule.days }.joinToString(", ") { DAY_SHORT_RU.getValue(it.first) }
+                DayOfWeek.entries.toSet() -> tr("каждый день")
+                setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY) -> tr("по будням")
+                setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY) -> tr("по выходным")
+                else -> tr("по {0}", DAY_CODES.filter { it.first in rule.days }.joinToString(", ") { RuText.weekdayShort(it.first) })
             }
-            is Monthly -> if (rule.lastDay) "в последний день месяца" else "каждое ${rule.dayOfMonth}-е число"
-            is Yearly -> "ежегодно ${rule.day} ${MONTHS_GENITIVE[rule.month - 1]}"
+            is Monthly -> if (rule.lastDay) tr("в последний день месяца") else tr("каждое {0}-е число", rule.dayOfMonth)
+            is Yearly -> tr("ежегодно {0}", RuText.dayMonth(rule.day, rule.month))
         }
 
         /** Все повторы в отрезке [from]..[to] (включительно). */

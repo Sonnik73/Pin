@@ -31,14 +31,25 @@ data class SearchItem(
 }
 
 /** Состояние для фильтра «Все записи». */
-enum class SearchState(val title: String) {
-    ALL("Все"),
-    OPEN("Открытые"),
-    OVERDUE("Просрочено"),
-    NO_DATE("Без даты"),
-    DONE("Выполнено"),
+enum class SearchState {
+    ALL,
+    OPEN,
+    OVERDUE,
+    NO_DATE,
+    DONE,
     /** Закрытые кнопкой «Не получилось выполнить» — только здесь и в «Все». */
-    FAILED("Не выполнено"),
+    FAILED;
+
+    /** Название фильтра — на языке интерфейса; геттер, потому что язык меняется при работающем приложении. */
+    val title: String
+        get() = when (this) {
+            ALL -> tr("Все")
+            OPEN -> tr("Открытые")
+            OVERDUE -> tr("Просрочено")
+            NO_DATE -> tr("Без даты")
+            DONE -> tr("Выполнено")
+            FAILED -> tr("Не выполнено")
+        }
 }
 
 data class SearchFilter(
@@ -146,13 +157,13 @@ object Search {
     }
 
     fun typeTitle(type: EntryType): String = when (type) {
-        EntryType.ONE_TIME -> "Задачи"
-        EntryType.RECURRING -> "Повторы"
-        EntryType.BIRTHDAY -> "Дни рождения"
-        EntryType.HOLIDAY -> "Праздники"
-        EntryType.PLAN -> "Планы"
-        EntryType.GIFT -> "Подарки"
-        EntryType.HABIT -> "Привычки"
-        EntryType.MOMENT -> "Важные даты"
+        EntryType.ONE_TIME -> tr("Задачи")
+        EntryType.RECURRING -> tr("Повторы")
+        EntryType.BIRTHDAY -> tr("Дни рождения")
+        EntryType.HOLIDAY -> tr("Праздники")
+        EntryType.PLAN -> tr("Планы")
+        EntryType.GIFT -> tr("Подарки")
+        EntryType.HABIT -> tr("Привычки")
+        EntryType.MOMENT -> tr("Важные даты")
     }
 }

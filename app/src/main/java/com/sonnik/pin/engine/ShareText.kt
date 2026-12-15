@@ -17,7 +17,7 @@ object ShareText {
         val withoutUrls = URL.replace(raw, "").lines().map { it.trim() }.filter { it.isNotEmpty() }
         val title = subject?.trim()?.takeIf { it.isNotEmpty() }
             ?: withoutUrls.firstOrNull()
-            ?: urls.firstOrNull()?.let { "Посмотреть: " + host(it) }
+            ?: urls.firstOrNull()?.let { tr("Посмотреть: {0}", host(it)) }
             ?: ""
         // Тема письма часто повторена первой строкой текста — в описании она не нужна.
         val lines = when {

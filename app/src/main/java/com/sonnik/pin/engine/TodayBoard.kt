@@ -73,17 +73,16 @@ data class DayProgress(val done: Int, val total: Int, val rolled: Int = 0, val i
 
     /** «Сделано 3 из 7», «Всё сделано!», «Пока ничего не сделано из 5». */
     val title: String get() = when {
-        total == 0 -> "На сегодня задач нет"
-        allDone -> "Всё сделано!"
-        done == 0 -> "Сделано 0 из $total"
-        else -> "Сделано $done из $total"
+        total == 0 -> tr("На сегодня задач нет")
+        allDone -> tr("Всё сделано!")
+        else -> tr("Сделано {0} из {1}", done, total)
     }
 
     /** «2 перенесено · 1 важная» — что ещё ждёт. */
     val subtitle: String get() = buildList {
         val left = total - done
-        if (left > 0) add("осталось $left")
-        if (rolled > 0) add("перенесено $rolled")
+        if (left > 0) add(tr("осталось {0}", left))
+        if (rolled > 0) add(tr("перенесено {0}", rolled))
         if (important > 0) add(RuText.plural(important, "важная", "важные", "важных").let { "$important $it" })
     }.joinToString(" · ")
 }

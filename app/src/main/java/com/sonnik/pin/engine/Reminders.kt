@@ -57,11 +57,11 @@ object Reminders {
     fun suggestNext(current: List<Int>): Int =
         listOf(60, 120, 24 * 60, 30, 15, 0, 3 * 60, 2 * 24 * 60).firstOrNull { it !in current } ?: 60
 
-    /** Текст уведомления: «В 18:00 — через 2 часа» или «Пора: на 18:00». */
+    /** Текст уведомления: «В 18:00 — через 2 часа» или «Пора: на 18:00»; по-английски — «At 18:00 — in 2 hours». */
     fun noticeText(before: Int?, timeMinutes: Int?): String? {
         if (timeMinutes == null || before == null) return null
         val time = RuText.time(timeMinutes)
-        return if (before <= 0) "Пора: на $time" else "В $time — через " + describeAdvance(before).removePrefix("за ")
+        return if (before <= 0) tr("Пора: на {0}", time) else tr("В {0} — через {1}", time, advanceText(before))
     }
 
     /**
@@ -96,19 +96,30 @@ object Reminders {
     /** Своё «напомнить заранее» — до недели. */
     const val MAX_ADVANCE = 7 * 24 * 60
 
-    /** «в срок», «за 15 минут», «за час», «за 2 ч 30 мин», «за день», «за 3 дня». */
-    fun describeAdvance(minutes: Int): String {
+    /**
+     * «в срок», «за 15 минут», «за час», «за 2 ч 30 мин», «за день», «за 3 дня»; по-английски — «on time», «15 minutes before».
+     * Одно и то же число входит и в другие фразы («В 18:00 — через 2 часа»), поэтому само число с пояснением считает
+     * [advanceText], а здесь к нему добавляется предлог.
+     */
+    fun describeAdvance(minutes: Int): String = advanceText(minutes)?.let { tr("за {0}", it) } ?: tr("в срок")
+
+    /**
+     * На сколько заранее, без предлога: «15 минут», «час», «2 ч 30 мин», «день», «1 дн 2 ч»; по-английски — «15 minutes»,
+     * «an hour», «2 h 30 min», «1 d 2 h». null — «в срок». Для фраз, где это число входит с другими словами
+     * («за 2 часа до срока»), — брать отсюда, а не вырезать приставку из [describeAdvance]: по-английски её нет.
+     */
+    fun advanceText(minutes: Int): String? {
         val days = minutes / (24 * 60)
         val hours = minutes % (24 * 60) / 60
         val mins = minutes % 60
         return when {
-            minutes <= 0 -> "в срок"
-            minutes == 60 -> "за час"
-            minutes < 60 -> "за $minutes ${RuText.plural(minutes, "минуту", "минуты", "минут")}"
-            days == 0 && mins == 0 -> "за $hours ${RuText.plural(hours, "час", "часа", "часов")}"
-            days == 0 -> "за $hours ч $mins мин"
-            hours == 0 && mins == 0 -> if (days == 1) "за день" else "за $days ${RuText.plural(days, "день", "дня", "дней")}"
-            else -> "за " + listOfNotNull("$days дн", hours.takeIf { it > 0 }?.let { "$it ч" }, mins.takeIf { it > 0 }?.let { "$it мин" }).joinToString(" ")
+            minutes <= 0 -> null
+            minutes == 60 -> tr("час")
+            minutes < 60 -> "$minutes " + RuText.plural(minutes, "минуту", "минуты", "минут")
+            days == 0 && mins == 0 -> "$hours " + RuText.plural(hours, "час", "часа", "часов")
+            days == 0 -> tr("{0} ч {1} мин", hours, mins)
+            hours == 0 && mins == 0 -> if (days == 1) tr("день") else "$days " + RuText.plural(days, "день", "дня", "дней")
+            else -> listOfNotNull(tr("{0} дн", days), hours.takeIf { it > 0 }?.let { tr("{0} ч", it) }, mins.takeIf { it > 0 }?.let { tr("{0} мин", it) }).joinToString(" ")
         }
     }
 
@@ -156,14 +167,14 @@ data class MorningSummary(val title: String, val text: String) {
             val open = board.rolledOver + board.today
             if (open.isEmpty() && events.isEmpty()) return null
             val n = open.size
-            val title = if (n == 0) "Сегодня задач нет" else "Сегодня $n ${RuText.plural(n, "задача", "задачи", "задач")}"
+            val title = if (n == 0) tr("Сегодня задач нет") else tr("Сегодня {0} {1}", n, RuText.plural(n, "задача", "задачи", "задач"))
             val parts = ArrayList<String>()
             if (events.isNotEmpty()) parts += events.joinToString(" · ")
-            if (board.rolledOver.isNotEmpty()) parts += "перенесено: ${board.rolledOver.size}"
+            if (board.rolledOver.isNotEmpty()) parts += tr("перенесено: {0}", board.rolledOver.size)
             val lines = open.sortedWith(compareByDescending<TaskSnapshot> { it.priority.level }.thenBy { it.timeMinutes ?: Int.MAX_VALUE })
                 .take(5)
                 .map { t -> (t.timeMinutes?.let { RuText.time(it) + " " } ?: "") + t.title }
-            val more = if (n > 5) "\n…и ещё ${n - 5}" else ""
+            val more = if (n > 5) "\n" + tr("…и ещё {0}", n - 5) else ""
             val header = parts.joinToString(", ").replaceFirstChar { it.uppercase() }
             val text = listOf(header, lines.joinToString("\n") + more).filter { it.isNotBlank() }.joinToString("\n")
             return MorningSummary(title, text)
@@ -192,10 +203,10 @@ data class PinnedNotice(
             val open = board.rolledOver + board.today
             val n = open.size
             if (n == 0) {
-                return if (doneToday > 0) PinnedNotice("✓ Всё на сегодня сделано", "Выполнено: $doneToday")
-                else PinnedNotice("На сегодня задач нет", "Нажмите, чтобы открыть Pin")
+                return if (doneToday > 0) PinnedNotice(tr("✓ Всё на сегодня сделано"), tr("Выполнено: {0}", doneToday))
+                else PinnedNotice(tr("На сегодня задач нет"), tr("Нажмите, чтобы открыть Pin"))
             }
-            val title = "$n на сегодня" + if (board.rolledOver.isNotEmpty()) " · ${board.rolledOver.size} ${RuText.plural(board.rolledOver.size, "перенесена", "перенесены", "перенесено")}" else ""
+            val title = tr("{0} на сегодня", n) + if (board.rolledOver.isNotEmpty()) " · ${board.rolledOver.size} " + RuText.plural(board.rolledOver.size, "перенесена", "перенесены", "перенесено") else ""
             val sorted = open.sortedWith(compareByDescending<TaskSnapshot> { it.priority.level }.thenBy { it.timeMinutes ?: Int.MAX_VALUE })
             val first = sorted.take(SHOWN).map { t ->
                 val name = if (t.title.length > TITLE_MAX) t.title.take(TITLE_MAX - 1).trimEnd() + "…" else t.title
@@ -206,7 +217,7 @@ data class PinnedNotice(
             val lines = sorted.take(LINES_MAX).map { t ->
                 (if (t.id in rolledIds) "↻ " else "") + (if (t.priority == Priority.HIGH) "❗ " else "") +
                     (t.timeMinutes?.let { RuText.time(it) + " " } ?: "") + t.title
-            } + if (n > LINES_MAX) listOf("…и ещё ${n - LINES_MAX}") else emptyList()
+            } + if (n > LINES_MAX) listOf(tr("…и ещё {0}", n - LINES_MAX)) else emptyList()
             return PinnedNotice(title, first.joinToString(" · ") + more, lines)
         }
     }

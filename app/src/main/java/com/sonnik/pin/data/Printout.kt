@@ -5,6 +5,7 @@ import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.tr
 
 /**
  * Что печатать для задачи — одно описание листа для телефона и Windows: этот файл, как TaskEdits.kt, собирается в оба модуля.
@@ -28,21 +29,21 @@ object Printout {
         val date = if (draft.repeat == null) {
             RuText.headline(draft.day, year = true)
         } else {
-            RepeatRule.describe(draft.repeat).replaceFirstChar { it.uppercaseChar() } + ", с " + RuText.dateWithYear(draft.day)
+            tr("{0}, с {1}", RepeatRule.describe(draft.repeat).replaceFirstChar { it.uppercaseChar() }, RuText.dateWithYear(draft.day))
         }
         val details = buildList {
             add(date)
-            draft.timeMinutes?.let { add("в " + RuText.time(it)) }
-            if (draft.priority == Priority.HIGH) add("важно")
+            draft.timeMinutes?.let { add(tr("в {0}", RuText.time(it))) }
+            if (draft.priority == Priority.HIGH) add(tr("важно"))
             listName?.let(::add)
             if (draft.tags.isNotEmpty()) add(draft.tags.joinToString(" ") { "#$it" })
         }
         return Sheet(
-            title = draft.title.trim().ifEmpty { "Задача без названия" },
+            title = draft.title.trim().ifEmpty { tr("Задача без названия") },
             details = details,
             blocks = Markdown.parse(draft.body.trim()),
             attachments = attachments.map { it.name },
-            printed = "распечатано " + RuText.dateWithYear(today),
+            printed = tr("распечатано {0}", RuText.dateWithYear(today)),
         )
     }
 
@@ -60,17 +61,17 @@ object Printout {
             // Задачи без дня идут последними (так их сортирует [Assignments.of]) — своим разделом, как в списке на экране.
             val due = e.dueDay ?: Long.MAX_VALUE
             if (due != day) {
-                blocks += Markdown.Block.Heading(2, listOf(Markdown.Inline.Plain(if (due == Long.MAX_VALUE) "Без даты" else RuText.headline(due, year = true))))
+                blocks += Markdown.Block.Heading(2, listOf(Markdown.Inline.Plain(if (due == Long.MAX_VALUE) tr("Без даты") else RuText.headline(due, year = true))))
                 day = due
             }
-            val title = e.title.trim().ifEmpty { "Задача без названия" }
+            val title = e.title.trim().ifEmpty { tr("Задача без названия") }
             val checklist = Markdown.parse(e.body).filterIsInstance<Markdown.Block.Task>()
             val details = buildList {
                 e.rule?.let { add(RepeatRule.describe(it)) }
-                e.timeMinutes?.let { add("в " + RuText.time(it)) }
-                if (e.entryPriority == Priority.HIGH) add("важно")
+                e.timeMinutes?.let { add(tr("в {0}", RuText.time(it))) }
+                if (e.entryPriority == Priority.HIGH) add(tr("важно"))
                 if (e.rollovers > 0) add(RuText.rollovers(e.rollovers))
-                if (!item.owner) add("часть пунктов")
+                if (!item.owner) add(tr("часть пунктов"))
             }
             /** Строка листа о задаче: название и сведения к нему. */
             fun line(inline: Markdown.Inline): List<Markdown.Inline> =
@@ -91,14 +92,15 @@ object Printout {
                 }
             }
         }
+        // Число и форма слова — рядом, без своего шаблона: «3 задачи, 12 пунктов» и «3 tasks, 12 items» устроены одинаково.
+        val tasks = "${items.size} " + RuText.plural(items.size, "задача", "задачи", "задач")
+        val points = "$lines " + RuText.plural(lines, "пункт", "пункта", "пунктов")
         return Sheet(
-            title = "Задачи: ${person.name.trim()}",
-            details = if (items.isEmpty()) listOf("открытых задач нет") else listOf(
-                "${items.size} ${RuText.plural(items.size, "задача", "задачи", "задач")}, $lines ${RuText.plural(lines, "пункт", "пункта", "пунктов")}",
-            ),
+            title = tr("Задачи: {0}", person.name.trim()),
+            details = if (items.isEmpty()) listOf(tr("открытых задач нет")) else listOf("$tasks, $points"),
             blocks = blocks,
             attachments = emptyList(),
-            printed = "распечатано " + RuText.dateWithYear(today),
+            printed = tr("распечатано {0}", RuText.dateWithYear(today)),
         )
     }
 

@@ -170,20 +170,36 @@ object Stats {
             }
         }
         return days.groupBy { LocalDate.ofEpochDay(it.day).withDayOfMonth(1) }.toSortedMap().map { (month, list) ->
-            StatBucket(MONTH_SHORT[month.monthValue - 1], list.first().day, list.last().day, list.sumOf { it.done }, list.sumOf { it.debts }, list.sumOf { it.planned })
+            StatBucket(monthShort(month.monthValue), list.first().day, list.last().day, list.sumOf { it.done }, list.sumOf { it.debts }, list.sumOf { it.planned })
         }
     }
 
-    private val MONTH_SHORT = listOf("янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
+    /** Месяц кратко — подпись на графике: «янв», по-английски — «Jan». */
+    private fun monthShort(month: Int): String = when (month) {
+        1 -> tr("янв")
+        2 -> tr("фев")
+        3 -> tr("мар")
+        4 -> tr("апр")
+        5 -> tr("май")
+        6 -> tr("июн")
+        7 -> tr("июл")
+        8 -> tr("авг")
+        9 -> tr("сен")
+        10 -> tr("окт")
+        11 -> tr("ноя")
+        // Месяц вне 1..12 — ошибка вызывающего, как и у прежнего списка названий.
+        12 -> tr("дек")
+        else -> throw IndexOutOfBoundsException("month: $month")
+    }
 
     fun kindTitle(kind: EntryType): String = when (kind) {
-        EntryType.ONE_TIME -> "Разовые"
-        EntryType.RECURRING -> "Периодические"
-        EntryType.BIRTHDAY -> "Дни рождения"
-        EntryType.HOLIDAY -> "Праздники"
-        EntryType.PLAN -> "Планы"
-        EntryType.GIFT -> "Подарки"
-        EntryType.HABIT -> "Привычки"
-        EntryType.MOMENT -> "Важные даты"
+        EntryType.ONE_TIME -> tr("Разовые")
+        EntryType.RECURRING -> tr("Периодические")
+        EntryType.BIRTHDAY -> tr("Дни рождения")
+        EntryType.HOLIDAY -> tr("Праздники")
+        EntryType.PLAN -> tr("Планы")
+        EntryType.GIFT -> tr("Подарки")
+        EntryType.HABIT -> tr("Привычки")
+        EntryType.MOMENT -> tr("Важные даты")
     }
 }

@@ -446,7 +446,8 @@ private fun AdvanceDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> 
                             }
                     }
                     Text(
-                        if (total == 0) tr("Укажите, за сколько напомнить") else tr("{0} до срока", Reminders.describeAdvance(total)),
+                        // Без предлога: по-английски у describeAdvance приставки нет («15 minutes before»), а фраза — «15 minutes in advance».
+                        if (total == 0) tr("Укажите, за сколько напомнить") else tr("{0} до срока", Reminders.advanceText(total)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

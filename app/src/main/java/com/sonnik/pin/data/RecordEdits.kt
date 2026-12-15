@@ -21,6 +21,7 @@ import com.sonnik.pin.engine.Search
 import com.sonnik.pin.engine.SharedPerson
 import com.sonnik.pin.engine.Tags
 import com.sonnik.pin.engine.TaskListRef
+import com.sonnik.pin.engine.tr
 
 /**
  * Правила остальных записей — люди и дни рождения, праздники, подарки, планы, важные даты, списки, привычки, фокус
@@ -432,9 +433,10 @@ object RecordEdits {
      * и вложение: его байты платформа сохраняет сама.
      */
     fun addAttachment(old: EntryEntity, name: String, bytes: Int, used: Long, id: String, now: Long): Pair<Change, Attachment> {
-        require(bytes <= Attachments.MAX_BYTES) { "файл больше 10 МБ" }
+        // Тексты отказов показывает экран (сообщение после «Не удалось приложить файл: …»): они на языке интерфейса.
+        require(bytes <= Attachments.MAX_BYTES) { tr("файл больше 10 МБ") }
         require(used + bytes <= Attachments.MAX_TOTAL_BYTES) {
-            "вложения уже занимают ${Attachments.megabytes(used)} МБ, а всего в Pin.zip помещается 50 МБ"
+            tr("вложения уже занимают {0} МБ, а всего в Pin.zip помещается 50 МБ", Attachments.megabytes(used))
         }
         val a = Attachment(id, Attachments.safeName(name))
         return Change().put(old.copy(attachments = Attachments.format(Attachments.parse(old.attachments) + a), updatedAt = now)) to a

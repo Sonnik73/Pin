@@ -22,11 +22,12 @@ object PeopleFile {
     private const val MAX_TOTAL_BYTES = 64L * 1024 * 1024
 
     /**
-     * Имя файла для отправки: один человек — по имени, несколько — общее. Имя человека проходит через [MdDoc.fileName]:
+     * Имя файла для отправки: один человек — по имени, несколько — общее («Pin — люди.zip», по-английски —
+     * «Pin — people.zip»): имя собирается при отправке и никуда не сохраняется. Имя человека проходит через [MdDoc.fileName]:
      * «#», «^», «[», «]» в имени файла ломают ссылки Obsidian, устройство Windows («AUX») файл не создаёт.
      */
     fun fileName(people: List<SharedPerson>): String =
-        (if (people.size == 1) MdDoc.fileName(people.single().name) else "Pin — люди") + ".zip"
+        (if (people.size == 1) MdDoc.fileName(people.single().name) else tr("Pin — люди")) + ".zip"
 
     fun zip(people: List<SharedPerson>): ByteArray {
         val out = ByteArrayOutputStream()

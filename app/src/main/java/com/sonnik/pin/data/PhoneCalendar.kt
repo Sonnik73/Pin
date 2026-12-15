@@ -9,6 +9,7 @@ import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
 import com.sonnik.pin.engine.PhoneEvent
 import com.sonnik.pin.engine.PhoneEvents
+import com.sonnik.pin.engine.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
@@ -61,7 +62,7 @@ object PhoneCalendar {
                             add(
                                 PhoneEvent(
                                     id = c.getLong(0),
-                                    title = c.getString(1)?.takeIf { it.isNotBlank() } ?: "(без названия)",
+                                    title = c.getString(1)?.takeIf { it.isNotBlank() } ?: tr("(без названия)"),
                                     begin = c.getLong(2),
                                     end = c.getLong(3),
                                     allDay = c.getInt(4) == 1,
