@@ -27,7 +27,6 @@ import java.io.File
  * Отчёт о падении: непойманное исключение записывается в файл, поверх открывается экран ошибки, затем процесс
  * завершается прежним обработчиком — как прежде. Отчёт должен быть и тогда, когда приложение падает при запуске
  * (1.17 и 1.18 не открывались ни на одном телефоне, а узнать причину на телефоне было нельзя): неудачу запуска
- * ловит PinApp, и экран ошибки открывает окно приложения; падение до окна, которое показать не удалось,
  * встречает следующее открытие. Само открытие экрана на настоящей системе проверяет workflow crash-screen.yml.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -193,34 +192,34 @@ class CrashReportTest {
     }
 
     @Test
-    fun `падение до окна помечается — следующее открытие покажет отчёт, экран ошибки пометку снимает`() {
+    fun `не показанный отчёт встречает следующее открытие, экран ошибки пометку снимает`() {
         CrashReport.install(context, Thread.UncaughtExceptionHandler { _, _ -> })
-        assertFalse(CrashReport.unshownLaunchCrash(context))
+        assertFalse(CrashReport.unshownCrash(context))
         val report = CrashReport.write(context, Thread.currentThread(), RuntimeException("до окна"))
-        assertTrue(CrashReport.unshownLaunchCrash(context))
+        assertTrue(CrashReport.unshownCrash(context))
         assertTrue(CrashReport.needsScreen(context))
         assertEquals(report, CrashReport.read(context))
 
         CrashReport.markShown(context)
-        assertFalse(CrashReport.unshownLaunchCrash(context))
+        assertFalse(CrashReport.unshownCrash(context))
         assertFalse(CrashReport.needsScreen(context))
     }
 
     @Test
-    fun `падение при открытом окне следующее открытие не встречает`() {
+    fun `падение при открытом окне тоже встречает следующее открытие — в фоне экран системе открыть не дали`() {
         CrashReport.install(context, Thread.UncaughtExceptionHandler { _, _ -> })
         Robolectric.buildActivity(Activity::class.java).setup()
         val report = CrashReport.write(context, Thread.currentThread(), RuntimeException("на открытом окне"))
-        assertFalse(CrashReport.unshownLaunchCrash(context))
+        assertTrue(CrashReport.unshownCrash(context))
         assertTrue(report, report.contains("window open"))
     }
 
     @Test
-    fun `давнее падение до окна следующее открытие не встречает`() {
+    fun `давнее падение следующее открытие не встречает`() {
         CrashReport.install(context, Thread.UncaughtExceptionHandler { _, _ -> })
         CrashReport.write(context, Thread.currentThread(), RuntimeException("старое"))
         val mark = File(File(context.cacheDir, "crash"), "unshown")
         assertTrue(mark.setLastModified(System.currentTimeMillis() - 8 * 24 * 60 * 60 * 1000L))
-        assertFalse(CrashReport.unshownLaunchCrash(context))
+        assertFalse(CrashReport.unshownCrash(context))
     }
 }

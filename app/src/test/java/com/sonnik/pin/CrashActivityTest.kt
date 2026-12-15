@@ -63,9 +63,9 @@ class CrashActivityTest {
         File(context.cacheDir, "crash").deleteRecursively()
         CrashReport.install(context, Thread.UncaughtExceptionHandler { _, _ -> })
         CrashReport.write(context, Thread.currentThread(), RuntimeException("до окна"))
-        assertTrue(CrashReport.unshownLaunchCrash(context))
+        assertTrue(CrashReport.unshownCrash(context))
         open()
-        assertFalse(CrashReport.unshownLaunchCrash(context))
+        assertFalse(CrashReport.unshownCrash(context))
     }
 
     @Test

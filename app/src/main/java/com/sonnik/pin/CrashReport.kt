@@ -32,8 +32,8 @@ import kotlin.system.exitProcess
  * открыть новое) — двумя обходами:
  * - [PinApp.onCreate] не роняет процесс, а ловит неудачу запуска ([startupFailed]) — экран ошибки открывает первое окно
  *   приложения ([needsScreen], [showScreenInsteadOfApp]);
- * - падение до первого окна, которое показать не удалось, запоминается ([unshownLaunchCrash]) — отчёт покажет следующее
- *   открытие приложения.
+ * - отчёт, который показать не удалось (падение в фоне или от процесса без окна — системе экран открыть не дают),
+ *   запоминается ([unshownCrash]) — его покажет следующее открытие приложения.
  *
  * Экран живёт в своём процессе (суффикс [PROCESS_SUFFIX], манифест), и в нём [PinApp] ничего не инициализирует: иначе
  * падение при запуске повторилось бы и в этом процессе. Поэтому экран и отчёт не трогают ничего из приложения.
@@ -49,7 +49,7 @@ object CrashReport {
     /** В кэше: в облачную копию кэш не входит, а отчёт нужен, пока пользователь его не отправит. */
     private const val FILE = "last.txt"
 
-    /** Пометка рядом с отчётом: падение было до первого окна, и отчёт ещё не показывали. */
+    /** Пометка рядом с отчётом: его ещё не показывали на экране ошибки. */
     private const val UNSHOWN = "unshown"
 
     /** Пометка живёт неделю: давнее падение не встречает пользователя экраном ошибки. */
@@ -127,15 +127,15 @@ object CrashReport {
 
     /**
      * Окну приложения ([MainActivity]) нужно показать экран ошибки, а не приложение: запуск в этом процессе не удался
-     * или прошлое падение было до первого окна, и его отчёт ещё не показывали ([unshownLaunchCrash]).
+     * или остался не показанным отчёт прошлого падения ([unshownCrash]).
      */
-    fun needsScreen(context: Context): Boolean = startupFailure || unshownLaunchCrash(context)
+    fun needsScreen(context: Context): Boolean = startupFailure || unshownCrash(context)
 
     /**
-     * Падение при запуске в прошлом процессе, отчёт о котором не показали (система не дала открыть экран). Пометку
-     * снимает экран ошибки, когда показывает отчёт ([markShown]).
+     * Отчёт прошлого падения, который не показали: из фона и от процесса без окна система экран открыть не даёт.
+     * Пометку ставит каждая запись отчёта и снимает экран ошибки, когда показывает его ([markShown]).
      */
-    fun unshownLaunchCrash(context: Context): Boolean {
+    fun unshownCrash(context: Context): Boolean {
         val mark = File(dir(context), UNSHOWN)
         return mark.isFile && System.currentTimeMillis() - mark.lastModified() < UNSHOWN_MAX_MS
     }
@@ -178,9 +178,9 @@ object CrashReport {
             part.copyTo(target, overwrite = true)
             part.delete()
         }
-        // До первого окна: экран из этого процесса система может не открыть — отчёт покажет следующее открытие приложения.
-        val mark = File(target.parentFile, UNSHOWN)
-        if (windows.started == 0) mark.writeText("") else mark.delete()
+        // Экран ошибки снимает пометку, когда показывает отчёт; не снял (из фона и без окна системе открыть экран
+        // не дают) — отчёт покажет следующее открытие приложения.
+        File(target.parentFile, UNSHOWN).writeText("")
         return report
     }
 
