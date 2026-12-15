@@ -4,7 +4,8 @@
 # (системные свойства):
 #   log.tag.PinSmokeStart — упасть при запуске приложения (PinApp.onCreate: неудачу ловит приложение);
 #   log.tag.PinSmokeLater  — упасть на главном потоке через 8 секунд после запуска процесса, на открытом экране;
-#   log.tag.PinSmokeGuard  — упасть до приложения, уже с обработчиком (CrashGuard).
+#   log.tag.PinSmokeGuard  — упасть до приложения, уже с обработчиком (CrashGuard);
+#   log.tag.PinSmokeLater с окном, свёрнутым кнопкой «Домой», — падение в фоне.
 # После падения на экране должен быть отчёт с кнопками, и кнопки должны работать: «Скопировать», «Отправить»,
 # «Открыть Pin заново», «Закрыть». Код возврата 1 — что-то из этого не так. Снимки, журнал и окна — в launch-out/.
 # Язык эмулятора — английский: надписи экрана из values-en.
@@ -98,6 +99,16 @@ system_dialog() {  # системное окно «Close app», если оно 
   fi
 }
 app_open() { alive "$PKG" && top | grep -c "$PKG"; }
+close_screen() {  # закрыть экран ошибки: системное окно, если оно закрыло, прокрутка наверх и «Close» — до пяти попыток
+  local i
+  for i in 1 2 3 4 5; do
+    system_dialog
+    tap_node 'text="Close"' && return 0
+    adb shell input swipe 540 600 540 1800 >/dev/null 2>&1
+    sleep 2
+  done
+  bad "кнопки «Close» нет на экране"
+}
 
 adb uninstall "$PKG" >/dev/null 2>&1
 adb install "$TO_APK" | tail -1
@@ -136,7 +147,10 @@ if tap_node 'text="Open Pin again"'; then
 else
   bad "кнопки «Open Pin again» нет на экране"
 fi
-if tap_node 'text="Close"'; then sleep 2; state "после «Close»" "5-closed"; refute "экран ошибки закрыт" "$(top | grep CrashActivity)"; else bad "кнопки «Close» нет на экране"; fi
+close_screen
+sleep 2
+state "после «Close»" "5-closed"
+refute "экран ошибки закрыт" "$(top | grep CrashActivity)"
 
 echo "### 2. Падение во время работы — через 8 секунд после запуска"
 adb shell setprop log.tag.PinSmokeStart INFO
@@ -161,10 +175,10 @@ if wait_screen; then ok "второе падение — экран ошибки
 system_dialog
 state "после второго падения" "9-crash-again"
 expect "окно экрана ошибки одно на все падения" "$(one_window)"
-tap_node 'text="Close"' || bad "кнопки «Close» нет на экране"
+close_screen
 
-# До приложения (в провайдере, после обработчика): на Android 8–14 обработчик открывает экран сразу; Android 15 процессу
-# без окна не даёт — тогда отчёт показывает следующее открытие приложения (окно приложения открывает экран вместо себя).
+# До приложения (в провайдере, после обработчика): чаще всего обработчик открывает экран сразу; где система не даёт
+# (процессу без окна), отчёт показывает следующее открытие приложения (окно приложения открывает экран вместо себя).
 echo "### 3. Падение до приложения (в провайдере)"
 adb shell setprop log.tag.PinSmokeLater INFO
 adb shell setprop log.tag.PinSmokeGuard DEBUG
@@ -176,7 +190,7 @@ SHOWN=0
 if top | grep -q CrashActivity; then
   SHOWN=1
   ok "обработчик открыл экран ошибки сразу"
-  tap_node 'text="Close"' || bad "кнопки «Close» нет на экране"
+  close_screen
 else
   echo "  система не дала открыть экран из процесса без окна — отчёт покажет следующее открытие"
 fi
@@ -191,6 +205,37 @@ if [ "$SHOWN" = "0" ]; then
 fi
 sleep 4
 state "приложение открыто" "12-app-open"
+expect "приложение открыто и живо" "$(app_open)"
+
+# В фоне: окно свернули, через 8 секунд процесс упал. Из фона экран не открывают — отчёт показывает следующее открытие
+# (на старых Android обработчик может открыть экран и из фона).
+echo "### 4. Падение в фоне"
+adb shell setprop log.tag.PinSmokeLater DEBUG
+launch
+sleep 3
+adb shell input keyevent 3
+sleep 9
+system_dialog
+state "после падения в фоне" "13-crash-in-background"
+SHOWN=0
+if top | grep -q CrashActivity; then
+  SHOWN=1
+  ok "обработчик открыл экран ошибки из фона"
+  close_screen
+else
+  echo "  из фона экран не открылся — отчёт покажет следующее открытие"
+fi
+adb shell setprop log.tag.PinSmokeLater INFO
+launch
+if [ "$SHOWN" = "0" ]; then
+  if wait_screen; then ok "следующее открытие показывает отчёт падения в фоне"; else bad "следующее открытие не показало отчёт падения в фоне"; fi
+  system_dialog
+  state "следующее открытие — отчёт падения в фоне" "14-report-after-background"
+  expect "отчёт на экране" "$(report_visible "PinSmoke: artificial crash while running")"
+  tap_node 'text="Open Pin again"' || bad "кнопки «Open Pin again» нет на экране"
+fi
+sleep 4
+state "приложение открыто" "15-app-open"
 expect "приложение открыто и живо" "$(app_open)"
 
 adb logcat -d -v threadtime > "$OUT/logcat.txt"
