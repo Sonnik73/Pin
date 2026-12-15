@@ -221,7 +221,7 @@ internal object EnPhone1 {
         "Переносы" to "Carry-overs",
         "пропущено повторов: {0}" to "missed occurrences: {0}",
         "Серия" to "Streak",
-        "{0} без долгов · лучшая {1}" to "{0} without debt · best {1}",
+        "{0} без долгов\nлучшая серия: {1}" to "{0} without debt\nbest streak: {1}",
         "Подпункты" to "Checklist items",
         "пунктов списков в выполненных задачах" to "checklist items in completed tasks",
         "раз нажали «Не получилось выполнить»" to "times “Didn't work out” was tapped",

@@ -57,6 +57,7 @@ fun AppearanceSection() {
                 FilterChip(selected = lang == language, onClick = { settings.setLanguage(lang) }, label = { Text(lang.title, maxLines = 1, softWrap = false) })
             }
         }
+        Text(tr("Тема"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // FlowRow: при крупном шрифте «Тёмная» уходит на следующую строку целиком, а не по слогам.
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ThemeMode.entries.forEach { m ->

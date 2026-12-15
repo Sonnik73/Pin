@@ -129,7 +129,8 @@ fun StatsScreen(
                 Tile(
                     tr("Серия"),
                     "${summary.currentStreak}",
-                    tr("{0} без долгов · лучшая {1}", RuText.plural(summary.currentStreak, "день", "дня", "дней"), summary.bestStreak),
+                    // Двумя строками: в половине экрана телефона подпись одной строкой рвётся посередине («лучшая» без числа).
+                    tr("{0} без долгов\nлучшая серия: {1}", RuText.plural(summary.currentStreak, "день", "дня", "дней"), summary.bestStreak),
                     Modifier.weight(1f),
                 )
             }
