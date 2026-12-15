@@ -1,10 +1,17 @@
 package com.sonnik.pin.engine
 
 /** Вид праздника: выходной (красное число в календаре), памятная дата или военный праздник. */
-enum class HolidayKind(val title: String, val emoji: String) {
-    DAY_OFF("выходной", "🎉"),
-    MEMORABLE("памятная дата", "✨"),
-    MILITARY("военный праздник", "🎖"),
+enum class HolidayKind(val emoji: String) {
+    DAY_OFF("🎉"),
+    MEMORABLE("✨"),
+    MILITARY("🎖"),
+    ;
+
+    val title: String get() = when (this) {
+        DAY_OFF -> tr("выходной")
+        MEMORABLE -> tr("памятная дата")
+        MILITARY -> tr("военный праздник")
+    }
 }
 
 /** Встроенный праздник: ключ стабилен (по нему запись опознаётся в базе и файлах). */

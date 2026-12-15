@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.tr
 
 /** Выбрать файл (окно Windows). */
 internal fun pickFile(title: String): java.io.File? {
@@ -41,7 +42,7 @@ internal fun saveFile(title: String, name: String): java.io.File? {
 }
 
 internal fun personLine(p: com.sonnik.pin.engine.SharedPerson): String = listOfNotNull(
-    p.month?.let { m -> p.day?.let { d -> "🎂 " + RuText.dayMonth(d, m) + (p.year?.let { " $it" } ?: "") } },
+    p.month?.let { m -> p.day?.let { d -> "🎂 " + (p.year?.let { RuText.dayMonthYear(d, m, it) } ?: RuText.dayMonth(d, m)) } },
     p.relation.takeIf { it.isNotBlank() }?.let { Relation.title(it) },
     p.note.takeIf { it.isNotBlank() },
 ).joinToString(" · ")
@@ -58,15 +59,15 @@ internal fun ImportPeopleContent(
     var chosen by remember(parsed) { mutableStateOf(plan.indices.filter { plan[it].second != com.sonnik.pin.engine.ImportAction.SKIP }.toSet()) }
     DialogBody(
         buttons = {
-            TextButton(onClick = { chosen = plan.indices.filter { plan[it].second != com.sonnik.pin.engine.ImportAction.SKIP }.toSet() }) { Text("Выбрать всех") }
-            TextButton(onClick = { chosen = emptySet() }) { Text("Снять все") }
+            TextButton(onClick = { chosen = plan.indices.filter { plan[it].second != com.sonnik.pin.engine.ImportAction.SKIP }.toSet() }) { Text(tr("Выбрать всех")) }
+            TextButton(onClick = { chosen = emptySet() }) { Text(tr("Снять все")) }
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text("Отмена") }
-            Button(enabled = chosen.isNotEmpty(), onClick = { onImport(chosen.sorted().map { plan[it].first }) }) { Text("Добавить ${chosen.size}") }
+            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
+            Button(enabled = chosen.isNotEmpty(), onClick = { onImport(chosen.sorted().map { plan[it].first }) }) { Text(tr("Добавить {0}", chosen.size)) }
         },
     ) {
-        Hint("В файле: ${plan.size}. Свои данные не перезаписываются: у тех, кто уже есть, добавится только день рождения, если его не было.")
-        if (parsed.skipped.isNotEmpty()) Hint("Строки без даты пропущены: ${parsed.skipped.joinToString(", ")}")
+        Hint(tr("В файле: {0}. Свои данные не перезаписываются: у тех, кто уже есть, добавится только день рождения, если его не было.", plan.size))
+        if (parsed.skipped.isNotEmpty()) Hint(tr("Строки без даты пропущены: {0}", parsed.skipped.joinToString(", ")))
         plan.forEachIndexed { i, (p, action) ->
             val skip = action == com.sonnik.pin.engine.ImportAction.SKIP
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -98,15 +99,15 @@ internal fun SharePeopleContent(data: PinData, onSave: (Set<String>) -> Unit, on
     var query by remember { mutableStateOf("") }
     DialogBody(
         buttons = {
-            TextButton(onClick = { chosen = people.map { it.id }.toSet() }) { Text("Всех") }
-            TextButton(onClick = { chosen = emptySet() }) { Text("Никого") }
+            TextButton(onClick = { chosen = people.map { it.id }.toSet() }) { Text(tr("Всех")) }
+            TextButton(onClick = { chosen = emptySet() }) { Text(tr("Никого")) }
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text("Отмена") }
-            Button(enabled = chosen.isNotEmpty(), onClick = { onSave(chosen) }) { Text("Сохранить .zip (${chosen.size})") }
+            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
+            Button(enabled = chosen.isNotEmpty(), onClick = { onSave(chosen) }) { Text(tr("Сохранить .zip ({0})", chosen.size)) }
         },
     ) {
-        Hint("Уйдут имя, категория, заметка и день рождения. Задачи и подарки не передаются.")
-        OutlinedTextField(query, { query = it }, placeholder = { Text("Поиск по имени") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Hint(tr("Уйдут имя, категория, заметка и день рождения. Задачи и подарки не передаются."))
+        OutlinedTextField(query, { query = it }, placeholder = { Text(tr("Поиск по имени")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         people.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }.forEach { p ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.Checkbox(checked = p.id in chosen, onCheckedChange = { on -> chosen = if (on) chosen + p.id else chosen - p.id })

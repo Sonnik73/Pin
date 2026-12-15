@@ -47,14 +47,13 @@ import com.sonnik.pin.engine.ListColor
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Strings
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.tr
 import java.io.File
-import java.util.Locale
 import javax.swing.JFileChooser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private val RU = Locale.forLanguageTag("ru")
 // ---------- Настройки ----------
 
 @Composable
@@ -73,7 +72,7 @@ internal fun SettingsPane(
     var changelog by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            PaneHeader("Настройки", "Pin $APP_VERSION для Windows", null) {}
+            PaneHeader(tr("Настройки"), tr("Pin {0} для Windows", APP_VERSION), null) {}
             FileCard(path, modified, offlineSince, onChoose, onCreate)
             PasswordFields(store)
             LanguageFields()
@@ -98,7 +97,7 @@ internal fun SettingsPane(
 
     if (store != null && data != null) {
         listEditing?.let { lid ->
-            EditDialog(if (lid.isEmpty()) "Новый список" else "Список", 420, onClose = { listEditing = null }) {
+            EditDialog(if (lid.isEmpty()) tr("Новый список") else tr("Список"), 420, onClose = { listEditing = null }) {
                 ListContent(
                     data, lid.ifEmpty { null },
                     // Записи уже нет (список удалили на другом устройстве) — окно не закрывают: набранное ещё можно забрать.
@@ -111,11 +110,11 @@ internal fun SettingsPane(
             }
         }
         if (holidays) {
-            EditDialog("Праздники", 760, onClose = { holidays = false }) { HolidaysContent(data, today, store) }
+            EditDialog(tr("Праздники"), 760, onClose = { holidays = false }) { HolidaysContent(data, today, store) }
         }
     }
     if (changelog) {
-        EditDialog("Что нового", 760, onClose = { changelog = false }) { ChangelogContent() }
+        EditDialog(tr("Что нового"), 760, onClose = { changelog = false }) { ChangelogContent() }
     }
 }
 
@@ -156,8 +155,8 @@ internal fun cleanFolderPath(raw: String): String {
 internal fun folderPathProblem(raw: String, exists: (String) -> Boolean): String? {
     val path = cleanFolderPath(raw)
     return when {
-        path.isBlank() -> "Укажите папку"
-        !exists(path) -> "Такой папки нет — проверьте путь, имя компьютера и доступ к папке"
+        path.isBlank() -> tr("Укажите папку")
+        !exists(path) -> tr("Такой папки нет — проверьте путь, имя компьютера и доступ к папке")
         else -> null
     }
 }
@@ -173,7 +172,7 @@ internal fun SharedFolderContent(current: File?, suggested: File?, onClose: () -
     LaunchedEffect(path) {
         val typed = path
         if (cleanFolderPath(typed).isBlank()) {
-            check = FolderCheck.Problem("Укажите папку")
+            check = FolderCheck.Problem(tr("Укажите папку"))
         } else {
             check = FolderCheck.Checking
             delay(FOLDER_CHECK_DELAY_MS)
@@ -185,29 +184,28 @@ internal fun SharedFolderContent(current: File?, suggested: File?, onClose: () -
     DialogBody(
         buttons = {
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text("Отмена") }
+            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
             // Готово — только для папки, которая на месте; сохраняют абсолютный путь (относительный жил бы от текущей папки программы).
-            Button(enabled = check == FolderCheck.Ok, onClick = { onSave(File(cleanFolderPath(path)).absolutePath) }) { Text("Готово") }
+            Button(enabled = check == FolderCheck.Ok, onClick = { onSave(File(cleanFolderPath(path)).absolutePath) }) { Text(tr("Готово")) }
         },
     ) {
         Hint(
-            "Папка, которую видят все компьютеры с Pin. Кто скачает обновление первым, положит туда установщик, " +
-                "остальные возьмут его из сети, а не из интернета. Сетевую папку проще вписать руками: «\\\\Компьютер\\Папка».",
+            tr("Папка, которую видят все компьютеры с Pin. Кто скачает обновление первым, положит туда установщик, остальные возьмут его из сети, а не из интернета. Сетевую папку проще вписать руками: «\\\\Компьютер\\Папка»."),
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 path,
                 { path = it },
-                label = { Text("Путь к папке") },
+                label = { Text(tr("Путь к папке")) },
                 textStyle = fieldTextStyle,
                 singleLine = true,
                 isError = problem != null,
                 modifier = Modifier.weight(1f),
             )
-            OutlinedButton(onClick = { chooseFolder(path)?.let { path = it.path } }) { Text("Выбрать…") }
+            OutlinedButton(onClick = { chooseFolder(path)?.let { path = it.path } }) { Text(tr("Выбрать…")) }
         }
         Text(
-            problem ?: if (check == FolderCheck.Checking) "Проверяю папку…" else "",
+            problem ?: if (check == FolderCheck.Checking) tr("Проверяю папку…") else "",
             style = MaterialTheme.typography.bodySmall,
             color = if (problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -217,7 +215,7 @@ internal fun SharedFolderContent(current: File?, suggested: File?, onClose: () -
 /** Выбрать папку — окно Swing: AWT-овский FileDialog, которым выбирают Pin.zip, умеет выбирать только файлы. */
 private fun chooseFolder(current: String): File? {
     val chooser = JFileChooser(current.takeIf { it.isNotBlank() }?.let(::File)).apply {
-        dialogTitle = "Общая папка обновлений"
+        dialogTitle = tr("Общая папка обновлений")
         fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
         isAcceptAllFileFilterUsed = false
     }
@@ -246,14 +244,14 @@ internal fun ListContent(data: PinData, id: String?, onSave: (String, ListColor)
     val askDelete = rememberAsk(id) { onDelete() }
     DialogBody(
         buttons = {
-            if (list != null) TwoStepButton(askDelete, "Удалить", "Удалить список?")
+            if (list != null) TwoStepButton(askDelete, tr("Удалить"), tr("Удалить список?"))
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text("Отмена") }
-            Button(enabled = name.isNotBlank() && !unchanged, onClick = { onSave(name, color) }) { Text("Сохранить") }
+            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
+            Button(enabled = name.isNotBlank() && !unchanged, onClick = { onSave(name, color) }) { Text(tr("Сохранить")) }
         },
     ) {
-        OutlinedTextField(name, { name = it }, label = { Text("Название") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
-        FieldLabel("Цвет")
+        OutlinedTextField(name, { name = it }, label = { Text(tr("Название")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+        FieldLabel(tr("Цвет"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ListColor.entries.forEach { c ->
                 FilterChip(
@@ -264,7 +262,7 @@ internal fun ListContent(data: PinData, id: String?, onSave: (String, ListColor)
                 )
             }
         }
-        if (list != null) Hint("Удаление списка не трогает задачи — они просто останутся без списка.")
+        if (list != null) Hint(tr("Удаление списка не трогает задачи — они просто останутся без списка."))
     }
 }
 
@@ -277,15 +275,15 @@ internal fun HolidaysContent(data: PinData, today: Long, store: PinStore?) {
     var date by remember { mutableStateOf("") }
     val parsed = if (date.isBlank()) null else parseBirthday(date)
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Hint("Праздники видны в календаре и на «Сегодня». Выключенный праздник прячется и на телефоне.")
+        Hint(tr("Праздники видны в календаре и на «Сегодня». Выключенный праздник прячется и на телефоне."))
         if (missing > 0) {
             OutlinedButton(onClick = { store?.commit { Edits.seedHolidays(it, today, System.currentTimeMillis()) } }) {
-                Text("Добавить праздники России ($missing)")
+                Text(tr("Добавить праздники России ({0})", missing))
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(title, { title = it }, label = { Text("Свой праздник") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.weight(1f))
-            OutlinedTextField(date, { date = it }, label = { Text("Дата") }, placeholder = { Text("14.06") }, textStyle = fieldTextStyle, singleLine = true, isError = date.isNotBlank() && parsed == null, modifier = Modifier.width(140.dp))
+            OutlinedTextField(title, { title = it }, label = { Text(tr("Свой праздник")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.weight(1f))
+            OutlinedTextField(date, { date = it }, label = { Text(tr("Дата")) }, placeholder = { Text("14.06") }, textStyle = fieldTextStyle, singleLine = true, isError = date.isNotBlank() && parsed == null, modifier = Modifier.width(140.dp))
             Button(
                 enabled = title.isNotBlank() && parsed != null,
                 onClick = {
@@ -294,7 +292,7 @@ internal fun HolidaysContent(data: PinData, today: Long, store: PinStore?) {
                     title = ""
                     date = ""
                 },
-            ) { Text("Добавить") }
+            ) { Text(tr("Добавить")) }
         }
         LazyColumn(Modifier.weight(1f)) {
             items(all, key = { it.id }) { h ->
@@ -306,16 +304,16 @@ internal fun HolidaysContent(data: PinData, today: Long, store: PinStore?) {
                     Column(Modifier.weight(1f)) {
                         Text(h.title)
                         Text(
-                            (rule?.let { RuText.dayMonth(it.day, it.month) } ?: "") + " · " + (builtIn?.let { it.kind.emoji + " " + it.kind.title } ?: "свой"),
+                            (rule?.let { RuText.dayMonth(it.day, it.month) } ?: "") + " · " + (builtIn?.let { it.kind.emoji + " " + it.kind.title } ?: tr("свой")),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     if (builtIn == null) {
-                        TextButton(onClick = askDelete::ask, enabled = !askDelete.open) { Text(if (askDelete.open) "Удалить праздник?" else "Удалить") }
+                        TextButton(onClick = askDelete::ask, enabled = !askDelete.open) { Text(if (askDelete.open) tr("Удалить праздник?") else tr("Удалить")) }
                         if (askDelete.open) {
-                            TextButton(onClick = askDelete::yes) { Text("Да", color = MaterialTheme.colorScheme.error) }
-                            TextButton(onClick = askDelete::no) { Text("Нет") }
+                            TextButton(onClick = askDelete::yes) { Text(tr("Да"), color = MaterialTheme.colorScheme.error) }
+                            TextButton(onClick = askDelete::no) { Text(tr("Нет")) }
                         }
                     }
                     Switch(checked = !h.disabled, onCheckedChange = { on -> store?.commit { Edits.setDisabled(it, h.id, !on, System.currentTimeMillis()) } })
@@ -333,7 +331,7 @@ internal fun ChangelogContent() {
         com.sonnik.pin.engine.Changelog.parse(text)
     }
     LazyColumn(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (entries.isEmpty()) item { Hint("Журнал изменений не найден.") }
+        if (entries.isEmpty()) item { Hint(tr("Журнал изменений не найден.")) }
         items(entries, key = { it.version }) { e ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Pin ${e.version}", style = MaterialTheme.typography.titleMedium)

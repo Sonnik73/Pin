@@ -1,12 +1,26 @@
 package com.sonnik.pin.engine
 
 /** Квадрант матрицы Эйзенхауэра. */
-enum class Quadrant(val title: String, val hint: String, val urgent: Boolean, val important: Boolean) {
-    DO("Сделать сейчас", "срочно и важно", urgent = true, important = true),
-    SCHEDULE("Запланировать", "важно, не срочно", urgent = false, important = true),
-    QUICK("Сделать быстро", "срочно, не важно", urgent = true, important = false),
-    LATER("Отложить или убрать", "не срочно и не важно", urgent = false, important = false),
+enum class Quadrant(val urgent: Boolean, val important: Boolean) {
+    DO(urgent = true, important = true),
+    SCHEDULE(urgent = false, important = true),
+    QUICK(urgent = true, important = false),
+    LATER(urgent = false, important = false),
     ;
+
+    val title: String get() = when (this) {
+        DO -> tr("Сделать сейчас")
+        SCHEDULE -> tr("Запланировать")
+        QUICK -> tr("Сделать быстро")
+        LATER -> tr("Отложить или убрать")
+    }
+
+    val hint: String get() = when (this) {
+        DO -> tr("срочно и важно")
+        SCHEDULE -> tr("важно, не срочно")
+        QUICK -> tr("срочно, не важно")
+        LATER -> tr("не срочно и не важно")
+    }
 
     companion object {
         fun of(urgent: Boolean, important: Boolean): Quadrant = entries.first { it.urgent == urgent && it.important == important }

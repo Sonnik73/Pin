@@ -65,7 +65,7 @@ internal enum class ReadFailure { MISSING, BUSY, DAMAGED }
 
 /** Понятная причина сбоя: текст исключения или имя класса; null — ответа не дождались. */
 internal fun Throwable?.reason(): String = when (this) {
-    null -> "папка не отвечает"
+    null -> tr("папка не отвечает")
     else -> message?.takeIf { it.isNotBlank() } ?: javaClass.simpleName
 }
 
@@ -299,7 +299,7 @@ class PinStore(
             loaded = loaded?.copy(data = merged)
         }
         readingCopy = false
-        unreadable?.let { copyProblem = "Копия на этом компьютере не читается ($it): задачи появятся из общего файла, и копия запишется заново." }
+        unreadable?.let { copyProblem = tr("Копия на этом компьютере не читается ({0}): задачи появятся из общего файла, и копия запишется заново.", it) }
         applyQueued()
         keepCopy()
         poke()
@@ -378,7 +378,7 @@ class PinStore(
                     }.exceptionOrNull()
                 }
             }
-            if (error != null) problem = "Не удалось создать файл: ${error.reason()}." else choose(newPath)
+            if (error != null) problem = tr("Не удалось создать файл: {0}.", error.reason()) else choose(newPath)
         }
     }
 
@@ -473,7 +473,7 @@ class PinStore(
             throw e
         } catch (e: Exception) {
             // Ошибка в самих данных или правилах не должна оставлять файл без присмотра до перезапуска.
-            locked { problem = "Не получилось обработать файл (${e.reason()})." }
+            locked { problem = tr("Не получилось обработать файл ({0}).", e.reason()) }
         } finally {
             locked { if (worker === me) worker = null }
         }
@@ -585,8 +585,7 @@ class PinStore(
         if (loaded?.data != null) {
             goOffline()
         } else if (readFailures >= 3) {
-            problem = "Файл не найден: ${file.path}. Если он на другом компьютере — проверьте, что тот включён и папка доступна; " +
-                "если на Google Диске — что Диск запущен."
+            problem = tr("Файл не найден: {0}. Если он на другом компьютере — проверьте, что тот включён и папка доступна; если на Google Диске — что Диск запущен.", file.path)
         }
         return false
     }
@@ -628,7 +627,7 @@ class PinStore(
         )
         if (readFailure == ReadFailure.MISSING && loaded?.data != null) goOffline()
         // Диск часто отдаёт файл недокачанным: молчим полминуты и пробуем снова.
-        if (readFailures >= 10) problem = "Не удаётся прочитать файл (${error.reason()}). Повторяю каждые 3 секунды."
+        if (readFailures >= 10) problem = tr("Не удаётся прочитать файл ({0}). Повторяю каждые 3 секунды.", error.reason())
         // Файл испорчен уже минуту (не занят и не недокачан): чиним его — данными этого компьютера и тем, что из файла читается.
         val base = loaded?.data ?: return null
         return base.takeIf { readFailure == ReadFailure.DAMAGED && readFailures >= REPAIR_AFTER }
@@ -717,7 +716,7 @@ class PinStore(
                 failedWrite(file, error, reachable)
             }
         }
-        told?.let { text -> notify("Pin — файл восстановлен", text) }
+        told?.let { text -> notify(tr("Pin — файл восстановлен"), text) }
         keepCopy()
         return ok
     }
@@ -778,10 +777,13 @@ class PinStore(
         }
         val done = repairing ?: return null
         repairing = null
-        if (done.rescued == 0) return "Файл ${file.name} был испорчен — восстановил его из копии на этом компьютере."
+        if (done.rescued == 0) return tr("Файл {0} был испорчен — восстановил его из копии на этом компьютере.", file.name)
         val n = done.rescued
-        return "Файл ${file.name} был испорчен — восстановил его из копии на этом компьютере и добавил $n ${RuText.plural(n, "запись", "записи", "записей")}, " +
-            "${RuText.plural(n, "которую", "которые", "которые")} удалось прочитать из самого файла."
+        // Формы «запись/записи» и «которую/которые» — ядро ([RuText.plural]); здесь переведено только то, что вокруг них.
+        return tr(
+            "Файл {0} был испорчен — восстановил его из копии на этом компьютере и добавил {1} {2}, {3} удалось прочитать из самого файла.",
+            file.name, n, RuText.plural(n, "запись", "записи", "записей"), RuText.plural(n, "которую", "которые", "которые"),
+        )
     }
 
     /** Запись не удалась: папка недоступна — не беда; иначе — считать неудачи и сказать, если затянулось. */
@@ -791,7 +793,7 @@ class PinStore(
             goOffline()
             writeFailures = 0
         } else if (writeFailures >= 10) {
-            problem = "Не удаётся сохранить в файл (${error.reason()}). Правки не потеряны — сохраню, как только файл освободится."
+            problem = tr("Не удаётся сохранить в файл ({0}). Правки не потеряны — сохраню, как только файл освободится.", error.reason())
         }
         return false
     }
@@ -859,8 +861,7 @@ class PinStore(
                         copyWritten = encoded
                         copyProblem = null
                     } else {
-                        copyProblem = "Не удалось записать копию на этом компьютере (${error.reason()}). " +
-                            "Не закрывайте Pin, пока правки не уедут в файл: пока они только в памяти."
+                        copyProblem = tr("Не удалось записать копию на этом компьютере ({0}). Не закрывайте Pin, пока правки не уедут в файл: пока они только в памяти.", error.reason())
                     }
                     // Общему файлу — готовые байты правки, что ждала записи: копия уже записана (не записалась — байты всё равно верны).
                     if (job.waits && gen == generation) packed = Packed(job.data, encoded, zone)
@@ -965,7 +966,7 @@ class PinStore(
     fun commitEditOrNotice(id: String?, change: (PinData) -> PinData): Boolean {
         val ok = commitEdit(id, change)
         // Данных ещё нет — записи не «нет», она просто не прочитана: о ней не говорят, а правка объяснит сама.
-        if (!ok && hasData && gone(id)) Notifier.show("Записи больше нет", "Этой записи нет в файле — её удалили на другом устройстве. Изменения не сохранены.")
+        if (!ok && hasData && gone(id)) Notifier.show(tr("Записи больше нет"), tr("Этой записи нет в файле — её удалили на другом устройстве. Изменения не сохранены."))
         return ok
     }
 
@@ -993,8 +994,8 @@ class PinStore(
     }
 }
 
-/** Файл занят другим компьютером — повторим чуть позже, правки ждут в памяти. */
-class FileBusyException : java.io.IOException("файл сейчас сохраняет другой компьютер")
+/** Файл занят другим компьютером — повторим чуть позже, правки ждут в памяти. Текст виден в плашке о беде с файлом — переведён. */
+class FileBusyException : java.io.IOException(tr("файл сейчас сохраняет другой компьютер"))
 
 /**
  * Чтение и запись Pin.zip под блокировкой Windows — чтобы два компьютера в сети (или компьютер и Google Диск)
@@ -1024,7 +1025,7 @@ object PinFileIo {
     fun <T> update(file: File, transform: (ByteArray) -> Pair<T, ByteArray>): T {
         // Папку не создаём: её отсутствие значит «нет связи» (выключен компьютер с общей папкой, не запущен Диск).
         // Иначе рядом вырос бы новый пустой файл, а настоящий потом не нашёл бы дорогу обратно.
-        if (file.parentFile?.isDirectory == false) throw java.io.FileNotFoundException("нет папки ${file.parent}")
+        if (file.parentFile?.isDirectory == false) throw java.io.FileNotFoundException(tr("нет папки {0}", file.parent))
         RandomAccessFile(file, "rw").use { raf ->
             val lock = tryLock(raf.channel, shared = false)
             if (lock === BUSY) throw FileBusyException()
@@ -1035,7 +1036,7 @@ object PinFileIo {
                 raf.setLength(bytes.size.toLong())
                 raf.channel.force(true)
                 // Проверка: в файле ровно то, что записали (иначе правки остаются в памяти и запись повторится).
-                if (!readAll(raf).contentEquals(bytes)) throw java.io.IOException("после записи в файле не то, что записано")
+                if (!readAll(raf).contentEquals(bytes)) throw java.io.IOException(tr("после записи в файле не то, что записано"))
                 return result
             } finally {
                 (lock as? java.nio.channels.FileLock)?.release()
@@ -1072,7 +1073,7 @@ object PinFileIo {
     private fun readAll(raf: RandomAccessFile): ByteArray {
         raf.seek(0)
         val size = raf.length()
-        require(size <= Int.MAX_VALUE) { "файл слишком большой" }
+        require(size <= Int.MAX_VALUE) { tr("файл слишком большой") }
         val bytes = ByteArray(size.toInt())
         raf.readFully(bytes)
         return bytes

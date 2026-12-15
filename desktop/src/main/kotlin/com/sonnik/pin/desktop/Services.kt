@@ -17,6 +17,7 @@ import com.sonnik.pin.engine.Rollover
 import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.Updates
+import com.sonnik.pin.engine.tr
 import java.io.File
 import java.io.IOException
 import java.net.URI
@@ -76,7 +77,7 @@ internal fun PinData.occasionTexts(today: Long): Pair<List<String>, List<String>
     val byId = list.associateBy { it.id }
     val gifts = entries.filter { !it.deleted && it.entryType == EntryType.GIFT }.map { GiftInfo(it.id, it.occasionId, it.personId, GiftStatus.parse(it.giftStatus), it.updatedAt) }
     val notices = Occasions.notices(occasions, { Occasions.parseRemindDays(byId[it.entryId]?.remindDays) }, gifts, today)
-    return holidaysToday to notices.map { n -> Occasions.describe(n) + if (n.needGift) " — подарок ещё не куплен" else "" }
+    return holidaysToday to notices.map { n -> Occasions.describe(n) + if (n.needGift) tr(" — подарок ещё не куплен") else "" }
 }
 
 /**
@@ -182,7 +183,7 @@ object DesktopReminders {
         for (r in Reminders.due(data.openSnapshots(today), last, now, zone, boundary)) {
             val notice = Reminders.noticeText(r.before, data.byId[r.taskId]?.timeMinutes)
             val e = data.byId[r.taskId]
-            result += Alert(notice?.let { "Pin · $it" } ?: "Pin — пора", r.title, r.taskId, Alert.Kind.TASK, e?.let { Alert.Stamp(it.updatedAt, it.dueDay, it.originalDay) })
+            result += Alert(notice?.let { "Pin · $it" } ?: tr("Pin — пора"), r.title, r.taskId, Alert.Kind.TASK, e?.let { Alert.Stamp(it.updatedAt, it.dueDay, it.originalDay) })
         }
         if (com.sonnik.pin.engine.Feature.HABITS.on()) {
             val alarms = data.entries.filter { !it.deleted && !it.disabled && it.entryType == EntryType.HABIT && it.timeMinutes != null }
@@ -191,7 +192,7 @@ object DesktopReminders {
                 val habit = data.byId[r.taskId]
                 // День напоминания: за него и ставят отметку — карточка о вчера не должна отмечать сегодня.
                 val day = (today - 1..today + 1).firstOrNull { d -> habit?.timeMinutes?.let { Reminders.dayAt(d, it, zone, boundary) == r.at } == true } ?: today
-                result += Alert("Pin — привычка", r.title, r.taskId, Alert.Kind.HABIT, habit?.let { Alert.Stamp(it.updatedAt, day, null) })
+                result += Alert(tr("Pin — привычка"), r.title, r.taskId, Alert.Kind.HABIT, habit?.let { Alert.Stamp(it.updatedAt, day, null) })
             }
         }
         // Важные даты «каждый год/месяц/неделю» — утром, в то же время, что и сводка.
@@ -206,7 +207,7 @@ object DesktopReminders {
             val (holidays, occasions) = data.occasionTexts(today)
             // Карточка помнит, из каких данных собрана, и уходит, как только данные перестали совпадать (Alert.Source).
             MorningSummary.of(data.board(today), holidays)?.let { result += Alert(it.title, it.text, source = Alert.Source.SUMMARY, day = today) }
-            occasions.forEach { result += Alert("Pin — скоро", it, source = Alert.Source.OCCASION, day = today) }
+            occasions.forEach { result += Alert(tr("Pin — скоро"), it, source = Alert.Source.OCCASION, day = today) }
         }
         prefs.putLong("remind_last", now)
         flush()
@@ -222,7 +223,7 @@ object DesktopReminders {
             .map { Alert(it.title, it.text, source = source, day = today) }
         Alert.Source.SUMMARY -> MorningSummary.of(data.board(today), data.occasionTexts(today).first)
             ?.let { listOf(Alert(it.title, it.text, source = source, day = today)) }.orEmpty()
-        Alert.Source.OCCASION -> data.occasionTexts(today).second.map { Alert("Pin — скоро", it, source = source, day = today) }
+        Alert.Source.OCCASION -> data.occasionTexts(today).second.map { Alert(tr("Pin — скоро"), it, source = source, day = today) }
     }
 
     /**

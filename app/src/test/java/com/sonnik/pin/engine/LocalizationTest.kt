@@ -449,6 +449,22 @@ internal object Allowed {
             "список|списка|списков",
             "которую|которые|которые",
         ),
+        // Windows: имена настоящих папок Диска и приставка в данных записи — не надписи.
+        "desktop/src/main/kotlin/com/sonnik/pin/desktop/MainWindow.kt" to setOf("Мой диск"),
+        "desktop/src/main/kotlin/com/sonnik/pin/desktop/PinData.kt" to setOf("Поздравить:"),
+        // Windows: сообщения исключений, которые никто не видит (их ловят и показывают своё).
+        "desktop/src/main/kotlin/com/sonnik/pin/desktop/SecretStore.kt" to setOf("Windows не закрыла секрет защитой учётной записи"),
+        "desktop/src/main/kotlin/com/sonnik/pin/desktop/Services.kt" to setOf(
+            "GitHub прислал не всё за \$BODY_TIMEOUT_SECONDS секунд",
+            "GitHub ответил кодом \${response.statusCode()}",
+            "ответ GitHub больше мегабайта",
+        ),
+        // Windows: «блок» — узнают русское сообщение Windows о блокировке части файла; «Pin: копия…» — комментарий в файле копии.
+        "desktop/src/main/kotlin/com/sonnik/pin/desktop/Store.kt" to setOf("блок", "Pin: копия на этом компьютере"),
+        // Windows: число и форма («21 важная») — русский текст только в формах RuText.plural.
+        "desktop/src/main/kotlin/com/sonnik/pin/desktop/Today.kt" to setOf("\$important \${RuText.plural(important, \"важная\", \"важные\", \"важных\")}"),
+        // Windows: «N дней» — число перед формой множественного числа в окне людей.
+        "desktop/src/main/kotlin/com/sonnik/pin/desktop/People.kt" to setOf("\$left \${RuText.plural(left, \"день\", \"дня\", \"дней\")}"),
         // Шаблон «, N лет» — запятая и число перед формой множественного числа: русского текста в нём нет.
         "app/src/main/java/com/sonnik/pin/ui/CalendarScreen.kt" to setOf(
             ", \$it \${RuText.plural(it, \"год\", \"года\", \"лет\")}",

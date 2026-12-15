@@ -44,6 +44,7 @@ import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.TaskListRef
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.Tags
+import com.sonnik.pin.engine.tr
 import com.sonnik.pin.ui.HistoryBlock
 import java.awt.FileDialog
 import java.io.File
@@ -58,9 +59,9 @@ internal fun repeatChoices(day: Long, current: RepeatRule?): List<Pair<String, R
     val d = LocalDate.ofEpochDay(day)
     val codes = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
     val base = listOfNotNull(
-        "Не повторять" to null,
-        RepeatRule.parse("daily")?.let { "Каждый день" to it },
-        RepeatRule.parse("weekly mon,tue,wed,thu,fri")?.let { "По будням" to it },
+        tr("Не повторять") to null,
+        RepeatRule.parse("daily")?.let { tr("Каждый день") to it },
+        RepeatRule.parse("weekly mon,tue,wed,thu,fri")?.let { tr("По будням") to it },
         RepeatRule.parse("weekly " + codes[d.dayOfWeek.value - 1])?.let { RepeatRule.describe(it).replaceFirstChar { c -> c.uppercase() } to it },
         RepeatRule.parse("monthly ${d.dayOfMonth}")?.let { RepeatRule.describe(it).replaceFirstChar { c -> c.uppercase() } to it },
         RepeatRule.parse("yearly %02d-%02d".format(d.monthValue, d.dayOfMonth))?.let { RepeatRule.describe(it).replaceFirstChar { c -> c.uppercase() } to it },
@@ -98,7 +99,7 @@ internal fun EditorWindow(
 ) {
     DialogWindow(
         onCloseRequest = onClose,
-        title = if (target.id == null) "Новая задача" else "Задача",
+        title = if (target.id == null) tr("Новая задача") else tr("Задача"),
         state = rememberDialogState(size = dialogSize(620, 780)),
         resizable = true,
     ) {
@@ -107,7 +108,7 @@ internal fun EditorWindow(
             EditorContent(
                 data, target, today, onClose, onSave, onDelete, onAttach, onRemoveAttachment, onCreateList, onPrint,
                 pickFile = {
-                    val dialog = FileDialog(window, "Приложить файл", FileDialog.LOAD).apply { isVisible = true }
+                    val dialog = FileDialog(window, tr("Приложить файл"), FileDialog.LOAD).apply { isVisible = true }
                     dialog.file?.let { File(dialog.directory, it) }
                 },
                 onOpenPerson = onOpenPerson,
@@ -248,9 +249,9 @@ internal fun EditorContent(
 
     /** Проверка полей: null — всё верно, иначе текст ошибки. Один и тот же для «Сохранить» и «Выполнено». */
     fun problem(): String? = when {
-        title.isBlank() -> "Напишите, что сделать"
-        day == null -> "Дата — в виде 4.11.2026"
-        timeText.isNotBlank() && time == null -> "Время — в виде 18:30"
+        title.isBlank() -> tr("Напишите, что сделать")
+        day == null -> tr("Дата — в виде 4.11.2026")
+        timeText.isNotBlank() && time == null -> tr("Время — в виде 18:30")
         else -> null
     }
 
@@ -283,8 +284,8 @@ internal fun EditorContent(
 
     val notice = when {
         error != null -> error
-        gone -> "Задача удалена на другом устройстве — сохранить правку некуда. Набранное можно перенести в другую задачу."
-        pendingSave != null -> "Задача изменилась на другом устройстве, пока окно открыто. Записать вместо неё то, что в окне?"
+        gone -> tr("Задача удалена на другом устройстве — сохранить правку некуда. Набранное можно перенести в другую задачу.")
+        pendingSave != null -> tr("Задача изменилась на другом устройстве, пока окно открыто. Записать вместо неё то, что в окне?")
         else -> null
     }
 
@@ -294,14 +295,14 @@ internal fun EditorContent(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (!editable && !gone) {
                 Text(
-                    "Дни рождения, праздники и планы пока меняются только на телефоне.",
+                    tr("Дни рождения, праздники и планы пока меняются только на телефоне."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.tertiary,
                 )
             }
             OutlinedTextField(
                 title, { title = it; error = null },
-                label = { Text("Что сделать") }, textStyle = fieldTextStyle, singleLine = true,
+                label = { Text(tr("Что сделать")) }, textStyle = fieldTextStyle, singleLine = true,
                 isError = error != null && title.isBlank(),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -328,7 +329,7 @@ internal fun EditorContent(
             )
 
             if (who.isNotEmpty()) {
-                Label(if (personIds.size > 1) "Ответственные" else "Ответственный")
+                Label(if (personIds.size > 1) tr("Ответственные") else tr("Ответственный"))
                 PeopleChoiceMulti(
                     current = personIds.mapNotNull { id -> who.firstOrNull { it.id == id } },
                     people = who,
@@ -336,7 +337,7 @@ internal fun EditorContent(
                 )
             }
 
-            OutlinedTextField(tags, { tags = it; error = null }, label = { Text("Теги через запятую") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(tags, { tags = it; error = null }, label = { Text(tr("Теги через запятую")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
 
             BodyField(
                 { body }, ::editBody, who,
@@ -352,9 +353,9 @@ internal fun EditorContent(
             entry?.let { e ->
                 Text(
                     buildList {
-                        e.originalDay?.let { add("Изначально на " + RuText.relativeDay(it, today)) }
+                        e.originalDay?.let { add(tr("Изначально на {0}", RuText.relativeDay(it, today))) }
                         if (e.rollovers > 0) add(RuText.rollovers(e.rollovers))
-                        if (e.entryStatus == TaskStatus.FAILED) add("Не выполнено: закрыта, в списках задач не показывается")
+                        if (e.entryStatus == TaskStatus.FAILED) add(tr("Не выполнено: закрыта, в списках задач не показывается"))
                     }.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

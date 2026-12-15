@@ -28,6 +28,7 @@ import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.TodayBoard
+import com.sonnik.pin.engine.tr
 import java.io.ByteArrayInputStream
 import java.time.ZoneId
 
@@ -135,6 +136,7 @@ class PinData(
             }.filter { it in from..to }
             for (d in days) {
                 result += if (e.entryType == EntryType.BIRTHDAY) {
+                    // «Поздравить: » — приставка в названии записи, которую пишет телефон (RecordEdits): данные, не интерфейс.
                     val name = e.personId?.let(names::get) ?: e.title.removePrefix("Поздравить:").trim()
                     CalendarEvent(d, true, name, Occasions.ageOn(e.birthYear, d))
                 } else {
@@ -165,9 +167,9 @@ class PinData(
         /** Прочитать Pin.zip. Неизвестные поля и файлы пропускаются; при повторах одной записи побеждает более новая. */
         fun read(bytes: ByteArray, zone: ZoneId, now: Long = System.currentTimeMillis()): PinData {
             // Пустой файл — не пустой Pin, а испорченный: свой пустой архив Pin пишет 22 байтами (одна запись «конец каталога»).
-            if (bytes.isEmpty()) throw java.util.zip.ZipException("файл пуст — в нём нет архива")
+            if (bytes.isEmpty()) throw java.util.zip.ZipException(tr("файл пуст — в нём нет архива"))
             // Оборванный архив может молча прочитаться наполовину — такой считаем испорченным.
-            if (!Archive.isComplete(bytes)) throw java.util.zip.ZipException("архив оборван")
+            if (!Archive.isComplete(bytes)) throw java.util.zip.ZipException(tr("архив оборван"))
             val content = Archive.readContent(ByteArrayInputStream(bytes))
             return fromFiles(content.files, content.blobs, zone, now)
         }

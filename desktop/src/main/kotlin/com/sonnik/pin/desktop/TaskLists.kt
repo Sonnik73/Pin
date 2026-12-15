@@ -29,6 +29,7 @@ import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Quadrant
+import com.sonnik.pin.engine.tr
 
 /** Слой «задачи человека» в стеке окна списков — «person:<id>»; тег и список хранятся своим кодом ([EntryList.encode]). */
 internal const val PERSON_LAYER = "person:"
@@ -70,26 +71,26 @@ internal fun TaskListsWindow(
     val sections = remember(data, index, top) { sectionsOf(data, index, top, today) }
     val listName = entryList?.let { data.listsById[it.id]?.name }
     val title = when {
-        entryList == null -> "Задачи: ${person?.name?.trim()}"
-        entryList.kind == EntryList.Kind.TAG -> "Задачи: #${entryList.id}"
-        entryList.kind == EntryList.Kind.QUADRANT -> "Матрица: ${entryList.title(listName)}"
-        entryList.kind == EntryList.Kind.DAY -> "Задачи: ${entryList.title(listName)}"
+        entryList == null -> tr("Задачи: {0}", person?.name?.trim())
+        entryList.kind == EntryList.Kind.TAG -> tr("Задачи: #{0}", entryList.id)
+        entryList.kind == EntryList.Kind.QUADRANT -> tr("Матрица: {0}", entryList.title(listName))
+        entryList.kind == EntryList.Kind.DAY -> tr("Задачи: {0}", entryList.title(listName))
         // Список удалили с другого устройства, пока его слой открыт: вместе с ним задачи лишились списка.
-        listName == null -> "Задачи: удалённый список"
-        else -> "Задачи: список «$listName»"
+        listName == null -> tr("Задачи: удалённый список")
+        else -> tr("Задачи: список «{0}»", listName)
     }
     val emptyText = when {
-        entryList == null -> "Задач нет.\nОтветственного выбирают в задаче, а пункт поручают кнопкой «👤 кому» в его описании."
-        entryList.kind == EntryList.Kind.TAG -> "Задач с тегом #${entryList.id} нет.\nТеги ставят в задаче — поле «Теги через запятую»."
-        entryList.kind == EntryList.Kind.DAY -> "В этот день задач нет."
-        entryList.kind == EntryList.Kind.QUADRANT -> if (Quadrant.entries.first { it.name == entryList.id } == Quadrant.DO) "Пусто — хорошо." else "В этом поле матрицы ничего нет."
-        listName == null -> "Этот список удалили — задач в нём больше нет."
-        else -> "Задач в списке «$listName» нет.\nСписок выбирают в задаче — «Список»."
+        entryList == null -> tr("Задач нет.\nОтветственного выбирают в задаче, а пункт поручают кнопкой «👤 кому» в его описании.")
+        entryList.kind == EntryList.Kind.TAG -> tr("Задач с тегом #{0} нет.\nТеги ставят в задаче — поле «Теги через запятую».", entryList.id)
+        entryList.kind == EntryList.Kind.DAY -> tr("В этот день задач нет.")
+        entryList.kind == EntryList.Kind.QUADRANT -> if (Quadrant.entries.first { it.name == entryList.id } == Quadrant.DO) tr("Пусто — хорошо.") else tr("В этом поле матрицы ничего нет.")
+        listName == null -> tr("Этот список удалили — задач в нём больше нет.")
+        else -> tr("Задач в списке «{0}» нет.\nСписок выбирают в задаче — «Список».", listName)
     }
     // «←» ведёт к списку под верхним; внизу стека человек лежит над своей карточкой, а тег или список открывали из главного окна.
     val back = when {
         stack.size > 1 -> "← ${nameOf(data, stack[stack.size - 2])}"
-        person != null -> "← Карточка"
+        person != null -> tr("← Карточка")
         else -> null
     }
     DialogWindow(
@@ -135,7 +136,7 @@ private fun nameOf(data: PinData, layer: String): String {
     return if (list != null) {
         list.title(data.listsById[list.id]?.name)
     } else {
-        data.people.firstOrNull { it.id == layer.removePrefix(PERSON_LAYER) && !it.deleted }?.name?.trim() ?: "Назад"
+        data.people.firstOrNull { it.id == layer.removePrefix(PERSON_LAYER) && !it.deleted }?.name?.trim() ?: tr("Назад")
     }
 }
 
@@ -186,24 +187,24 @@ internal fun TaskListContent(
                         EntryList.Kind.QUADRANT -> {
                             val quadrant = Quadrant.entries.first { it.name == flat.id }
                             // План отмечать нельзя — только открыть, и дня у него может не быть; у каждой карточки звёздочка, как в самом поле.
-                            section(null, rows.map { it.line.task }, data, today, showDay = true, focusMenu = false, hint = quadrant.hint.replaceFirstChar { it.uppercase() } + ".", canToggle = { it.type != EntryType.PLAN }, notes = { if (it.type == EntryType.PLAN) listOf("💡 план") else emptyList() }, importance = quadrant.important)
+                            section(null, rows.map { it.line.task }, data, today, showDay = true, focusMenu = false, hint = quadrant.hint.replaceFirstChar { it.uppercase() } + ".", canToggle = { it.type != EntryType.PLAN }, notes = { if (it.type == EntryType.PLAN) listOf(tr("💡 план")) else emptyList() }, importance = quadrant.important)
                         }
                         EntryList.Kind.DAY -> {
                             val projected = rows.filter { it.projected }.map { it.line.entry.id }.toSet()
-                            section("Задачи", rows.filter { it.line.entry.id !in projected }.map { it.line.task }, data, today, focusMenu = false)
+                            section(tr("Задачи"), rows.filter { it.line.entry.id !in projected }.map { it.line.task }, data, today, focusMenu = false)
                             // Повтор ещё не начался: строка только показывает его в этот день; день — в заголовке окна.
-                            section("Будущие повторы", rows.filter { it.line.entry.id in projected }.map { it.line.task }, data, today, focusMenu = false, canToggle = { false }, notes = { listOf("будущий повтор") })
+                            section(tr("Будущие повторы"), rows.filter { it.line.entry.id in projected }.map { it.line.task }, data, today, focusMenu = false, canToggle = { false }, notes = { listOf(tr("будущий повтор")) })
                         }
                         else -> {}
                     }
                 } else {
-                    section("Перенесённые", tasks(sections.rolledOver), data, today, expandedIds = expandedIds, focusMenu = false)
-                    section("На сегодня", tasks(sections.today), data, today, expandedIds = expandedIds, focusMenu = false)
+                    section(tr("Перенесённые"), tasks(sections.rolledOver), data, today, expandedIds = expandedIds, focusMenu = false)
+                    section(tr("На сегодня"), tasks(sections.today), data, today, expandedIds = expandedIds, focusMenu = false)
                     // «Скоро» здесь за любую дальность — день при каждой задаче. Выключатель «Скоро» про неделю внизу «Сегодня»
                     // и на список не влияет: без будущих задач он не был бы всем, что открытых по этому списку.
-                    section("Скоро", tasks(sections.upcoming), data, today, showDay = true, expandedIds = expandedIds, focusMenu = false)
+                    section(tr("Скоро"), tasks(sections.upcoming), data, today, showDay = true, expandedIds = expandedIds, focusMenu = false)
                     // Без дня задачу из списка не закрывают (правилам нечего закрывать) — строка открывает её и переносит на день.
-                    section("Без даты", tasks(sections.undated), data, today, expandedIds = expandedIds, hint = NO_DATE_HINT, focusMenu = false)
+                    section(tr("Без даты"), tasks(sections.undated), data, today, expandedIds = expandedIds, hint = NO_DATE_HINT, focusMenu = false)
                 }
                 item(key = "tail") { Spacer(Modifier.height(24.dp)) }
             }
@@ -211,5 +212,6 @@ internal fun TaskListContent(
     }
 }
 
-/** Под заголовком «Без даты»: почему у этих строк кружок не нажимается. */
-internal const val NO_DATE_HINT = "День не поставлен — отметить нельзя. Откройте задачу и выберите день или правой кнопкой мыши: «На сегодня», «На завтра»."
+/** Под заголовком «Без даты»: почему у этих строк кружок не нажимается. Геттер, а не const: язык меняется при работающем приложении. */
+internal val NO_DATE_HINT: String
+    get() = tr("День не поставлен — отметить нельзя. Откройте задачу и выберите день или правой кнопкой мыши: «На сегодня», «На завтра».")

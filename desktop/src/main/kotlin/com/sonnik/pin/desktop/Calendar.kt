@@ -45,13 +45,13 @@ import com.sonnik.pin.engine.CalendarEvent
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.MarkKind
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.Strings
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.tr
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
-import java.util.Locale
 
-private val RU = Locale.forLanguageTag("ru")
 // ---------- Календарь ----------
 
 /** День, который выбирают, листая месяцы: в месяце с сегодняшним днём — сегодня, в другом — его первое число. */
@@ -73,17 +73,17 @@ internal fun CalendarPane(data: PinData, today: Long) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(monthTitle(first), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = { month = LocalDate.ofEpochDay(today).withDayOfMonth(1); selected = today }) { Text("Сегодня") }
+                TextButton(onClick = { month = LocalDate.ofEpochDay(today).withDayOfMonth(1); selected = today }) { Text(tr("Сегодня")) }
                 // Листая месяцы, выбирают день в новом месяце: иначе выбранный оставался в прежнем (за сеткой), а панель
                 // справа продолжала показывать его задачи.
-                IconButton(onClick = { month = month.minusMonths(1); selected = monthPickDay(month, today) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Предыдущий месяц") }
-                IconButton(onClick = { month = month.plusMonths(1); selected = monthPickDay(month, today) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Следующий месяц") }
+                IconButton(onClick = { month = month.minusMonths(1); selected = monthPickDay(month, today) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, tr("Предыдущий месяц")) }
+                IconButton(onClick = { month = month.plusMonths(1); selected = monthPickDay(month, today) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, tr("Следующий месяц")) }
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth()) {
                 DayOfWeek.entries.forEach { d ->
                     Text(
-                        d.getDisplayName(TextStyle.SHORT_STANDALONE, RU).replaceFirstChar { it.uppercase() },
+                        d.getDisplayName(TextStyle.SHORT_STANDALONE, Strings.locale()).replaceFirstChar { it.uppercase() },
                         style = MaterialTheme.typography.labelLarge,
                         color = if (d.value >= 6) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f).padding(6.dp),
@@ -206,19 +206,19 @@ internal fun DayDetails(data: PinData, day: Long, today: Long, events: List<Cale
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { actions.add(maxOf(day, today)) }, modifier = Modifier.padding(top = 4.dp)) {
-                        Text(if (day < today) "+ Задача на сегодня" else "+ Задача на этот день")
+                        Text(if (day < today) tr("+ Задача на сегодня") else tr("+ Задача на этот день"))
                     }
                     Spacer(Modifier.weight(1f))
                     if (tasks > 0) {
                         TextButton(onClick = { actions.openEntryList(EntryList(EntryList.Kind.DAY, day.toString())) }, modifier = Modifier.padding(top = 4.dp)) {
-                            Text("Задачи · $tasks →")
+                            Text(tr("Задачи · {0} →", tasks))
                         }
                     }
                 }
             }
             items(events) { ev -> Text(eventText(ev), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary) }
             if (items.isEmpty() && events.isEmpty()) {
-                item { Text("Ничего не запланировано", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text(tr("Ничего не запланировано"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             items(items, key = { "${it.kind}:${it.entry.id}" }) { item ->
                 val snap = item.entry.toSnapshot()?.copy(
@@ -228,7 +228,7 @@ internal fun DayDetails(data: PinData, day: Long, today: Long, events: List<Cale
                 ) ?: return@items
                 Column {
                     if (item.kind == MarkKind.PROJECTED) {
-                        Text("повтор", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp))
+                        Text(tr("повтор"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp))
                     }
                     TaskCard(
                         snap, item.entry, data, today,

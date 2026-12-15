@@ -46,12 +46,12 @@ import com.sonnik.pin.engine.HabitInfo
 import com.sonnik.pin.engine.Habits
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.Strings
+import com.sonnik.pin.engine.tr
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
-import java.util.Locale
 
-private val RU = Locale.forLanguageTag("ru")
 // ---------- Привычки ----------
 
 @Composable
@@ -64,10 +64,10 @@ internal fun HabitsPane(data: PinData, today: Long, store: PinStore?) {
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
-            PaneHeader("Привычки", "Отмечайте дни — щелчок по кружку", "Привычка") { creating = true }
+            PaneHeader(tr("Привычки"), tr("Отмечайте дни — щелчок по кружку"), tr("Привычка")) { creating = true }
         }
         LazyColumn(Modifier.widthIn(max = 820.dp).fillMaxWidth().weight(1f).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (habits.isEmpty()) item { Hint("Привычек пока нет. Например: «Зарядка», «Читать 20 страниц».") }
+            if (habits.isEmpty()) item { Hint(tr("Привычек пока нет. Например: «Зарядка», «Читать 20 страниц».")) }
             items(habits, key = { it.id }) { h ->
                 val info = HabitInfo(h.id, h.rule, h.repeatAnchor ?: today, done[h.id].orEmpty())
                 HabitCard(h, info, today, onOpen = { editing = h.id }, onToggle = { day ->
@@ -79,7 +79,7 @@ internal fun HabitsPane(data: PinData, today: Long, store: PinStore?) {
     }
     if (store != null && (creating || editing != null)) {
         val id = editing
-        EditDialog(if (id == null) "Новая привычка" else "Привычка", 520, onClose = { creating = false; editing = null }) {
+        EditDialog(if (id == null) tr("Новая привычка") else tr("Привычка"), 520, onClose = { creating = false; editing = null }) {
             HabitContent(
                 data, id,
                 onSave = { title, rule, remind ->
@@ -104,11 +104,11 @@ internal fun HabitCard(h: EntryEntity, info: HabitInfo, today: Long, onOpen: () 
             Column(Modifier.weight(1f)) {
                 Text(h.title, style = MaterialTheme.typography.bodyLarge)
                 val parts = buildList {
-                    add(h.rule?.let(RepeatRule::describe) ?: "каждый день")
+                    add(h.rule?.let(RepeatRule::describe) ?: tr("каждый день"))
                     h.timeMinutes?.let { add("⏰ " + RuText.time(it)) }
                     if (stats.current > 0) add("🔥 ${stats.current}")
-                    if (stats.best > stats.current) add("лучшее ${stats.best}")
-                    stats.rate30?.let { add("${(it * 100).toInt()}% за 30 дней") }
+                    if (stats.best > stats.current) add(tr("лучшее {0}", stats.best))
+                    stats.rate30?.let { add(tr("{0}% за 30 дней", (it * 100).toInt())) }
                 }
                 Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -120,7 +120,7 @@ internal fun HabitCard(h: EntryEntity, info: HabitInfo, today: Long, onOpen: () 
                     val scheme = MaterialTheme.colorScheme
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            LocalDate.ofEpochDay(day).dayOfWeek.getDisplayName(TextStyle.SHORT_STANDALONE, RU),
+                            LocalDate.ofEpochDay(day).dayOfWeek.getDisplayName(TextStyle.SHORT_STANDALONE, Strings.locale()),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (day == today) scheme.primary else scheme.onSurfaceVariant,
                         )
@@ -167,39 +167,39 @@ internal fun HabitContent(
     SideEffect { if (!unchanged) Drafts.set(draftKey) else Drafts.forget(draftKey) }
     DialogBody(
         buttons = {
-            if (habit != null) TwoStepButton(askDelete, "Удалить", "Удалить привычку?")
+            if (habit != null) TwoStepButton(askDelete, tr("Удалить"), tr("Удалить привычку?"))
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text("Отмена") }
+            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
             // Ошибка проверки показывается по нажатию — строкой над кнопками, всегда на виду.
             Button(enabled = !unchanged, onClick = {
                 when {
-                    title.isBlank() -> error = "Напишите привычку"
-                    days.isEmpty() -> error = "Выберите хотя бы один день"
-                    remind.isNotBlank() && time == null -> error = "Время — в виде 8:30"
+                    title.isBlank() -> error = tr("Напишите привычку")
+                    days.isEmpty() -> error = tr("Выберите хотя бы один день")
+                    remind.isNotBlank() && time == null -> error = tr("Время — в виде 8:30")
                     else -> onSave(title, rule, time)
                 }
-            }) { Text("Сохранить") }
+            }) { Text(tr("Сохранить")) }
         },
         error = error,
     ) {
-        OutlinedTextField(title, { title = it; error = null }, label = { Text("Привычка") }, textStyle = fieldTextStyle, singleLine = true, isError = error != null && title.isBlank(), modifier = Modifier.fillMaxWidth())
-        FieldLabel("По каким дням")
+        OutlinedTextField(title, { title = it; error = null }, label = { Text(tr("Привычка")) }, textStyle = fieldTextStyle, singleLine = true, isError = error != null && title.isBlank(), modifier = Modifier.fillMaxWidth())
+        FieldLabel(tr("По каким дням"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DayOfWeek.entries.forEach { dow ->
                 FilterChip(
                     selected = dow in days,
                     onClick = { days = if (dow in days) days - dow else days + dow },
-                    label = { Text(dow.getDisplayName(TextStyle.SHORT_STANDALONE, RU)) },
+                    label = { Text(dow.getDisplayName(TextStyle.SHORT_STANDALONE, Strings.locale())) },
                 )
             }
         }
         OutlinedTextField(
             remind, { remind = it; error = null },
-            label = { Text("Напомнить в") },
+            label = { Text(tr("Напомнить в")) },
             textStyle = fieldTextStyle,
             singleLine = true,
             isError = remind.isNotBlank() && time == null,
-            supportingText = { Text(if (remind.isNotBlank() && time == null) "например, 8:30" else "напоминание придёт в это время; пусто — без напоминания") },
+            supportingText = { Text(if (remind.isNotBlank() && time == null) tr("например, 8:30") else tr("напоминание придёт в это время; пусто — без напоминания")) },
             modifier = Modifier.width(260.dp),
         )
     }

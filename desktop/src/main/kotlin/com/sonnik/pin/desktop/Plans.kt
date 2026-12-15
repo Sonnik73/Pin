@@ -40,6 +40,7 @@ import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.engine.Tags
+import com.sonnik.pin.engine.tr
 import java.time.LocalDate
 
 // ---------- Планы ----------
@@ -55,10 +56,10 @@ internal fun PlansPane(data: PinData, today: Long, store: PinStore?) {
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
-            PaneHeader("Планы", "Без точной даты: на месяц, год или когда-нибудь", "План") { creating = true }
+            PaneHeader(tr("Планы"), tr("Без точной даты: на месяц, год или когда-нибудь"), tr("План")) { creating = true }
         }
         LazyColumn(Modifier.widthIn(max = 820.dp).fillMaxWidth().weight(1f).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (plans.isEmpty()) item { Hint("Планов пока нет. Запишите то, что хочется сделать, но без даты.") }
+            if (plans.isEmpty()) item { Hint(tr("Планов пока нет. Запишите то, что хочется сделать, но без даты.")) }
             plans.forEach { (scope, list) ->
                 item(key = "h:" + PlanScope.format(scope)) {
                     Text(
@@ -75,7 +76,7 @@ internal fun PlansPane(data: PinData, today: Long, store: PinStore?) {
     }
     if (store != null && (creating || editing != null)) {
         val id = editing
-        EditDialog(if (id == null) "Новый план" else "План", 720, onClose = { creating = false; editing = null }) {
+        EditDialog(if (id == null) tr("Новый план") else tr("План"), 720, onClose = { creating = false; editing = null }) {
             PlanContent(
                 data, id, today,
                 onSave = { title, body, scope, tags ->
@@ -115,7 +116,7 @@ internal fun PlanCard(plan: EntryEntity, onClick: () -> Unit) {
                 if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (plan.body.isNotBlank()) {
                     Text(
-                        (if (expanded) "▾ " else "▸ ") + "описание",
+                        (if (expanded) "▾ " else "▸ ") + tr("описание"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.clip(RoundedCornerShape(50)).clickable { expanded = !expanded }.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -163,18 +164,18 @@ internal fun PlanContent(
 
     DialogBody(
         buttons = {
-            if (plan != null) TwoStepButton(askDelete, "Удалить", "Удалить план?")
+            if (plan != null) TwoStepButton(askDelete, tr("Удалить"), tr("Удалить план?"))
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text("Отмена") }
+            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
             // «Сохранить» недоступен, пока ничего не менялось: пустое сохранение переписывало запись и весь файл.
             Button(enabled = title.isNotBlank() && (plan == null || draft != initial), onClick = {
-                if (draft.title.isBlank()) error = "Напишите, что запланировано" else onSave(draft.title, draft.body, draft.scope, draft.tags)
-            }) { Text("Сохранить") }
+                if (draft.title.isBlank()) error = tr("Напишите, что запланировано") else onSave(draft.title, draft.body, draft.scope, draft.tags)
+            }) { Text(tr("Сохранить")) }
         },
         error = error,
     ) {
-        OutlinedTextField(title, { title = it; error = null }, label = { Text("Что запланировано") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
-        FieldLabel("Когда")
+        OutlinedTextField(title, { title = it; error = null }, label = { Text(tr("Что запланировано")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+        FieldLabel(tr("Когда"))
         val next = d.plusMonths(1)
         val options = listOf(
             PlanScope.Month(d.year, d.monthValue),
@@ -186,35 +187,35 @@ internal fun PlanContent(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             options.forEach { s -> FilterChip(selected = scope == s, onClick = { scope = s }, label = { Text(PlanScope.describe(s)) }) }
         }
-        OutlinedTextField(tags, { tags = it }, label = { Text("Теги через запятую") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(tags, { tags = it }, label = { Text(tr("Теги через запятую")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(
             value = body,
             onValueChange = { new ->
                 val cont = com.sonnik.pin.engine.Markdown.continueList(body.text, new.text, new.selection.start)
                 body = if (cont != null) androidx.compose.ui.text.input.TextFieldValue(cont.first, androidx.compose.ui.text.TextRange(cont.second)) else new
             },
-            label = { Text("Описание (markdown)") },
+            label = { Text(tr("Описание (markdown)")) },
             minLines = 5,
             modifier = Modifier.fillMaxWidth(),
         )
         if (plan != null) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            FieldLabel("Сделать задачей")
+            FieldLabel(tr("Сделать задачей"))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                 val day = DateText.parse(taskDate, today)
                 val time = if (taskTime.isBlank()) null else DateText.parseTime(taskTime)
-                OutlinedTextField(taskDate, { taskDate = it }, label = { Text("Дата") }, textStyle = fieldTextStyle, singleLine = true, isError = day == null, modifier = Modifier.width(160.dp))
-                OutlinedTextField(taskTime, { taskTime = it }, label = { Text("Время") }, textStyle = fieldTextStyle, singleLine = true, isError = taskTime.isNotBlank() && time == null, modifier = Modifier.width(120.dp))
+                OutlinedTextField(taskDate, { taskDate = it }, label = { Text(tr("Дата")) }, textStyle = fieldTextStyle, singleLine = true, isError = day == null, modifier = Modifier.width(160.dp))
+                OutlinedTextField(taskTime, { taskTime = it }, label = { Text(tr("Время")) }, textStyle = fieldTextStyle, singleLine = true, isError = taskTime.isNotBlank() && time == null, modifier = Modifier.width(120.dp))
                 OutlinedButton(
                     onClick = {
                         when {
-                            draft.title.isBlank() -> error = "Напишите, что запланировано"
+                            draft.title.isBlank() -> error = tr("Напишите, что запланировано")
                             day != null && (taskTime.isBlank() || time != null) -> onToTask(plan.id, day, time, draft)
-                            else -> error = "Проверьте дату и время"
+                            else -> error = tr("Проверьте дату и время")
                         }
                     },
                     modifier = Modifier.padding(top = 8.dp),
-                ) { Text("В задачи") }
+                ) { Text(tr("В задачи")) }
             }
         }
     }

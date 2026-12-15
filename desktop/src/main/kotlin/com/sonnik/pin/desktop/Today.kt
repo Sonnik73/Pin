@@ -59,23 +59,21 @@ import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.Habits
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.Strings
 import com.sonnik.pin.engine.TaskSnapshot
+import com.sonnik.pin.engine.tr
 import java.time.LocalDate
 import java.time.format.TextStyle
-import java.util.Locale
-
-private val RU = Locale.forLanguageTag("ru")
-
 
 /** «Среда, 4 ноября». */
 internal fun longDate(day: Long): String {
     val d = LocalDate.ofEpochDay(day)
-    val weekday = d.dayOfWeek.getDisplayName(TextStyle.FULL, RU).replaceFirstChar { it.uppercase() }
+    val weekday = d.dayOfWeek.getDisplayName(TextStyle.FULL, Strings.locale()).replaceFirstChar { it.uppercase() }
     return "$weekday, ${RuText.dayMonth(d.dayOfMonth, d.monthValue)}"
 }
 
 internal fun monthTitle(first: LocalDate): String =
-    first.month.getDisplayName(TextStyle.FULL_STANDALONE, RU).replaceFirstChar { it.uppercase() } + " " + first.year
+    first.month.getDisplayName(TextStyle.FULL_STANDALONE, Strings.locale()).replaceFirstChar { it.uppercase() } + " " + first.year
 
 // ---------- Сегодня ----------
 
@@ -102,19 +100,19 @@ internal fun TodayPane(data: PinData, today: Long) {
     val habitsShown = Feature.HABITS.on() && habits.isNotEmpty()
     val nothing = inList(board.rolledOver).isEmpty() && inList(board.today).isEmpty() && inList(board.done).isEmpty() &&
         (!Feature.UPCOMING.on() || inList(board.upcoming).isEmpty()) && !habitsShown
-    val nothingText = active?.let { data.listsById[it]?.name }?.let { "В списке «$it» на сегодня задач нет" } ?: "На сегодня задач нет"
+    val nothingText = active?.let { data.listsById[it]?.name }?.let { tr("В списке «{0}» на сегодня задач нет", it) } ?: tr("На сегодня задач нет")
     LazyColumn(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         item {
             Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Сегодня", style = MaterialTheme.typography.headlineLarge)
+                        Text(tr("Сегодня"), style = MaterialTheme.typography.headlineLarge)
                         Text(longDate(today), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Button(onClick = { actions.add(today) }) {
                         Icon(Icons.Default.Add, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Задача")
+                        Text(tr("Задача"))
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -126,7 +124,7 @@ internal fun TodayPane(data: PinData, today: Long) {
                 if (Feature.LISTS.on() && lists.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        androidx.compose.material3.FilterChip(selected = active == null, onClick = { listFilter = null }, label = { Text("Все") })
+                        androidx.compose.material3.FilterChip(selected = active == null, onClick = { listFilter = null }, label = { Text(tr("Все")) })
                         lists.forEach { l ->
                             androidx.compose.material3.FilterChip(
                                 selected = active == l.id,
@@ -150,8 +148,8 @@ internal fun TodayPane(data: PinData, today: Long) {
                     ) {
                         Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("Разобрать перенесённые · ${board.rolledOver.size}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                                Text("По одной: сегодня, на дату, в планы или удалить", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                                Text(tr("Разобрать перенесённые · {0}", board.rolledOver.size), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                                Text(tr("По одной: сегодня, на дату, в планы или удалить"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
                             }
                             Text("→", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
                         }
@@ -161,7 +159,7 @@ internal fun TodayPane(data: PinData, today: Long) {
         }
         if (Feature.HABITS.on() && habits.isNotEmpty()) {
             item(key = "habits-header") {
-                SectionTitle("Привычки · ${habits.count { today in it.second.doneDays }}/${habits.size}")
+                SectionTitle(tr("Привычки · {0}/{1}", habits.count { today in it.second.doneDays }, habits.size))
             }
             items(habits, key = { "habit:${it.first.id}" }) { (entry, info) ->
                 Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp)) {
@@ -171,16 +169,17 @@ internal fun TodayPane(data: PinData, today: Long) {
                 }
             }
         }
-        section("Перенесённые", inList(board.rolledOver), data, today)
-        section("На сегодня", inList(board.today), data, today)
-        section("Выполнено", inList(board.done), data, today, collapsed = "Выполнено" in collapsed, onCollapse = toggleSection)
+        // Заголовок раздела — ещё и его ключ (свёрнутость, цвет «Перенесённых»): переведённый заголовок и сравнивают.
+        section(tr("Перенесённые"), inList(board.rolledOver), data, today)
+        section(tr("На сегодня"), inList(board.today), data, today)
+        section(tr("Выполнено"), inList(board.done), data, today, collapsed = tr("Выполнено") in collapsed, onCollapse = toggleSection)
         item(key = "archive") {
             Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 16.dp)) {
-                TextButton(onClick = { actions.search(com.sonnik.pin.engine.SearchState.DONE) }) { Text("Архив выполненных →") }
+                TextButton(onClick = { actions.search(com.sonnik.pin.engine.SearchState.DONE) }) { Text(tr("Архив выполненных →")) }
             }
         }
         if (Feature.UPCOMING.on()) {
-            section("Скоро", inList(board.upcoming), data, today, showDay = true, collapsed = "Скоро" in collapsed, onCollapse = toggleSection)
+            section(tr("Скоро"), inList(board.upcoming), data, today, showDay = true, collapsed = tr("Скоро") in collapsed, onCollapse = toggleSection)
         }
         if (nothing) {
             item(key = "empty") { Box(Modifier.height(240.dp)) { Centered(nothingText) } }
@@ -244,7 +243,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.section(
         item(key = "h:$title") {
             SectionTitle(
                 (if (onCollapse != null) (if (collapsed) "▸ " else "▾ ") else "") + "$title · ${tasks.size}",
-                if (title == "Перенесённые") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                if (title == tr("Перенесённые")) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                 onClick = onCollapse?.let { { it(title) } },
             )
         }
@@ -280,10 +279,10 @@ internal fun ProgressCard(done: Int, total: Int, rolled: Int, important: Int) {
                 Text("${(share * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
             Column {
-                Text(if (total == 0) "Свободный день" else "Сделано $done из $total", style = MaterialTheme.typography.titleLarge)
+                Text(if (total == 0) tr("Свободный день") else tr("Сделано {0} из {1}", done, total), style = MaterialTheme.typography.titleLarge)
                 val parts = buildList {
-                    if (total > done) add("осталось ${total - done}")
-                    if (rolled > 0) add("перенесено $rolled")
+                    if (total > done) add(tr("осталось {0}", total - done))
+                    if (rolled > 0) add(tr("перенесено {0}", rolled))
                     // «21 важная», «22 важные» — по числу (было «21 важных»).
                     if (important > 0) add("$important ${RuText.plural(important, "важная", "важные", "важных")}")
                 }
@@ -312,7 +311,7 @@ internal fun EventsCard(events: List<CalendarEvent>, today: Long) {
 
 /** «🎂 Аня — исполнится 51» или «🎉 День народного единства». */
 internal fun eventText(ev: CalendarEvent): String =
-    if (ev.birthday) "🎂 ${ev.name}" + (ev.age?.let { " — исполнится $it" } ?: "") else "${ev.emoji} ${ev.name}"
+    if (ev.birthday) "🎂 ${ev.name}" + (ev.age?.let { tr(" — исполнится {0}", it) } ?: "") else "${ev.emoji} ${ev.name}"
 
 /** Набранное в строке быстрого добавления видит и автообновление: набранная строка — начатая работа, программу не перезапускают. */
 internal object QuickAddLine {
@@ -389,7 +388,7 @@ internal fun QuickAddField(today: Long, text: String, onText: (String) -> Unit) 
         OutlinedTextField(
             value = text,
             onValueChange = { onText(singleLineText(it)) },
-            placeholder = { Text("Быстро: «завтра в 18 позвонить» — Enter добавит") },
+            placeholder = { Text(tr("Быстро: «завтра в 18 позвонить» — Enter добавит")) },
             textStyle = fieldTextStyle,
             singleLine = true,
             visualTransformation = highlight,
@@ -400,12 +399,12 @@ internal fun QuickAddField(today: Long, text: String, onText: (String) -> Unit) 
         )
         when {
             draft == null -> Row(Modifier.padding(start = 6.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("завтра в 9 тренировка", "в пятницу отчёт #работа", "! срочно позвонить").forEach { ex ->
+                listOf(tr("завтра в 9 тренировка"), tr("в пятницу отчёт #работа"), tr("! срочно позвонить")).forEach { ex ->
                     QuickChip(ex, onClick = { onText(ex) })
                 }
             }
             draft.title.isBlank() -> Text(
-                "Добавьте, что сделать",
+                tr("Добавьте, что сделать"),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 6.dp, top = 4.dp),
@@ -414,30 +413,30 @@ internal fun QuickAddField(today: Long, text: String, onText: (String) -> Unit) 
                 QuickChoice(
                     com.sonnik.pin.engine.RuText.relativeDay(draft.day, today),
                     listOf(
-                        "сегодня" to { dayOverride = today },
-                        "завтра" to { dayOverride = today + 1 },
-                        "послезавтра" to { dayOverride = today + 2 },
-                        "через неделю" to { dayOverride = today + 7 },
-                        "← на день раньше" to { dayOverride = draft.day - 1 },
-                        "на день позже →" to { dayOverride = draft.day + 1 },
+                        tr("сегодня") to { dayOverride = today },
+                        tr("завтра") to { dayOverride = today + 1 },
+                        tr("послезавтра") to { dayOverride = today + 2 },
+                        tr("через неделю") to { dayOverride = today + 7 },
+                        tr("← на день раньше") to { dayOverride = draft.day - 1 },
+                        tr("на день позже →") to { dayOverride = draft.day + 1 },
                     ),
                 )
                 val time = draft.timeMinutes
                 QuickChoice(
-                    time?.let { com.sonnik.pin.engine.RuText.time(it) } ?: "+ время",
+                    time?.let { com.sonnik.pin.engine.RuText.time(it) } ?: tr("+ время"),
                     listOf(
                         "9:00" to { timeOverride = 9 * 60; timeSet = true },
                         "12:00" to { timeOverride = 12 * 60; timeSet = true },
                         "18:00" to { timeOverride = 18 * 60; timeSet = true },
-                        "−1 ч" to { timeOverride = ((time ?: 9 * 60) - 60).coerceAtLeast(0); timeSet = true },
-                        "+30 мин" to { timeOverride = ((time ?: 9 * 60) + 30).coerceAtMost(23 * 60 + 59); timeSet = true },
-                        "без времени" to { timeOverride = null; timeSet = true },
+                        tr("−1 ч") to { timeOverride = ((time ?: 9 * 60) - 60).coerceAtLeast(0); timeSet = true },
+                        tr("+30 мин") to { timeOverride = ((time ?: 9 * 60) + 30).coerceAtMost(23 * 60 + 59); timeSet = true },
+                        tr("без времени") to { timeOverride = null; timeSet = true },
                     ),
                 )
                 if (draft.priority == com.sonnik.pin.engine.Priority.HIGH) {
-                    QuickChip("важная", active = true, onClick = { priorityOverride = parsed.priority })
+                    QuickChip(tr("важная"), active = true, onClick = { priorityOverride = parsed.priority })
                 } else {
-                    QuickChip("+ важно", onClick = { priorityOverride = com.sonnik.pin.engine.Priority.HIGH })
+                    QuickChip(tr("+ важно"), onClick = { priorityOverride = com.sonnik.pin.engine.Priority.HIGH })
                 }
                 draft.tags.forEach { QuickChip("#$it") }
                 draft.list?.let { QuickChip("@$it") }

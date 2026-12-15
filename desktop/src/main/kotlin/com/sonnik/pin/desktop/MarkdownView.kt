@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.engine.Markdown
+import com.sonnik.pin.engine.tr
 import java.awt.Desktop
 import java.io.File
 import java.net.URI
@@ -68,7 +69,7 @@ internal fun MarkdownText(
     val open: (String) -> Unit = { url ->
         scope.launch {
             val problem = withContext(Dispatchers.IO) { openLink(url) }
-            if (problem != null) Notifier.show("Ссылка не открылась", problem)
+            if (problem != null) Notifier.show(tr("Ссылка не открылась"), problem)
         }
     }
     /** Метка человека в строке чекбокса [line]; null — показать текст как набран. */
@@ -196,30 +197,32 @@ internal fun openLink(url: String): String? {
         LinkKind.MAIL -> { d -> d.mail(URI(text)) }
         LinkKind.CALL -> { d -> d.browse(URI(text)) }
         LinkKind.LOCAL -> {
-            val file = localLinkFile(text) ?: return "Ссылка на файл написана непонятно: $text"
-            if (!file.isFile) return "Файла нет на этом компьютере: ${file.path}"
-            { d -> d.open(file) }
+            val file = localLinkFile(text) ?: return tr("Ссылка на файл написана непонятно: {0}", text)
+            if (!file.isFile) return tr("Файла нет на этом компьютере: {0}", file.path)
+            // Именованное значение: блок-лямбда сразу после `return tr(…)` разбирается как её замыкающий аргумент.
+            val openFile: (Desktop) -> Unit = { d -> d.open(file) }
+            openFile
         }
         LinkKind.OTHER ->
             return if (text.startsWith("file:", ignoreCase = true)) {
-                "Сетевые ссылки «file://» Pin не открывает — откройте папку в проводнике."
+                tr("Сетевые ссылки «file://» Pin не открывает — откройте папку в проводнике.")
             } else {
-                "Такую ссылку Pin не открывает: подходят сайты, почта, телефон и файлы на этом компьютере."
+                tr("Такую ссылку Pin не открывает: подходят сайты, почта, телефон и файлы на этом компьютере.")
             }
     }
     val desktop = try {
         Desktop.getDesktop()
     } catch (e: Exception) {
-        return "Windows не даёт открывать ссылки из программы."
+        return tr("Windows не даёт открывать ссылки из программы.")
     }
     return try {
         ask(desktop)
         null
     } catch (e: Exception) {
         when {
-            linkKind(text) == LinkKind.CALL -> "Набрать номер с компьютера не вышло — Windows не знает, какой программой звонить: ${text.removePrefix("tel:")}"
-            linkKind(text) == LinkKind.LOCAL -> "Windows не удалось открыть файл: ${localLinkFile(text)?.path ?: text}"
-            else -> "Не удалось открыть ссылку — Windows не нашла подходящей программы. Скопируйте адрес в браузер: $text"
+            linkKind(text) == LinkKind.CALL -> tr("Набрать номер с компьютера не вышло — Windows не знает, какой программой звонить: {0}", text.removePrefix("tel:"))
+            linkKind(text) == LinkKind.LOCAL -> tr("Windows не удалось открыть файл: {0}", localLinkFile(text)?.path ?: text)
+            else -> tr("Не удалось открыть ссылку — Windows не нашла подходящей программы. Скопируйте адрес в браузер: {0}", text)
         }
     }
 }

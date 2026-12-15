@@ -14,6 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +44,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 import com.sonnik.pin.engine.Feature
+import com.sonnik.pin.engine.tr
 import java.awt.GraphicsEnvironment
 import java.time.ZoneId
 import java.util.TimeZone
@@ -52,18 +54,33 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal enum class Tab(val title: String, val feature: Feature? = null) {
-    TODAY("Сегодня"),
-    CALENDAR("Календарь"),
-    PEOPLE("Люди", Feature.PEOPLE),
-    PLANS("Планы", Feature.PLANS),
-    MOMENTS("Даты", Feature.MOMENTS),
-    HABITS("Привычки", Feature.HABITS),
-    STATS("Итоги", Feature.STATS),
-    MATRIX("Матрица", Feature.MATRIX),
-    FOCUS("Фокус", Feature.FOCUS),
-    SEARCH("Поиск"),
-    SETTINGS("Настройки"),
+internal enum class Tab(val feature: Feature? = null) {
+    TODAY,
+    CALENDAR,
+    PEOPLE(Feature.PEOPLE),
+    PLANS(Feature.PLANS),
+    MOMENTS(Feature.MOMENTS),
+    HABITS(Feature.HABITS),
+    STATS(Feature.STATS),
+    MATRIX(Feature.MATRIX),
+    FOCUS(Feature.FOCUS),
+    SEARCH,
+    SETTINGS;
+
+    /** Название вкладки — геттер, а не параметр конструктора: язык меняется при работающей программе. */
+    val title: String get() = when (this) {
+        TODAY -> tr("Сегодня")
+        CALENDAR -> tr("Календарь")
+        PEOPLE -> tr("Люди")
+        PLANS -> tr("Планы")
+        MOMENTS -> tr("Даты")
+        HABITS -> tr("Привычки")
+        STATS -> tr("Итоги")
+        MATRIX -> tr("Матрица")
+        FOCUS -> tr("Фокус")
+        SEARCH -> tr("Поиск")
+        SETTINGS -> tr("Настройки")
+    }
 }
 
 /** Сколько вторая копия ждёт квитанции первой, прежде чем работать самой. */
@@ -171,8 +188,12 @@ private fun runApp(args: Array<String>, instance: SingleInstance, bootAt: Long) 
             tooltip = "Pin",
             onAction = { openWindow() },
             menu = {
-                Item("Открыть Pin", onClick = { openWindow() })
-                Item("Выход", onClick = { quit() })
+                // Меню значка живёт в своей композиции, вне «темы» главного окна: ключ — язык, иначе после его смены в настройках
+                // пункты оставались бы на прежнем, пока значок не пересоздадут.
+                key(Appearance.language) {
+                    Item(tr("Открыть Pin"), onClick = { openWindow() })
+                    Item(tr("Выход"), onClick = { quit() })
+                }
             },
         )
         // Java в Windows сообщает о «действии» значка только по двойному щелчку; одиночный щелчок виден лишь слушателю мыши,
@@ -193,7 +214,7 @@ private fun runApp(args: Array<String>, instance: SingleInstance, bootAt: Long) 
         // Без своего обработчика ошибка в окне уходит в никуда (в установленной программе нет консоли). Здесь ошибка
         // хотя бы видна — и окно продолжает работать.
         LocalWindowExceptionHandlerFactory provides WindowExceptionHandlerFactory { _ ->
-            WindowExceptionHandler { e -> showFailure("окно программы", e) }
+            WindowExceptionHandler { e -> showFailure(tr("окно программы"), e) }
         },
     ) {
         Window(
@@ -203,7 +224,7 @@ private fun runApp(args: Array<String>, instance: SingleInstance, bootAt: Long) 
                     visible = false
                     if (!TrayMode.hinted) {
                         TrayMode.hinted = true
-                        Notifier.show("Pin работает в трее", "Напоминания будут приходить. Выйти — правой кнопкой по значку Pin.")
+                        Notifier.show(tr("Pin работает в трее"), tr("Напоминания будут приходить. Выйти — правой кнопкой по значку Pin."))
                     }
                 } else {
                     quit()
@@ -354,7 +375,7 @@ internal suspend fun looping(pauseMs: Long = 5_000, body: suspend () -> Unit): N
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            showFailure("фоновая работа", e)
+            showFailure(tr("фоновая работа"), e)
         }
         delay(pauseMs)
     }
@@ -363,7 +384,7 @@ internal suspend fun looping(pauseMs: Long = 5_000, body: suspend () -> Unit): N
 /** Ошибка, которую больше некому показать: уведомлением Windows и в консоль (окно разработки). */
 internal fun showFailure(where: String, e: Throwable) {
     e.printStackTrace()
-    runCatching { Notifier.show("Pin — что-то пошло не так", "Сбой в $where: ${e.reason()}. Если программа ведёт себя странно, перезапустите её.") }
+    runCatching { Notifier.show(tr("Pin — что-то пошло не так"), tr("Сбой в {0}: {1}. Если программа ведёт себя странно, перезапустите её.", where, e.reason())) }
 }
 
 /** Часовой пояс сейчас. JDK запоминает системный пояс на весь запуск, а программа живёт в трее днями: кэш сбрасываем. */
@@ -497,7 +518,7 @@ private fun App(
                 Notifier.show(report.title, report.text)
                 if (!report.ok && UpdateCheck.enabled) withContext(Dispatchers.IO) { UpdateCheck.check(force = true) }
             }
-        }.onFailure { showFailure("обновлении", it) }
+        }.onFailure { showFailure(tr("обновлении"), it) }
     }
     // Новая версия на GitHub: сама спрашивает не чаще раза в 6 часов; в остальное время раз в минуту смотрит,
     // не принёс ли соседний компьютер установщик в общую папку (и о каждом таком файле спрашивает один раз).
@@ -507,8 +528,8 @@ private fun App(
         looping(pauseMs = 60_000) {
             withContext(Dispatchers.IO) { UpdateCheck.check(lanFolder = UpdatePrefs.folder(store.path)) }?.let {
                 Notifier.show(
-                    "Вышла Pin ${it.version.removePrefix("v")}",
-                    if (Updater.canInstall) "Обновление приготовится само — кнопка вверху окна." else "Скачать можно в программе: плашка вверху окна.",
+                    tr("Вышла Pin {0}", it.version.removePrefix("v")),
+                    if (Updater.canInstall) tr("Обновление приготовится само — кнопка вверху окна.") else tr("Скачать можно в программе: плашка вверху окна."),
                 )
             }
             delay(60_000)
@@ -517,7 +538,7 @@ private fun App(
     // Конец фазы фокуса — уведомление Windows, даже если окно свёрнуто.
     LaunchedEffect(Unit) {
         looping(pauseMs = 1_000) {
-            focusTimer.tick()?.let { Notifier.show("Pin — фокус", it) }
+            focusTimer.tick()?.let { Notifier.show(tr("Pin — фокус"), it) }
             delay(1_000)
         }
     }
@@ -545,7 +566,7 @@ internal fun ProblemBanner(text: String, onRetry: () -> Unit, onDismiss: () -> U
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
-            TextButton(onClick = onRetry) { Text("Повторить") }
+            TextButton(onClick = onRetry) { Text(tr("Повторить")) }
             IconButton(onClick = onDismiss) { Text("✕", color = MaterialTheme.colorScheme.onErrorContainer) }
         }
     }

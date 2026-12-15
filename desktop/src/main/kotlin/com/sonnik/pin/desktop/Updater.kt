@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.sonnik.pin.engine.Updates
+import com.sonnik.pin.engine.tr
 import java.awt.Desktop
 import java.io.File
 import java.io.FileOutputStream
@@ -367,7 +368,7 @@ object Updater {
     private var job: Job? = null
     /** Когда не удалось достать установщик — чтобы самому не пробовать каждую секунду. */
     private var failedAt = 0L
-    /** Загрузку остановили руками — сами не возобновляем, пока не нажмут «Ещё раз». Читают и качалка, и сверка суммы: обе видят просьбу остановиться. */
+    /** Загрузку остановили руками — сами не возобновляем, пока не нажмут «Повторить». Читают и качалка, и сверка суммы: обе видят просьбу остановиться. */
     @Volatile private var stopped = false
     /** Версия, с которой не вышло. */
     private var failedVersion: String? = null
@@ -401,7 +402,7 @@ object Updater {
                     }
                     if (!isActive) return@launch
                     if (got == null) {
-                        failure = "Не удалось скачать установщик Pin ${wanted.version.removePrefix("v")}"
+                        failure = tr("Не удалось скачать установщик Pin {0}", wanted.version.removePrefix("v"))
                         failedAt = System.currentTimeMillis()
                         failedVersion = wanted.version
                         log("download failed: ${wanted.version}")
@@ -422,7 +423,7 @@ object Updater {
         }
     }
 
-    /** «Ещё раз»: забыть неудачу и достать установщик заново. */
+    /** «Повторить»: забыть неудачу и достать установщик заново. */
     fun retry(dataPath: String?) {
         failure = null
         stopped = false
@@ -543,7 +544,7 @@ object Updater {
         if (!intact) {
             log("installer spoiled since download: ${installer.file.name}")
             this.installer = null
-            failure = "Установщик Pin ${installer.version.removePrefix("v")} испортился после загрузки — скачаю заново"
+            failure = tr("Установщик Pin {0} испортился после загрузки — скачаю заново", installer.version.removePrefix("v"))
             failedVersion = null
             installing = false
             return false
@@ -709,37 +710,36 @@ object Updater {
     /** Уведомление о том, чем кончилась установка версии [version] с кодом [code] (null — до установщика не дошло); [current] — версия, что работает сейчас. */
     internal fun report(version: String, current: String, code: Int?, dir: String): UpdateReport = when {
         code == null -> UpdateReport(
-            "Обновление не завершилось",
-            "Pin закрылась, не успев поставить версию $version. Установщик скачан — обновите кнопкой «Обновить» вверху окна.",
+            tr("Обновление не завершилось"),
+            tr("Pin закрылась, не успев поставить версию {0}. Установщик скачан — обновите кнопкой «Обновить» вверху окна.", version),
             false,
         )
         code == -3 -> UpdateReport(
-            "Обновление отложено",
-            "Pin не закрылась за полминуты, и установка отменена. Попробуйте ещё раз кнопкой «Обновить».",
+            tr("Обновление отложено"),
+            tr("Pin не закрылась за полминуты, и установка отменена. Попробуйте ещё раз кнопкой «Обновить»."),
             false,
         )
         code == SPOILED -> UpdateReport(
-            "Установщик не прошёл проверку",
-            "Файл установщика версии $version изменился после загрузки, и Pin его не ставила. Установщик скачается заново — " +
-                "обновите кнопкой «Обновить» вверху окна или скачайте со страницы выпуска.",
+            tr("Установщик не прошёл проверку"),
+            tr("Файл установщика версии {0} изменился после загрузки, и Pin его не ставила. Установщик скачается заново — обновите кнопкой «Обновить» вверху окна или скачайте со страницы выпуска.", version),
             false,
         )
         code !in OK_CODES -> UpdateReport(
-            "Не удалось поставить обновление",
-            "Установщик версии $version вернул код $code. Закройте Pin и запустите его вручную из папки $dir — или скачайте со страницы выпуска.",
+            tr("Не удалось поставить обновление"),
+            tr("Установщик версии {0} вернул код {1}. Закройте Pin и запустите его вручную из папки {2} — или скачайте со страницы выпуска.", version, code, dir),
             false,
         )
         Updates.parts(version) != Updates.parts(current) -> UpdateReport(
-            "Обновление не состоялось",
-            "Установщик версии $version отработал без ошибки, но стоит по-прежнему версия $current. Обновите кнопкой «Обновить» или скачайте со страницы выпуска.",
+            tr("Обновление не состоялось"),
+            tr("Установщик версии {0} отработал без ошибки, но стоит по-прежнему версия {1}. Обновите кнопкой «Обновить» или скачайте со страницы выпуска.", version, current),
             false,
         )
         code != 0 -> UpdateReport(
-            "Pin обновлена",
-            "Теперь версия $version. Windows просит перезагрузить компьютер, чтобы довершить установку.",
+            tr("Pin обновлена"),
+            tr("Теперь версия {0}. Windows просит перезагрузить компьютер, чтобы довершить установку.", version),
             true,
         )
-        else -> UpdateReport("Pin обновлена", "Теперь версия $version.", true)
+        else -> UpdateReport(tr("Pin обновлена"), tr("Теперь версия {0}.", version), true)
     }
 
     /** Короткий журнал обновлений в папке установщиков — по нему видно, что случилось, если обновление не дошло. */

@@ -139,7 +139,7 @@ internal fun PinMainWindow(
     /** Поставить готовое обновление: напоминания — с собой, программа закроется и откроется уже новой. */
     fun installUpdate(ready: UpdateFiles.Installer, inTray: Boolean) {
         scope.launch {
-            Notifier.show("Обновляю Pin", "Ставлю версию ${ready.version.removePrefix("v")} — программа на полминуты закроется и откроется снова.")
+            Notifier.show(tr("Обновляю Pin"), tr("Ставлю версию {0} — программа на полминуты закроется и откроется снова.", ready.version.removePrefix("v")))
             if (Updater.install(ready, inTray)) onQuit()
         }
     }
@@ -261,7 +261,7 @@ internal fun PinMainWindow(
                     // Кликнули в открытом окне — программа вернётся с окном; само ставит только из трея и туда же возвращает.
                     onInstall = { Updater.installer?.let { installUpdate(it, inTray = !visible()) } },
                     onRetry = { Updater.retry(store.path) },
-                    onStop = { Updater.stop("Загрузку остановили.") },
+                    onStop = { Updater.stop(tr("Загрузку остановили.")) },
                     onDownload = { openUrl(UpdateCheck.msiUrl ?: release.pageUrl) },
                     onSkip = {
                         UpdateCheck.skip()
@@ -346,11 +346,11 @@ private fun MainWindowRail(tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, uns
         }
         // Правки ещё не легли в файл (Google Диск держит его) — тихая отметка вместо плашки.
         if (offline) {
-            Text("● нет связи\nс файлом", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary, textAlign = TextAlign.Center)
+            Text(tr("● нет связи\nс файлом"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary, textAlign = TextAlign.Center)
             Spacer(Modifier.padding(top = 4.dp))
         }
         if (unsaved) {
-            Text("● не\nсохранено", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary, textAlign = TextAlign.Center)
+            Text(tr("● не\nсохранено"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary, textAlign = TextAlign.Center)
         }
         Spacer(Modifier.padding(bottom = 12.dp))
     }
@@ -465,7 +465,7 @@ private fun MainWindowPane(
             )
             store.path == null -> Welcome(onChoose = onChoose, onCreate = onCreate)
             // Копия на этом компьютере читается в фоне (на большом файле — секунды): говорят, что именно читается.
-            !panes -> Centered(store.problem ?: if (store.readingCopy) tr("Читаю копию на этом компьютере…") else "Читаю файл…")
+            !panes -> Centered(store.problem ?: if (store.readingCopy) tr("Читаю копию на этом компьютере…") else tr("Читаю файл…"))
         }
     }
 }
@@ -574,14 +574,14 @@ private fun MainWindowWindows(
     }
     // «Сохранить» по записи, которой в файле уже нет: правка не применена, окно остаётся открытым — текст можно скопировать.
     if (goneKey != null) {
-        EditDialog("Записи больше нет", 230, onClose = { onGone(null) }) {
+        EditDialog(tr("Записи больше нет"), 230, onClose = { onGone(null) }) {
             DialogBody(
                 buttons = {
-                    TextButton(onClick = { onGone(null) }) { Text("Оставить окно") }
-                    Button(onClick = { closeEditors(listOfNotNull(goneKey)); onGone(null) }) { Text("Закрыть окно") }
+                    TextButton(onClick = { onGone(null) }) { Text(tr("Оставить окно")) }
+                    Button(onClick = { closeEditors(listOfNotNull(goneKey)); onGone(null) }) { Text(tr("Закрыть окно")) }
                 },
             ) {
-                Hint("Этой записи нет в файле — её удалили на другом устройстве или она из прежнего файла. Изменения не сохранены. Скопируйте нужный текст, прежде чем закрыть окно.")
+                Hint(tr("Этой записи нет в файле — её удалили на другом устройстве или она из прежнего файла. Изменения не сохранены. Скопируйте нужный текст, прежде чем закрыть окно."))
             }
         }
     }
@@ -589,7 +589,7 @@ private fun MainWindowWindows(
 
 /** Диалог «выбрать Pin.zip»: открывается в папке нынешнего файла, если он есть; выбор — в [store]. */
 private fun chooseFile(window: ComposeWindow, store: PinStore) {
-    val dialog = FileDialog(window, "Выберите Pin.zip", FileDialog.LOAD).apply {
+    val dialog = FileDialog(window, tr("Выберите Pin.zip"), FileDialog.LOAD).apply {
         file = "*.zip"
         setFilenameFilter { _, name -> name.endsWith(".zip", ignoreCase = true) }
         store.path?.let(::File)?.parentFile?.let { directory = it.path }
@@ -599,7 +599,7 @@ private fun chooseFile(window: ComposeWindow, store: PinStore) {
     store.choose(File(dialog.directory, name).path)
 }
 
-/** Как Google Диск называет свою папку на корне диска — по-русски и по-английски. */
+/** Как Google Диск называет свою папку на корне диска — по-русски и по-английски: это имена настоящих папок, их не переводят. */
 private val DRIVE_FOLDERS = listOf("Мой диск", "My Drive")
 
 /**
@@ -616,7 +616,7 @@ internal fun newFileFolder(roots: Array<File>, home: File): File? =
 private fun createNewFile(window: ComposeWindow, store: PinStore) {
     // Лучше сразу в папку Google Диска: тогда этот же файл потом подключит телефон.
     val suggested = newFileFolder(File.listRoots(), File(System.getProperty("user.home")))
-    val dialog = FileDialog(window, "Где хранить задачи — новый Pin.zip", FileDialog.SAVE).apply {
+    val dialog = FileDialog(window, tr("Где хранить задачи — новый Pin.zip"), FileDialog.SAVE).apply {
         file = "Pin.zip"
         suggested?.let { directory = it.path }
         isVisible = true
@@ -627,7 +627,7 @@ private fun createNewFile(window: ComposeWindow, store: PinStore) {
     // Windows у файла с таким именем спрашивает «Заменить?», но программа ничего не заменяет: файл с данными открывается,
     // каким он есть. Чтобы ответ «Заменить» не остался недоразумением, говорим прямо, что произошло.
     if (target.isFile && target.length() > 0L) {
-        Notifier.show("Файл уже существует", "«$name» уже есть — открываю его, ничего не стираю. Для нового файла выберите другое имя.")
+        Notifier.show(tr("Файл уже существует"), tr("«{0}» уже есть — открываю его, ничего не стираю. Для нового файла выберите другое имя.", name))
     }
     store.create(target.path)
 }

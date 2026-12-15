@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.ReleaseInfo
 import com.sonnik.pin.engine.Updates
+import com.sonnik.pin.engine.tr
 
 /** Что показать в плашке «Вышла новая версия» и какие кнопки дать — снимок состояния обновления на этот момент. */
 internal data class UpdateBannerState(
@@ -64,19 +65,23 @@ internal fun updateBannerText(s: UpdateBannerState): String {
     val version = s.version
     val size = s.bytes?.let(Updates::size)
     return when {
-        !s.installed -> "Вышла Pin $version" + (size?.let { " · $it" } ?: "") + ". Скачайте установщик и запустите — он заменит эту версию, задачи останутся."
-        s.installing -> "Ставлю Pin $version: программа сейчас закроется и откроется уже новой."
-        s.installFailed -> "Не удалось запустить установку — Windows не дал выполнить сценарий. Закройте Pin и запустите установщик из папки ${s.folder}."
+        // Размер установщика (« · 28,6 МБ») и приставка к нему — без русских слов шаблона: их собирает ядро ([Updates.size]).
+        !s.installed -> tr("Вышла Pin {0}", version) + (size?.let { " · $it" } ?: "") +
+            tr(". Скачайте установщик и запустите — он заменит эту версию, задачи останутся.")
+        s.installing -> tr("Ставлю Pin {0}: программа сейчас закроется и откроется уже новой.", version)
+        s.installFailed -> tr("Не удалось запустить установку — Windows не дал выполнить сценарий. Закройте Pin и запустите установщик из папки {0}.", s.folder)
         s.ready != null ->
-            "Обновление до Pin $version готово" + (if (s.ready == UpdateSource.SHARED_FOLDER) " — установщик взял из общей папки" else "") + "." + when {
-                s.failedBefore -> " Само не поставилось — обновите кнопкой «Обновить»."
-                s.auto -> " Поставлю само, как только вы отойдёте: окно в трее и все правки записаны."
-                else -> " «Обновить» закроет программу и откроет её уже новой."
+            tr("Обновление до Pin {0} готово", version) +
+                (if (s.ready == UpdateSource.SHARED_FOLDER) tr(" — установщик взял из общей папки") else "") + "." + when {
+                s.failedBefore -> tr(" Само не поставилось — обновите кнопкой «Обновить».")
+                s.auto -> tr(" Поставлю само, как только вы отойдёте: окно в трее и все правки записаны.")
+                else -> tr(" «Обновить» закроет программу и откроет её уже новой.")
             }
-        s.failure != null -> "${s.failure}. " + (size?.let { "Проверьте интернет (нужно $it)" } ?: "Попробуйте ещё раз") + " или скачайте вручную."
+        s.failure != null -> "${s.failure}. " + (size?.let { tr("Проверьте интернет (нужно {0})", it) } ?: tr("Попробуйте ещё раз")) + tr(" или скачайте вручную.")
         s.received != null ->
-            "Скачиваю Pin $version — " + (s.bytes?.let { total -> "${Updates.size(s.received)} из ${Updates.size(total)}" } ?: Updates.size(s.received)) + "…"
-        else -> "Готовлю обновление до Pin $version…"
+            tr("Скачиваю Pin {0} — ", version) +
+                (s.bytes?.let { total -> tr("{0} из {1}", Updates.size(s.received), Updates.size(total)) } ?: Updates.size(s.received)) + "…"
+        else -> tr("Готовлю обновление до Pin {0}…", version)
     }
 }
 
@@ -107,15 +112,16 @@ internal fun UpdateBanner(
                 modifier = Modifier.weight(1f),
             )
             when {
-                !state.installed -> Button(onClick = onDownload) { Text("Скачать") }
+                !state.installed -> Button(onClick = onDownload) { Text(tr("Скачать")) }
                 state.installing -> {}
-                state.installFailed -> Button(onClick = { Updater.openFolder() }) { Text("Папка с установщиком") }
-                state.ready != null -> Button(onClick = onInstall) { Text("Обновить") }
-                state.failure != null -> Button(onClick = onRetry) { Text("Ещё раз") }
-                state.downloading -> TextButton(onClick = onStop) { Text("Остановить") }
+                state.installFailed -> Button(onClick = { Updater.openFolder() }) { Text(tr("Папка с установщиком")) }
+                state.ready != null -> Button(onClick = onInstall) { Text(tr("Обновить")) }
+                // «Повторить», а не «Ещё раз»: то же слово, что у кнопки перечитать файл, и не ключ окна пароля («Repeat»).
+                state.failure != null -> Button(onClick = onRetry) { Text(tr("Повторить")) }
+                state.downloading -> TextButton(onClick = onStop) { Text(tr("Остановить")) }
             }
-            TextButton(onClick = { openUrl(pageUrl) }) { Text("Что нового") }
-            TextButton(onClick = onSkip) { Text("Пропустить") }
+            TextButton(onClick = { openUrl(pageUrl) }) { Text(tr("Что нового")) }
+            TextButton(onClick = onSkip) { Text(tr("Пропустить")) }
         }
     }
 }

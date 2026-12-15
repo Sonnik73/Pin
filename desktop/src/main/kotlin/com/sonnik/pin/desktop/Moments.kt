@@ -34,6 +34,7 @@ import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Moments
 import com.sonnik.pin.engine.Search
 import com.sonnik.pin.engine.Tags
+import com.sonnik.pin.engine.tr
 import java.time.LocalDate
 
 /** Важные даты и периоды: по годам, новые сверху, поиск; под каждой — счётчик «прошло…». */
@@ -55,11 +56,11 @@ internal fun MomentsPane(data: PinData, today: Long, store: PinStore?, initialGr
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
-            PaneHeader("Важные даты", "События и периоды — когда это было и сколько прошло", "Дата") { creating = true }
+            PaneHeader(tr("Важные даты"), tr("События и периоды — когда это было и сколько прошло"), tr("Дата")) { creating = true }
             if (all.isNotEmpty()) {
                 OutlinedTextField(
                     query, { query = it },
-                    placeholder = { Text("Найти: отпуск, награда…") },
+                    placeholder = { Text(tr("Найти: отпуск, награда…")) },
                     textStyle = fieldTextStyle,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -67,7 +68,7 @@ internal fun MomentsPane(data: PinData, today: Long, store: PinStore?, initialGr
             }
             if (groups.isNotEmpty()) {
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.FilterChip(selected = group == null, onClick = { group = null }, label = { Text("Все") })
+                    androidx.compose.material3.FilterChip(selected = group == null, onClick = { group = null }, label = { Text(tr("Все")) })
                     groups.forEach { g ->
                         androidx.compose.material3.FilterChip(
                             selected = Moments.sameGroup(group, g),
@@ -88,12 +89,11 @@ internal fun MomentsPane(data: PinData, today: Long, store: PinStore?, initialGr
             if (all.isEmpty()) {
                 item {
                     Hint(
-                        "Отмечайте важное: «пришла награда», «начался отпуск на 17 дней», «переехали». " +
-                            "Потом легко найти, когда это было, а под каждой датой видно, сколько прошло времени.",
+                        tr("Отмечайте важное: «пришла награда», «начался отпуск на 17 дней», «переехали». Потом легко найти, когда это было, а под каждой датой видно, сколько прошло времени."),
                     )
                 }
             } else if (found.isEmpty()) {
-                item { Hint("Ничего не нашлось.") }
+                item { Hint(tr("Ничего не нашлось.")) }
             }
             found.groupBy { LocalDate.ofEpochDay(it.momentDay!!).year }.forEach { (year, list) ->
                 item(key = "y:$year") {
@@ -111,7 +111,7 @@ internal fun MomentsPane(data: PinData, today: Long, store: PinStore?, initialGr
     }
     if (store != null && (creating || editing != null)) {
         val id = editing
-        EditDialog(if (id == null) "Новая важная дата" else "Важная дата", 640, onClose = { creating = false; editing = null }) {
+        EditDialog(if (id == null) tr("Новая важная дата") else tr("Важная дата"), 640, onClose = { creating = false; editing = null }) {
             MomentContent(
                 data, id, today,
                 groups = groups,
@@ -150,11 +150,11 @@ internal fun momentUnchanged(
 internal fun momentProblem(title: String, day: Long?, isPeriod: Boolean, ongoing: Boolean, days: Int?, endText: String, today: Long): String? {
     val end = DateText.parse(endText, today)
     return when {
-        title.isBlank() -> "Напишите, что произошло"
-        day == null -> "Проверьте дату: например, 10.11.2026"
-        isPeriod && !ongoing && endText.isNotBlank() && end == null -> "Дата окончания — в виде ${DateText.format(today)}"
-        isPeriod && !ongoing && end != null && end < day -> "Дата окончания раньше начала периода"
-        isPeriod && !ongoing && days == null -> "Укажите, сколько дней длится период или по какое число"
+        title.isBlank() -> tr("Напишите, что произошло")
+        day == null -> tr("Проверьте дату: например, 10.11.2026")
+        isPeriod && !ongoing && endText.isNotBlank() && end == null -> tr("Дата окончания — в виде {0}", DateText.format(today))
+        isPeriod && !ongoing && end != null && end < day -> tr("Дата окончания раньше начала периода")
+        isPeriod && !ongoing && days == null -> tr("Укажите, сколько дней длится период или по какое число")
         else -> null
     }
 }
@@ -199,9 +199,9 @@ internal fun MomentContent(
 
     DialogBody(
         buttons = {
-            if (m != null) TwoStepButton(askDelete, "Удалить", "Удалить важную дату?")
+            if (m != null) TwoStepButton(askDelete, tr("Удалить"), tr("Удалить важную дату?"))
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text("Отмена") }
+            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
             // Ошибка проверки показывается по нажатию — строкой над кнопками, всегда на виду (раньше она была в конце полей,
             // за нижней кромкой окна, и «Сохранить» с пустым названием будто ничего не делал).
             Button(
@@ -211,13 +211,13 @@ internal fun MomentContent(
                     if (problem != null) error = problem
                     else if (day != null) onSave(title, body, day, end, parsedTags, group, running, remind)
                 },
-            ) { Text("Сохранить") }
+            ) { Text(tr("Сохранить")) }
         },
         error = error,
     ) {
         OutlinedTextField(
             title, { title = it; error = null },
-            label = { Text("Что произошло") }, textStyle = fieldTextStyle, singleLine = true,
+            label = { Text(tr("Что произошло")) }, textStyle = fieldTextStyle, singleLine = true,
             isError = error != null && title.isBlank(),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -232,12 +232,12 @@ internal fun MomentContent(
                     val n = daysText.toIntOrNull()?.takeIf { it in 1..Moments.MAX_PERIOD_DAYS }
                     if (s != null && n != null) endText = DateText.format(Moments.endOf(s, n))
                 },
-                label = { Text(if (isPeriod) "С какого дня" else "Дата") },
+                label = { Text(if (isPeriod) tr("С какого дня") else tr("Дата")) },
                 textStyle = fieldTextStyle,
                 singleLine = true, isError = day == null,
                 modifier = Modifier.width(180.dp),
             )
-            Text("Период", modifier = Modifier.padding(start = 8.dp))
+            Text(tr("Период"), modifier = Modifier.padding(start = 8.dp))
             Switch(checked = isPeriod, onCheckedChange = { isPeriod = it; error = null })
         }
         if (isPeriod) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -253,7 +253,7 @@ internal fun MomentContent(
                     }
                 },
             )
-            Text("по настоящее время")
+            Text(tr("по настоящее время"))
             if (!ongoing) {
                 OutlinedTextField(
                     daysText,
@@ -263,7 +263,7 @@ internal fun MomentContent(
                         val n = daysText.toIntOrNull()?.takeIf { it in 1..Moments.MAX_PERIOD_DAYS }
                         if (day != null && n != null) endText = DateText.format(Moments.endOf(day, n))
                     },
-                    label = { Text("Дней") }, textStyle = fieldTextStyle, singleLine = true, isError = daysText.isNotEmpty() && days == null,
+                    label = { Text(tr("Дней")) }, textStyle = fieldTextStyle, singleLine = true, isError = daysText.isNotEmpty() && days == null,
                     modifier = Modifier.width(90.dp),
                 )
                 OutlinedTextField(
@@ -274,13 +274,13 @@ internal fun MomentContent(
                         val e = DateText.parse(t, today)
                         if (day != null && e != null && e >= day) daysText = Moments.length(day, Moments.range(day, e).second).toString()
                     },
-                    label = { Text("По") }, textStyle = fieldTextStyle, singleLine = true,
+                    label = { Text(tr("По")) }, textStyle = fieldTextStyle, singleLine = true,
                     isError = endText.isNotBlank() && DateText.parse(endText, today).let { it == null || (day != null && it < day) },
                     modifier = Modifier.width(150.dp),
                 )
             }
         }
-        if (running) Hint("Когда закончится — снимите галочку и укажите дату окончания.")
+        if (running) Hint(tr("Когда закончится — снимите галочку и укажите дату окончания."))
         if (day != null) {
             val c = Moments.counter(day, end, today, running)
             Text(
@@ -295,9 +295,9 @@ internal fun MomentContent(
                     checked = remind != null,
                     onCheckedChange = { on -> remind = if (on) Moments.Remind(Moments.Every.YEAR, LocalDate.ofEpochDay(day).dayOfWeek.value) else null },
                 )
-                Text("Напоминать каждый…")
+                Text(tr("Напоминать каждый…"))
                 remind?.let { r ->
-                    listOf(Moments.Every.WEEK to "неделю", Moments.Every.MONTH to "месяц", Moments.Every.YEAR to "год").forEach { (every, label) ->
+                    listOf(Moments.Every.WEEK to tr("неделю"), Moments.Every.MONTH to tr("месяц"), Moments.Every.YEAR to tr("год")).forEach { (every, label) ->
                         androidx.compose.material3.FilterChip(selected = r.every == every, onClick = { remind = r.copy(every = every) }, label = { Text(label) })
                     }
                 }
@@ -311,21 +311,21 @@ internal fun MomentContent(
                     }
                 }
                 Text(
-                    Moments.describeRemind(r, day) + ", утром — вместе со сводкой",
+                    tr("{0}, утром — вместе со сводкой", Moments.describeRemind(r, day)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 48.dp),
                 )
             }
         }
-        OutlinedTextField(group, { group = it }, label = { Text("Группа — например, «Отпуска»") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(group, { group = it }, label = { Text(tr("Группа — например, «Отпуска»")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         val others = groups.filterNot { Moments.sameGroup(it, group) }
         if (others.isNotEmpty()) {
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 others.forEach { g -> androidx.compose.material3.AssistChip(onClick = { group = g }, label = { Text(g) }) }
             }
         }
-        OutlinedTextField(tags, { tags = it }, label = { Text("Теги через запятую") }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(body, { body = it }, label = { Text("Заметка (markdown)") }, minLines = 4, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(tags, { tags = it }, label = { Text(tr("Теги через запятую")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(body, { body = it }, label = { Text(tr("Заметка (markdown)")) }, minLines = 4, modifier = Modifier.fillMaxWidth())
     }
 }

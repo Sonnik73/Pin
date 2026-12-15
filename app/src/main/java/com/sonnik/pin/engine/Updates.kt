@@ -45,10 +45,10 @@ object Updates {
         return false
     }
 
-    /** «4,2 МБ», «850 КБ». */
+    /** «4,2 МБ», «850 КБ»; по-английски — «4.2 MB», «850 KB». Разделитель дроби — локаль интерфейса ([Strings.locale]). */
     fun size(bytes: Long): String = when {
-        bytes >= 1024 * 1024 -> "%.1f МБ".format(java.util.Locale.ROOT, bytes / 1024.0 / 1024.0).replace('.', ',')
-        else -> "${(bytes + 1023) / 1024} КБ"
+        bytes >= 1024 * 1024 -> "%.1f".format(Strings.locale(), bytes / 1024.0 / 1024.0) + " " + tr("МБ")
+        else -> "${(bytes + 1023) / 1024} ${tr("КБ")}"
     }
 
     fun isDue(lastCheck: Long, now: Long): Boolean = now - lastCheck >= INTERVAL_MS || now < lastCheck

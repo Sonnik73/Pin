@@ -38,11 +38,8 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
-import java.util.Locale
+import com.sonnik.pin.engine.tr
 import kotlin.math.abs
-
-private val RU = Locale.forLanguageTag("ru")
-
 
 /** Заголовок раздела с кнопкой «добавить». */
 @Composable
@@ -227,12 +224,12 @@ internal fun rememberAsk(key: Any?, action: () -> Unit): Ask {
  * пишут длиннее кнопки: на месте её правого края не должно оказаться «Да…» — второй щелчок двойного удалял бы без вопроса.
  */
 @Composable
-internal fun RowScope.TwoStepButton(ask: Ask, label: String, question: String, yes: String = "Да, удалить") {
+internal fun RowScope.TwoStepButton(ask: Ask, label: String, question: String, yes: String = tr("Да, удалить")) {
     val error = MaterialTheme.colorScheme.error
     if (ask.open) {
         Text(question, modifier = Modifier.align(Alignment.CenterVertically))
         TextButton(onClick = ask::yes) { Text(yes, color = error) }
-        TextButton(onClick = ask::no) { Text("Нет") }
+        TextButton(onClick = ask::no) { Text(tr("Нет")) }
     } else {
         TextButton(onClick = ask::ask) { Text(label, color = error) }
     }

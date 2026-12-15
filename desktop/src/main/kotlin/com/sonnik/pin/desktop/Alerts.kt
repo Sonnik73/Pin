@@ -28,6 +28,7 @@ import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
+import com.sonnik.pin.engine.tr
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.channels.FileChannel
@@ -154,7 +155,7 @@ fun ApplicationScope.AlertsWindow(icon: Painter?) {
     Window(
         onCloseRequest = { Alerts.items.clear() },
         state = state,
-        title = "Pin — напоминание",
+        title = tr("Pin — напоминание"),
         icon = icon,
         undecorated = true,
         transparent = true,
@@ -167,8 +168,8 @@ fun ApplicationScope.AlertsWindow(icon: Painter?) {
                 if (more > 0) {
                     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 4.dp) {
                         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Ещё $more", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { Alerts.items.clear() }) { Text("Закрыть все") }
+                            Text(tr("Ещё {0}", more), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { Alerts.items.clear() }) { Text(tr("Закрыть все")) }
                         }
                     }
                 }
@@ -188,14 +189,14 @@ private fun AlertCard(a: Alert) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 when (a.kind) {
                     Alert.Kind.TASK -> {
-                        Button(onClick = { Alerts.done(a) }) { Text("Готово") }
-                        OutlinedButton(onClick = { Alerts.snooze(a, System.currentTimeMillis()) }) { Text("Через ${Alerts.SNOOZE_MINUTES} мин") }
+                        Button(onClick = { Alerts.done(a) }) { Text(tr("Готово")) }
+                        OutlinedButton(onClick = { Alerts.snooze(a, System.currentTimeMillis()) }) { Text(tr("Через {0} мин", Alerts.SNOOZE_MINUTES)) }
                     }
-                    Alert.Kind.HABIT -> Button(onClick = { Alerts.done(a) }) { Text("Отметить") }
-                    Alert.Kind.INFO -> OutlinedButton(onClick = { Alerts.onOpen?.invoke(); Alerts.dismiss(a) }) { Text("Открыть Pin") }
+                    Alert.Kind.HABIT -> Button(onClick = { Alerts.done(a) }) { Text(tr("Отметить")) }
+                    Alert.Kind.INFO -> OutlinedButton(onClick = { Alerts.onOpen?.invoke(); Alerts.dismiss(a) }) { Text(tr("Открыть Pin")) }
                 }
                 Spacer(Modifier.weight(1f).width(0.dp))
-                TextButton(onClick = { Alerts.dismiss(a) }) { Text("Закрыть") }
+                TextButton(onClick = { Alerts.dismiss(a) }) { Text(tr("Закрыть")) }
             }
         }
     }

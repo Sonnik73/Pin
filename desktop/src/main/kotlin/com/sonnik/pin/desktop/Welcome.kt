@@ -21,36 +21,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.sonnik.pin.engine.tr
 
 @Composable
 internal fun Welcome(onChoose: () -> Unit, onCreate: () -> Unit) {
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 600.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Pin на компьютере", style = MaterialTheme.typography.headlineMedium)
+            Text(tr("Pin на компьютере"), style = MaterialTheme.typography.headlineMedium)
             Text(
-                "Задачи хранятся в одном файле Pin.zip. Его можно завести прямо здесь или взять тот, что уже ведёт телефон.",
+                tr("Задачи хранятся в одном файле Pin.zip. Его можно завести прямо здесь или взять тот, что уже ведёт телефон."),
                 style = MaterialTheme.typography.bodyLarge,
             )
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Начать с чистого листа", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("Начать с чистого листа"), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Программа создаст пустой Pin.zip — телефон не нужен. Если положить файл в папку Google Диска " +
-                            "(«Google Диск для компьютера», обычно диск G:), позже его можно подключить на телефоне: " +
-                            "Настройки → «Google Диск — файлом» → «Подключить существующий файл» — задачи сольются.",
+                        tr("Программа создаст пустой Pin.zip — телефон не нужен. Если положить файл в папку Google Диска («Google Диск для компьютера», обычно диск G:), позже его можно подключить на телефоне: Настройки → «Google Диск — файлом» → «Подключить существующий файл» — задачи сольются."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Button(onClick = onCreate) { Text("Создать новый Pin.zip…") }
+                    Button(onClick = onCreate) { Text(tr("Создать новый Pin.zip…")) }
                 }
             }
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Уже есть задачи на телефоне", style = MaterialTheme.typography.titleMedium)
-                    Step("1", "На телефоне: Pin → Настройки → «Google Диск — файлом» → «Создать файл на Диске».")
-                    Step("2", "На компьютере установите «Google Диск для компьютера» — диск появится в проводнике.")
-                    Step("3", "Выберите этот Pin.zip в папке Диска. Программа запомнит файл.")
-                    OutlinedButton(onClick = onChoose) { Text("Открыть Pin.zip…") }
+                    Text(tr("Уже есть задачи на телефоне"), style = MaterialTheme.typography.titleMedium)
+                    Step("1", tr("На телефоне: Pin → Настройки → «Google Диск — файлом» → «Создать файл на Диске»."))
+                    Step("2", tr("На компьютере установите «Google Диск для компьютера» — диск появится в проводнике."))
+                    Step("3", tr("Выберите этот Pin.zip в папке Диска. Программа запомнит файл."))
+                    OutlinedButton(onClick = onChoose) { Text(tr("Открыть Pin.zip…")) }
                 }
             }
         }
