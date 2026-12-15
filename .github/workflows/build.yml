@@ -75,20 +75,32 @@ jobs:
       # английского интерфейса в общий прогон не входят:
       # в одном JVM они мешают другим тестам Robolectric с настоящим приложением. Идут по требованию, и при PIN_UI=1 каждый класс
       # выполняется в своём процессе (forkEvery = 1 в app/build.gradle.kts) — поэтому все одним запуском.
+      # Шаг повторяется один раз, если не прошёл. Экранные тесты изредка (примерно каждый двенадцатый прогон) падают от гонки
+      # тестовой среды, а не приложения: экранное состояние (PinViewModel.ui) собирается на Dispatchers.Default, и тестовый
+      # Recomposer Compose применяет изменения на том же рабочем потоке — Robolectric не даёт чужому потоку трогать
+      # представления (CalledFromWrongThreadException). На телефоне Recomposer всегда на главном потоке. Настоящий провал
+      # повторяется и во второй раз — шаг красный.
       - name: Screen tests on demand
         env:
           PIN_UI: "1"
         run: |
           set -o pipefail
-          ./gradlew --no-daemon testReleaseUnitTest \
-            --tests 'com.sonnik.pin.ui.PersonTasksTest' \
-            --tests 'com.sonnik.pin.ui.EntryListTest' \
-            --tests 'com.sonnik.pin.ui.SearchRowsTest' \
-            --tests 'com.sonnik.pin.ui.QuadrantDayTest' \
-            --tests 'com.sonnik.pin.ui.LaunchIntentTest' \
-            --tests 'com.sonnik.pin.ui.TabStateTest' \
-            --tests 'com.sonnik.pin.ui.UndoBarsTest' \
-            --tests 'com.sonnik.pin.ui.EnglishUiTest' 2>&1 | tee ui-output.txt
+          for attempt in 1 2; do
+            ./gradlew --no-daemon testReleaseUnitTest \
+              --tests 'com.sonnik.pin.ui.PersonTasksTest' \
+              --tests 'com.sonnik.pin.ui.EntryListTest' \
+              --tests 'com.sonnik.pin.ui.SearchRowsTest' \
+              --tests 'com.sonnik.pin.ui.QuadrantDayTest' \
+              --tests 'com.sonnik.pin.ui.LaunchIntentTest' \
+              --tests 'com.sonnik.pin.ui.TabStateTest' \
+              --tests 'com.sonnik.pin.ui.UndoBarsTest' \
+              --tests 'com.sonnik.pin.ui.EnglishUiTest' 2>&1 | tee ui-output.txt && exit 0
+            if [ "$attempt" = "1" ]; then
+              echo "::notice title=Экранные тесты не прошли с первого раза::Шаг повторяется один раз — изредка падает гонка тестовой среды (CalledFromWrongThreadException). Повторный провал — настоящий."
+              grep -E ' FAILED$' ui-output.txt | head -5 || true
+            fi
+          done
+          exit 1
 
       # Снимки экранов — только при ручном запуске сборки, и отдельным запуском: ScreenshotTest вместе с PeoplePickerTest
       # в одном JVM падают (та же причина). Выходные файлы шага проверки перезаписывает — позже они не нужны.
