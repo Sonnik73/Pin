@@ -1,5 +1,11 @@
 # Pin changelog
 
+## 1.18.3
+
+- Phone: the error report screen on Android 15 — the end of the report went under the navigation bar: the system
+  draws the window edge to edge, and the screen's layout did not allow for it. Now the report scrolls to its last
+  line above the bar.
+
 ## 1.18.2
 
 - Phone: when the app closes with an error, a report screen opens instead of "Pin keeps stopping" — the version,
