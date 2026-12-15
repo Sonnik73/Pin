@@ -1,5 +1,13 @@
 # Pin changelog
 
+## 1.18.1
+
+- Phone: the app opens again. In 1.17 and 1.18 it crashed at launch on every phone: Android rejected one of the regular
+  expressions behind text templates ("{0}", "{1}") — the tests ran it on Java's engine, which accepts it. If you are on
+  1.17 or 1.18, install this release by hand: download `Pin-1.18.1.apk` and open it; your data is intact.
+- Build: before publishing, the signed APK is launched on Android 8, 10, 11, 14 and 15 emulators (previous release →
+  update → launch); a new test checks every regular expression in the app against Android's rules.
+
 ## 1.18
 
 - Phone, "Today": the day's tasks are on the first screen. The "For today" section sits right under the quick-add line — before, it came after habits and overdue tasks, and the day's tasks were below the bottom edge of the first screen; habits, "Overdue", "Done" and "Upcoming" now follow it. The header with the progress ring is a quarter shorter. Reviewing overdue tasks is the "Review →" button in the "Overdue" heading: a separate banner above it repeated the same number. The examples under the empty quick-add field are shown until ten tasks have been added this way — then the field stands without them.
