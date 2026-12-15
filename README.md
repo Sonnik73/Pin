@@ -67,6 +67,7 @@ earn bonuses in Крепость.
 - A task or a checklist item can be given to a person — and a task to several people at once: the task shows who is
   responsible, and one line in the person's card opens everything on their plate as a list like Today.
 - Quick add in one line: `завтра в 18 позвонить маме`, `в пятницу отчёт #работа`, `через 2 недели`, `!` for important.
+  The same words work in English: `tomorrow at 5pm call mom`, `next monday report #work`, `in 2 weeks`.
 - Tags, coloured lists (projects), three priority levels, reminders, a morning digest and home-screen widgets.
 - A task that was attempted but not done is closed as such, not carried over — and can be returned to work.
 
@@ -79,6 +80,8 @@ earn bonuses in Крепость.
 
 **Android and Windows**
 - Pin for Windows has the same sections as the phone app, lives in the tray and reminds with Windows notifications.
+- The interface is Russian or English; the choice is in the settings (Appearance → Language), after a fresh install it
+  follows the system.
 - It updates itself: downloads the installer, checks it against the release and restarts when nobody is working in Pin.
   Computers in one local network share the installer through a shared folder — only one of them needs the Internet.
 - A task — or all of a person's open tasks — can be printed: black on white, with boxes to tick by hand and carry to a site.
@@ -90,6 +93,9 @@ earn bonuses in Крепость.
 - Sync as you prefer: a single `Pin.zip` through Google Drive, a shared folder in the local network, or Google Drive
   as a folder of `.md` files.
 - Export and import everything as a zip at any time.
+- A password for the shared file `Pin.zip` — one for all devices: a device with the password locks the file on every
+  save, the locked archive opens in 7-Zip and WinRAR. On the phone — a lock on opening: a fingerprint, a face or the
+  phone's PIN.
 
 ## Install
 
