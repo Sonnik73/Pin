@@ -59,7 +59,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -270,42 +269,42 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val habitDoneWindow = today.filterNotNull().flatMapLatest { repo.habitDoneSince(it - 800) }
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val ui: StateFlow<PinUi?> = combine(repo.allEntries, today.filterNotNull(), repo.settings, combine(repo.people, repo.lists) { p, l -> p to l }, habitDoneWindow) { all, day, settings, (people, lists), habitDone ->
-        val list = all.filter { it.dueDay != null && !it.disabled }
-        val byId = all.associateBy { it.id }
-        (getApplication<Application>() as PinApp).titles = byId.mapValues { it.value.title }
-        val snapshots = list.mapNotNull { it.toSnapshot() }
-        // Периодическая задача, выполненная сегодня, уже стоит на следующем повторе — показываем и её сегодняшнее выполнение.
-        val doneRecurring = list
-            .filter { it.schedule != null && it.completedDay == day }
-            .mapNotNull { e -> e.toSnapshot()?.copy(status = TaskStatus.DONE, currentDay = day, originalDay = day, rollovers = 0) }
-        PinUi(
-            today = day,
-            board = TodayBoard.build(snapshots + doneRecurring, day, doneDayOf = { byId[it.id]?.completedDay }),
-            entries = byId,
-            settings = settings,
-            people = people,
-            events = PinRepository.occasionNotices(all, people, day).let { (holidays, notices) ->
-                // Важные даты «каждый год/месяц/неделю» — рядом с днями рождения.
-                val moments = com.sonnik.pin.engine.Moments.upcoming(all.mapNotNull { it.toMoment() }, day)
-                    .map { (d, m) -> com.sonnik.pin.engine.Moments.upcomingText(d, m, day) }
-                holidays + moments + notices.map(Occasions::describe)
-            },
-            lists = lists,
-            habits = all.filter { it.entryType == EntryType.HABIT }.sortedBy { it.createdAt }.map { e ->
-                HabitInfo(e.id, e.rule, e.repeatAnchor ?: day, habitDone[e.id].orEmpty())
-            },
-        )
-        // Сборка (доска, поводы, привычки) тяжёлая на большой базе — не на главном потоке.
-    }.flowOn(Dispatchers.Default)
-        // Готовое состояние пишет на главный поток — его читает Compose. Одного flowOn для этого мало: сборка идёт на
-        // Default, а подписчик (viewModelScope) — Main.immediate, и библиотека передаёт значение ему прямо с рабочего
-        // потока. В экранных тестах тестовый Recomposer Compose применял такое изменение на том же рабочем потоке, и
-        // Robolectric падал с CalledFromWrongThreadException (EntryListTest, SearchRowsTest — изредка, на медленных
-        // машинах CI). На телефоне настоящий Recomposer всегда на главном потоке, приложению это не мешало.
-        .flowOn(Dispatchers.Main.immediate)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        // Сборка (доска, поводы, привычки) тяжёлая на большой базе — на Default, а не на главном потоке. Сам поток
+        // собирается в viewModelScope и записывает состояние на главном потоке — его читает Compose. Прежде стоял
+        // flowOn(Dispatchers.Default) перед stateIn: библиотека передавала готовое значение подписчику (Main.immediate)
+        // прямо с рабочего потока, и в экранных тестах тестовый Recomposer применял изменение там же — Robolectric падал
+        // с CalledFromWrongThreadException (изредка, на медленных машинах CI). Второй flowOn(Main.immediate) не помогал:
+        // последовательные flowOn сливаются в один с контекстом первого. На телефоне настоящий Recomposer всегда на
+        // главном потоке — приложению это не мешало.
+        withContext(Dispatchers.Default) {
+            val list = all.filter { it.dueDay != null && !it.disabled }
+            val byId = all.associateBy { it.id }
+            (getApplication<Application>() as PinApp).titles = byId.mapValues { it.value.title }
+            val snapshots = list.mapNotNull { it.toSnapshot() }
+            // Периодическая задача, выполненная сегодня, уже стоит на следующем повторе — показываем и её сегодняшнее выполнение.
+            val doneRecurring = list
+                .filter { it.schedule != null && it.completedDay == day }
+                .mapNotNull { e -> e.toSnapshot()?.copy(status = TaskStatus.DONE, currentDay = day, originalDay = day, rollovers = 0) }
+            PinUi(
+                today = day,
+                board = TodayBoard.build(snapshots + doneRecurring, day, doneDayOf = { byId[it.id]?.completedDay }),
+                entries = byId,
+                settings = settings,
+                people = people,
+                events = PinRepository.occasionNotices(all, people, day).let { (holidays, notices) ->
+                    // Важные даты «каждый год/месяц/неделю» — рядом с днями рождения.
+                    val moments = com.sonnik.pin.engine.Moments.upcoming(all.mapNotNull { it.toMoment() }, day)
+                        .map { (d, m) -> com.sonnik.pin.engine.Moments.upcomingText(d, m, day) }
+                    holidays + moments + notices.map(Occasions::describe)
+                },
+                lists = lists,
+                habits = all.filter { it.entryType == EntryType.HABIT }.sortedBy { it.createdAt }.map { e ->
+                    HabitInfo(e.id, e.rule, e.repeatAnchor ?: day, habitDone[e.id].orEmpty())
+                },
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val updates = (app as PinApp).updates
 
