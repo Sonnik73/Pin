@@ -46,16 +46,17 @@ tap_node() {  # $1 — regexp атрибута (например text="OK")
   p=$(center "$1") || { echo "узла $1 на экране нет"; return 1; }
   adb shell input tap $p
 }
-dismiss() {  # закрыть вопрос системы об уведомлениях и окно «Что нового», если они на экране (до трёх попыток каждое)
+grant() {  # Android 13+: разрешение на уведомления сразу — системный вопрос не закрывает экран (снимок экрана под ним не читается)
+  [ "$API" -ge 33 ] && adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
+  return 0
+}
+dismiss() {  # закрыть окно «Что нового», если оно на экране (до пяти попыток: снимок экрана бывает готов не сразу)
   local i
-  for i in 1 2 3; do
-    tap_node 'text="Allow"' || break
+  for i in 1 2 3 4 5; do
+    tap_node 'text="OK"' && break
     sleep 2
   done
-  for i in 1 2 3; do
-    tap_node 'text="OK"' || break
-    sleep 2
-  done
+  sleep 2
 }
 add_tasks() {  # несколько задач строкой быстрого добавления — чтобы в базе были записи, сделанные прежней версией
   local text p
@@ -89,6 +90,7 @@ else
   echo "### Ставим $TO"
   adb install "$TO_APK" | tail -1
 fi
+grant
 # С этого момента считаются падения: прежний выпуск мог падать сам (1.17 и 1.18 не открывались) — проверяется новый.
 adb logcat -c
 launch
@@ -112,6 +114,7 @@ if [ -n "$FROM_APK" ]; then
   echo "### Ставим $TO начисто (язык системы — английский)"
   adb uninstall "$PKG" >/dev/null 2>&1
   adb install "$TO_APK" | tail -1
+  grant
   launch
   sleep 2
   dismiss
