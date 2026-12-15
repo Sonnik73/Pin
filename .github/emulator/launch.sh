@@ -36,9 +36,12 @@ center() {  # $1 — regexp атрибутов узла (без учёта ре�
   local b
   b=$(grep -oi "<node[^>]*$1[^>]*" "$OUT/ui.xml" | head -1 | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -1)
   [ -n "$b" ] || return 1
-  local x1 y1 x2 y2
-  IFS='[],' read -r _ x1 y1 _ x2 y2 <<< "$(echo "$b" | sed 's/\]\[/],[/')"
-  echo $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
+  # Границы «[42,829][523,941]»: x1 42, y1 829, x2 523, y2 941.
+  local x1 x2 y1 y2
+  IFS=',' read -r x1 y1 y2 <<< "${b:1}"
+  x2=${y1#*][}
+  y1=${y1%%]*}
+  echo $(( (x1 + x2) / 2 )) $(( (y1 + ${y2%]}) / 2 ))
 }
 tap_node() {  # $1 — regexp атрибута (например text="OK")
   dump
