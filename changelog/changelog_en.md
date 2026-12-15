@@ -1,5 +1,14 @@
 # Pin changelog
 
+## 1.18.2
+
+- Phone: when the app closes with an error, a report screen opens instead of "Pin keeps stopping" — the version,
+  the device and the error text. Copy the report or send it to the developer: it shows the cause right away. It
+  contains no task data.
+- Phone: update check fixed. An APK downloaded earlier and never installed kept being offered at every launch,
+  even after a newer release came out — this is how the broken 1.18 was offered instead of 1.18.1. Now the newer
+  release takes its place.
+
 ## 1.18.1
 
 - Phone: the app opens again. In 1.17 and 1.18 it crashed at launch on every phone: Android rejected one of the regular
