@@ -35,10 +35,12 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.engine.Markdown
+import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.tr
 import java.awt.Desktop
 import java.io.File
 import java.net.URI
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,7 +50,9 @@ import kotlinx.coroutines.withContext
 /**
  * Описание в markdown. [onToggleTask] — отметить пункт «- [ ]» нажатием (номер строки). Человек «[[Имя]]» — меткой «👤 Аня»,
  * щелчок открывает его карточку; такого человека нет — текст как набран. [assignMenu] (редактор) — правый щелчок по строке
- * чекбокса спрашивает, кому она поручена: номер строки → пункты меню.
+ * чекбокса спрашивает, кому она поручена: номер строки → пункты меню. Отмеченный подпункт, у которого сохранился момент
+ * отметки, показывает его мелко рядом с текстом («14:32», «вчера в 09:05»); [today] — сегодняшний день, по нему узнаются
+ * «сегодня» и «вчера» (по умолчанию — календарный сегодня).
  */
 @Composable
 internal fun MarkdownText(
@@ -58,6 +62,7 @@ internal fun MarkdownText(
     people: List<PersonEntity> = LocalActions.current.people(),
     /** Щелчок по метке человека; null — метка без действия. */
     onOpenPerson: ((String) -> Unit)? = LocalActions.current.openPerson,
+    today: Long = LocalDate.now(systemZone()).toEpochDay(),
 ) {
     val blocks = remember(text) { Markdown.parse(text) }
     val link = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline))
@@ -101,6 +106,15 @@ internal fun MarkdownText(
                                 textDecoration = if (b.checked) TextDecoration.LineThrough else null,
                                 color = if (b.checked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                             )
+                            // Когда пункт отмечен: «14:32», «вчера в 09:05» — мелко рядом с зачёркнутым текстом.
+                            if (b.checked && b.doneAt != null) {
+                                Text(
+                                    RuText.doneTime(b.doneAt, today, systemZone()),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 8.dp),
+                                )
+                            }
                         }
                     }
                     // Правый щелчок по строке чекбокса — кому она поручена (редактор).

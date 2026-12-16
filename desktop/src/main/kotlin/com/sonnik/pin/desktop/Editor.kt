@@ -390,6 +390,7 @@ internal fun EditorContent(
                 { body }, ::editBody, who,
                 onAssignAtCursor = ::assignAtCursor, onAssignLine = ::assignLine,
                 onPickLine = { pickLine = it }, onOpenPerson = onOpenPerson,
+                today = today,
             )
 
             AttachmentsFields(
@@ -402,6 +403,10 @@ internal fun EditorContent(
                     buildList {
                         e.originalDay?.let { add(tr("Изначально на {0}", RuText.relativeDay(it, today))) }
                         if (e.rollovers > 0) add(RuText.rollovers(e.rollovers))
+                        // «выполнено вчера в 09:05»; у старых записей, где момента нет, — только день.
+                        e.completedDay?.let { day ->
+                            add(e.completedAt?.let { RuText.done(it, today, systemZone()) } ?: tr("выполнено {0}", RuText.relativeDay(day, today)))
+                        }
                         if (e.entryStatus == TaskStatus.FAILED) add(tr("Не выполнено: закрыта, в списках задач не показывается"))
                     }.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,

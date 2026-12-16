@@ -74,6 +74,7 @@ import androidx.compose.ui.window.rememberDialogState
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.ListEntity
+import com.sonnik.pin.data.doneLabel
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.Priority
@@ -547,13 +548,13 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
                 val task = taskCardOf(e, today)
                 if (task != null) {
                     // Открытая или выполненная задача — той же карточкой, что на «Сегодня»: галочка (у выполненной возвращает
-                    // в работу), меню, нажимаемые тег, список и метки людей. День — при каждой: список не разделён по дням
-                    // (у записи без дня карточка его не покажет). Без дня написано «без даты».
+                    // в работу), меню, нажимаемые тег, список и метки людей; когда выполнена — карточка пишет сама.
+                    // День — при каждой: список не разделён по дням (у записи без дня карточка его не покажет).
+                    // Без дня написано «без даты».
                     TaskCard(
                         task, e, data, today, showDay = true,
                         notes = buildList {
                             if (e.dueDay == null) add(tr("без даты"))
-                            if (task.status == TaskStatus.DONE) e.completedDay?.let { add(tr("выполнено {0}", RuText.relativeDayWithDate(it, today))) }
                         },
                     )
                 } else {
@@ -593,8 +594,9 @@ private fun ResultRow(e: EntryEntity, data: PinData, today: Long, onReopen: (() 
                 )
                 val meta = buildList {
                     add(typeLabel(e))
-                    if (done) e.completedDay?.let { add(tr("выполнено {0}", RuText.relativeDayWithDate(it, today))) }
-                    else e.dueDay?.let { add(RuText.relativeDayWithDate(it, today)) }
+                    // «выполнено вчера в 09:05»; у старых записей, где момента нет, — только день.
+                    val doneText = if (done) e.doneLabel(Assignments.snapshotOf(e), today, systemZone()) else null
+                    if (doneText != null) add(doneText) else e.dueDay?.let { add(RuText.relativeDayWithDate(it, today)) }
                     if (failed) add(tr("не выполнено"))
                     if (e.entryPriority == Priority.HIGH) add(tr("важно"))
                     e.rule?.takeIf { e.entryType == EntryType.RECURRING }?.let { add("↻ " + RepeatRule.describe(it)) }
@@ -695,7 +697,7 @@ internal fun ReviewContent(
                     entry.rule?.let { add("↻ " + RepeatRule.describe(it)) }
                 }
                 Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
-                if (entry.body.isNotBlank()) MarkdownText(entry.body)
+                if (entry.body.isNotBlank()) MarkdownText(entry.body, today = today)
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -14,10 +14,12 @@ import com.sonnik.pin.data.JournalEvent
 import com.sonnik.pin.data.ListEntity
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.engine.EntryType
+import com.sonnik.pin.engine.MdDoc
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.TaskStatus
 import java.io.File
 import java.time.LocalDate
+import java.time.ZoneId
 import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -27,18 +29,25 @@ class ScreenshotTest {
     private val today = LocalDate.of(2026, 11, 4).toEpochDay()
     private val t0 = 1_780_000_000_000L
 
+    /** Момент дня [daysAgo] назад в часах устройства — момент выполнения задачи и отметок подпунктов на снимках. */
+    private fun at(hour: Int, minute: Int, daysAgo: Long = 0): Long =
+        LocalDate.ofEpochDay(today - daysAgo).atTime(hour, minute).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    /** Момент отметки подпункта в конце строки — как его пишет правило сохранения. */
+    private fun mark(hour: Int, minute: Int, daysAgo: Long = 0): String = " ✅ " + MdDoc.formatInstant(at(hour, minute, daysAgo))
+
     private fun e(id: String, title: String, day: Long?, type: EntryType = EntryType.ONE_TIME) =
         EntryEntity(id = id, type = type.name, title = title, dueDay = day, originalDay = day, createdAt = t0 + id.hashCode(), updatedAt = t0)
 
     private val data = PinData(
         entries = listOf(
             e("1", "Отправить отчёт по серверам", today).copy(originalDay = today - 3, rollovers = 3, priority = Priority.HIGH.level, listId = "lw", tags = "работа",
-                body = "- [x] собрать логи\n- [ ] свести таблицу\n\nСсылка: https://example.com/report"),
+                body = "- [x] собрать логи${mark(8, 40)}\n- [ ] свести таблицу\n\nСсылка: https://example.com/report"),
             e("2", "Записаться к стоматологу", today).copy(originalDay = today - 1, rollovers = 1),
             e("3", "Созвон с поставщиком", today).copy(timeMinutes = 11 * 60, listId = "lw", tags = "работа", attachments = "a1b2c3d4/Договор поставки.pdf"),
             e("4", "Зарядка", today, EntryType.RECURRING).copy(timeMinutes = 7 * 60 + 30, repeatRule = "daily", repeatAnchor = today - 10),
-            e("5", "Купить продукты", today).copy(listId = "lh", body = "- [ ] молоко\n- [ ] хлеб\n- [x] яйца"),
-            e("6", "Полить цветы", today).copy(status = TaskStatus.DONE.name, completedDay = today, completedAt = t0),
+            e("5", "Купить продукты", today).copy(listId = "lh", body = "- [ ] молоко\n- [ ] хлеб\n- [x] яйца${mark(19, 20, 1)}"),
+            e("6", "Полить цветы", today).copy(status = TaskStatus.DONE.name, completedDay = today, completedAt = at(9, 5)),
             e("7", "Поменять резину", today + 2).copy(listId = "lc"),
             e("8", "Оплатить интернет", today + 5).copy(priority = Priority.HIGH.level),
             e("p", "Покрасить забор", null, EntryType.PLAN).copy(planScope = "someday", body = "- [ ] купить краску\n- [ ] кисти"),
@@ -115,6 +124,8 @@ class ScreenshotTest {
             MomentContent(withMoments, "m1", today, groups = listOf("Отпуска", "Награды"), onSave = { _, _, _, _, _, _, _, _ -> }, onDelete = {}, onClose = {})
         }
         shot("search") { SearchPane(data, today, com.sonnik.pin.engine.SearchState.ALL, 0) }
+        // Поиск по выполненным: у закрытой задачи — когда она выполнена («выполнено сегодня в 09:05»).
+        shot("search_done", width = 760, height = 480) { SearchPane(data, today, com.sonnik.pin.engine.SearchState.DONE, 0) }
         shot("review", width = 560, height = 620) { ReviewContent(data, today, Actions(), onClose = {}) }
         shot("stats") { StatsPane(data, today) }
         shot("matrix") { MatrixPane(data, today) { _, _ -> } }

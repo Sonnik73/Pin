@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.data.bodyFor
+import com.sonnik.pin.data.doneLabel
 import com.sonnik.pin.data.isCompletedOccurrence
 import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Attachments
@@ -184,6 +185,8 @@ internal fun TaskCard(
                 // День — только у записи с днём: у снимка записи без дня день нулевой (1970 год).
                 if (showDay && entry.dueDay != null) add(Meta(RuText.relativeDayWithDate(task.currentDay, today)))
                 task.timeMinutes?.let { add(Meta(RuText.time(it))) }
+                // Когда выполнена: «выполнено сегодня в 14:32»; у старых записей, где момента нет, — только день.
+                entry.doneLabel(task, today, systemZone())?.let { add(Meta(it)) }
                 if (task.priority == Priority.HIGH && !done) add(Meta(tr("важно"), MaterialTheme.colorScheme.primary))
                 if (task.rollovers > 0) add(Meta(RuText.rollovers(task.rollovers), MaterialTheme.colorScheme.tertiary))
                 if (entry.entryType == EntryType.RECURRING) entry.rule?.let { add(Meta("↻ " + RepeatRule.describe(it))) }
@@ -221,7 +224,7 @@ internal fun TaskCard(
             if (expanded && body.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
                 Box(Modifier.padding(start = 34.dp)) {
-                    MarkdownText(body, onToggleTask = if (locked) null else ({ line -> actions.setBody(entry, Markdown.toggleTask(body, line)) }))
+                    MarkdownText(body, onToggleTask = if (locked) null else ({ line -> actions.setBody(entry, Markdown.toggleTask(body, line)) }), today = today)
                 }
             }
         }

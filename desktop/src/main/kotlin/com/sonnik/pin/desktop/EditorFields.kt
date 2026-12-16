@@ -49,6 +49,7 @@ import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.tr
 import java.io.File
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -282,6 +283,8 @@ internal fun BodyField(
     onAssignLine: (Int, String?) -> Unit,
     onPickLine: (Int) -> Unit,
     onOpenPerson: (String) -> Unit,
+    /** Сегодняшний день — для времени отметки подпункта в предпросмотре («сегодня», «вчера»). */
+    today: Long = LocalDate.now(systemZone()).toEpochDay(),
 ) {
     val shown = body()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -316,6 +319,7 @@ internal fun BodyField(
                 }),
                 people = who,
                 onOpenPerson = onOpenPerson,
+                today = today,
             )
         }
     }

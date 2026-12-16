@@ -8,6 +8,7 @@ import com.sonnik.pin.data.JournalEvent
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.History
+import com.sonnik.pin.engine.MdDoc
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.QuickAdd
 import com.sonnik.pin.engine.RepeatRule
@@ -99,7 +100,9 @@ class EditsTest {
         val done = Edits.setDone(ticked, id, true, today, t0 + 1000)
         val after = done.byId.getValue(id)
         assertEquals("- [ ] сводка\n- [ ] выводы", after.body)
-        assertEquals("- [x] сводка\n- [ ] выводы", after.completedBody)
+        // Отмеченный пункт — со своим моментом отметки.
+        val marked = "- [x] сводка ✅ " + MdDoc.formatInstant(t0 + 500) + "\n- [ ] выводы"
+        assertEquals(marked, after.completedBody)
 
         // «Выполнено» с набранным названием: черновик и отметка — одной записью.
         val renamed = Edits.saveAndToggle(fresh, id, Draft.of(fresh.byId.getValue(id), today).copy(title = "Отчёт за неделю"), true, today, t0 + 1000)
@@ -107,9 +110,9 @@ class EditsTest {
         assertEquals("Отчёт за неделю", renamed.title)
         assertEquals(today, renamed.completedDay)
 
-        // «Вернуть в работу», ничего не меняя: запись не правилась, галочки выполненного повтора вернулись.
+        // «Вернуть в работу», ничего не меняя: запись не правилась, галочки выполненного повтора вернулись — с моментами.
         val restored = Edits.saveAndToggle(done, id, null, false, today, t0 + 2000).byId.getValue(id)
-        assertEquals("- [x] сводка\n- [ ] выводы", restored.body)
+        assertEquals(marked, restored.body)
         assertEquals(null, restored.completedBody)
         assertEquals(null, restored.completedDay)
         assertEquals(TaskStatus.OPEN.name, restored.status)
@@ -123,7 +126,7 @@ class EditsTest {
         // (Прежде любая правка с отметки двигала время записи и выключала возврат — переименование человека, важность, список.)
         val titled = Edits.saveAndToggle(done, id, Draft.of(after, today).copy(title = "Отчёт недели"), false, today, t0 + 2000).byId.getValue(id)
         assertEquals("Отчёт недели", titled.title)
-        assertEquals("- [x] сводка\n- [ ] выводы", titled.body)
+        assertEquals(marked, titled.body)
         assertEquals(TaskStatus.OPEN.name, titled.status)
     }
 
@@ -217,11 +220,11 @@ class EditsTest {
         val shown = Edits.rolled(d.byId.getValue(id), today)
         assertEquals(today, shown.dueDay)
         assertEquals("- [ ] пыль\n- [ ] пол", shown.body)
-        // Отмечаем пункт в карточке — и телефон получает запись уже на сегодняшнем повторе.
+        // Отмечаем пункт в карточке — и телефон получает запись уже на сегодняшнем повторе, с моментом отметки.
         val edited = Edits.setBody(d, id, com.sonnik.pin.engine.Markdown.toggleTask(shown.body, 1), today, t0 + 1000)
         val e = roundTrip(edited).byId.getValue(id)
         assertEquals(today, e.originalDay)
-        assertEquals("- [ ] пыль\n- [x] пол", e.body)
+        assertEquals("- [ ] пыль\n- [x] пол ✅ " + MdDoc.formatInstant(t0 + 1000), e.body)
         // Его перенос ничего не снимает.
         assertEquals(e.body, Edits.rolled(e, today).body)
     }
@@ -443,11 +446,14 @@ class EditsTest {
     }
 
     @Test
-    fun `пункт описания отмечается в строке задачи`() {
+    fun `пункт описания отмечается в строке задачи — и получает момент отметки`() {
         val d = data(entry("1", "Покупки", today).copy(body = "- [ ] хлеб\n- [ ] молоко"))
         val e = d.byId.getValue("1")
         val toggled = Edits.setBody(d, "1", com.sonnik.pin.engine.Markdown.toggleTask(e.body, 1), today, t0 + 1000)
-        assertEquals("- [ ] хлеб\n- [x] молоко", toggled.byId.getValue("1").body)
+        assertEquals("- [ ] хлеб\n- [x] молоко ✅ " + MdDoc.formatInstant(t0 + 1000), toggled.byId.getValue("1").body)
+        // Сняли галочку — момент ушёл вместе с ней.
+        val back = Edits.setBody(toggled, "1", com.sonnik.pin.engine.Markdown.toggleTask(toggled.byId.getValue("1").body, 1), today, t0 + 2000)
+        assertEquals("- [ ] хлеб\n- [ ] молоко", back.byId.getValue("1").body)
     }
 
     @Test
