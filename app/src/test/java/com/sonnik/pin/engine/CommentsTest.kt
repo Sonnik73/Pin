@@ -16,7 +16,7 @@ class CommentsTest {
     private val day = LocalDate.of(2026, 12, 15).toEpochDay()
 
     @Test
-    fun `комментарий к задаче и к пункту — «момент | пункт | текст» и обратно`() {
+    fun `комментарий к задаче и к пункту — момент, пункт, текст — и обратно`() {
         val task = TaskComment(at, "позвонил — обещали к пятнице", null)
         val item = TaskComment(at + 1_000, "логи за ноябрь готовы", "собрать логи")
         val stored = Comments.format(listOf(task, item))!!
@@ -29,7 +29,7 @@ class CommentsTest {
     }
 
     @Test
-    fun `комментарий повтора — «момент | день повтора | пункт | текст» и обратно`() {
+    fun `комментарий повтора — момент, день повтора, пункт, текст — и обратно`() {
         val task = TaskComment(at, "первый прогон", null, day)
         val item = TaskComment(at + 1_000, "логи пришли", "собрать | логи", day)
         val stored = Comments.format(listOf(task, item))!!

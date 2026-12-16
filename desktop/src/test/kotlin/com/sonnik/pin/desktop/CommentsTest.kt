@@ -7,8 +7,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.engine.Comments
@@ -64,8 +65,10 @@ class CommentsTest {
     }
 
     /**
-     * Карточка с комментариями и без описания: «💬 2» — единственная метка-«таблетка» (цвет — primary с прозрачностью 0,10
-     * поверх фона карточки, как в TaskCardHeightTest); щелчок по ней раскрывает комментарии, повторный — сворачивает.
+     * Карточка с комментариями и без описания: «💬 2» — единственная метка-«таблетка»; щелчок по ней раскрывает комментарии,
+     * повторный — сворачивает. Цвет таблетки — primary с прозрачностью 0,10 поверх фона карточки, смешанный по каналам
+     * ([compositeOver]): `Color.lerp` мешает в OkLab и даёт цвет на три шага краснее настоящего — совпадали только случайные
+     * пиксели сглаживания, и на CI (другие шрифты) после щелчка не совпало ничего.
      */
     @Test
     fun `карточка показывает число комментариев таблеткой, щелчок по ней раскрывает список`() {
@@ -78,20 +81,44 @@ class CommentsTest {
         var pill = Color.Unspecified
         Scene(420, 600, 1f) {
             PinTheme {
-                pill = lerp(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.colorScheme.primary, 0.10f)
+                pill = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f).compositeOver(MaterialTheme.colorScheme.surfaceContainerLow)
                 Column(Modifier.padding(12.dp)) {
                     Box(Modifier.width(396.dp).onSizeChanged { height = it.height }) { TaskCard(entry.toSnapshot()!!, entry, data, today) }
                 }
             }
         }.use { scene ->
-            val chip = requireNotNull(scene.box(pill)) { "таблетки «💬 2» нет" }
+            val chip = requireNotNull(scene.solidBox(pill)) { "таблетки «💬 2» нет" }
             val closed = height
             scene.click(chip)
             assertTrue("раскрытая карточка выше: $height, была $closed", height > closed + 40)
-            // Таблетка ищется в своей строке меток: ниже — раскрытые комментарии, где тот же цвет попадается по сглаживанию.
-            val again = requireNotNull(scene.box(pill, yFrom = chip.top - 2, yTo = chip.bottom + 2)) { "таблетка «💬 2» пропала" }
+            // Строка меток при раскрытии не двигается, поэтому таблетку ищут снова только в её прежних строках (ниже —
+            // список комментариев, где тот же цвет попадается одиночными пикселями сглаживания и в смайлике кнопки: сплошная
+            // полоса и границы строк их отсекают), а если после щелчка её закрывает подсветка — щёлкают прежнюю точку.
+            val again = scene.solidBox(pill, yTo = chip.bottom + 2) ?: chip
             scene.click(again)
             assertEquals("повторный щелчок сворачивает", closed, height)
         }
+    }
+
+    /**
+     * Прямугольник, охватывающий пиксели цвета [color] в строках от [yFrom] до [yTo], где тот идёт полосой не уже [minRun]
+     * пикселей; null — таких нет. Так находят сплошную заливку («таблетку»: её поле вокруг текста — 10 пикселей), не путая
+     * с одиночными пикселями сглаживания того же цвета.
+     */
+    private fun Scene.solidBox(color: Color, yFrom: Int = 0, yTo: Int = image.height, minRun: Int = 8): IntRect? {
+        var left = image.width
+        var top = image.height
+        var right = -1
+        var bottom = -1
+        for (y in yFrom until yTo) {
+            for (span in spans(y, ink = { x -> has(x, y, color) })) {
+                if (span.last - span.first + 1 < minRun) continue
+                left = minOf(left, span.first)
+                top = minOf(top, y)
+                right = maxOf(right, span.last + 1)
+                bottom = maxOf(bottom, y + 1)
+            }
+        }
+        return if (right < 0) null else IntRect(left, top, right, bottom)
     }
 }
