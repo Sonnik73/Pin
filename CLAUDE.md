@@ -25,6 +25,18 @@ Pin — таск-трекер в экосистеме приложений ав�
   убирает метку из текста пункта и отдаёт её отдельно (`Block.Task.doneAt`); код, сравнивающий строки пунктов, сравнивает текст без метки
   (`Markdown.withoutDoneMark`). Когда задача выполнена, строка задачи подписывается сама (`EntryEntity.doneLabel`) — заметки «выполнено …»
   в карточку из списков поиска не передают.
+- Комментарии к задаче (1.20) — записи по ходу дела у задачи и её подпунктов; хранятся у записи (`EntryEntity.comments`, в файле —
+  поле `comments`, по строке на комментарий «момент | пункт | текст», у периодической задачи вторым полем ещё день повтора,
+  `engine/Comments.kt`). Только добавление и удаление — общими правилами `TaskEdits.addComment` / `deleteComment`; сохраняются
+  сразу, а не с черновиком редактора (как вложения). Комментарий к подпункту помнит текст пункта на момент добавления
+  (`Markdown.itemText`), а не номер строки. Комментарии принадлежат повтору (`TaskComment.of`): текущий повтор записи —
+  `EntryEntity.commentOccurrence`; список для строки — `rowComments(task)` (закрытый отметкой повтор — своего дня), для окна
+  задачи и листа — `shownComments()`, прошедшие — `pastComments()` в общем блоке `ui/HistoryBlock.kt`. Комментарий без дня
+  бывает только у разовой задачи и в написанном руками: сохранение окна периодической задачи дописывает ему день
+  (`TaskEdits.update`). Список комментариев — один блок на платформу (`ui/CommentsUi.kt`, `desktop/Comments.kt`): под раскрытой
+  строкой задачи и в редакторе; строка «только посмотреть» комментарии не правит. В Windows окно правки не считает комментарий
+  чужой правкой (`changedOutside` не смотрит `comments`), а на лист печати комментарии текущего повтора идут только по выбору
+  (`Printout.of(withComments)`, окно `PrintChoice`).
 - На телефоне источник истины — Room (offline-first). Удаления — пометкой `deleted` (нужно для синхронизации).
 - Чтение .md-файлов и данных других приложений терпит отсутствующие и неизвестные поля.
 - Контракт экосистемы — `com/sonnik/ecosystem/contract/EcosystemContract.kt` и `docs/CONTRACT.md` — общий для всех
@@ -52,7 +64,7 @@ Pin — таск-трекер в экосистеме приложений ав�
 - Проверки по требованию — переменные окружения, каждая своим запуском (в одном JVM они мешают другим тестам):
   `SCREENSHOTS=1 ./gradlew testReleaseUnitTest --tests "*ScreenshotTest" :desktop:test --tests "*ScreenshotTest"` — снимки экранов (телефон и Windows) в `app/build/screenshots/`;
   `PIN_LOAD=1 … --tests "*LoadTest"` — проверка нагрузкой;
-  `PIN_UI=1 ./gradlew testReleaseUnitTest --tests "com.sonnik.pin.ui.PersonTasksTest" --tests "com.sonnik.pin.ui.EntryListTest" --tests "com.sonnik.pin.ui.SearchRowsTest" --tests "com.sonnik.pin.ui.QuadrantDayTest" --tests "com.sonnik.pin.ui.LaunchIntentTest" --tests "com.sonnik.pin.ui.TabStateTest" --tests "com.sonnik.pin.ui.UndoBarsTest"`
+  `PIN_UI=1 ./gradlew testReleaseUnitTest --tests "com.sonnik.pin.ui.PersonTasksTest" --tests "com.sonnik.pin.ui.EntryListTest" --tests "com.sonnik.pin.ui.SearchRowsTest" --tests "com.sonnik.pin.ui.QuadrantDayTest" --tests "com.sonnik.pin.ui.LaunchIntentTest" --tests "com.sonnik.pin.ui.TabStateTest" --tests "com.sonnik.pin.ui.UndoBarsTest" --tests "com.sonnik.pin.ui.EnglishUiTest" --tests "com.sonnik.pin.ui.CommentsTest"`
   — экранные тесты с настоящим приложением. При `PIN_UI=1` каждый класс идёт в своём процессе (`forkEvery = 1`), поэтому все экранные классы
   пускают одной командой — и на GitHub они идут одним шагом. Экранное состояние `PinViewModel.ui` пишется на главный
   поток по построению: `combine` собирается прямо в `viewModelScope` (`stateIn`), а тяжёлая сборка унесена на
@@ -67,6 +79,11 @@ Pin — таск-трекер в экосистеме приложений ав�
   очередь крутят вручную (`shadowOf(Looper.getMainLooper()).idle()` в ожидании — `await` в `EntryListTest`): одного `waitUntil` мало.
   Касание в Robolectric не доходит до содержимого нижней панели календаря (`BottomSheetScaffold`) — так же ведёт себя и прежняя
   кнопка «Задача» в ней; действие строки в панели вызывают напрямую (`performSemanticsAction(OnClick)` в `QuadrantDayTest`).
+  Окно диалога с полем ввода (`AlertDialog` с `OutlinedTextField`) в Robolectric не останавливается: после его открытия окно
+  перерисовывается без конца, пока не кончится память (в дампе стека — `ViewRootImpl.performTraversals` окно за окном внутри
+  одного `idle()`); без поля ввода тот же `AlertDialog` проходит. Такие окна в тестах не открывают: то, что они делают,
+  проверяют вызовом модели с теми же аргументами (`CommentsTest`), а вид их содержимого — вставкой содержимого на экран
+  без окна (`QuickEditContent` в `ScreenshotTest`).
   Окна Windows в настоящем виде проверяются
   пробой: временным тестом, который открывает `PinMainWindow` (главное окно целиком) на пробном `Pin.zip` и проходит шаги мышью;
   когда меняются только переменные среды с шагами, задание нужно перезапускать (`--rerun`), иначе Gradle сочтёт его готовым;

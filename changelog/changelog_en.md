@@ -1,5 +1,27 @@
 # Pin changelog
 
+## 1.20
+
+- Phone and Windows: comments on a task and its items — notes made along the way ("called — they promised the logs
+  by Friday", "the logs arrived, checking") that appear when the task is being done or its details get clearer. The
+  task's description no longer has to be edited for this. Each comment shows when it was added: "yesterday at 09:12",
+  today — the time only.
+- Where to add: in the task's row the "💬 N" chip unfolds the description and the comments, "💬 Add comment" writes to the
+  task as a whole, "💬" by an item writes to that item (the window names which one). The same in the task window — the
+  "Comments" section under the description. A comment is saved at once; deleting asks first and cannot be undone.
+- Comments belong to an occurrence: in a recurring task every occurrence has its own notes, and a new one starts
+  clean. What was written for past occurrences stays in the task window's "Occurrence history" — under its occurrence;
+  a note can be added there to an occurrence that is already done. The row of a completed occurrence shows that
+  occurrence's notes. An item comment is labelled with the item's text at the time it was added — rename or remove the
+  item, and the comment stays. Words from comments are found by search.
+- Windows: printing a task sheet asks whether to print the comments (of the current occurrence). For a task with
+  comments "Print…" asks ("With comments (N)", off by default); the program remembers the answer until it closes. On the
+  sheet the comments are a section after the description, with date and time. A task without comments prints at once, as
+  before.
+- Files: comments live in the task file's header, the `comments` field, one line per comment: the time, the item and the
+  text (`2026-12-16T06:12:00Z | | called — they promised the logs by Friday`); in a recurring task the occurrence day is
+  the second field. Versions before 1.20 leave the field as it is but do not show it.
+
 ## 1.19
 
 - Phone and Windows: you can see when a task was completed — the date and the time ("done today at 14:32", "done
