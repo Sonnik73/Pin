@@ -651,6 +651,19 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.removeAttachment(entryId, attachmentId) }
     }
 
+    /**
+     * Комментарий: к подпункту [item] (текст пункта описания) или к задаче целиком (null). Сохраняется сразу. [of] — день повтора
+     * периодической задачи, к которому относится комментарий; null — её текущий повтор (у разовой задачи один).
+     */
+    fun addComment(id: String, text: String, item: String? = null, of: Long? = null) {
+        viewModelScope.launch { repo.addComment(id, text, item, of) }
+    }
+
+    /** Удалить комментарий [gone] задачи (какой именно — решает экран). */
+    fun deleteComment(id: String, gone: com.sonnik.pin.engine.TaskComment) {
+        viewModelScope.launch { repo.deleteComment(id, gone) }
+    }
+
     /** Открыть вложение в подходящем приложении (просмотр фото, PDF и т. п.). */
     fun openAttachment(a: com.sonnik.pin.engine.Attachment) {
         val app = getApplication<Application>()

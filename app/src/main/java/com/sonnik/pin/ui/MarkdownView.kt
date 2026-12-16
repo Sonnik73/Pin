@@ -71,7 +71,7 @@ val LocalToday = androidx.compose.runtime.compositionLocalOf { LocalDate.now(Zon
  * Предпросмотр markdown. Чекбоксы нажимаются: [onToggle] получает номер строки исходного текста. Человек «[[Имя]]» — меткой
  * «👤 Аня», нажатие открывает его; нет такого человека — текст как набран. В редакторе ([onAssign]) метка и кнопка «👤» у строки
  * вместо этого спрашивают, кто выполняет строку. Отмеченный подпункт, у которого сохранился момент отметки, показывает его
- * мелко рядом с текстом («14:32», «вчера в 09:05»).
+ * мелко рядом с текстом («14:32», «вчера в 09:05»). [onComment] — «💬» у каждого подпункта: комментарий к пункту (номер строки).
  */
 @Composable
 fun MarkdownView(
@@ -80,6 +80,8 @@ fun MarkdownView(
     onToggle: ((Int) -> Unit)? = null,
     /** Редактор описания: кому поручена строка чекбокса — номер строки исходного текста. */
     onAssign: ((Int) -> Unit)? = null,
+    /** Комментарий к подпункту — номер строки исходного текста; null — знака «💬» у строк нет. */
+    onComment: ((Int) -> Unit)? = null,
 ) {
     val blocks = remember(text) { Markdown.parse(text) }
     val linkColor = MaterialTheme.colorScheme.primary
@@ -151,6 +153,19 @@ fun MarkdownView(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                    // Комментарий к подпункту: «💬» в конце строки — открывает диалог комментария к этому пункту.
+                    if (onComment != null) {
+                        Text(
+                            "💬",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .padding(start = 6.dp)
+                                .clip(RoundedCornerShape(50))
+                                .clickable(onClickLabel = tr("Комментарий к пункту"), onClick = { onComment(block.line) })
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
                     // Редактору — кому поручена строка: «Кому» у строки, где человека ещё нет; где он есть, метка сама открывает выбор.
@@ -233,12 +248,13 @@ fun BodyToggle(body: String, expanded: Boolean, onExpand: (Boolean) -> Unit, mod
     )
 }
 
-/** Раскрытое описание под задачей. */
+/** Раскрытое описание под задачей; [onComment] — «💬» у подпунктов (номер строки). */
 @Composable
-fun ExpandedBody(body: String, onBodyChange: (String) -> Unit, modifier: Modifier = Modifier) {
+fun ExpandedBody(body: String, onBodyChange: (String) -> Unit, modifier: Modifier = Modifier, onComment: ((Int) -> Unit)? = null) {
     MarkdownView(
         body,
         modifier = modifier,
         onToggle = { line -> onBodyChange(Markdown.toggleTask(body, line)) },
+        onComment = onComment,
     )
 }

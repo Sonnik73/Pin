@@ -283,7 +283,13 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
             // Человека могли удалить, пока список открыт (правка с другого устройства), — его слой пропускается.
             val openLists = lists.filter { code -> com.sonnik.pin.data.EntryList.decode(code) != null || state.people.any { it.id == code.removePrefix(PERSON_LAYER) } }
             LaunchedEffect(openLists) { if (openLists.size < lists.size) lists = openLists }
-            androidx.compose.runtime.CompositionLocalProvider(LocalPeople provides lookup, LocalEntryLists provides openList, LocalToday provides state.today) {
+            // Комментарии — из строки задачи и из редактора; правки идут моделью, правило общее с Windows.
+            val commentActions = remember(viewModel) {
+                CommentActions(add = { e, text, item, of -> viewModel.addComment(e.id, text, item, of) }, delete = { e, gone -> viewModel.deleteComment(e.id, gone) })
+            }
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalPeople provides lookup, LocalEntryLists provides openList, LocalToday provides state.today, LocalComments provides commentActions,
+            ) {
                 /** Задача в редакторе — экраном над тем, откуда её открыли. */
                 @Composable
                 fun taskEditor(id: String) {

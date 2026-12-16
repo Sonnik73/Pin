@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.TaskDraft
+import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.OccurrenceHistory
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.Reminders
@@ -183,6 +184,11 @@ fun EditorScreen(
 
     BackHandler(onBack = onClose)
 
+    // Комментарии: раздел под описанием — текущий повтор; «История повторов» — заметки к прошедшим. Диалог один на экран.
+    val commentActions = LocalComments.current
+    val commentAsk = rememberCommentAsk()
+    commentAsk.Dialog(today) { text, item, of -> entry?.let { commentActions?.add(it, text, item, of) } }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -294,6 +300,11 @@ fun EditorScreen(
 
             MarkdownField(body = body, onChange = { body = it }, people = who)
 
+            // Комментарии — задача и её подпункты; у плана и прочих записей их нет.
+            if (entry == null || entry.entryType == EntryType.ONE_TIME || entry.entryType == EntryType.RECURRING) {
+                CommentsSection(entry, today, ask = commentAsk)
+            }
+
             if (entry != null) {
                 val originalDay = entry.originalDay
                 val info = buildList {
@@ -307,12 +318,25 @@ fun EditorScreen(
                 }
                 if (info.isNotEmpty()) {
                     Text(
-                        info.joinToString(" · ").replaceFirstChar { it.uppercase() },
+                        info.joinToString(" · ").replaceFirstChar { it.uppercaseChar() },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (entry.rule != null && history != null) HistoryBlock(history, today)
+                // Комментарии принадлежат повтору: под каждым прошедшим — записанное за него, в том числе за только что
+                // выполненный (строка задачи показывает уже следующий). Дни с комментариями, о которых журнал не знает, — тоже.
+                val past = entry.pastComments(entry.commentOccurrence)
+                if (entry.rule != null && (history != null || past.isNotEmpty())) {
+                    HistoryBlock(
+                        history ?: OccurrenceHistory(emptyList()),
+                        today,
+                        notes = past,
+                        onNote = commentActions?.let { { day -> commentAsk.request(null, day) } },
+                        onRemove = commentActions?.let { actions ->
+                            { day, index -> past[day]?.getOrNull(index)?.let { actions.delete(entry, it) } }
+                        },
+                    )
+                }
                 val done = entry.entryStatus == TaskStatus.DONE
                 if (!done && onFocus != null && com.sonnik.pin.engine.Feature.FOCUS.on()) {
                     TextButton(onClick = ::startFocus) { Text(tr("⏱ Фокус на задаче — 25 минут")) }

@@ -2,6 +2,7 @@ package com.sonnik.pin.ui
 
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -542,6 +543,13 @@ internal fun TaskRow(
     val body = entry.bodyFor(task)
     // Когда выполнена: «выполнено сегодня в 14:32» — в поясе устройства; у старых записей, где момента нет, — только день.
     val doneLabel = remember(entry, task, today) { entry.doneLabel(task, today, ZoneId.systemDefault()) }
+    // Комментарии: чип «💬 N» под строкой раскрывает описание и комментарии, «💬» у пункта — комментарий к пункту.
+    // Комментарии принадлежат повтору: строка закрытого отметкой повтора показывает записи этого повтора, остальные —
+    // текущего (новый повтор периодической задачи начинается без них). Строка «только посмотреть» комментарии не правит.
+    val comments = LocalComments.current.takeIf { canToggle != false }
+    val shown = if (completedOccurrence) task.currentDay else entry.commentOccurrence
+    val commentList = entry.commentsFor(shown)
+    val commentAsk = rememberCommentAsk()
     // Меню строки: «На завтра», затем редкое «Не получилось выполнить».
     val menu = buildList {
         onTomorrow?.let { add(tr("На завтра") to it) }
@@ -593,7 +601,7 @@ internal fun TaskRow(
             // Ответственные — по метке на каждого; нажатие открывает человека. «Люди» выключили или человек удалён — метки нет.
             val people = LocalPeople.current
             val responsible = if (com.sonnik.pin.engine.Feature.PEOPLE.on()) entry.personIdList.mapNotNull { id -> people.nameOf(id)?.let { id to it } } else emptyList()
-            if (meta.isNotEmpty() || body.isNotBlank() || entry.attachments != null || responsible.isNotEmpty()) {
+            if (meta.isNotEmpty() || body.isNotBlank() || entry.attachments != null || responsible.isNotEmpty() || commentList.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     meta.forEach { m ->
                         Text(
@@ -615,18 +623,47 @@ internal fun TaskRow(
                     }
                     BodyToggle(body, expanded, { expanded = it }, Modifier)
                     AttachmentButton(com.sonnik.pin.engine.Attachments.parse(entry.attachments), LocalOpenAttachment.current)
+                    // Сколько у задачи комментариев — тем же чипом, что «описание»; раскрывает описание и комментарии.
+                    if (commentList.isNotEmpty()) {
+                        Text(
+                            "💬 ${commentList.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                .clickable(onClickLabel = tr("Комментарии"), onClick = { expanded = !expanded })
+                                .padding(horizontal = 8.dp, vertical = 1.dp),
+                        )
+                    }
                 }
             }
         }
         trailing?.invoke()
         RowMenu(menu)
     }
-    if (expanded && body.isNotBlank()) {
-        val modifier = Modifier.fillMaxWidth().padding(start = 52.dp, end = 14.dp, bottom = 10.dp)
-        if (completedOccurrence) MarkdownView(body, modifier) else ExpandedBody(body, onBody, modifier)
+    if (expanded) {
+        val under = Modifier.fillMaxWidth().padding(start = 52.dp, end = 14.dp)
+        if (body.isNotBlank()) {
+            val modifier = under.padding(bottom = 10.dp)
+            if (completedOccurrence) MarkdownView(body, modifier) else ExpandedBody(body, onBody, modifier, onComment = comments?.let { { line -> commentAsk.request(Markdown.itemText(body, line)) } })
+        }
+        // Комментарии — под описанием; добавление и удаление — из этого же места.
+        if (commentList.isNotEmpty() || comments != null) {
+            CommentsBlock(
+                entry, today,
+                // Новый комментарий — к показанному повтору: у закрытого отметкой это его день, а не следующий.
+                onAdd = comments?.let { { commentAsk.request(null, if (completedOccurrence) task.currentDay else null) } },
+                modifier = under.padding(bottom = 6.dp),
+                occurrence = shown,
+            )
+        }
     }
     }
     }
+    // День повтора не назван — комментарий относится к текущему (правило возьмёт его у записи).
+    commentAsk.Dialog(today) { text, item, of -> comments?.add(entry, text, item, of) }
 }
 
 /**

@@ -208,9 +208,56 @@ class ScreenshotTest {
         shot("28_editor_list") {
             EditorScreen(listed.entries.getValue("5"), today, lists = lists, onSave = {}, onDelete = {}, onToggleDone = {}, onClose = {})
         }
+        // Комментарии (1.20): у «Созвона» — к задаче целиком и к пункту. Строка раскрыта: у пунктов «💬», под описанием комментарии с «×».
+        val report = sample[2].copy(
+            body = "- [x] собрать логи${mark(8, 40)}\n- [ ] свести таблицу\n- [ ] отправить",
+            comments = com.sonnik.pin.engine.Comments.format(
+                listOf(
+                    com.sonnik.pin.engine.TaskComment(at(9, 12, 1), "позвонил — обещали прислать логи к пятнице", null),
+                    com.sonnik.pin.engine.TaskComment(at(10, 5), "логи за ноябрь пришли, проверяю", "собрать логи"),
+                ),
+            ),
+        )
+        val commented = ui(listOf(report, sample[1], sample[4])).copy(people = people, lists = lists, habits = full.habits)
+        val canComment = CommentActions(add = { _, _, _, _ -> }, delete = { _, _ -> })
+        shot("45_today_comments") {
+            androidx.compose.runtime.CompositionLocalProvider(LocalComments provides canComment) {
+                TodayScreen(commented, {}, {}, { _, _ -> }, {}, expandedIds = setOf("3"))
+            }
+        }
+        // Раздел редактора — отдельно: в самом окне он ниже описания и вложений, за краем снимка.
+        val section: @Composable (EntryEntity?) -> Unit = { e ->
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(16.dp)) {
+                val ask = rememberCommentAsk()
+                androidx.compose.runtime.CompositionLocalProvider(LocalComments provides canComment) { CommentsSection(e, today, ask = ask) }
+            }
+        }
+        shot("46_comments_section") { section(report) }
+        // У новой задачи комментария ещё нет — только подсказка.
+        shot("47_comments_section_new") { section(null) }
         val zone = java.time.ZoneId.systemDefault()
         fun at(day: Long, h: Int, m: Int = 0) = java.time.LocalDate.ofEpochDay(day).atTime(h, m).atZone(zone).toInstant().toEpochMilli()
         fun utc(day: Long) = java.time.LocalDate.ofEpochDay(day).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        // «История повторов» с записями прошедших повторов: под строкой повтора — его комментарии, «💬» — заметка к повтору.
+        val occurrences = com.sonnik.pin.engine.OccurrenceHistory(
+            listOf(
+                com.sonnik.pin.engine.Occurrence(today, today, true, 0, 1, 2),
+                com.sonnik.pin.engine.Occurrence(today - 1, today - 1, true, 0, 2, 2),
+                com.sonnik.pin.engine.Occurrence(today - 2, null, false, 1, null, null),
+            ),
+        )
+        val notes = mapOf(
+            today - 1 to listOf(com.sonnik.pin.engine.TaskComment(at(today - 1, 18, 40), "сводка сошлась со счётчиком", null, today - 1)),
+            today to listOf(
+                com.sonnik.pin.engine.TaskComment(at(today, 9, 12), "логи пришли с опозданием", "собрать логи", today),
+                com.sonnik.pin.engine.TaskComment(at(today, 11, 5), "отправил, ждём ответа", null, today),
+            ),
+        )
+        shot("48_history_notes") {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(16.dp)) {
+                HistoryBlock(occurrences, today, notes = notes, onNote = {}, onRemove = { _, _ -> })
+            }
+        }
         val phone = listOf(
             com.sonnik.pin.engine.PhoneEvent(1, "Планёрка", at(today, 10), at(today, 10, 30), false, 0xFF3F51B5.toInt(), "Работа"),
             com.sonnik.pin.engine.PhoneEvent(2, "Командировка в Самару", utc(today + 7), utc(today + 10), true, null, "Личный"),
