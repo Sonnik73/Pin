@@ -1,5 +1,20 @@
 # Pin changelog
 
+## 1.19
+
+- Phone and Windows: you can see when a task was completed — the date and the time ("done today at 14:32", "done
+  yesterday at 09:05"). Before, only the day was shown, and not everywhere. The line sits in the done task's row on
+  "Today", in the calendar, in tag, list and person lists, in search and in the task window. For a recurring task the
+  time belongs to the occurrence closed on the day it is shown for; tasks completed by older versions, which stored no
+  time, still show the day only.
+- Phone and Windows: a ticked item remembers when it was ticked — a small line stands by the struck-through item:
+  "14:32" today, "yesterday at 09:05", further back the date and time. Untick it and the time is gone; tick it again
+  and it is a new one. A new occurrence of a recurring task starts with a clean list, while the completed occurrence
+  keeps its items' times.
+- Files: the item's time is written at the end of its line as a ✅ mark and a UTC time
+  (`- [x] summary ✅ 2026-12-16T06:30:00Z`). An item ticked by an older version or by hand in the file gets no time.
+  The marks are not exported to the `.ics` calendar.
+
 ## 1.18.3
 
 - Phone: the error report screen on Android 15 — the end of the report went under the navigation bar: the system
