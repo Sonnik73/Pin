@@ -46,6 +46,20 @@ class ChecklistMergeTest {
     }
 
     @Test
+    fun `момент отметки уходит с галочкой и не мешает узнать ту же строку`() {
+        val marked = "- [x] Молоко ✅ 2026-12-16T06:30:00Z\nТекст\n  - [x] Хлеб"
+        // Сняли галочку у строки с моментом: строка та же, менялось только состояние галочки.
+        assertEquals(mapOf(0 to false), checkboxChanges(marked, Markdown.toggleTask(marked, 0)))
+        // Текст строки изменился — правку пишут целиком; момент тут ни при чём.
+        assertNull(checkboxChanges(marked, "- [x] Батон ✅ 2026-12-16T06:30:00Z\nТекст\n  - [x] Хлеб"))
+        assertNull(checkboxChanges(marked, "- [x] Батон\nТекст\n  - [x] Хлеб"))
+        // Снятие применяется к свежему телу: момент уходит вместе с галочкой.
+        assertEquals("- [ ] Молоко\nТекст\n  - [x] Хлеб", applyCheckboxChanges(marked, mapOf(0 to false)))
+        // В базе строка уже без галочки — её не трогают.
+        assertEquals("- [ ] Молоко\nТекст\n  - [x] Хлеб", applyCheckboxChanges("- [ ] Молоко\nТекст\n  - [x] Хлеб", mapOf(0 to false)))
+    }
+
+    @Test
     fun `причина неудачи загрузки — словами`() {
         assertEquals("файл не скачался целиком", downloadProblem(null))
         assertEquals("нет связи с интернетом", downloadProblem(java.net.UnknownHostException("Unable to resolve host api.github.com")))

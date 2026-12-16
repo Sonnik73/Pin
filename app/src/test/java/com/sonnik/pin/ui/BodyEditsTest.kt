@@ -31,8 +31,17 @@ class BodyEditsTest {
 
     private fun bodyOf(id: String): String? = runBlocking { repo.get(id)?.body }
 
+    /** Тело без моментов отметки — каким его считает экран, переворачивая галочки ([Markdown.toggleTask]). */
+    private fun bareOf(id: String): String? = bodyOf(id)?.let(Markdown::withoutDoneMarks)
+
+    /** Сколько строк тела несут момент отметки. */
+    private fun marksOf(body: String?): Int = body.orEmpty().count { it == '✅' }
+
     /** Экран подписан на данные — снимок, от которого он считает новое тело, у модели есть. */
     private fun subscribed(vm: PinViewModel) = CoroutineScope(Dispatchers.Unconfined).launch { vm.ui.collect { } }
+
+    /** Тело, каким его видит экран (снимок `ui`). */
+    private fun seenBody(vm: PinViewModel, id: String): String? = vm.ui.value?.entries?.get(id)?.body
 
     @Test
     fun `два быстрых тапа по разным галочкам — отмечены обе`() {
@@ -44,7 +53,9 @@ class BodyEditsTest {
             // Пока база не ответила, экран считает оба новых тела от одного старого снимка.
             vm.setBody(id, Markdown.toggleTask(body, 0))
             vm.setBody(id, Markdown.toggleTask(body, 1))
-            awaitMain("обе галочки в базе") { bodyOf(id) == "- [x] Молоко\n- [x] Хлеб\n- [ ] Сыр" }
+            awaitMain("обе галочки в базе") { bareOf(id) == "- [x] Молоко\n- [x] Хлеб\n- [ ] Сыр" }
+            // Каждая отмеченная строка — со своим моментом отметки.
+            assertEquals(2, marksOf(bodyOf(id)))
         } finally {
             screen.cancel()
         }
@@ -60,11 +71,14 @@ class BodyEditsTest {
             val first = Markdown.toggleTask(body, 0)
             vm.setBody(id, first)
             // Экран уже перерисовался с первой галочкой — дальше считает от fresh-снимка.
-            awaitMain("первая галочка в базе") { bodyOf(id) == first }
-            awaitMain("экран увидел первую") { vm.ui.value?.entries?.get(id)?.body == first }
-            vm.setBody(id, Markdown.toggleTask(first, 1))
-            vm.setBody(id, Markdown.toggleTask(first, 0))
-            awaitMain("итог в базе") { bodyOf(id) == "- [ ] Молоко\n- [x] Хлеб\n- [ ] Сыр" }
+            awaitMain("первая галочка в базе") { bareOf(id) == first }
+            awaitMain("экран увидел первую") { seenBody(vm, id)?.let(Markdown::withoutDoneMarks) == first }
+            val seen = seenBody(vm, id)!!
+            vm.setBody(id, Markdown.toggleTask(seen, 1))
+            vm.setBody(id, Markdown.toggleTask(seen, 0))
+            awaitMain("итог в базе") { bareOf(id) == "- [ ] Молоко\n- [x] Хлеб\n- [ ] Сыр" }
+            // Момент остался у отмеченной строки, у снятой его нет.
+            assertEquals(1, marksOf(bodyOf(id)))
         } finally {
             screen.cancel()
         }

@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.doneLabel
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.GiftStatus
 import com.sonnik.pin.engine.PlanScope
@@ -60,6 +61,7 @@ import com.sonnik.pin.engine.SearchState
 import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.tr
+import java.time.ZoneId
 
 /** Записи в виде, удобном для поиска: с именем человека и названием повода. */
 fun PinUi.searchItems(): List<SearchItem> {
@@ -211,8 +213,9 @@ fun AllEntriesScreen(
                 val task = taskRowOf(entry)
                 if (task != null) {
                     // Открытая или выполненная задача — той же строкой, что на «Сегодня»: галочка (у выполненной возвращает
-                    // в работу), свайпы, «Не получилось», нажимаемые тег, список и метки людей. День — при каждой: список
-                    // не разделён по дням (у записи без дня строка его не покажет). Без дня написано «без даты».
+                    // в работу), свайпы, «Не получилось», нажимаемые тег, список и метки людей; когда выполнена — строка
+                    // пишет сама. День — при каждой: список не разделён по дням (у записи без дня строка его не покажет).
+                    // Без дня написано «без даты».
                     TaskLine(
                         task,
                         shownUi,
@@ -225,7 +228,6 @@ fun AllEntriesScreen(
                         onFail = fail,
                         notes = buildList {
                             if (entry.dueDay == null) add(tr("без даты"))
-                            if (task.status == TaskStatus.DONE) entry.completedDay?.let { add(tr("выполнено {0}", RuText.relativeDay(it, shownUi.today))) }
                         },
                     )
                 } else {
@@ -287,7 +289,7 @@ private fun EntryResultRow(e: EntryEntity, ui: PinUi, onClick: () -> Unit, onReo
             e.dueDay?.let { add(RuText.relativeDayWithDate(it, ui.today)) }
             e.timeMinutes?.let { add(RuText.time(it)) }
             if (e.rollovers > 0 && !closed) add(RuText.rollovers(e.rollovers))
-            if (e.entryStatus == TaskStatus.DONE) e.completedDay?.let { add(tr("выполнено {0}", RuText.relativeDay(it, ui.today))) }
+            e.doneLabel(Assignments.snapshotOf(e), ui.today, ZoneId.systemDefault())?.let(::add)
             if (failed) add(tr("не выполнено"))
             e.tagList.forEach { add("#$it") }
         }

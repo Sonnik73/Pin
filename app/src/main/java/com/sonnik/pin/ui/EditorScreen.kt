@@ -59,6 +59,7 @@ import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.Tags
 import com.sonnik.pin.engine.tr
+import java.time.ZoneId
 
 private const val DAY_MILLIS = 24L * 60 * 60 * 1000
 
@@ -298,7 +299,10 @@ fun EditorScreen(
                 val info = buildList {
                     if (originalDay != null && originalDay != entry.dueDay) add(tr("изначально на {0}", RuText.relativeDay(originalDay, today)))
                     if (entry.rollovers > 0) add(RuText.rollovers(entry.rollovers))
-                    entry.completedDay?.let { add(tr("выполнено {0}", RuText.relativeDay(it, today))) }
+                    // «выполнено вчера в 09:05»; у старых записей, где момента нет, — только день.
+                    entry.completedDay?.let { day ->
+                        add(entry.completedAt?.let { RuText.done(it, today, ZoneId.systemDefault()) } ?: tr("выполнено {0}", RuText.relativeDay(day, today)))
+                    }
                     if (entry.entryStatus == TaskStatus.FAILED) add(tr("не выполнено: закрыта, в списках задач не показывается"))
                 }
                 if (info.isNotEmpty()) {

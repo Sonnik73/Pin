@@ -103,7 +103,9 @@ internal fun checkboxChanges(base: String, incoming: String): Map<Int, Boolean>?
         if (a == b) continue
         val x = CHECK_LINE.matchEntire(a.removeSuffix("\r")) ?: return null
         val y = CHECK_LINE.matchEntire(b.removeSuffix("\r")) ?: return null
-        if (x.groupValues[1] != y.groupValues[1] || x.groupValues[3] != y.groupValues[3] || x.groupValues[2] == y.groupValues[2]) return null
+        // Момент отметки в конце строки (« ✅ 2026-12-16T06:30:00Z») уходит вместе с галочкой — текстом пункта не считается.
+        if (x.groupValues[1] != y.groupValues[1] || x.groupValues[2] == y.groupValues[2]) return null
+        if (Markdown.withoutDoneMark(x.groupValues[3]) != Markdown.withoutDoneMark(y.groupValues[3])) return null
         changes[i] = y.groupValues[2] != " "
     }
     return changes

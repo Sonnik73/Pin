@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.data.bodyFor
+import com.sonnik.pin.data.doneLabel
 import com.sonnik.pin.data.isCompletedOccurrence
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.FocusState
@@ -75,6 +76,7 @@ import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.tr
+import java.time.ZoneId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -538,6 +540,8 @@ internal fun TaskRow(
     // отметки, только смотреть.
     val completedOccurrence = entry.isCompletedOccurrence(task)
     val body = entry.bodyFor(task)
+    // Когда выполнена: «выполнено сегодня в 14:32» — в поясе устройства; у старых записей, где момента нет, — только день.
+    val doneLabel = remember(entry, task, today) { entry.doneLabel(task, today, ZoneId.systemDefault()) }
     // Меню строки: «На завтра», затем редкое «Не получилось выполнить».
     val menu = buildList {
         onTomorrow?.let { add(tr("На завтра") to it) }
@@ -579,6 +583,7 @@ internal fun TaskRow(
                 list?.let { add(Meta("● " + it.name, it.color()) { openList(EntryList(EntryList.Kind.LIST, it.id).code()) }) }
                 if (showDay) add(Meta(RuText.relativeDayWithDate(task.currentDay, today)))
                 task.timeMinutes?.let { add(Meta(RuText.time(it))) }
+                doneLabel?.let { add(Meta(it)) }
                 if (task.priority == Priority.HIGH && !done) add(Meta(tr("важно"), MaterialTheme.colorScheme.primary))
                 if (task.rollovers > 0) add(Meta(RuText.rollovers(task.rollovers), MaterialTheme.colorScheme.tertiary))
                 if (entry.entryType == EntryType.RECURRING) entry.rule?.let { add(Meta("↻ " + RepeatRule.describe(it))) }

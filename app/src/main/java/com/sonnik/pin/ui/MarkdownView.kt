@@ -39,8 +39,11 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Markdown.Block
 import com.sonnik.pin.engine.Markdown.Inline
+import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.Strings
 import com.sonnik.pin.engine.tr
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * Адрес ссылки, который можно открыть: `http`, `https`, `mailto`, `tel`; адрес без схемы — сайт, если выглядит доменом.
@@ -59,9 +62,16 @@ internal fun safeLinkUrl(raw: String): String? {
 private val SITE_HOST = Regex("""[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?""")
 
 /**
+ * Сегодняшний логический день экрана: по нему время отметки подпункта узнаёт «сегодня» и «вчера» ([RuText.doneTime]).
+ * Приложение задаёт его в корне ([AppRoot]); без него — календарный сегодня по часам устройства (снимки, пробы).
+ */
+val LocalToday = androidx.compose.runtime.compositionLocalOf { LocalDate.now(ZoneId.systemDefault()).toEpochDay() }
+
+/**
  * Предпросмотр markdown. Чекбоксы нажимаются: [onToggle] получает номер строки исходного текста. Человек «[[Имя]]» — меткой
  * «👤 Аня», нажатие открывает его; нет такого человека — текст как набран. В редакторе ([onAssign]) метка и кнопка «👤» у строки
- * вместо этого спрашивают, кто выполняет строку.
+ * вместо этого спрашивают, кто выполняет строку. Отмеченный подпункт, у которого сохранился момент отметки, показывает его
+ * мелко рядом с текстом («14:32», «вчера в 09:05»).
  */
 @Composable
 fun MarkdownView(
@@ -78,6 +88,9 @@ fun MarkdownView(
     val personStyle = TextLinkStyles(SpanStyle(color = linkColor, fontWeight = FontWeight.SemiBold))
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
+    // Когда отмечен подпункт: «сегодня» и «вчера» — по сегодняшнему дню экрана, часы — в поясе устройства.
+    val today = LocalToday.current
+    val zone = remember { ZoneId.systemDefault() }
     /** Открыть ссылку: нет приложения для схемы или система запретила адрес — сообщением, а не падением всего окна. */
     val openLink: (String) -> Unit = remember(uriHandler, context) {
         { url ->
@@ -131,6 +144,15 @@ fun MarkdownView(
                         color = if (block.checked) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                    // Когда пункт отмечен: «14:32», «вчера в 09:05» — мелко рядом с зачёркнутым текстом.
+                    if (block.checked && block.doneAt != null) {
+                        Text(
+                            RuText.doneTime(block.doneAt, today, zone),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
                     // Редактору — кому поручена строка: «Кому» у строки, где человека ещё нет; где он есть, метка сама открывает выбор.
                     if (onAssign != null && block.inlines.none { it is Inline.Mention && people.idOf(it.text) != null }) {
                         Text(

@@ -18,6 +18,7 @@ import com.sonnik.pin.data.SettingsEntity
 import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.EntryType
+import com.sonnik.pin.engine.MdDoc
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.StatEvent
 import com.sonnik.pin.engine.TaskStatus
@@ -26,6 +27,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.flow.flowOf
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -50,6 +52,13 @@ class ScreenshotTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     private val today = LocalDate.of(2026, 11, 4).toEpochDay()
+
+    /** Момент дня [daysAgo] назад в часах устройства — момент выполнения задачи и отметок подпунктов на снимках. */
+    private fun at(hour: Int, minute: Int, daysAgo: Long = 0): Long =
+        LocalDate.ofEpochDay(today - daysAgo).atTime(hour, minute).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    /** Момент отметки подпункта в конце строки — как его пишет правило сохранения. */
+    private fun mark(hour: Int, minute: Int, daysAgo: Long = 0): String = " ✅ " + MdDoc.formatInstant(at(hour, minute, daysAgo))
 
     @Before
     fun onlyOnDemand() {
@@ -93,9 +102,9 @@ class ScreenshotTest {
         entry("2", "Записаться к стоматологу", original = today - 1, rollovers = 1),
         entry("3", "Созвон с поставщиком", time = 11 * 60, tags = "работа"),
         entry("4", "Зарядка", repeat = RepeatRule.Daily, time = 7 * 60 + 30),
-        entry("5", "Купить хлеб и молоко", tags = "дом", priority = 0, body = "- [x] хлеб\n- [ ] молоко\n- [ ] [сыр по акции](https://example.com)"),
+        entry("5", "Купить хлеб и молоко", tags = "дом", priority = 0, body = "- [x] хлеб${mark(19, 20, 1)}\n- [ ] молоко\n- [ ] [сыр по акции](https://example.com)"),
         entry("6", "Полить цветы", repeat = RepeatRule.EveryNDays(3), status = TaskStatus.OPEN, day = today + 2),
-        entry("7", "Оплатить интернет", status = TaskStatus.DONE, completedDay = today),
+        entry("7", "Оплатить интернет", status = TaskStatus.DONE, completedDay = today).copy(completedAt = at(9, 5)),
         entry("8", "Вынести мусор", repeat = RepeatRule.Weekly(setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY)), day = today + 1),
         entry("9", "Забрать посылку", day = today + 1, time = 18 * 60),
         entry("10", "Поменять резину", day = today + 5, priority = 2, tags = "машина"),
@@ -125,7 +134,7 @@ class ScreenshotTest {
         shot("4_editor_new") { EditorScreen(null, today, onSave = {}, onDelete = {}, onToggleDone = {}, onClose = {}) }
         shot("5_editor_existing") {
             EditorScreen(
-                sample[0].copy(body = "- [x] собрать логи\n- [ ] свести таблицу", attachments = "a1b2c3d4/Логи сервера.zip\ne5f6a7b8/Таблица.xlsx"),
+                sample[0].copy(body = "- [x] собрать логи${mark(8, 40)}\n- [ ] свести таблицу", attachments = "a1b2c3d4/Логи сервера.zip\ne5f6a7b8/Таблица.xlsx"),
                 today,
                 onAttach = {},
                 onSave = {},
@@ -494,7 +503,8 @@ class ScreenshotTest {
 
     private fun shot(name: String, content: @Composable () -> Unit) {
         compose.runOnUiThread {
-            compose.activity.setContent { PinTheme { content() } }
+            // Сегодняшний день — примерных данных, а не часов машины: «сегодня» и «вчера» на снимках всегда относятся к ним.
+            compose.activity.setContent { PinTheme { androidx.compose.runtime.CompositionLocalProvider(LocalToday provides today) { content() } } }
         }
         compose.waitForIdle()
         compose.runOnUiThread {
