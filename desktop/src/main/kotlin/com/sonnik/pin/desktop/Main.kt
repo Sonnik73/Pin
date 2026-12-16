@@ -55,8 +55,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class Tab(val feature: Feature? = null) {
-    TODAY,
-    CALENDAR,
+    TODAY(Feature.TODAY),
+    CALENDAR(Feature.CALENDAR),
     PEOPLE(Feature.PEOPLE),
     PLANS(Feature.PLANS),
     MOMENTS(Feature.MOMENTS),
@@ -64,7 +64,7 @@ internal enum class Tab(val feature: Feature? = null) {
     STATS(Feature.STATS),
     MATRIX(Feature.MATRIX),
     FOCUS(Feature.FOCUS),
-    SEARCH,
+    SEARCH(Feature.SEARCH),
     SETTINGS;
 
     /** Название вкладки — геттер, а не параметр конструктора: язык меняется при работающей программе. */

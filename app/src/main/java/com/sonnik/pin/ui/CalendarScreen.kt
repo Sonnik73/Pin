@@ -148,9 +148,11 @@ fun CalendarScreen(
     val rangeTo = maxOf(monthEnd + 7, selected)
     val doneFlow = remember(rangeFrom, rangeTo) { doneBetween(rangeFrom, rangeTo) }
     val done by doneFlow.collectAsState(initial = emptyList())
-    val habitsOn = com.sonnik.pin.engine.Feature.HABITS.on()
-    val items = remember(ui, done, rangeFrom, rangeTo, habitsOn) {
-        itemsByDay(ui, if (habitsOn) done else done.filter { ui.entries[it.entryId]?.entryType != EntryType.HABIT }, rangeFrom, rangeTo)
+    val disabled = LocalDisabledFeatures.current
+    val items = remember(ui, done, rangeFrom, rangeTo, disabled) {
+        itemsByDay(ui, done, rangeFrom, rangeTo).mapValues { (_, rows) ->
+            rows.filter { com.sonnik.pin.engine.Feature.visible(it.entry.entryType, disabled) }
+        }
     }
     // События телефона перечитываются при смене месяца и при возврате в приложение.
     var resumes by remember { mutableIntStateOf(0) }

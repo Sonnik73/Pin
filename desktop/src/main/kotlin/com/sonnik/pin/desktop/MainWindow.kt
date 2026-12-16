@@ -198,7 +198,9 @@ internal fun PinMainWindow(
     // Лист с комментариями печатают после вопроса «печатать ли их»: без комментариев лист уходит на принтер сразу.
     val printChoice = remember { PrintChoice { job, comments -> printSheet(job.draft, job.listName, job.attachments, comments) } }
     fun askPrint(draft: Draft, listName: String?, attachments: List<Attachment>, comments: List<TaskComment>) =
-        printChoice.submit(PrintJob(draft, listName, attachments, comments))
+        printChoice.submit(PrintJob(draft, listName,
+            if (Feature.ATTACHMENTS.on()) attachments else emptyList(),
+            if (Feature.COMMENTS.on()) comments else emptyList()))
 
     /** Закрыть окна правки с ключами [keys]. */
     fun closeEditors(keys: Collection<Int>) {
@@ -259,8 +261,10 @@ internal fun PinMainWindow(
         )
     }
 
+    val activeTab = if (tab.feature?.on() != false || (tab == Tab.SEARCH && archive && Feature.ARCHIVE.on())) tab
+        else Tab.entries.first { it.feature?.on() != false }
     Row(Modifier.fillMaxSize()) {
-        MainWindowRail(tab, onTab = { select(it) }, offline = store.offline, unsaved = store.unsaved)
+        MainWindowRail(activeTab, onTab = { select(it) }, offline = store.offline, unsaved = store.unsaved)
         Column(Modifier.weight(1f).fillMaxHeight()) {
             store.problem?.let { ProblemBanner(it, onRetry = store::reload, onDismiss = store::dismissProblem) }
             store.copyProblem?.let { ProblemBanner(it, onRetry = store::retryCopy, onDismiss = store::dismissCopyProblem) }
@@ -286,7 +290,7 @@ internal fun PinMainWindow(
                     store = store,
                     data = store.loaded?.data,
                     today = today,
-                    tab = tab,
+                    tab = activeTab,
                     archive = archive,
                     searchKey = searchKey,
                     onTab = { tab = it },

@@ -7,6 +7,10 @@ import com.sonnik.pin.engine.TaskComment
 import com.sonnik.pin.engine.tr
 import java.awt.Color
 import java.awt.Font
+import java.awt.Graphics2D
+import java.awt.print.PageFormat
+import java.awt.print.Printable
+import java.awt.print.PrinterJob
 import java.text.MessageFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -132,12 +136,42 @@ internal object TaskPrinter {
         return Pair(pane, footerFormat(sheet))
     }
 
+    /** Swing сначала разбивает текст на страницы. Меняем и область вёрстки, и масштаб рисунка. */
+    internal fun scaled(content: Printable, percent: Int): Printable {
+        require(percent in 50..120)
+        if (percent == 100) return content
+        val scale = percent / 100.0
+        return Printable { graphics, page, index ->
+            val virtual = page.clone() as PageFormat
+            val paper = page.paper
+            paper.setSize(paper.width / scale, paper.height / scale)
+            paper.setImageableArea(paper.imageableX / scale, paper.imageableY / scale,
+                paper.imageableWidth / scale, paper.imageableHeight / scale)
+            virtual.paper = paper
+            val copy = graphics.create() as Graphics2D
+            try {
+                copy.scale(scale, scale)
+                content.print(copy, virtual, index)
+            } finally {
+                copy.dispose()
+            }
+        }
+    }
+
     /** Окно печати; печать идёт на фоне, окно задачи не ждёт. */
     fun print(sheet: Printout.Sheet) {
+        val percent = JOptionPane.showInputDialog(
+            null, tr("Масштаб печати, %"), sheet.title, JOptionPane.QUESTION_MESSAGE,
+            null, (120 downTo 50 step 5).toList().toTypedArray(), 100,
+        ) as? Int ?: return
         val (pane, footer) = document(sheet)
+        val pages = scaled(pane.getPrintable(null, footer), percent)
         thread(isDaemon = true, name = "pin-print") {
             try {
-                pane.print(null, footer, true, null, null, true)
+                val job = PrinterJob.getPrinterJob()
+                job.jobName = pane.name
+                job.setPrintable(pages)
+                if (job.printDialog()) job.print()
             } catch (e: Exception) {
                 SwingUtilities.invokeLater {
                     JOptionPane.showMessageDialog(null, tr("Не удалось напечатать лист.\n{0}", e.message.orEmpty()), "Pin", JOptionPane.ERROR_MESSAGE)

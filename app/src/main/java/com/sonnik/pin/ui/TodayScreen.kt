@@ -130,7 +130,7 @@ fun TodayScreen(
                     if (com.sonnik.pin.engine.Feature.MATRIX.on()) IconButton(onClick = onMatrix) {
                         Icon(PinIcons.Matrix, contentDescription = tr("Матрица Эйзенхауэра"))
                     }
-                    IconButton(onClick = onSearch) {
+                    if (com.sonnik.pin.engine.Feature.SEARCH.on()) IconButton(onClick = onSearch) {
                         Icon(Icons.Filled.Search, contentDescription = tr("Поиск и все записи"))
                     }
                     IconButton(onClick = onSettings) {
@@ -167,7 +167,17 @@ fun TodayScreen(
         val hold = remember { ListHold() }
         val requestHold = remember { { hold.hold() } }
         val (board, shown) = hold.settled(ui.board to ui)
-        val empty = board.openCount == 0 && board.done.isEmpty() && board.upcoming.isEmpty() && ui.events.isEmpty() && ui.habits.isEmpty()
+        val disabled = LocalDisabledFeatures.current
+        val events = remember(ui.events, disabled) {
+            ui.events.filter {
+                when (com.sonnik.pin.engine.DayEvent.parse(it).kind) {
+                    com.sonnik.pin.engine.DayEvent.Kind.HOLIDAY -> com.sonnik.pin.engine.Feature.HOLIDAYS !in disabled
+                    com.sonnik.pin.engine.DayEvent.Kind.MOMENT -> com.sonnik.pin.engine.Feature.MOMENTS !in disabled
+                    else -> com.sonnik.pin.engine.Feature.PEOPLE !in disabled
+                }
+            }
+        }
+        val empty = board.openCount == 0 && board.done.isEmpty() && board.upcoming.isEmpty() && events.isEmpty() && (!habitsOn || ui.habits.isEmpty())
         // Конфетти, когда дела дня закрыты (переход «ещё есть» → «всё сделано»).
         var confetti by remember { mutableIntStateOf(0) }
         var wasAllDone by remember { mutableStateOf(board.progress.allDone) }
@@ -208,8 +218,8 @@ fun TodayScreen(
                     )
                 }
             }
-            if (ui.events.isNotEmpty()) {
-                item(key = "events") { EventsStrip(ui.events) }
+            if (events.isNotEmpty()) {
+                item(key = "events") { EventsStrip(events) }
             }
             // Сначала задачи дня: они на первом экране, под строкой добавления. Перенесённые и привычки — за ними:
             // перенесённые разбирают, когда с сегодняшним уже определились.
@@ -241,7 +251,7 @@ fun TodayScreen(
             section(tr("Выполнено"), inList(board.done), shown, onOpen, onToggle, onBodyChange, expandedIds, collapsible = true, collapsed = tr("Выполнено") in collapsed, onCollapse = toggleSection)
             // Выполненное видно здесь до конца дня; с завтрашнего — в архиве.
             item(key = "archive") {
-                TextButton(onClick = onArchive, modifier = Modifier.padding(start = 8.dp)) {
+                if (com.sonnik.pin.engine.Feature.ARCHIVE.on()) TextButton(onClick = onArchive, modifier = Modifier.padding(start = 8.dp)) {
                     Text(tr("Архив выполненных") + " →")
                 }
             }
@@ -546,9 +556,10 @@ internal fun TaskRow(
     // Комментарии: чип «💬 N» под строкой раскрывает описание и комментарии, «💬» у пункта — комментарий к пункту.
     // Комментарии принадлежат повтору: строка закрытого отметкой повтора показывает записи этого повтора, остальные —
     // текущего (новый повтор периодической задачи начинается без них). Строка «только посмотреть» комментарии не правит.
-    val comments = LocalComments.current.takeIf { canToggle != false }
+    val commentsOn = com.sonnik.pin.engine.Feature.COMMENTS.on()
+    val comments = LocalComments.current.takeIf { commentsOn && canToggle != false }
     val shown = if (completedOccurrence) task.currentDay else entry.commentOccurrence
-    val commentList = entry.commentsFor(shown)
+    val commentList = if (commentsOn) entry.commentsFor(shown) else emptyList()
     val commentAsk = rememberCommentAsk()
     // Меню строки: «На завтра», затем редкое «Не получилось выполнить».
     val menu = buildList {
@@ -596,7 +607,7 @@ internal fun TaskRow(
                 if (task.rollovers > 0) add(Meta(RuText.rollovers(task.rollovers), MaterialTheme.colorScheme.tertiary))
                 if (entry.entryType == EntryType.RECURRING) entry.rule?.let { add(Meta("↻ " + RepeatRule.describe(it))) }
                 notes.forEach { add(Meta(it)) }
-                entry.tagList.forEach { tag -> add(Meta("#$tag") { openList(EntryList(EntryList.Kind.TAG, tag).code()) }) }
+                if (com.sonnik.pin.engine.Feature.TAGS.on()) entry.tagList.forEach { tag -> add(Meta("#$tag") { openList(EntryList(EntryList.Kind.TAG, tag).code()) }) }
             }
             // Ответственные — по метке на каждого; нажатие открывает человека. «Люди» выключили или человек удалён — метки нет.
             val people = LocalPeople.current
@@ -622,7 +633,7 @@ internal fun TaskRow(
                         )
                     }
                     BodyToggle(body, expanded, { expanded = it }, Modifier)
-                    AttachmentButton(com.sonnik.pin.engine.Attachments.parse(entry.attachments), LocalOpenAttachment.current)
+                    if (com.sonnik.pin.engine.Feature.ATTACHMENTS.on()) AttachmentButton(com.sonnik.pin.engine.Attachments.parse(entry.attachments), LocalOpenAttachment.current)
                     // Сколько у задачи комментариев — тем же чипом, что «описание»; раскрывает описание и комментарии.
                     if (commentList.isNotEmpty()) {
                         Text(

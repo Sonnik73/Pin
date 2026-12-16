@@ -59,13 +59,19 @@ internal fun TabScreens(
     onTab: (Tab) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-    // Вкладку выключили в «Функциях» — показываем «Сегодня».
+    // Если скрыты все вкладки, оставляем вход в настройки.
     val activeTab = when {
         tab.visible(disabled) -> tab
         // «Итоги» выключили — на их место встают «Привычки», и наоборот.
         tab == Tab.STATS && Tab.HABITS.visible(disabled) -> Tab.HABITS
         tab == Tab.HABITS && Tab.STATS.visible(disabled) -> Tab.STATS
-        else -> Tab.TODAY
+        else -> Tab.entries.firstOrNull { it.visible(disabled) }
+    }
+    if (activeTab == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+            androidx.compose.material3.Button(onClick = onSettings) { Text(tr("Настройки")) }
+        }
+        return
     }
     Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
         // Состояние вкладки держится отдельным держателем над экранами: вкладки уходят из композиции и при открытии

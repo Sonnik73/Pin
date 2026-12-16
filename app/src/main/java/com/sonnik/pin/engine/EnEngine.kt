@@ -3,6 +3,19 @@ package com.sonnik.pin.engine
 /** Английские тексты ядра и данных: правила правок, повторы, напоминания, праздники, поиск, статистика, печать. */
 internal object EnEngine {
     val map: Map<String, String> = mapOf(
+        "Вкладка с задачами на сегодня" to "Today’s task list tab",
+        "Вкладка с календарём и делами по дням" to "Calendar and daily agenda tab",
+        "Поиск по всем записям" to "Search across all entries",
+        "Ссылка на архив под выполненными задачами" to "Archive shortcut below completed tasks",
+        "Заметки к задачам, пунктам и повторам" to "Notes on tasks, checklist items and occurrences",
+        "Файлы в редакторе и строках задач" to "Files in the editor and task rows",
+        "Печать задач и поручений в Windows" to "Print tasks and assignments on Windows",
+        "Теги" to "Tags",
+        "Теги в редакторе, строках задач и фильтрах" to "Tags in the editor, task rows and filters",
+        "Праздники в календаре и на экране «Сегодня»" to "Holidays in the calendar and on Today",
+        "Печать" to "Print",
+        "Среднее время отметки: {0}" to "Average check-in time: {0}",
+        "Масштаб печати, %" to "Print scale, %",
         "Сохранена копия испорченного файла" to "A copy of the damaged file has been saved",
         "Файл оборван: прочитано не всё" to "The file is cut off: not everything could be read",
         "Не прочиталось с записи «{0}»" to "Could not read from the entry “{0}” onwards",

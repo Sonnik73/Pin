@@ -407,7 +407,7 @@ internal fun EditorContent(
                 )
             }
 
-            OutlinedTextField(tags, { tags = it; error = null }, label = { Text(tr("Теги через запятую")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+            if (com.sonnik.pin.engine.Feature.TAGS.on()) OutlinedTextField(tags, { tags = it; error = null }, label = { Text(tr("Теги через запятую")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
 
             BodyField(
                 { body }, ::editBody, who,
@@ -415,19 +415,19 @@ internal fun EditorContent(
                 onPickLine = { pickLine = it }, onOpenPerson = onOpenPerson,
                 today = today,
                 // Комментарий к пункту — по тексту пункта в описании на момент щелчка.
-                onComment = if (entry == null || !editable || gone) null else ({ line -> commentAsk = CommentAsk(Markdown.itemText(body.text, line)) }),
+                onComment = if (!com.sonnik.pin.engine.Feature.COMMENTS.on() || entry == null || !editable || gone) null else ({ line -> commentAsk = CommentAsk(Markdown.itemText(body.text, line)) }),
             )
 
             // Комментарии — только у задачи: сохраняются сразу, не с полями окна.
             if (entry == null || editable) {
-                CommentsFields(
+                if (com.sonnik.pin.engine.Feature.COMMENTS.on()) CommentsFields(
                     entry?.takeIf { !it.deleted }, today,
                     onAdd = { commentAsk = CommentAsk(null) },
                     onRemove = onDeleteComment,
                 )
             }
 
-            AttachmentsFields(
+            if (com.sonnik.pin.engine.Feature.ATTACHMENTS.on()) AttachmentsFields(
                 entry?.takeIf { !it.deleted }, data, pickFile,
                 onAttach, onRemoveAttachment, onError = { error = it },
             )
@@ -452,9 +452,9 @@ internal fun EditorContent(
             val history = remember(entry?.id, data) {
                 entry?.takeIf { it.schedule != null }?.let { e -> History.build(data.statEvents().filter { ev -> ev.entryId == e.id }) }
             }
-            val past = entry?.pastComments(entry.commentOccurrence).orEmpty()
+            val past = if (com.sonnik.pin.engine.Feature.COMMENTS.on()) entry?.pastComments(entry.commentOccurrence).orEmpty() else emptyMap()
             if (entry?.schedule != null && (history != null || past.isNotEmpty())) {
-                val alive = editable && !gone
+                val alive = editable && !gone && com.sonnik.pin.engine.Feature.COMMENTS.on()
                 HistoryBlock(
                     history ?: OccurrenceHistory(emptyList()),
                     today,

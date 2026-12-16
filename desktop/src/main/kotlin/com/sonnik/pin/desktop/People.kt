@@ -428,7 +428,7 @@ internal fun PersonContent(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onOpenTasks) { Text(tr("Задачи · {0} →", tasks)) }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { onPrintTasks(person.id) }, enabled = tasks > 0) { Text(tr("Печать задач…")) }
+                if (com.sonnik.pin.engine.Feature.PRINT.on()) TextButton(onClick = { onPrintTasks(person.id) }, enabled = tasks > 0) { Text(tr("Печать задач…")) }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }

@@ -44,6 +44,13 @@ class PinData(
     /** Вложения: путь в архиве (attachments/<id>/<имя>) → байты. */
     val blobs: Map<String, ByteArray>,
 ) {
+    /** Только для чтения в календаре и на «Сегодня»; изменения всегда применяются к полным данным. */
+    fun calendarView(disabled: Set<com.sonnik.pin.engine.Feature>): PinData {
+        if (disabled.isEmpty()) return this
+        val shown = entries.filter { com.sonnik.pin.engine.Feature.visible(it.entryType, disabled) }
+        return if (shown.size == entries.size) this else PinData(shown, people, lists, journal, blobs)
+    }
+
     val byId: Map<String, EntryEntity> = entries.associateBy { it.id }
     val listsById: Map<String, ListEntity> = lists.filter { !it.deleted }.associateBy { it.id }
     private val names: Map<String, String> = people.filter { !it.deleted }.associate { it.id to it.name }
@@ -68,12 +75,13 @@ class PinData(
         return TodayBoard.build(snapshots + doneRecurring, today, doneDayOf = { byId[it.id]?.completedDay })
     }
 
-    /** Отметки привычек: id → дни. */
-    val habitDays: Map<String, Set<Long>> by lazy {
-        journal.filter { it.event == JournalEvent.DONE }.groupBy({ it.entryId }, { it.day }).mapValues { it.value.toSet() }
-    }
+    private val habitMarks by lazy { com.sonnik.pin.data.RecordEdits.habitMarks(journal, systemZone()) }
+    val habitDays by lazy { habitMarks.mapValues { it.value.keys } }
 
-    fun habitInfo(e: EntryEntity, today: Long): HabitInfo = HabitInfo(e.id, e.rule, e.repeatAnchor ?: today, habitDays[e.id].orEmpty())
+    fun habitInfo(e: EntryEntity, today: Long): HabitInfo {
+        val marks = habitMarks[e.id].orEmpty()
+        return HabitInfo(e.id, e.rule, e.repeatAnchor ?: today, marks.keys, marks)
+    }
 
     /** Привычки на «Сегодня»: по расписанию на сегодня или уже отмеченные сегодня. */
     fun habitsFor(today: Long): List<Pair<EntryEntity, HabitInfo>> =

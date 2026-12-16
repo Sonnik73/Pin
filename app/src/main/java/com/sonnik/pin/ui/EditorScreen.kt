@@ -185,7 +185,8 @@ fun EditorScreen(
     BackHandler(onBack = onClose)
 
     // Комментарии: раздел под описанием — текущий повтор; «История повторов» — заметки к прошедшим. Диалог один на экран.
-    val commentActions = LocalComments.current
+    val commentsOn = com.sonnik.pin.engine.Feature.COMMENTS.on()
+    val commentActions = LocalComments.current.takeIf { commentsOn }
     val commentAsk = rememberCommentAsk()
     commentAsk.Dialog(today) { text, item, of -> entry?.let { commentActions?.add(it, text, item, of) } }
 
@@ -288,9 +289,9 @@ fun EditorScreen(
                 }
             }
 
-            TagField(tags, { tags = it }, allTags, Modifier.fillMaxWidth())
+            if (com.sonnik.pin.engine.Feature.TAGS.on()) TagField(tags, { tags = it }, allTags, Modifier.fillMaxWidth())
 
-            AttachmentsSection(
+            if (com.sonnik.pin.engine.Feature.ATTACHMENTS.on()) AttachmentsSection(
                 list = com.sonnik.pin.engine.Attachments.parse(entry?.attachments),
                 onAdd = if (entry != null) onAttach else null,
                 onOpen = LocalOpenAttachment.current,
@@ -302,7 +303,7 @@ fun EditorScreen(
 
             // Комментарии — задача и её подпункты; у плана и прочих записей их нет.
             if (entry == null || entry.entryType == EntryType.ONE_TIME || entry.entryType == EntryType.RECURRING) {
-                CommentsSection(entry, today, ask = commentAsk)
+                if (commentsOn) CommentsSection(entry, today, ask = commentAsk)
             }
 
             if (entry != null) {
@@ -325,7 +326,7 @@ fun EditorScreen(
                 }
                 // Комментарии принадлежат повтору: под каждым прошедшим — записанное за него, в том числе за только что
                 // выполненный (строка задачи показывает уже следующий). Дни с комментариями, о которых журнал не знает, — тоже.
-                val past = entry.pastComments(entry.commentOccurrence)
+                val past = if (commentsOn) entry.pastComments(entry.commentOccurrence) else emptyMap()
                 if (entry.rule != null && (history != null || past.isNotEmpty())) {
                     HistoryBlock(
                         history ?: OccurrenceHistory(emptyList()),

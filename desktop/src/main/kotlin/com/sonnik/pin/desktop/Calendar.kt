@@ -70,8 +70,9 @@ internal fun CalendarPane(data: PinData, today: Long) {
     val first = month
     val gridStart = first.minusDays((first.dayOfWeek.value - 1).toLong()).toEpochDay()
     val gridEnd = gridStart + 41
-    val marks = remember(data, today, first) { data.monthMarks(gridStart, gridEnd, today) }
-    val events = remember(data, first) { data.monthEvents(gridStart, gridEnd).groupBy { it.day } }
+    val visible = remember(data, DesktopFeatures.disabled) { data.calendarView(DesktopFeatures.disabled) }
+    val marks = remember(visible, today, first) { visible.monthMarks(gridStart, gridEnd, today) }
+    val events = remember(visible, first) { visible.monthEvents(gridStart, gridEnd).groupBy { it.day } }
     // Названия открытых задач — в клетках месяца; одним запросом на весь месяц.
     val openTasks = remember(data, first, today) { monthOpenTasks(data.dayItemsBetween(gridStart, gridEnd, today)) }
     Row(Modifier.fillMaxSize().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {

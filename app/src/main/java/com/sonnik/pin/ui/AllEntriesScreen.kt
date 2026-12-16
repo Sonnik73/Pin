@@ -108,8 +108,9 @@ fun AllEntriesScreen(
         kotlinx.coroutines.delay(250)
         settledQuery = query
     }
-    val filter = SearchFilter(settledQuery, setOfNotNull(type), tag, important, state)
-    val all = remember(ui) { ui.searchItems() }
+    val filter = SearchFilter(settledQuery, setOfNotNull(type), if (com.sonnik.pin.engine.Feature.TAGS.on()) tag else null, important, state)
+    val disabled = LocalDisabledFeatures.current
+    val all = remember(ui, disabled) { ui.searchItems().filter { com.sonnik.pin.engine.Feature.visible(it.type, disabled) } }
     val results = remember(all, filter, ui.today, list) {
         Search.filter(all, filter, ui.today) { ui.entries[it]?.rollovers ?: 0 }
             .let { found -> if (list == null) found else found.filter { ui.entries[it.id]?.listId == list } }
@@ -184,7 +185,7 @@ fun AllEntriesScreen(
                             }
                         }
                     }
-                    if (ui.allTags.isNotEmpty()) {
+                    if (com.sonnik.pin.engine.Feature.TAGS.on() && ui.allTags.isNotEmpty()) {
                         ChipRow {
                             ui.allTags.forEach { t ->
                                 FilterChip(selected = tag == t, onClick = { tag = if (tag == t) null else t }, label = { Text("#$t") })
@@ -292,7 +293,7 @@ private fun EntryResultRow(e: EntryEntity, ui: PinUi, onClick: () -> Unit, onReo
             if (e.rollovers > 0 && !closed) add(RuText.rollovers(e.rollovers))
             e.doneLabel(Assignments.snapshotOf(e), ui.today, ZoneId.systemDefault())?.let(::add)
             if (failed) add(tr("не выполнено"))
-            e.tagList.forEach { add("#$it") }
+            if (com.sonnik.pin.engine.Feature.TAGS.on()) e.tagList.forEach { add("#$it") }
         }
         Text(
             meta.joinToString(" · "),

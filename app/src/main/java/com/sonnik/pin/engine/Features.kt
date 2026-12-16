@@ -22,6 +22,15 @@ enum class Feature {
     MOMENTS,
     STATS,
     DRIVE_NETWORK,
+    TODAY,
+    CALENDAR,
+    SEARCH,
+    ARCHIVE,
+    COMMENTS,
+    ATTACHMENTS,
+    TAGS,
+    HOLIDAYS,
+    PRINT,
     ;
 
     /** Название в Настройках — на языке интерфейса; геттер, потому что язык меняется при работающем приложении. */
@@ -43,6 +52,15 @@ enum class Feature {
             PLANS -> tr("Планы")
             MOMENTS -> tr("Важные даты")
             STATS -> tr("Итоги")
+            TODAY -> tr("Сегодня")
+            CALENDAR -> tr("Календарь")
+            SEARCH -> tr("Поиск")
+            ARCHIVE -> tr("Архив выполненных")
+            COMMENTS -> tr("Комментарии")
+            ATTACHMENTS -> tr("Вложения")
+            TAGS -> tr("Теги")
+            HOLIDAYS -> tr("Праздники")
+            PRINT -> tr("Печать")
             DRIVE_NETWORK -> tr("Google Диск по сети")
         }
 
@@ -65,10 +83,28 @@ enum class Feature {
             PLANS -> tr("Вкладка «Планы»")
             MOMENTS -> tr("События и периоды со счётчиком «прошло…»: награда, отпуск, переезд. На телефоне — во вкладке «Планы»")
             STATS -> tr("Вкладка со статистикой; если выключить, на её месте будет вкладка «Привычки»")
+            TODAY -> tr("Вкладка с задачами на сегодня")
+            CALENDAR -> tr("Вкладка с календарём и делами по дням")
+            SEARCH -> tr("Поиск по всем записям")
+            ARCHIVE -> tr("Ссылка на архив под выполненными задачами")
+            COMMENTS -> tr("Заметки к задачам, пунктам и повторам")
+            ATTACHMENTS -> tr("Файлы в редакторе и строках задач")
+            TAGS -> tr("Теги в редакторе, строках задач и фильтрах")
+            HOLIDAYS -> tr("Праздники в календаре и на экране «Сегодня»")
+            PRINT -> tr("Печать задач и поручений в Windows")
             DRIVE_NETWORK -> tr("Папка .md-файлов на Диске через вход в аккаунт Google и интернет; выключите — она пропадёт из настроек и не будет синхронизироваться. «Google Диск — файлом» (Pin.zip) работает как прежде")
         }
 
     companion object {
+        fun visible(type: EntryType, disabled: Set<Feature>): Boolean = when (type) {
+            EntryType.HABIT -> HABITS !in disabled
+            EntryType.HOLIDAY -> HOLIDAYS !in disabled
+            EntryType.BIRTHDAY, EntryType.GIFT -> PEOPLE !in disabled
+            EntryType.MOMENT -> MOMENTS !in disabled
+            EntryType.PLAN -> PLANS !in disabled
+            else -> true
+        }
+
         /** Выключенные хранятся строкой имён через запятую; неизвестные имена пропускаются. */
         fun parseDisabled(value: String?): Set<Feature> =
             value.orEmpty().split(',').mapNotNull { n -> entries.firstOrNull { it.name == n.trim() } }.toSet()

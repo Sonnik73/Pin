@@ -272,7 +272,7 @@ internal fun SearchFilterRow(
                 searchHint = if (lists.size > 8) tr("Найти список") else null,
             )
         }
-        if (tags.isNotEmpty()) {
+        if (Feature.TAGS.on() && tags.isNotEmpty()) {
             FilterMenu(tr("Тег"), tags, inTags, modifier = share, title = { "#$it" }, onToggle = onTag, searchHint = if (tags.size > 8) tr("Найти тег") else null)
         }
     }
@@ -484,8 +484,9 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
     var inLists by remember(key) { mutableStateOf(setOf<String>()) }
     var fromDay by remember(key) { mutableStateOf<Long?>(null) }
     var toDay by remember(key) { mutableStateOf<Long?>(null) }
-    val filter = SearchFilter(asked, types, importantOnly = important, tags = tags, states = states, fromDay = fromDay, toDay = toDay)
-    val all = remember(data) { data.searchItems() }
+    val filter = SearchFilter(asked, types, importantOnly = important, tags = if (Feature.TAGS.on()) tags else emptySet(), states = states, fromDay = fromDay, toDay = toDay)
+    val disabled = DesktopFeatures.disabled
+    val all = remember(data, disabled) { data.searchItems().filter { com.sonnik.pin.engine.Feature.visible(it.type, disabled) } }
     val allTags = remember(data) { data.entries.filter { !it.deleted }.flatMap { it.tagList }.distinct().sorted() }
     val lists = remember(data) { data.lists.filter { !it.deleted }.sortedBy { it.sortOrder } }
     val results = remember(all, filter, today, inLists) {
@@ -602,7 +603,7 @@ private fun ResultRow(e: EntryEntity, data: PinData, today: Long, onReopen: (() 
                     if (e.entryPriority == Priority.HIGH) add(tr("важно"))
                     e.rule?.takeIf { e.entryType == EntryType.RECURRING }?.let { add("↻ " + RepeatRule.describe(it)) }
                     e.listId?.let(data.listsById::get)?.let { add("● " + it.name) }
-                    e.tagList.forEach { add("#$it") }
+                    if (com.sonnik.pin.engine.Feature.TAGS.on()) e.tagList.forEach { add("#$it") }
                 }
                 Text(meta.joinToString(" · "), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
