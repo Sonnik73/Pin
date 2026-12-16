@@ -9,9 +9,12 @@ import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Rollover
 import com.sonnik.pin.engine.RolloverResult
+import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.Schedule
 import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.tr
+import java.time.ZoneId
 
 // Сущности без Android: этот файл вместе с MdFiles.kt и Archive.kt собирается и в программу для Windows (модуль desktop).
 /**
@@ -261,6 +264,29 @@ fun EntryEntity.isCompletedOccurrence(task: TaskSnapshot): Boolean =
 
 /** Описание для карточки [task]: выполненный повтор — каким оно было в момент отметки, в [EntryEntity.body] уже следующий. */
 fun EntryEntity.bodyFor(task: TaskSnapshot): String = if (isCompletedOccurrence(task)) completedBody ?: body else body
+
+/**
+ * Когда выполнена показанная карточкой [task] задача (epoch millis) — для подписи «выполнено …». У периодической записи один
+ * момент на все повторы — последний: он принадлежит только повтору, закрытому в день [task.currentDay]; у прочих повторов
+ * день известен из журнала, а время — нет. null — задача не выполнена или момент не сохранился (отметка старой версии).
+ */
+fun EntryEntity.completedMoment(task: TaskSnapshot): Long? =
+    completedAt?.takeIf { task.status == TaskStatus.DONE && (schedule == null || completedDay == task.currentDay) }
+
+/**
+ * Подпись «выполнено …» для карточки [task]: «выполнено вчера в 09:05», когда момент сохранился ([completedMoment]);
+ * у отметки старой версии момента нет — только день, как прежде. null — не выполнена или это прошедший повтор периодической
+ * (у записи момент последнего выполнения — не его). [today] и [zone] — сегодняшние день и пояс устройства.
+ */
+fun EntryEntity.doneLabel(task: TaskSnapshot, today: Long, zone: ZoneId): String? {
+    if (task.status != TaskStatus.DONE) return null
+    val at = completedMoment(task)
+    return when {
+        at != null -> RuText.done(at, today, zone)
+        completedAt == null -> completedDay?.let { tr("выполнено {0}", RuText.relativeDay(it, today)) }
+        else -> null
+    }
+}
 
 /**
  * Важная дата или период — одно правило для телефона и Windows. [end] раньше или равен [day] — просто дата.

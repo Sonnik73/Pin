@@ -2,6 +2,7 @@ package com.sonnik.pin.engine
 
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * Подписи дат и чисел — чистые функции, чтобы проверять их тестами. Русский — основной: по-русски вывод тот же, что написан
@@ -93,6 +94,34 @@ object RuText {
 
     /** «09:05». Цифры — всегда обычные: строка уходит в .md-файл, а `format` без локали в арабской даёт другие цифры. */
     fun time(minutes: Int): String = String.format(java.util.Locale.ROOT, "%02d:%02d", minutes / 60, minutes % 60)
+
+    /**
+     * Когда задача выполнена: «выполнено сегодня в 14:32», «выполнено вчера в 09:05», «выполнено 15 декабря в 14:32» (с годом,
+     * если он не нынешний). Момент [at] приводится к поясу [zone], его день сравнивается с сегодняшним [today].
+     */
+    fun done(at: Long, today: Long, zone: ZoneId): String = tr("выполнено {0} в {1}", doneDay(at, today, zone), clock(at, zone))
+
+    /**
+     * Момент отметки подпункта рядом с галочкой — короче: сегодня «14:32» (день и так известен), иначе «вчера в 09:05»,
+     * «15 декабря в 14:32».
+     */
+    fun doneTime(at: Long, today: Long, zone: ZoneId): String {
+        val day = dayOf(at, zone)
+        val time = clock(at, zone)
+        return if (day == today) time else doneDay(at, today, zone) + " " + tr("в {0}", time)
+    }
+
+    /** День момента: сегодня и вчера — словами, дальше — дата. */
+    private fun doneDay(at: Long, today: Long, zone: ZoneId): String {
+        val day = dayOf(at, zone)
+        return if (day == today || day == today - 1) relativeDay(day, today) else date(day, today)
+    }
+
+    private fun dayOf(at: Long, zone: ZoneId): Long = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate().toEpochDay()
+
+    /** «14:32» — по часам пояса [zone] на момент [at]. */
+    private fun clock(at: Long, zone: ZoneId): String =
+        java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalTime().let { time(it.hour * 60 + it.minute) }
 
     /** Год, который принимается в дате: поле на телефоне, поле Windows и быстрое добавление — одно правило. */
     const val MIN_YEAR = 1900

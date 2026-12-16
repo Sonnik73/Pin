@@ -133,7 +133,8 @@ object TaskEdits {
             },
             status = if (becameRecurring || (old.entryStatus == TaskStatus.FAILED && replanned)) TaskStatus.OPEN.name else old.status,
             title = draft.title.trim(),
-            body = draft.body,
+            // Отмеченная в редакторе строка списка получает момент отметки — время сохранения.
+            body = Markdown.stampChecks(old.body, draft.body, now),
             dueDay = if (replanned) first else old.dueDay,
             originalDay = if (replanned) first else old.originalDay,
             rollovers = if (replanned) 0 else old.rollovers,
@@ -399,10 +400,15 @@ object TaskEdits {
         )
     }
 
-    /** Новое описание (пункты списка отмечаются прямо в строке задачи). null — описание то же. */
+    /**
+     * Новое описание (пункты списка отмечаются прямо в строке задачи): null — описание то же. Строка, отмеченная этой правкой,
+     * получает момент отметки — [now] ([Markdown.stampChecks]); снятая — теряет его. Одно правило для отметки из списка,
+     * из редактора и с Windows: экран только переворачивает галочку.
+     */
     fun setBody(old: EntryEntity, body: String, now: Long): Change? {
-        if (old.body == body) return null
-        return Change().put(old.copy(body = body, updatedAt = now))
+        val next = Markdown.stampChecks(old.body, body, now)
+        if (old.body == next) return null
+        return Change().put(old.copy(body = next, updatedAt = now))
     }
 
     /** Сменить важность (матрица Эйзенхауэра). Переносы по приоритету при этом не меняются. */

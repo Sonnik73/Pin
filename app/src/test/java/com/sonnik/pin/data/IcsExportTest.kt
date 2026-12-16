@@ -135,6 +135,16 @@ class IcsExportTest {
     }
 
     @Test
+    fun `моменты отметки подпунктов в календарь не едут`() {
+        val text = IcsExport.calendar(
+            listOf(entry("list", "Список", day = today, body = "- [x] Молоко ✅ 2026-12-15T06:30:00Z\n- [ ] Хлеб ✅ 2026-12-15T06:31:00Z")),
+            zone,
+            now,
+        )
+        assertEquals("DESCRIPTION:- [x] Молоко\\n- [ ] Хлеб", events(text).getValue("list@pin").single { it.startsWith("DESCRIPTION") })
+    }
+
+    @Test
     fun `выполненная задача — COMPLETED, пока со дня выполнения не прошло 30 дней`() {
         val doneAt = at("2026-12-14T15:30:00Z")
         val text = IcsExport.calendar(

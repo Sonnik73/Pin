@@ -179,6 +179,9 @@ internal object EnEngine {
         "пропущено" to "missed",
         "{0} из {1} {2}" to "{0} of {1} {2}",
 
+        // Когда задача выполнена и когда отмечен подпункт (RuText.done, RuText.doneTime).
+        "выполнено {0} в {1}" to "done {0} at {1}",
+
         // «Поделиться»: заголовок из ссылки, имя файла людей (ShareText.kt, PeopleFile.kt); имя в упоминаниях (Markdown.kt).
         "Посмотреть: {0}" to "View: {0}",
         "Pin — люди" to "Pin — people",

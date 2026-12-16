@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.GiftStatus
+import com.sonnik.pin.engine.MdDoc
 import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.engine.Priority
@@ -49,6 +50,9 @@ class RepositoryTest {
     fun tearDown() = db.close()
 
     private suspend fun today() = repo.logicalDay().today()
+
+    /** Момент отметки подпункта, как его пишет правило сохранения, — по часам хранилища ([now]). */
+    private fun mark(at: LocalDateTime = now): String = " ✅ " + MdDoc.formatInstant(at.atZone(zone).toInstant().toEpochMilli())
 
     @Test
     fun `перенос досчитывается и пишется в журнал по ночам`() = runBlocking {
@@ -150,20 +154,22 @@ class RepositoryTest {
         repo.setBody(id, "- [x] пыль\n- [x] пол\n- [ ] окна")
         repo.setDone(id, true)
 
-        // Следующий повтор — с чистым списком; описание выполненного сохранено для «Выполнено».
+        // Следующий повтор — с чистым списком; описание выполненного сохранено для «Выполнено» — с моментами отметки пунктов.
         var entry = repo.get(id)!!
         assertEquals(day0 + 1, entry.dueDay)
         assertEquals("- [ ] пыль\n- [ ] пол\n- [ ] окна", entry.body)
-        assertEquals("- [x] пыль\n- [x] пол\n- [ ] окна", entry.completedBody)
+        val marked = "- [x] пыль${mark()}\n- [x] пол${mark()}\n- [ ] окна"
+        assertEquals(marked, entry.completedBody)
         val doneCard = entry.toSnapshot()!!.copy(status = TaskStatus.DONE, currentDay = day0, originalDay = day0)
-        assertEquals("- [x] пыль\n- [x] пол\n- [ ] окна", entry.bodyFor(doneCard))
+        assertEquals(marked, entry.bodyFor(doneCard))
         assertEquals("- [ ] пыль\n- [ ] пол\n- [ ] окна", entry.bodyFor(entry.toSnapshot()!!))
 
         now = now.plusMinutes(5)
         repo.setDone(id, false)
         entry = repo.get(id)!!
         assertEquals(day0, entry.dueDay)
-        assertEquals("- [x] пыль\n- [x] пол\n- [ ] окна", entry.body)
+        // Галочки вернулись — вместе с их моментами.
+        assertEquals(marked, entry.body)
         assertNull(entry.completedBody)
     }
 
@@ -179,10 +185,10 @@ class RepositoryTest {
         repo.setBody(id, "- [ ] пыль\n- [x] пол")
         now = now.plusMinutes(5)
         repo.setDone(id, false)
-        // …повтор вернулся, а правка осталась.
+        // …повтор вернулся, а правка осталась — отмеченный в ней пункт со своим моментом.
         val entry = repo.get(id)!!
         assertEquals(day0, entry.dueDay)
-        assertEquals("- [ ] пыль\n- [x] пол", entry.body)
+        assertEquals("- [ ] пыль\n- [x] пол${mark(now.minusMinutes(5))}", entry.body)
         assertNull(entry.completedBody)
     }
 
@@ -196,7 +202,7 @@ class RepositoryTest {
         val entry = repo.get(id)!!
         assertEquals(day0 + 1, entry.dueDay)
         assertEquals("- [ ] пыль\n- [ ] пол", entry.body)
-        assertEquals("- [x] пыль\n- [ ] пол", entry.completedBody)
+        assertEquals("- [x] пыль${mark()}\n- [ ] пол", entry.completedBody)
         assertEquals(1, db.journal().between(day0, day0).count { it.event == JournalEvent.DONE })
         // Снятие отметки тем же способом: повтор вернулся.
         now = now.plusMinutes(5)
@@ -787,7 +793,8 @@ class RepositoryTest {
         assertEquals(day + 1, task.dueDay)
         assertEquals(18 * 60, task.timeMinutes)
         repo.setBody(plan, com.sonnik.pin.engine.Markdown.toggleTask(task.body, 0))
-        assertEquals("- [x] записаться\n- [ ] поехать", db.entries().get(plan)!!.body)
+        // Отмеченный из списка подпункт — с моментом отметки.
+        assertEquals("- [x] записаться${mark()}\n- [ ] поехать", db.entries().get(plan)!!.body)
     }
 
     @Test

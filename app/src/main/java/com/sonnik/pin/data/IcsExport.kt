@@ -2,6 +2,7 @@ package com.sonnik.pin.data
 
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Ics
+import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Moments
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RepeatRule
@@ -190,7 +191,8 @@ object IcsExport {
         val e = this
         return buildList {
             add(Ics.text("SUMMARY", e.title.trim()))
-            e.body.trimEnd().takeIf { it.isNotEmpty() }?.let { add(Ics.text("DESCRIPTION", it)) }
+            // Моменты отметки подпунктов («✅ 2026-12-16T06:30:00Z») — служебные, в календаре они мусор.
+            Markdown.withoutDoneMarks(e.body).trimEnd().takeIf { it.isNotEmpty() }?.let { add(Ics.text("DESCRIPTION", it)) }
             val tags = e.tagList.filter { it.isNotBlank() }
             if (tags.isNotEmpty()) add(Ics.line("CATEGORIES", tags.joinToString(",") { Ics.escape(it.trim()) }))
         }

@@ -39,6 +39,22 @@ class RuTextTest {
     }
 
     @Test
+    fun `когда выполнено — день и время`() {
+        val zone = java.time.ZoneOffset.ofHours(3)
+        fun moment(text: String) = java.time.LocalDateTime.parse(text).atZone(zone).toInstant().toEpochMilli()
+        assertEquals("выполнено сегодня в 14:32", RuText.done(moment("2026-11-01T14:32:00"), today, zone))
+        assertEquals("выполнено вчера в 09:05", RuText.done(moment("2026-10-31T09:05:00"), today, zone))
+        assertEquals("выполнено 30 октября в 18:00", RuText.done(moment("2026-10-30T18:00:00"), today, zone))
+        assertEquals("выполнено 31 декабря 2025 в 23:59", RuText.done(moment("2025-12-31T23:59:00"), today, zone))
+        // Время отметки подпункта: сегодня — только время.
+        assertEquals("14:32", RuText.doneTime(moment("2026-11-01T14:32:00"), today, zone))
+        assertEquals("вчера в 09:05", RuText.doneTime(moment("2026-10-31T09:05:00"), today, zone))
+        assertEquals("30 октября в 18:00", RuText.doneTime(moment("2026-10-30T18:00:00"), today, zone))
+        // День момента — в поясе устройства: час ночи 1 ноября по Москве — ещё 31 октября в UTC.
+        assertEquals("вчера в 22:30", RuText.doneTime(moment("2026-11-01T01:30:00"), today, java.time.ZoneOffset.UTC))
+    }
+
+    @Test
     fun `разбор дня рождения`() {
         assertEquals(RuText.DayMonth(5, 3, null), RuText.parseDayMonth("05.03"))
         assertEquals(RuText.DayMonth(5, 3, 1996), RuText.parseDayMonth(" 5.3.1996 "))

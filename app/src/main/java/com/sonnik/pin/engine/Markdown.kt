@@ -1,5 +1,7 @@
 package com.sonnik.pin.engine
 
+import java.time.OffsetDateTime
+
 /**
  * Небольшой разбор markdown для предпросмотра: заголовки, списки, чекбоксы, цитаты, код, жирный/курсив, ссылки,
  * человек в тексте — «[[Аня]]». Не стремится к полной CommonMark — только то, что пишут в заметках к задачам. Отрисовка — в Compose.
@@ -31,8 +33,16 @@ object Markdown {
         /**
          * Чекбокс `- [ ]` / `- [x]` или нумерованный `1. [ ]`; [line] — номер строки в исходном тексте, чтобы отметить его.
          * [number] — маркер нумерованного пункта как в исходнике («1.», «12)»); null — маркированный «-», «*», «+».
+         * [doneAt] — момент отметки из конца строки (см. [DONE_MARK]); null — его нет, отметка старой версии или строка не отмечена.
          */
-        data class Task(val indent: Int, val checked: Boolean, val inlines: List<Inline>, val line: Int, val number: String? = null) : Block
+        data class Task(
+            val indent: Int,
+            val checked: Boolean,
+            val inlines: List<Inline>,
+            val line: Int,
+            val number: String? = null,
+            val doneAt: Long? = null,
+        ) : Block
         data class Quote(val inlines: List<Inline>) : Block
         data class Code(val text: String) : Block
         data object Rule : Block
@@ -40,6 +50,12 @@ object Markdown {
 
     /** Чекбокс: маркированный `- [ ]` или нумерованный `1. [ ]` (число до трёх знаков, «.» или «)») — «[/]» и «[!]» не считаются. */
     private val TASK = Regex("""^(\s*)([-*+]|\d{1,3}[.)])\s+\[([ xXхХ])]\s?(.*)$""")
+    /**
+     * Момент отметки в конце строки пункта — « ✅ 2026-12-16T06:30:00Z». Пишет его правило сохранения
+     * ([com.sonnik.pin.data.TaskEdits]), когда пункт отмечают; момент — в UTC, как все моменты в файлах, читается и со
+     * смещением пояса. Только дата без времени («✅ 2026-12-16», как пишет плагин Tasks в Obsidian) — не момент: остаётся текстом.
+     */
+    private val DONE_MARK = Regex("""[ \t]+✅[ \t]*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))[ \t]*$""")
     private val BULLET = Regex("""^(\s*)[-*+]\s+(.*)$""")
     private val ORDERED = Regex("""^(\s*)(\d{1,3})[.)]\s+(.*)$""")
     private val HEADING = Regex("""^(#{1,6})\s+(.*?)\s*#*\s*$""")
@@ -108,7 +124,9 @@ object Markdown {
                 task != null -> {
                     flush()
                     val (indent, marker, mark, rest) = task.destructured
-                    blocks += Block.Task(level(indent), mark != " ", inline(rest), i, marker.takeIf { it[0].isDigit() })
+                    // Момент отметки — не текст пункта: на экран он идёт отдельно ([Block.Task.doneAt]).
+                    val (text, doneAt) = splitDoneMark(rest)
+                    blocks += Block.Task(level(indent), mark != " ", inline(text), i, marker.takeIf { it[0].isDigit() }, if (mark == " ") null else doneAt)
                 }
                 RULE.matches(line) -> { flush(); blocks += Block.Rule }
                 heading != null -> {
@@ -475,8 +493,8 @@ object Markdown {
     }
 
     /**
-     * Поручить строку чекбокса [line] человеку: «[[Имя]]» встаёт в конец строки вместо прежнего. Имени нет (null) —
-     * упоминание снимается. Строка — не чекбокс или менять нечего: тот же текст.
+     * Поручить строку чекбокса [line] человеку: «[[Имя]]» встаёт в конец текста пункта вместо прежнего (момент отметки, если
+     * он есть, остаётся за именем). Имени нет (null) — упоминание снимается. Строка — не чекбокс или менять нечего: тот же текст.
      */
     fun setMention(text: String, line: Int, name: String?): String {
         val current = text.split('\n').getOrNull(line) ?: return text
@@ -518,43 +536,109 @@ object Markdown {
         }
         val next = mentioned(line, name) ?: return null
         val cr = if (end > start + raw.length) "\r" else ""
-        return (text.substring(0, start) + next + cr + text.substring(end)) to (start + next.length)
+        // Курсор — сразу после имени; момент отметки в конце строки остаётся позади.
+        return (text.substring(0, start) + next + cr + text.substring(end)) to (start + next.length - DONE_MARK.find(next)?.value.orEmpty().length)
     }
 
     /**
-     * Строка чекбокса с человеком в конце (имени нет — без него); null — строка не чекбокс. Одно упоминание в строке —
-     * поручение, оно и заменяется (где бы ни стояло). Несколько («Позвонить [[Борис]] и [[Вика]]») — все остаются, новый
-     * человек добавляется в конец: раньше новая фамилия стирала их все.
+     * Строка чекбокса с человеком в конце текста пункта (имени нет — без него); null — строка не чекбокс. Одно упоминание
+     * в строке — поручение, оно и заменяется (где бы ни стояло). Несколько («Позвонить [[Борис]] и [[Вика]]») — все остаются,
+     * новый человек добавляется в конец: раньше новая фамилия стирала их все. Момент отметки в конце строки — после имени.
      */
     private fun mentioned(line: String, name: String?): String? {
         val who = name?.trim()?.takeIf(String::isNotEmpty)
         val found = MENTION.findAll(line).toList()
         // Уже упомянут в тексте пункта — вторая ссылка не нужна.
         if (who != null && found.size > 1 && found.any { sameName(mentionName(it.groupValues[1]), who) }) return line
+        val mark = DONE_MARK.find(line)?.value.orEmpty()
+        val body = line.substring(0, line.length - mark.length)
         // Снятое упоминание не должно оставлять двойных пробелов; отступ строки слева — не трогаем.
-        val bare = (if (who == null || found.size <= 1) MENTION.replace(line, "") else line).trimEnd().replace(MANY_SPACES, " ")
+        val bare = (if (who == null || found.size <= 1) MENTION.replace(body, "") else body).trimEnd().replace(MANY_SPACES, " ")
         if (!TASK.matches(bare)) return null
-        return bare + (who?.let { " [[$it]]" } ?: "")
+        return bare + (who?.let { " [[$it]]" } ?: "") + mark
     }
 
     private val MANY_SPACES = Regex("""(?<=\S) {2,}""")
 
-    /** Переключить чекбокс в строке [line] исходного текста (маркированный или нумерованный). Если там не чекбокс (или пример в блоке кода) — текст не меняется. */
+    /** Текст пункта ([rest] — то, что за галочкой) без момента отметки и сам момент (epoch millis); момента нет — [rest] и null. */
+    fun splitDoneMark(rest: String): Pair<String, Long?> {
+        if ('✅' !in rest) return rest to null
+        val m = DONE_MARK.find(rest) ?: return rest to null
+        val at = runCatching { OffsetDateTime.parse(m.groupValues[1]).toInstant().toEpochMilli() }.getOrNull() ?: return rest to null
+        return rest.substring(0, m.range.first) to at
+    }
+
+    fun withoutDoneMark(rest: String): String = splitDoneMark(rest).first
+
+    /**
+     * Строка пункта заново по её разбору [m] ([TASK], строка без «\r» в конце): галочка — [check], прежний момент отметки снят,
+     * [doneAt] не null — записан момент. Отступ, маркер, номер, текст пункта и «\r» на месте.
+     */
+    private fun taskLine(line: String, m: MatchResult, check: Char, doneAt: Long? = null): String {
+        val bare = line.removeSuffix("\r")
+        return bare.substring(0, m.groups[3]!!.range.first) + check + bare.substring(m.groups[3]!!.range.first + 1, m.groups[4]!!.range.first) +
+            withoutDoneMark(m.groupValues[4]) + (if (doneAt == null) "" else " ✅ " + MdDoc.formatInstant(doneAt)) + line.substring(bare.length)
+    }
+
+    /**
+     * Моменты отметки подпунктов в новом описании [next] — по сравнению с прежним [old]. Строка, что была не отмечена и стала
+     * отмеченной, — тот же пункт (текст совпадает), — получает момент [at], если у неё его ещё нет. Не отмеченная строка
+     * момента не носит: устаревший снимается. Прочие строки не трогаются: отмеченная прежде без момента (отметка старой версии
+     * или руками в файле) его не получает. Нечего менять — та же строка [next], а не копия.
+     */
+    fun stampChecks(old: String, next: String, at: Long): String {
+        val before = old.split('\n')
+        val after = next.split('\n')
+        val code = codeLines(after)
+        val lines = after.toMutableList()
+        var changed = false
+        for (i in lines.indices) {
+            if (code[i]) continue
+            val m = TASK.matchEntire(lines[i].removeSuffix("\r")) ?: continue
+            val (text, doneAt) = splitDoneMark(m.groupValues[4])
+            val was = before.getOrNull(i)?.removeSuffix("\r")?.let(TASK::matchEntire)
+            val checked = m.groupValues[3] != " "
+            when {
+                checked && doneAt == null && was != null && was.groupValues[3] == " " && withoutDoneMark(was.groupValues[4]) == text -> {
+                    lines[i] = taskLine(lines[i], m, m.groupValues[3][0], at)
+                    changed = true
+                }
+                !checked && doneAt != null -> {
+                    lines[i] = taskLine(lines[i], m, m.groupValues[3][0])
+                    changed = true
+                }
+            }
+        }
+        return if (changed) lines.joinToString("\n") else next
+    }
+
+    /** Описание без моментов отметки — текст пунктов как был: для календаря, где метка — мусор. */
+    fun withoutDoneMarks(text: String): String {
+        if ('✅' !in text) return text
+        return text.split('\n').joinToString("\n") { line ->
+            val m = TASK.matchEntire(line.removeSuffix("\r")) ?: return@joinToString line
+            if (splitDoneMark(m.groupValues[4]).second == null) line else taskLine(line, m, m.groupValues[3][0])
+        }
+    }
+
+    /**
+     * Переключить чекбокс в строке [line] исходного текста (маркированный или нумерованный). Если там не чекбокс (или пример
+     * в блоке кода) — текст не меняется. Момент отметки уходит вместе с галочкой; отмеченной строке его даёт сохранение
+     * ([stampChecks]).
+     */
     fun toggleTask(text: String, line: Int): String {
         val lines = text.split('\n').toMutableList()
-        val m = TASK.matchEntire(lines.getOrNull(line)?.removeSuffix("\r") ?: return text) ?: return text
+        val current = lines.getOrNull(line) ?: return text
+        val m = TASK.matchEntire(current.removeSuffix("\r")) ?: return text
         if (codeLines(lines).getOrNull(line) == true) return text
-        val markIndex = m.groups[3]!!.range.first
-        val current = lines[line]
-        val next = if (m.groupValues[3] == " ") 'x' else ' '
-        lines[line] = current.substring(0, markIndex) + next + current.substring(markIndex + 1)
+        lines[line] = taskLine(current, m, if (m.groupValues[3] == " ") 'x' else ' ')
         return lines.joinToString("\n")
     }
 
     /**
      * Снять все галочки: новый повтор периодической задачи начинается с чистого списка. Текст пунктов, отступы
-     * и маркеры (в том числе номера) остаются как были, строки без чекбокса не меняются. Пример внутри блока кода —
-     * не пункт, его не трогаем. Нечего снимать — тот же текст.
+     * и маркеры (в том числе номера) остаются как были, строки без чекбокса не меняются; моменты отметки уходят с галочками.
+     * Пример внутри блока кода — не пункт, его не трогаем. Нечего снимать — тот же текст.
      */
     fun resetChecklist(text: String): String {
         val lines = text.split('\n').toMutableList()
@@ -564,9 +648,9 @@ object Markdown {
             if (code[i]) continue
             val line = lines[i]
             val m = TASK.matchEntire(line.removeSuffix("\r")) ?: continue
-            if (m.groupValues[3] == " ") continue
-            val mark = m.groups[3]!!.range.first
-            lines[i] = line.substring(0, mark) + ' ' + line.substring(mark + 1)
+            // Не отмеченная строка без момента — уже чистая.
+            if (m.groupValues[3] == " " && splitDoneMark(m.groupValues[4]).second == null) continue
+            lines[i] = taskLine(line, m, ' ')
             changed = true
         }
         return if (changed) lines.joinToString("\n") else text

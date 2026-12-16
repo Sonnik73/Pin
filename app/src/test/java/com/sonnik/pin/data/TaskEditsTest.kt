@@ -2,6 +2,8 @@ package com.sonnik.pin.data
 
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.ListColor
+import com.sonnik.pin.engine.Markdown
+import com.sonnik.pin.engine.MdDoc
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.QuickDraft
 import com.sonnik.pin.engine.RepeatRule
@@ -459,6 +461,56 @@ class TaskEditsTest {
         assertEquals(Priority.HIGH.level, TaskEdits.setPriority(task(), Priority.HIGH, t0 + 2).entries.getValue("1").priority)
         assertEquals("l1", TaskEdits.setList(task(), "l1", t0 + 3).entries.getValue("1").listId)
         assertNull(TaskEdits.setList(task().copy(listId = "l1"), null, t0 + 4).entries.getValue("1").listId)
+    }
+
+    @Test
+    fun `отмеченный подпункт получает момент отметки — из строки задачи и из редактора`() {
+        val body = "- [ ] Молоко\n- [x] Хлеб\n- [ ] Сыр [[Аня]]"
+        val stamp = " ✅ " + MdDoc.formatInstant(t0 + 1)
+        // Отметка прямо в строке задачи: экран перевернул галочку, момент записало правило.
+        val fromList = TaskEdits.setBody(task(body = body), Markdown.toggleTask(body, 0), t0 + 1)!!.entries.getValue("1")
+        assertEquals("- [x] Молоко$stamp\n- [x] Хлеб\n- [ ] Сыр [[Аня]]", fromList.body)
+        assertEquals(t0 + 1, fromList.updatedAt)
+        // Отмеченный прежде (старой версией) момента не получает; правка соседней строки своего не снимает.
+        val edited = TaskEdits.setBody(fromList, fromList.body.replace("Хлеб", "Батон"), t0 + 2)!!.entries.getValue("1")
+        assertEquals("- [x] Молоко$stamp\n- [x] Батон\n- [ ] Сыр [[Аня]]", edited.body)
+        // Редактор: галочку поставили в предпросмотре — время отметки равно времени сохранения.
+        val old = task(body = body)
+        val saved = TaskEdits.update(old, TaskDraft.of(old, today).copy(body = Markdown.toggleTask(body, 2)), today, t0 + 3).entries.getValue("1")
+        assertEquals("- [ ] Молоко\n- [x] Хлеб\n- [x] Сыр [[Аня]] ✅ " + MdDoc.formatInstant(t0 + 3), saved.body)
+        // Сняли галочку — момент ушёл вместе с ней; отметили снова — новый момент.
+        val cleared = TaskEdits.setBody(fromList, Markdown.toggleTask(fromList.body, 0), t0 + 4)!!.entries.getValue("1")
+        assertEquals("- [ ] Молоко\n- [x] Хлеб\n- [ ] Сыр [[Аня]]", cleared.body)
+        assertEquals(t0 + 4, cleared.updatedAt)
+        assertEquals("- [x] Молоко ✅ " + MdDoc.formatInstant(t0 + 5) + "\n- [x] Хлеб\n- [ ] Сыр [[Аня]]", TaskEdits.setBody(cleared, Markdown.toggleTask(cleared.body, 0), t0 + 5)!!.entries.getValue("1").body)
+    }
+
+    @Test
+    fun `выполненный повтор помнит моменты подпунктов, следующий начинается без них`() {
+        val body = "- [ ] сводка\n- [ ] выводы"
+        val checked = TaskEdits.setBody(task(RepeatRule.Daily, body), Markdown.toggleTask(body, 0), t0)!!.entries.getValue("1")
+        val marked = "- [x] сводка ✅ " + MdDoc.formatInstant(t0) + "\n- [ ] выводы"
+        assertEquals(marked, checked.body)
+        val next = TaskEdits.setDone(checked, true, today, t0 + 60_000, null)!!.entries.getValue("1")
+        assertEquals(body, next.body)
+        assertEquals(marked, next.completedBody)
+        // Снятие отметки возвращает галочки вместе с их моментами.
+        val last = lastDone(today, t0 + 60_000)
+        assertEquals(marked, TaskEdits.setDone(next, false, today, t0 + 120_000, last)!!.entries.getValue("1").body)
+    }
+
+    @Test
+    fun `момент выполнения карточки — у периодической только у закрытого сегодня повтора`() {
+        val done = TaskEdits.setDone(task(), true, today, t0, null)!!.entries.getValue("1")
+        assertEquals(t0, done.completedMoment(done.toSnapshot()!!))
+        val daily = TaskEdits.setDone(task(RepeatRule.Daily), true, today, t0, null)!!.entries.getValue("1")
+        val closed = daily.toSnapshot()!!.copy(status = TaskStatus.DONE, currentDay = today, originalDay = today)
+        assertEquals(t0, daily.completedMoment(closed))
+        // Повтор прошедшего дня: у записи момент последнего выполнения — не его; открытая запись — не выполнена.
+        assertNull(daily.completedMoment(closed.copy(currentDay = today - 1, originalDay = today - 1)))
+        assertNull(daily.completedMoment(daily.toSnapshot()!!))
+        // Момент не сохранился (отметка старой версии) — только день, как прежде.
+        assertNull(done.copy(completedAt = null).completedMoment(done.toSnapshot()!!))
     }
 
     @Test

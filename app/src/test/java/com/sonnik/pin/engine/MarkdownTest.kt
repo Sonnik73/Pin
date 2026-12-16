@@ -9,6 +9,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MarkdownTest {
+    /** 16 декабря 2026, 06:30 UTC — момент отметки подпункта и как он записан в строке. */
+    private val at = java.time.OffsetDateTime.parse("2026-12-16T06:30:00Z").toInstant().toEpochMilli()
+    private val mark = " ✅ 2026-12-16T06:30:00Z"
     @Test
     fun `блоки`() {
         val text = """
@@ -194,6 +197,82 @@ class MarkdownTest {
         assertTrue(Markdown.resetChecklist(clean) === clean)
         assertEquals(4 to 4, Markdown.checklist(text))
         assertEquals(0 to 4, Markdown.checklist(Markdown.resetChecklist(text)))
+    }
+
+    @Test
+    fun `момент отметки в конце строки пункта — не текст пункта`() {
+        val text = "- [x] Молоко$mark\n- [x] Хлеб [[Аня]]$mark\n- [ ] Сыр$mark\n- [x] Только дата ✅ 2026-12-16\n- [x] Не момент ✅ 2026-12-16T25:99:00Z"
+        val items = Markdown.parse(text).filterIsInstance<Block.Task>()
+        assertEquals(Block.Task(0, true, listOf(Inline.Plain("Молоко")), 0, null, at), items[0])
+        assertEquals(Block.Task(0, true, listOf(Inline.Plain("Хлеб "), Inline.Mention("Аня")), 1, null, at), items[1])
+        // Снятая галочка с оставшейся меткой: метка не показывается, момента нет.
+        assertEquals(Block.Task(0, false, listOf(Inline.Plain("Сыр")), 2), items[2])
+        // Только дата или непонятное — не момент: остаётся текстом пункта.
+        assertEquals(listOf(Inline.Plain("Только дата ✅ 2026-12-16")), items[3].inlines)
+        assertNull(items[3].doneAt)
+        assertEquals(listOf(Inline.Plain("Не момент ✅ 2026-12-16T25:99:00Z")), items[4].inlines)
+        assertEquals(4 to 5, Markdown.checklist(text))
+        // Со смещением пояса — тот же момент; нумерованный пункт — тот же чекбокс.
+        val offset = Markdown.parse("1. [x] Сделано ✅ 2026-12-16T09:30:00+03:00").single() as Block.Task
+        assertEquals(at, offset.doneAt)
+        assertEquals("1.", offset.number)
+        assertEquals("Сделано", offset.inlines.single().text)
+    }
+
+    @Test
+    fun `снятая галочка теряет момент отметки, новый повтор — без моментов`() {
+        val text = "- [x] Молоко$mark\r\n  * [X] Хлеб [[Аня]]$mark\r\n- [ ] Сыр"
+        assertEquals("- [ ] Молоко\r\n  * [X] Хлеб [[Аня]]$mark\r\n- [ ] Сыр", Markdown.toggleTask(text, 0))
+        // Сняли галочку у порученного пункта: момент ушёл, человек при пункте остался.
+        assertEquals("- [x] Молоко$mark\r\n  * [ ] Хлеб [[Аня]]\r\n- [ ] Сыр", Markdown.toggleTask(text, 1))
+        assertEquals("- [ ] Молоко\r\n  * [ ] Хлеб [[Аня]]\r\n- [ ] Сыр", Markdown.resetChecklist(text))
+        // Не отмеченная строка с устаревшей меткой — тоже чистится; без меток — тот же текст.
+        assertEquals("- [ ] Молоко", Markdown.resetChecklist("- [ ] Молоко$mark"))
+        val clean = "- [ ] Молоко\n- [ ] Сыр"
+        assertTrue(Markdown.resetChecklist(clean) === clean)
+    }
+
+    @Test
+    fun `момент получает строка, отмеченная этой правкой, — и только она`() {
+        val old = "- [ ] Молоко\n- [x] Хлеб\n- [ ] Сыр [[Аня]]\nТекст"
+        val next = "- [x] Молоко\n- [x] Хлеб\n- [X] Сыр [[Аня]]\nТекст"
+        // «Хлеб» был отмечен прежде (старой версией) — остаётся без момента.
+        assertEquals("- [x] Молоко$mark\n- [x] Хлеб\n- [X] Сыр [[Аня]]$mark\nТекст", Markdown.stampChecks(old, next, at))
+        // Нечего менять — та же строка, а не копия.
+        assertTrue(Markdown.stampChecks(old, old, at) === old)
+        val text = old.replace("Текст", "Иное")
+        assertTrue(Markdown.stampChecks(old, text, at) === text)
+        // Свой момент у строки уже есть — не перезаписывается.
+        val kept = "- [x] Молоко ✅ 2026-12-15T10:00:00Z\n- [x] Хлеб\n- [ ] Сыр [[Аня]]\nТекст"
+        assertTrue(Markdown.stampChecks(old, kept, at) === kept)
+        // Выше добавили пункт: тот же номер строки — уже другой пункт, момента не ставит.
+        val shifted = "- [ ] Новый\n- [x] Молоко\n- [x] Хлеб\n- [ ] Сыр [[Аня]]\nТекст"
+        assertEquals(shifted, Markdown.stampChecks(old, shifted, at))
+        // Отметили и тут же переименовали — уже не тот же текст: без момента.
+        assertEquals("- [x] Молоко свежее", Markdown.stampChecks("- [ ] Молоко", "- [x] Молоко свежее", at))
+        // Не отмеченная строка с устаревшей меткой — метка снимается.
+        assertEquals("- [ ] Молоко", Markdown.stampChecks("- [x] Молоко$mark", "- [ ] Молоко$mark", at))
+        // Пример в блоке кода — не пункт.
+        val code = "```\n- [x] Молоко\n```"
+        assertTrue(Markdown.stampChecks("```\n- [ ] Молоко\n```", code, at) === code)
+    }
+
+    @Test
+    fun `человек в строке пункта — перед моментом отметки`() {
+        assertEquals("- [x] Позвонить [[Аня]]$mark", Markdown.setMention("- [x] Позвонить$mark", 0, "Аня"))
+        assertEquals("- [x] Позвонить$mark", Markdown.setMention("- [x] Позвонить [[Борис]]$mark", 0, null))
+        assertEquals("- [x] Позвонить [[Аня]]$mark", Markdown.setMention("- [x] Позвонить [[Борис]]$mark", 0, "Аня"))
+        assertEquals("- [x] Позвонить [[Борис]] и [[Вика]] [[Аня]]$mark", Markdown.setMention("- [x] Позвонить [[Борис]] и [[Вика]]$mark", 0, "Аня"))
+        // Курсор — сразу после имени, перед моментом.
+        assertEquals("- [x] Было [[Аня]]$mark" to 18, Markdown.insertMention("- [x] Было$mark", 3, "Аня"))
+        assertEquals("- [x] Было [[Аня]]$mark" to 18, Markdown.insertMention("- [x] Было$mark", 99, "Аня"))
+    }
+
+    @Test
+    fun `описание без моментов отметки — для календаря`() {
+        assertEquals("- [x] Молоко\n- [ ] Сыр\nТекст ✅", Markdown.withoutDoneMarks("- [x] Молоко$mark\n- [ ] Сыр$mark\nТекст ✅"))
+        val clean = "- [x] Молоко\nТекст"
+        assertTrue(Markdown.withoutDoneMarks(clean) === clean)
     }
 
     /** Все случаи прежней сверки с общим выражением — теперь с явным ожиданием; изменившиеся правила — в следующих проверках. */

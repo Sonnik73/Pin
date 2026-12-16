@@ -60,6 +60,19 @@ class RuTextEnglishTest {
     }
 
     @Test
+    fun `когда выполнено — по-английски`() {
+        val zone = java.time.ZoneOffset.ofHours(3)
+        fun moment(text: String) = java.time.LocalDateTime.parse(text).atZone(zone).toInstant().toEpochMilli()
+        assertEquals("done today at 14:32", RuText.done(moment("2026-11-01T14:32:00"), today, zone))
+        assertEquals("done yesterday at 09:05", RuText.done(moment("2026-10-31T09:05:00"), today, zone))
+        assertEquals("done October 30 at 18:00", RuText.done(moment("2026-10-30T18:00:00"), today, zone))
+        assertEquals("done December 31, 2025 at 23:59", RuText.done(moment("2025-12-31T23:59:00"), today, zone))
+        assertEquals("14:32", RuText.doneTime(moment("2026-11-01T14:32:00"), today, zone))
+        assertEquals("yesterday at 09:05", RuText.doneTime(moment("2026-10-31T09:05:00"), today, zone))
+        assertEquals("October 30 at 18:00", RuText.doneTime(moment("2026-10-30T18:00:00"), today, zone))
+    }
+
+    @Test
     fun `язык можно задать явно — русские слова остаются русскими при английском интерфейсе`() {
         // Словарям распознавания русского текста (импорт) всегда нужны русские слова, каким бы ни был интерфейс.
         assertEquals("завтра", RuText.relativeDay(today + 1, today, Lang.RU))
