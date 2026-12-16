@@ -1,5 +1,14 @@
 # Pin changelog
 
+## 1.21
+
+- In Settings → Features, you can hide every tab except Settings. Separate switches control search, the archive
+  shortcut, tags, holidays, comments, attachments and printing on Windows.
+- Habits now show check-in times. Statistics shows the average check-in time for each habit over the selected
+  period, taking your day boundary into account.
+- On Windows, scale a task or assignment list from 50% to 120% in 5% steps before printing.
+  If just one line spills onto a second page, try 95%.
+
 ## 1.20.1
 
 - Phone: the review of overdue tasks opened with no buttons at all when the description was long — its card took
