@@ -316,7 +316,7 @@ class PaneLayoutTest {
                 focus = LocalFocusManager.current
                 EditorContent(
                     data, EditTarget(id, today), today, onClose = {}, onSave = {}, onDelete = {}, onAttach = { _, _, _ -> }, onRemoveAttachment = { _, _ -> },
-                    onCreateList = {}, onPrint = { _, _, _ -> }, pickFile = { null },
+                    onCreateList = {}, onPrint = { _, _, _, _ -> }, pickFile = { null },
                 )
             }
         }

@@ -2,10 +2,14 @@ package com.sonnik.pin.desktop
 
 import com.sonnik.pin.data.Printout
 import com.sonnik.pin.engine.Markdown
+import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.TaskComment
 import com.sonnik.pin.engine.tr
 import java.awt.Color
 import java.awt.Font
 import java.text.MessageFormat
+import java.time.Instant
+import java.time.ZoneId
 import javax.print.PrintService
 import javax.print.attribute.PrintRequestAttributeSet
 import javax.swing.JOptionPane
@@ -29,7 +33,7 @@ internal object TaskPrinter {
     /** Линейка — сплошная чёрная: без `noshade` Swing рисует её серым в три линии. */
     private const val RULE = "<hr noshade size=1>"
 
-    fun html(sheet: Printout.Sheet): String = buildString {
+    fun html(sheet: Printout.Sheet, zone: ZoneId = systemZone()): String = buildString {
         // Поля страницы задаёт печать Java (по дюйму с каждой стороны), поэтому отступы текста маленькие.
         append("<html><body style=\"font-family:'Segoe UI'; margin-left:10; margin-right:10; margin-top:0; margin-bottom:16\">")
         append("<p style=\"margin-top:0; margin-bottom:2\"><b><font size=+2>${escape(sheet.title)}</font></b></p>")
@@ -38,6 +42,8 @@ internal object TaskPrinter {
         }
         append(RULE)
         for (block in sheet.blocks) append(render(block))
+        // Комментарии — разделом после описания, и только когда их попросили печатать ([Printout.of]).
+        if (sheet.comments.isNotEmpty()) append(comments(sheet.comments, zone))
         if (sheet.attachments.isNotEmpty()) {
             append(paragraph(0, 16, "<font size=-1>" + tr("Вложения: {0}", escape(sheet.attachments.joinToString(", "))) + "</font>"))
         }
@@ -65,6 +71,21 @@ internal object TaskPrinter {
 
     /** Абзац с отступом слева и просветом сверху; снизу просвета нет — его задаёт следующий абзац. */
     private fun paragraph(left: Int, top: Int, body: String) = "<p style=\"margin-left:$left; margin-top:$top; margin-bottom:0\">$body</p>"
+
+    /**
+     * Комментарии — разделом после описания, в порядке добавления: когда добавлен, к какому пункту и что записано.
+     * Момент — датой с годом и временем: лист живёт дольше экрана, и «вчера» на бумаге ничего не скажет.
+     */
+    private fun comments(list: List<TaskComment>, zone: ZoneId): String = buildString {
+        append(paragraph(0, 12, "<b>" + escape(tr("Комментарии")) + "</b>"))
+        for (c in list) {
+            val at = Instant.ofEpochMilli(c.at).atZone(zone)
+            val moment = if (c.undated) "—" else RuText.dateWithYear(at.toLocalDate().toEpochDay()) + ", " + RuText.time(at.hour * 60 + at.minute)
+            val where = moment + (c.item?.let { " · " + tr("к пункту «{0}»", it) } ?: "")
+            append(paragraph(12, 8, "<font size=-1>" + escape(where) + "</font>"))
+            append(paragraph(12, 1, escape(c.text).replace("\n", "<br>")))
+        }
+    }
 
     /** Текст абзаца с разметкой; у ссылки, чей адрес не совпадает с текстом, адрес дописан — на бумаге её не нажать. */
     private fun spans(list: List<Markdown.Inline>): String = buildString {

@@ -8,6 +8,7 @@ import com.sonnik.pin.data.TaskEdits
 import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.Relation
+import com.sonnik.pin.engine.TaskComment
 import java.awt.Color
 import java.awt.Dimension
 import java.awt.image.BufferedImage
@@ -74,6 +75,33 @@ class TaskPrinterTest {
     fun `нижний колонтитул печатает текст задачи буквально и номер страницы`() {
         val tricky = Printout.of(TaskDraft(title = "Сделать {2} шт. 'тест' {0}", day = today), null, emptyList(), today)
         assertEquals("Pin · Сделать {2} шт. 'тест' {0} · стр. 7", TaskPrinter.footerFormat(tricky).format(arrayOf<Any>(7)))
+    }
+
+    /** Комментарии — разделом после описания и до вложений, только когда их попросили печатать ([Printout.of]). */
+    @Test
+    fun `комментарии на листе — разделом после описания, с датой и годом, к какому пункту`() {
+        val zone = java.time.ZoneId.of("Europe/Moscow")
+        fun at(day: Long, h: Int, m: Int) = LocalDate.ofEpochDay(day).atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        val comments = listOf(
+            TaskComment(at(today - 1, 9, 12), "позвонил — обещали <к пятнице>\nвторая строка", null),
+            TaskComment(at(today, 10, 5), "логи за ноябрь пришли", "собрать **автомат**"),
+            TaskComment(0L, "записано без момента", null),
+        )
+        val sheet = Printout.of(TaskDraft(title = "Счёт", day = today, body = "- [ ] Выключить автомат"), null, listOf(Attachment("a1", "Схема.pdf")), today, comments)
+        val html = TaskPrinter.html(sheet, zone)
+        assertTrue(html, html.contains(para(0, 12) + "<b>Комментарии</b></p>"))
+        // Момент — датой с годом и временем: «вчера» на бумаге ничего не скажет; текст экранирован, строки — с новой строки.
+        assertTrue(html, html.contains(para(12, 8) + "<font size=-1>6 декабря 2026, 09:12</font></p>"))
+        assertTrue(html, html.contains(para(12, 1) + "позвонил — обещали &lt;к пятнице&gt;<br>вторая строка</p>"))
+        assertTrue(html, html.contains(para(12, 8) + "<font size=-1>7 декабря 2026, 10:05 · к пункту «собрать **автомат**»</font></p>"))
+        assertTrue(html, html.contains(para(12, 1) + "логи за ноябрь пришли</p>"))
+        assertTrue(html, html.contains(para(12, 8) + "<font size=-1>—</font></p>" + para(12, 1) + "записано без момента</p>"))
+        val order = listOf("Выключить автомат", "<b>Комментарии</b>", "Вложения:", "Распечатано").map { html.indexOf(it).also { i -> assertTrue("нет «$it»", i >= 0) } }
+        assertEquals(order, order.sorted())
+        // Комментарии не выбрали — раздела на листе нет.
+        val plain = Printout.of(TaskDraft(title = "Счёт", day = today, body = "- [ ] Выключить автомат"), null, emptyList(), today)
+        assertFalse(TaskPrinter.html(plain, zone).contains("Комментарии"))
+        assertBlackAndWhite(sheet)
     }
 
     @Test

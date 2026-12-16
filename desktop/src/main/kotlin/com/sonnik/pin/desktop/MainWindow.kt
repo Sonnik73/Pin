@@ -52,6 +52,7 @@ import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.SearchState
+import com.sonnik.pin.engine.TaskComment
 import com.sonnik.pin.engine.tr
 import com.sonnik.pin.ui.PinIcons
 import java.awt.FileDialog
@@ -190,8 +191,14 @@ internal fun PinMainWindow(
         editors = editors + OpenEditor(editorKey++, target)
     }
 
-    /** Лист задачи — на принтер. */
-    fun printSheet(draft: Draft, listName: String?, attachments: List<Attachment>) = TaskPrinter.print(Printout.of(draft, listName, attachments, today))
+    /** Лист задачи — на принтер; [comments] — те, что попросили печатать (лист без них — по умолчанию). */
+    fun printSheet(draft: Draft, listName: String?, attachments: List<Attachment>, comments: List<TaskComment> = emptyList()) =
+        TaskPrinter.print(Printout.of(draft, listName, attachments, today, comments))
+
+    // Лист с комментариями печатают после вопроса «печатать ли их»: без комментариев лист уходит на принтер сразу.
+    val printChoice = remember { PrintChoice { job, comments -> printSheet(job.draft, job.listName, job.attachments, comments) } }
+    fun askPrint(draft: Draft, listName: String?, attachments: List<Attachment>, comments: List<TaskComment>) =
+        printChoice.submit(PrintJob(draft, listName, attachments, comments))
 
     /** Закрыть окна правки с ключами [keys]. */
     fun closeEditors(keys: Collection<Int>) {
@@ -226,7 +233,10 @@ internal fun PinMainWindow(
             focus = { e -> focusTimer.start(e.id); tab = Tab.FOCUS },
             print = { e ->
                 // Лист — по черновику, с которым открывалась бы правка: отставшая от переноса задача на сегодняшнем повторе.
-                store.loaded?.data?.let { d -> printSheet(Edits.draftOf(e, today), d.listsById[e.listId]?.name, Attachments.parse(e.attachments)) }
+                // Комментарии на листе — показанного повтора: прошедшие остаются в «Истории повторов».
+                store.loaded?.data?.let { d ->
+                    askPrint(Edits.draftOf(e, today), d.listsById[e.listId]?.name, Attachments.parse(e.attachments), Edits.rolled(e, today).shownComments())
+                }
             },
             people = { if (com.sonnik.pin.engine.Feature.PEOPLE.on()) store.loaded?.data?.people ?: emptyList() else emptyList() },
             openPerson = { id ->
@@ -244,6 +254,8 @@ internal fun PinMainWindow(
                 store.commit { Edits.setPriority(it, e.id, if (important) Priority.HIGH else Priority.NORMAL, System.currentTimeMillis()) }
             },
             printPerson = { id -> store.loaded?.data?.let { d -> personSheet(d, id, today)?.let(TaskPrinter::print) } },
+            addComment = { e, text, item, of -> store.commit { Edits.addComment(it, e.id, text, item, System.currentTimeMillis(), currentDay(), of) } },
+            deleteComment = { e, gone -> store.commit { Edits.deleteComment(it, e.id, gone, System.currentTimeMillis()) } },
         )
     }
 
@@ -304,11 +316,22 @@ internal fun PinMainWindow(
         onListStack = { listStack = it },
         editors = editors,
         onEditors = { editors = it },
-        printSheet = ::printSheet,
+        print = ::askPrint,
         goneKey = goneKey,
         onGone = { goneKey = it },
         closeEditors = ::closeEditors,
     )
+
+    // «Печать листа задачи»: лист с комментариями печатают после выбора, печатать ли их; выбор помнят до конца работы.
+    printChoice.pending?.let { job ->
+        PrintChoiceDialog(
+            job,
+            withComments = printChoice.withComments,
+            onComments = { printChoice.withComments = it },
+            onPrint = printChoice::confirm,
+            onClose = printChoice::cancel,
+        )
+    }
 }
 
 /** Левая колонка главного окна — вкладки; под ними тихие отметки о файле. */
@@ -511,7 +534,8 @@ private fun MainWindowWindows(
     onListStack: (List<String>) -> Unit,
     editors: List<OpenEditor>,
     onEditors: (List<OpenEditor>) -> Unit,
-    printSheet: (Draft, String?, List<Attachment>) -> Unit,
+    /** Лист задачи на печать: черновик, список, вложения и комментарии записи — с комментариями сперва спрашивают ([PrintChoice]). */
+    print: (Draft, String?, List<Attachment>, List<TaskComment>) -> Unit,
     goneKey: Int?,
     onGone: (Int?) -> Unit,
     closeEditors: (Collection<Int>) -> Unit,
@@ -565,8 +589,11 @@ private fun MainWindowWindows(
                         onAttach = { id, name, bytes -> store.commit { Edits.addAttachment(it, id, name, bytes, System.currentTimeMillis()) } },
                         onRemoveAttachment = { id, aid -> store.commit { Edits.removeAttachment(it, id, aid, System.currentTimeMillis()) } },
                         onCreateList = { name -> store.commit { Edits.listIdFor(it, name, System.currentTimeMillis()).first } },
-                        onPrint = { draft, list, attachments -> printSheet(draft, list, attachments) },
+                        onPrint = { draft, list, attachments, comments -> print(draft, list, attachments, comments) },
                         onOpenPerson = { actions.openPerson(it) },
+                        // Комментарии меняют запись сразу, минуя черновик окна: правка приходится по текущей записи в файле.
+                        onAddComment = { text, item, of -> data.byId[target.id]?.let { actions.addComment(it, text, item, of) } },
+                        onDeleteComment = { gone -> data.byId[target.id]?.let { actions.deleteComment(it, gone) } },
                     )
                 }
             }

@@ -216,6 +216,7 @@ class EditorRulesTest {
         assertFalse(changedOutside(opened, opened))
         assertFalse("время изменения двигает любое действие", changedOutside(opened, opened.copy(updatedAt = opened.updatedAt + 5_000)))
         assertFalse("вложения меняет само окно", changedOutside(opened, opened.copy(attachments = "a1/Файл.txt\nb2/Ещё.pdf", updatedAt = opened.updatedAt + 5_000)))
+        assertFalse("комментарии меняет само окно", changedOutside(opened, opened.copy(comments = "2026-11-04T06:12:00Z | | позвонил", updatedAt = opened.updatedAt + 5_000)))
         assertTrue(changedOutside(opened, opened.copy(title = "Новое")))
         assertTrue(changedOutside(opened, opened.copy(body = "- [ ] пункт")))
         assertTrue("сняли с выполнения", changedOutside(opened.copy(status = "DONE"), opened))

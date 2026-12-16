@@ -44,6 +44,13 @@ data class Actions(
     val setImportant: (EntryEntity, Boolean) -> Unit = { _, _ -> },
     /** Распечатать открытые задачи человека — лист, который вручают на бумаге. */
     val printPerson: (String) -> Unit = {},
+    /**
+     * Добавить комментарий: текст; текст подпункта (null — к задаче целиком); день повтора периодической задачи
+     * (null — её текущий повтор).
+     */
+    val addComment: (EntryEntity, String, String?, Long?) -> Unit = { _, _, _, _ -> },
+    /** Удалить комментарий задачи — какой именно, знает экран (у каждого повтора свои). */
+    val deleteComment: (EntryEntity, com.sonnik.pin.engine.TaskComment) -> Unit = { _, _ -> },
 )
 
 val LocalActions = staticCompositionLocalOf { Actions() }

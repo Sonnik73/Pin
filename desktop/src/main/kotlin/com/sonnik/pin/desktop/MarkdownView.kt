@@ -52,7 +52,8 @@ import kotlinx.coroutines.withContext
  * щелчок открывает его карточку; такого человека нет — текст как набран. [assignMenu] (редактор) — правый щелчок по строке
  * чекбокса спрашивает, кому она поручена: номер строки → пункты меню. Отмеченный подпункт, у которого сохранился момент
  * отметки, показывает его мелко рядом с текстом («14:32», «вчера в 09:05»); [today] — сегодняшний день, по нему узнаются
- * «сегодня» и «вчера» (по умолчанию — календарный сегодня).
+ * «сегодня» и «вчера» (по умолчанию — календарный сегодня). [onComment] — «💬» в конце строки каждого пункта «- [ ]»:
+ * комментарий к пункту (номер строки исходного текста); null — знака нет.
  */
 @Composable
 internal fun MarkdownText(
@@ -63,6 +64,7 @@ internal fun MarkdownText(
     /** Щелчок по метке человека; null — метка без действия. */
     onOpenPerson: ((String) -> Unit)? = LocalActions.current.openPerson,
     today: Long = LocalDate.now(systemZone()).toEpochDay(),
+    onComment: ((Int) -> Unit)? = null,
 ) {
     val blocks = remember(text) { Markdown.parse(text) }
     val link = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline))
@@ -113,6 +115,18 @@ internal fun MarkdownText(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(start = 8.dp),
+                                )
+                            }
+                            // Комментарий к пункту: «💬» в конце строки — открывает окно комментария к этому пункту.
+                            if (onComment != null) {
+                                Text(
+                                    "💬",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(start = 8.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable(onClickLabel = tr("Комментарий к пункту")) { onComment(b.line) }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
                                 )
                             }
                         }

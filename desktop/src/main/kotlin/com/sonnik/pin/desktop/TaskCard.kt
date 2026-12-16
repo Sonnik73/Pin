@@ -136,13 +136,19 @@ internal fun TaskCard(
     val stripe = list?.let { listColor(it.color) } ?: Color.Transparent
     // «Удалить» и «Не получилось» из меню — с вопросом: после них нет пути назад, а плашек отмены в Windows-версии нет.
     var confirm by remember(entry.id) { mutableStateOf<TaskConfirm?>(null) }
+    // Комментарий, который просят: к подпункту описания («💬» у пункта) или к задаче целиком.
+    var commentAsk by remember(entry.id) { mutableStateOf<CommentAsk?>(null) }
     val menu = taskMenu(entry, done, today, actions, focusMenu, canToggle) { confirm = it }
     // Запись в памяти могла отстать от ночного переноса (файл давно не перечитан): показываем её на сегодняшнем повторе.
     val shown = remember(entry, today) { Edits.rolled(entry, today) }
+    // Комментарии принадлежат повтору: строка закрытого отметкой повтора показывает записи этого повтора, остальные —
+    // текущего (новый повтор периодической задачи начинается без них).
+    val completed = shown.isCompletedOccurrence(task)
+    val comments = shown.rowComments(task)
     // Выполненный повтор периодической задачи — описание на момент отметки; в записи уже чистый список следующего, его не трогаем.
     val body = shown.bodyFor(task)
     // Строка «только посмотреть» (будущий повтор в дне) не правит запись и галочками в описании: они меняли бы текущий повтор.
-    val locked = shown.isCompletedOccurrence(task) || !canToggle
+    val locked = completed || !canToggle
     androidx.compose.foundation.ContextMenuArea(items = { menu.map { (label, act) -> androidx.compose.foundation.ContextMenuItem(label, act) } }) {
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -196,7 +202,7 @@ internal fun TaskCard(
             val attachments = Attachments.parse(entry.attachments)
             // Ответственные — по метке на каждого; щелчок открывает его карточку. «Люди» выключены или человек удалён — метки нет.
             val responsible = if (Feature.PEOPLE.on()) entry.personIdList.mapNotNull { id -> data.people.firstOrNull { it.id == id && !it.deleted } } else emptyList()
-            if (meta.isNotEmpty() || body.isNotBlank() || attachments.isNotEmpty() || responsible.isNotEmpty()) {
+            if (meta.isNotEmpty() || body.isNotBlank() || attachments.isNotEmpty() || responsible.isNotEmpty() || comments.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 FlowRow(
                     Modifier.padding(start = 34.dp),
@@ -217,6 +223,10 @@ internal fun TaskCard(
                         val (checked, total) = Markdown.checklist(body)
                         Chip((if (expanded) "▾ " else "▸ ") + if (total > 0) tr("пункты {0}/{1}", checked, total) else tr("описание")) { expanded = !expanded }
                     }
+                    // Сколько у задачи комментариев: тем же раскрытием, что описание (стрелка — у первого из них).
+                    if (comments.isNotEmpty()) {
+                        Chip((if (body.isBlank()) (if (expanded) "▾ " else "▸ ") else "") + "💬 ${comments.size}") { expanded = !expanded }
+                    }
                     // Копия вложения пишется и программа запускаются в фоне: окно не ждёт диска, а неудача — сообщением.
                     attachments.forEach { a -> Chip("📎 " + a.name) { openAttachment(scope, data, a, onError = { Notifier.show(tr("Вложение не открылось"), it) }) } }
                 }
@@ -224,8 +234,26 @@ internal fun TaskCard(
             if (expanded && body.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
                 Box(Modifier.padding(start = 34.dp)) {
-                    MarkdownText(body, onToggleTask = if (locked) null else ({ line -> actions.setBody(entry, Markdown.toggleTask(body, line)) }), today = today)
+                    // Строка «только посмотреть» не правит запись и комментариями к пункту: они относились бы к текущему повтору, а не к показанному.
+                    MarkdownText(
+                        body,
+                        onToggleTask = if (locked) null else ({ line -> actions.setBody(entry, Markdown.toggleTask(body, line)) }),
+                        onComment = if (locked) null else ({ line -> commentAsk = CommentAsk(Markdown.itemText(body, line)) }),
+                        today = today,
+                    )
                 }
+            }
+            // Комментарии — под описанием; добавление и удаление — из этого же места. Строка «только посмотреть» их не правит;
+            // у закрытого отметкой повтора новый комментарий — к нему, а не к следующему.
+            if (expanded && comments.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                CommentsBlock(
+                    shown, today,
+                    onAdd = if (canToggle) ({ commentAsk = CommentAsk(null, if (completed) task.currentDay else null) }) else null,
+                    onRemove = if (canToggle) ({ actions.deleteComment(entry, it) }) else null,
+                    modifier = Modifier.padding(start = 34.dp),
+                    list = comments,
+                )
             }
         }
     }
@@ -250,6 +278,14 @@ internal fun TaskCard(
                 Text(kind.text, style = MaterialTheme.typography.bodyMedium)
             }
         }
+    }
+    commentAsk?.let { ask ->
+        CommentDialog(
+            ask, today,
+            // День повтора не назван — комментарий относится к текущему (правило возьмёт его у записи на сегодня).
+            onSend = { text, item, of -> commentAsk = null; actions.addComment(entry, text, item, of) },
+            onClose = { commentAsk = null },
+        )
     }
 }
 

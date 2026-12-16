@@ -46,6 +46,7 @@ import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.Reminders
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.TaskComment
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.tr
 import java.io.File
@@ -285,6 +286,8 @@ internal fun BodyField(
     onOpenPerson: (String) -> Unit,
     /** Сегодняшний день — для времени отметки подпункта в предпросмотре («сегодня», «вчера»). */
     today: Long = LocalDate.now(systemZone()).toEpochDay(),
+    /** «💬» у пункта предпросмотра — комментарий к нему: номер строки исходного текста; null — знака нет (у новой задачи). */
+    onComment: ((Int) -> Unit)? = null,
 ) {
     val shown = body()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -320,8 +323,25 @@ internal fun BodyField(
                 people = who,
                 onOpenPerson = onOpenPerson,
                 today = today,
+                onComment = onComment,
             )
         }
+    }
+}
+
+/**
+ * «Комментарии»: записи по ходу дела — у периодической задачи это комментарии текущего повтора (прошедшие — в «Истории
+ * повторов»). Комментарий сохраняется сразу, а не с полями окна (как вложение), поэтому у новой задачи — только подсказка.
+ * [onAdd] — комментарий к задаче целиком, [onRemove] — убрать комментарий; «💬» у пункта предпросмотра описания — комментарий
+ * к пункту ([BodyField.onComment]).
+ */
+@Composable
+internal fun CommentsFields(entry: EntryEntity?, today: Long, onAdd: () -> Unit, onRemove: (TaskComment) -> Unit) {
+    Label(tr("Комментарии"))
+    if (entry == null) {
+        Text(tr("Комментарий можно добавить после сохранения задачи."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else {
+        CommentsBlock(entry, today, onAdd = onAdd, onRemove = onRemove, header = false)
     }
 }
 

@@ -44,9 +44,11 @@ import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.History
 import com.sonnik.pin.engine.Lists
 import com.sonnik.pin.engine.Markdown
+import com.sonnik.pin.engine.OccurrenceHistory
 import com.sonnik.pin.engine.Reminders
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.TaskComment
 import com.sonnik.pin.engine.TaskListRef
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.Tags
@@ -94,7 +96,8 @@ internal fun EditorWindow(
     onAttach: (String, String, ByteArray) -> Unit,
     onRemoveAttachment: (String, String) -> Unit,
     onCreateList: (String) -> Unit,
-    onPrint: (Draft, String?, List<Attachment>) -> Unit,
+    /** Напечатать лист задачи: черновик — что сейчас в окне, — список, вложения записи и её комментарии (на лист — по выбору). */
+    onPrint: (Draft, String?, List<Attachment>, List<TaskComment>) -> Unit,
     /** Щелчок по метке человека в описании — открыть его карточку. */
     onOpenPerson: (String) -> Unit = {},
     /**
@@ -102,6 +105,9 @@ internal fun EditorWindow(
      * Черновик null — поля не менялись, нужна только отметка.
      */
     onSaveAndToggle: (Draft?, Boolean) -> Unit = { _, _ -> },
+    /** Комментарий: текст, текст подпункта (null — к задаче целиком) и день повтора (null — текущий); удалить — какой комментарий. */
+    onAddComment: (String, String?, Long?) -> Unit = { _, _, _ -> },
+    onDeleteComment: (TaskComment) -> Unit = {},
 ) {
     DialogWindow(
         onCloseRequest = onClose,
@@ -121,6 +127,8 @@ internal fun EditorWindow(
                 },
                 onOpenPerson = onOpenPerson,
                 onSaveAndToggle = onSaveAndToggle,
+                onAddComment = onAddComment,
+                onDeleteComment = onDeleteComment,
             )
         }
     }
@@ -128,12 +136,13 @@ internal fun EditorWindow(
 
 /**
  * Запись [current] изменилась с момента открытия окна ([opened]) не самим окном — на другом устройстве, пока окно открыто
- * (хранилище перечитывает файл каждые три секунды). Время изменения не в счёт — его двигает любое действие; вложения окно
- * меняет само («Приложить файл», «убрать»). «Сохранить» с прежними полями перезаписал бы чужую правку старым значением.
+ * (хранилище перечитывает файл каждые три секунды). Время изменения не в счёт — его двигает любое действие; вложения и
+ * комментарии окно меняет само («Приложить файл», «убрать», комментарий) — черновик их не перезаписывает. «Сохранить»
+ * с прежними полями перезаписал бы чужую правку старым значением.
  */
 internal fun changedOutside(opened: EntryEntity?, current: EntryEntity?): Boolean {
     if (opened == null || current == null) return false
-    val same = { e: EntryEntity -> e.copy(updatedAt = 0, attachments = null) }
+    val same = { e: EntryEntity -> e.copy(updatedAt = 0, attachments = null, comments = null) }
     return same(opened) != same(current)
 }
 
@@ -164,12 +173,15 @@ internal fun EditorContent(
     onAttach: (String, String, ByteArray) -> Unit,
     onRemoveAttachment: (String, String) -> Unit,
     onCreateList: (String) -> Unit,
-    /** Напечатать лист задачи: черновик — что сейчас в окне, — список и вложения записи. */
-    onPrint: (Draft, String?, List<Attachment>) -> Unit,
+    /** Напечатать лист задачи: черновик — что сейчас в окне, — список, вложения записи и её комментарии (на лист — по выбору). */
+    onPrint: (Draft, String?, List<Attachment>, List<TaskComment>) -> Unit,
     pickFile: () -> File?,
     onOpenPerson: (String) -> Unit = {},
     /** «Выполнено» / «Вернуть в работу»: черновик (null — поля не менялись) и отметка — одной записью. */
     onSaveAndToggle: (Draft?, Boolean) -> Unit = { _, _ -> },
+    /** Комментарий: текст, текст подпункта (null — к задаче целиком) и день повтора (null — текущий); удалить — какой комментарий. */
+    onAddComment: (String, String?, Long?) -> Unit = { _, _, _ -> },
+    onDeleteComment: (TaskComment) -> Unit = {},
 ) {
     // Правка начинается с записи на сегодня: отставшая от переноса задача не утащит галочки пропущенного повтора в новый.
     val entry = target.id?.let { data.byId[it]?.let { e -> Edits.rolled(e, today) } }
@@ -213,6 +225,8 @@ internal fun EditorContent(
     val who: List<PersonEntity> = if (Feature.PEOPLE.on()) data.people.filter { !it.deleted } else emptyList()
     // «Поручить…» из правого щелчка по строке описания (людей много): строка, которой поручают.
     var pickLine by remember(target) { mutableStateOf<Int?>(null) }
+    // Комментарий, который просят: к подпункту предпросмотра описания («💬») или к задаче целиком.
+    var commentAsk by remember(target) { mutableStateOf<CommentAsk?>(null) }
     // Только что созданный список выбирается сам, как только появится в данных. Пока он не пришёл, «Сохранить» ждёт: иначе
     // «Создать» и сразу «Сохранить» уходили задачей без списка, а список оставался пустым.
     var pendingList by remember(target) { mutableStateOf<String?>(null) }
@@ -308,6 +322,15 @@ internal fun EditorContent(
     }
 
     pickLine?.let { line -> PersonPickerDialog(who, onClose = { pickLine = null }) { name -> assignLine(line, name) } }
+    commentAsk?.let { ask ->
+        CommentDialog(
+            ask, today,
+            // Комментарий к пункту — по тексту пункта в описании, которое уйдёт в запись, когда нажмут «Сохранить».
+            // День повтора не назван — комментарий относится к текущему (правило возьмёт его у записи на сегодня).
+            onSend = { text, item, of -> commentAsk = null; onAddComment(text, item, of) },
+            onClose = { commentAsk = null },
+        )
+    }
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -391,7 +414,18 @@ internal fun EditorContent(
                 onAssignAtCursor = ::assignAtCursor, onAssignLine = ::assignLine,
                 onPickLine = { pickLine = it }, onOpenPerson = onOpenPerson,
                 today = today,
+                // Комментарий к пункту — по тексту пункта в описании на момент щелчка.
+                onComment = if (entry == null || !editable || gone) null else ({ line -> commentAsk = CommentAsk(Markdown.itemText(body.text, line)) }),
             )
+
+            // Комментарии — только у задачи: сохраняются сразу, не с полями окна.
+            if (entry == null || editable) {
+                CommentsFields(
+                    entry?.takeIf { !it.deleted }, today,
+                    onAdd = { commentAsk = CommentAsk(null) },
+                    onRemove = onDeleteComment,
+                )
+            }
 
             AttachmentsFields(
                 entry?.takeIf { !it.deleted }, data, pickFile,
@@ -413,11 +447,30 @@ internal fun EditorContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            // История повторов — только периодической задаче; блок общий с телефоном.
+            // История повторов — только периодической задаче; блок общий с телефоном. Комментарии принадлежат повтору: под каждым
+            // прошедшим — записанное за него, в том числе за только что выполненный (карточка показывает уже следующий).
             val history = remember(entry?.id, data) {
                 entry?.takeIf { it.schedule != null }?.let { e -> History.build(data.statEvents().filter { ev -> ev.entryId == e.id }) }
             }
-            if (history != null) HistoryBlock(history, today)
+            val past = entry?.pastComments(entry.commentOccurrence).orEmpty()
+            if (entry?.schedule != null && (history != null || past.isNotEmpty())) {
+                val alive = editable && !gone
+                HistoryBlock(
+                    history ?: OccurrenceHistory(emptyList()),
+                    today,
+                    notes = past,
+                    onNote = if (alive) {
+                        { day -> commentAsk = CommentAsk(null, day) }
+                    } else {
+                        null
+                    },
+                    onRemove = if (alive) {
+                        { day, index -> past[day]?.getOrNull(index)?.let(onDeleteComment) }
+                    } else {
+                        null
+                    },
+                )
+            }
         }
         // «Выход» спрашивает о набранном: окно задачи отмечает себя, пока черновик отличается от исходного.
         val draftKey = remember(target) { Any() }
@@ -429,7 +482,10 @@ internal fun EditorContent(
             target, entry, today,
             canSave = editable && !gone && pendingList == null && draft() != settled,
             markEnabled = editable && !gone,
-            onPrint = { onPrint(draft(), data.listsById[listId]?.name, entry?.let { Attachments.parse(it.attachments) } ?: emptyList()) },
+            onPrint = {
+                // Лист — о текущем повторе: его комментарии.
+                onPrint(draft(), data.listsById[listId]?.name, entry?.let { Attachments.parse(it.attachments) } ?: emptyList(), entry?.shownComments() ?: emptyList())
+            },
             onMark = ::mark, onDelete, onClose, onSave = ::save,
             askOverwrite = pendingSave != null,
             // «Да, записать»: набранное в окне становится записью; «Нет» — вопрос закрывается, окно остаётся открытым.

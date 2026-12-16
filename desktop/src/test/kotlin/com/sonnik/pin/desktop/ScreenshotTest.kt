@@ -17,6 +17,7 @@ import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.MdDoc
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.ui.HistoryBlock
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
@@ -208,6 +209,49 @@ class ScreenshotTest {
         shot("editor_new_wide", width = EDITOR_WIDTH, height = 780) {
             editor(data, EditTarget(null, today))
         }
+
+        // Комментарии (1.20): у «Отчёта» — к задаче целиком и к пункту. На «Сегодня» — чип «💬 2» в карточке; раскрытая
+        // карточка — «💬» у пунктов описания и список под ним. В окне правки раздел ниже описания, за краем снимка окна, — отдельно.
+        val notes = com.sonnik.pin.engine.Comments.format(
+            listOf(
+                com.sonnik.pin.engine.TaskComment(at(9, 12, 1), "позвонил — обещали прислать логи к пятнице", null),
+                com.sonnik.pin.engine.TaskComment(at(10, 5), "логи за ноябрь пришли, проверяю", "собрать логи"),
+            ),
+        )
+        val report = data.entries.first { it.id == "1" }.copy(comments = notes)
+        val commented = PinData(data.entries.map { if (it.id == "1") report else it }, data.people, data.lists, data.journal, data.blobs)
+        shot("today_comments") { TodayPane(commented, today) }
+        shot("card_comments", width = 760, height = 560) {
+            Column(Modifier.padding(12.dp)) { TaskCard(report.toSnapshot()!!, report, commented, today, startExpanded = true) }
+        }
+        shot("comments_fields", width = 620, height = 420) { CommentsFields(report, today, onAdd = {}, onRemove = {}) }
+        shot("comments_fields_new", width = 620, height = 180) { CommentsFields(null, today, onAdd = {}, onRemove = {}) }
+        shot("comment_dialog", width = 560, height = 420) { CommentDialogContent(onSend = {}, onClose = {}) }
+        shot("print_choice", width = 560, height = 380) {
+            androidx.compose.foundation.layout.Box(Modifier.padding(24.dp)) {
+                PrintChoiceFields(PrintJob(Draft("Отправить отчёт по серверам", day = today), "Работа", emptyList(), report.commentList), false, {})
+            }
+        }
+        // «История повторов» с записями прошедших повторов: под строкой повтора — его комментарии, «💬» — заметка к повтору.
+        val occurrences = com.sonnik.pin.engine.OccurrenceHistory(
+            listOf(
+                com.sonnik.pin.engine.Occurrence(today, today, true, 0, 1, 2),
+                com.sonnik.pin.engine.Occurrence(today - 1, today - 1, true, 0, 2, 2),
+                com.sonnik.pin.engine.Occurrence(today - 2, null, false, 1, null, null),
+            ),
+        )
+        val dayNotes = mapOf(
+            today - 1 to listOf(com.sonnik.pin.engine.TaskComment(at(18, 40, 1), "сводка сошлась со счётчиком", null, today - 1)),
+            today to listOf(
+                com.sonnik.pin.engine.TaskComment(at(9, 12), "логи пришли с опозданием", "собрать логи", today),
+                com.sonnik.pin.engine.TaskComment(at(11, 5), "отправил, ждём ответа", null, today),
+            ),
+        )
+        shot("history_notes", width = 620, height = 520) {
+            androidx.compose.foundation.layout.Box(Modifier.padding(16.dp)) {
+                HistoryBlock(occurrences, today, notes = dayNotes, onNote = {}, onRemove = { _, _ -> })
+            }
+        }
     }
 
     /** Содержимое окна правки для снимка: никуда не пишет, файл не спрашивает. */
@@ -215,7 +259,7 @@ class ScreenshotTest {
     private fun editor(data: PinData, target: EditTarget) {
         EditorContent(
             data, target, today, onClose = {}, onSave = {}, onDelete = {}, onAttach = { _, _, _ -> }, onRemoveAttachment = { _, _ -> },
-            onCreateList = {}, onPrint = { _, _, _ -> }, pickFile = { null },
+            onCreateList = {}, onPrint = { _, _, _, _ -> }, pickFile = { null },
         )
     }
 

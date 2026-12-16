@@ -318,6 +318,46 @@ class EditsTest {
     }
 
     @Test
+    fun `комментарии добавляются к задаче и к пункту, убирается какой назван, и едут через файл`() {
+        val start = data(entry("1", "Счёт", today).copy(body = "- [ ] собрать логи"))
+        val d = Edits.addComment(start, "1", "позвонил — обещали к пятнице", null, t0 + 1000, today)
+        val both = Edits.addComment(d, "1", "логи за ноябрь пришли", "собрать логи", t0 + 2000, today)
+        val read = roundTrip(both)
+        assertEquals(listOf(null to "позвонил — обещали к пятнице", "собрать логи" to "логи за ноябрь пришли"), read.byId.getValue("1").commentList.map { it.item to it.text })
+        assertEquals(t0 + 2000, read.byId.getValue("1").updatedAt)
+        // Пустой текст и несуществующая запись ничего не меняют.
+        assertEquals(both, Edits.addComment(both, "1", "   ", null, t0 + 3000, today))
+        assertEquals(start, Edits.addComment(start, "нет", "текст", null, t0, today))
+        // Убирается тот, который назван; последний комментарий уходит — поле пустое.
+        val first = read.byId.getValue("1").commentList[0]
+        val second = read.byId.getValue("1").commentList[1]
+        val removed = Edits.deleteComment(read, "1", first, t0 + 3000)
+        assertEquals("собрать логи", roundTrip(removed).byId.getValue("1").commentList.single().item)
+        assertEquals(removed, Edits.deleteComment(removed, "1", first, t0 + 5000))
+        assertNull(roundTrip(Edits.deleteComment(removed, "1", second, t0 + 4000)).byId.getValue("1").comments)
+    }
+
+    /** Комментарии принадлежат повтору: у отставшей от переноса записи новый комментарий — к сегодняшнему повтору. */
+    @Test
+    fun `комментарий отставшей от переноса периодической задачи относится к сегодняшнему повтору`() {
+        // Запись в памяти отстала на два дня: файл давно не перечитан, а показываемый повтор — сегодня.
+        val daily = entry("1", "Зарядка", today - 2).copy(type = EntryType.RECURRING.name, repeatRule = "daily", repeatAnchor = today - 2)
+        val note = com.sonnik.pin.engine.TaskComment(t0 + 1000, "первый прогон", null, today)
+        val d = Edits.addComment(data(daily), "1", "первый прогон", null, t0 + 1000, today)
+        assertEquals(listOf(note), Edits.rolled(d.byId.getValue("1"), today).shownComments())
+        // Сегодняшний повтор выполнен: следующий — без комментариев, записанное — в истории повторов.
+        val done = Edits.setDone(d, "1", true, today, t0 + 2000)
+        val next = Edits.rolled(done.byId.getValue("1"), today)
+        assertEquals(today + 1, next.dueDay)
+        assertEquals(emptyList<com.sonnik.pin.engine.TaskComment>(), next.shownComments())
+        assertEquals(mapOf(today to listOf(note)), next.pastComments(next.commentOccurrence))
+        // Заметка к прошедшему повтору — с его днём, как из «Истории повторов»; в файле она доезжает.
+        val late = com.sonnik.pin.engine.TaskComment(t0 + 3000, "дописал назавтра", null, today)
+        val noted = Edits.addComment(done, "1", "дописал назавтра", null, t0 + 3000, today, today)
+        assertEquals(mapOf(today to listOf(note, late)), Edits.rolled(roundTrip(noted).byId.getValue("1"), today).pastComments(today + 1))
+    }
+
+    @Test
     fun `удаление — пометкой`() {
         val d = Edits.delete(data(entry("1", "Лишнее", today)), "1", t0 + 1000)
         val read = roundTrip(d)

@@ -186,6 +186,22 @@ object Edits {
         return data.withChange(TaskEdits.setPriority(old, priority, now))
     }
 
+    /**
+     * Комментарий — к подпункту [item] или к задаче целиком; пустой текст ничего не меняет. Комментарий принадлежит повтору:
+     * [of] — его день, по умолчанию текущий повтор записи на сегодня (у разовой задачи — единственный). Как всякая правка,
+     * поверх записи на сегодня.
+     */
+    fun addComment(data: PinData, id: String, text: String, item: String?, now: Long, today: Long, of: Long? = null): PinData {
+        val old = rolled(data.byId[id] ?: return data, today)
+        return data.withChange(TaskEdits.addComment(old, text, item, now, of ?: old.commentOccurrence) ?: return data)
+    }
+
+    /** Удалить комментарий [gone] задачи — какой именно, знает экран (у каждого повтора свои). */
+    fun deleteComment(data: PinData, id: String, gone: com.sonnik.pin.engine.TaskComment, now: Long): PinData {
+        val old = data.byId[id] ?: return data
+        return data.withChange(TaskEdits.deleteComment(old, gone, now) ?: return data)
+    }
+
     /** «Через 10 мин» в окне напоминаний: у задачи — время, до которого о ней не напоминают (как «+15 мин» на телефоне). */
     fun snooze(data: PinData, id: String, until: Long): PinData {
         val old = data.byId[id] ?: return data
