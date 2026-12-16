@@ -373,6 +373,15 @@ object RecordEdits {
     fun toggleHabit(habit: EntryEntity, day: Long, today: Long, existing: JournalEntity?, now: Long): Change? =
         setHabit(habit, day, today, existing == null, existing, now)
 
+    /** При совпадении двух отметок берём раннюю, как при слиянии архивов. */
+    fun habitMarks(events: List<JournalEntity>, zone: java.time.ZoneId): Map<String, Map<Long, Int>> =
+        events.filter { it.kind == EntryType.HABIT.name && it.event == JournalEvent.DONE }
+            .groupBy { it.entryId }.mapValues { (_, rows) ->
+                rows.groupBy { it.day }.mapValues { (_, marks) ->
+                    java.time.Instant.ofEpochMilli(marks.minOf { it.at }).atZone(zone).toLocalTime().toSecondOfDay() / 60
+                }
+            }
+
     /** Второй тап по тому же кружку привычки раньше этого срока после первого — двойное нажатие, а не «снять отметку». */
     const val HABIT_TAP_GUARD_MS = 600L
 

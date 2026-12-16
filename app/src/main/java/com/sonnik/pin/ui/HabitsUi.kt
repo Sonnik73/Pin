@@ -114,6 +114,7 @@ fun HabitRow(title: String, habit: HabitInfo, today: Long, onToggle: () -> Unit,
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(
                 buildList {
+                    habit.markMinutes[today]?.let { add("✓ " + RuText.time(it)) }
                     if (week.second > 0) add(tr("неделя {0}/{1}", week.first, week.second))
                     if (!stats.scheduledToday) add(tr("сегодня не по плану"))
                     stats.rate30?.let { add(tr("{0}% за 30 дней", (it * 100).roundToInt())) }
@@ -334,6 +335,7 @@ private fun LastWeek(habit: HabitInfo, today: Long, onToggle: (Long) -> Unit) {
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
+                habit.markMinutes[d]?.let { Text(RuText.time(it), style = MaterialTheme.typography.labelSmall) }
             }
         }
     }

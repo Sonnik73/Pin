@@ -44,6 +44,26 @@ class TaskPrinterTest {
         "Дом", listOf(Attachment("a1", "Щиток & схема.jpg")), today,
     )
 
+    @Test
+    fun `уменьшение даёт больше места строкам и сохраняет поля`() {
+        val page = java.awt.print.PageFormat()
+        val g = BufferedImage(640, 840, BufferedImage.TYPE_INT_RGB).createGraphics()
+        try {
+            val rows = java.awt.print.Printable { graphics, format, index ->
+                val scale = (graphics as java.awt.Graphics2D).transform.scaleX
+                assertEquals(page.imageableX, format.imageableX * scale, 0.001)
+                assertEquals(page.imageableHeight, format.imageableHeight * scale, 0.001)
+                if (index * format.imageableHeight < page.imageableHeight + 14) 0 else 1
+            }
+            assertEquals(0, TaskPrinter.scaled(rows, 100).print(g, page, 1))
+            assertEquals(0, TaskPrinter.scaled(rows, 95).print(g, page, 0))
+            assertEquals(1, TaskPrinter.scaled(rows, 95).print(g, page, 1))
+            assertEquals(1.0, g.transform.scaleX, 0.001)
+        } finally {
+            g.dispose()
+        }
+    }
+
     private val para = { left: Int, top: Int -> "<p style=\"margin-left:$left; margin-top:$top; margin-bottom:0\">" }
 
     @Test

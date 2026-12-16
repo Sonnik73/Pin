@@ -9,6 +9,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HabitsTest {
+    @Test
+    fun `среднее за период учитывает полночь, снятые отметки и дни без времени`() {
+        val h = HabitInfo("h", startDay = 1, doneDays = setOf(1L, 2L, 3L, 4L),
+            markMinutes = mapOf(1L to 600, 2L to 1430, 3L to 10, 5L to 300))
+        assertEquals(0, h.averageMark(2, 5, 240))
+        assertEquals(600, h.averageMark(1, 1, 240))
+        assertNull(h.averageMark(4, 5, 240))
+    }
+
     // Понедельник 2 ноября 2026.
     private val monday = LocalDate.of(2026, 11, 2).toEpochDay()
 

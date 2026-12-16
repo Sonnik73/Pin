@@ -455,7 +455,7 @@ internal fun EditorFooter(
     // «Удалить» — в два шага, как у важных дат: первым нажатием спрашиваем.
     val askDelete = rememberAsk(target) { entry?.let { onDelete(it.id) } }
     Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onPrint) { Text(tr("Печать…")) }
+        if (com.sonnik.pin.engine.Feature.PRINT.on()) TextButton(onClick = onPrint) { Text(tr("Печать…")) }
         if (entry != null) {
             if (askOverwrite) {
                 TextButton(onClick = onOverwrite) { Text(tr("Да, записать")) }

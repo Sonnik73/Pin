@@ -144,7 +144,7 @@ internal fun TaskCard(
     // Комментарии принадлежат повтору: строка закрытого отметкой повтора показывает записи этого повтора, остальные —
     // текущего (новый повтор периодической задачи начинается без них).
     val completed = shown.isCompletedOccurrence(task)
-    val comments = shown.rowComments(task)
+    val comments = if (Feature.COMMENTS.on()) shown.rowComments(task) else emptyList()
     // Выполненный повтор периодической задачи — описание на момент отметки; в записи уже чистый список следующего, его не трогаем.
     val body = shown.bodyFor(task)
     // Строка «только посмотреть» (будущий повтор в дне) не правит запись и галочками в описании: они меняли бы текущий повтор.
@@ -197,9 +197,9 @@ internal fun TaskCard(
                 if (task.rollovers > 0) add(Meta(RuText.rollovers(task.rollovers), MaterialTheme.colorScheme.tertiary))
                 if (entry.entryType == EntryType.RECURRING) entry.rule?.let { add(Meta("↻ " + RepeatRule.describe(it))) }
                 notes.forEach { add(Meta(it)) }
-                entry.tagList.forEach { tag -> add(Meta("#$tag") { actions.openEntryList(EntryList(EntryList.Kind.TAG, tag)) }) }
+                if (com.sonnik.pin.engine.Feature.TAGS.on()) entry.tagList.forEach { tag -> add(Meta("#$tag") { actions.openEntryList(EntryList(EntryList.Kind.TAG, tag)) }) }
             }
-            val attachments = Attachments.parse(entry.attachments)
+            val attachments = if (Feature.ATTACHMENTS.on()) Attachments.parse(entry.attachments) else emptyList()
             // Ответственные — по метке на каждого; щелчок открывает его карточку. «Люди» выключены или человек удалён — метки нет.
             val responsible = if (Feature.PEOPLE.on()) entry.personIdList.mapNotNull { id -> data.people.firstOrNull { it.id == id && !it.deleted } } else emptyList()
             if (meta.isNotEmpty() || body.isNotBlank() || attachments.isNotEmpty() || responsible.isNotEmpty() || comments.isNotEmpty()) {
@@ -238,7 +238,7 @@ internal fun TaskCard(
                     MarkdownText(
                         body,
                         onToggleTask = if (locked) null else ({ line -> actions.setBody(entry, Markdown.toggleTask(body, line)) }),
-                        onComment = if (locked) null else ({ line -> commentAsk = CommentAsk(Markdown.itemText(body, line)) }),
+                        onComment = if (locked || !Feature.COMMENTS.on()) null else ({ line -> commentAsk = CommentAsk(Markdown.itemText(body, line)) }),
                         today = today,
                     )
                 }
@@ -322,11 +322,11 @@ internal fun taskMenu(
                 if (entry.schedule != null) add(tr("Пропустить этот повтор") to { actions.skip(entry) })
                 else add(tr("В планы «когда-нибудь»") to { actions.toPlans(entry) })
             }
-            add(tr("Печать…") to { actions.print(entry) })
+            if (Feature.PRINT.on()) add(tr("Печать…") to { actions.print(entry) })
             add(tr("Удалить") to { if (confirm != null) confirm(TaskConfirm.DELETE) else actions.delete(entry) })
         } else {
             if (!done && Feature.FOCUS.on() && focusMenu) add(tr("⏱ Фокус по задаче") to { actions.focus(entry) })
-            add(tr("Печать…") to { actions.print(entry) })
+            if (Feature.PRINT.on()) add(tr("Печать…") to { actions.print(entry) })
         }
     }
 }

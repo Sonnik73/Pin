@@ -97,7 +97,7 @@ internal val TODAY_SIDE_WIDTH = 320.dp
 internal fun TodayPane(data: PinData, today: Long) {
     val actions = LocalActions.current
     val board = remember(data, today) { data.board(today) }
-    val events = remember(data, today) { data.upcomingEvents(today, 7) }
+    val events = remember(data, today, DesktopFeatures.disabled) { data.calendarView(DesktopFeatures.disabled).upcomingEvents(today, 7) }
     val habits = remember(data, today) { data.habitsFor(today) }
     var listFilter by remember { mutableStateOf<String?>(null) }
     val lists = data.lists.filter { !it.deleted }.sortedBy { it.sortOrder }
@@ -232,7 +232,7 @@ private fun LazyListScope.todayTasks(
         hint = if (review) tr("По одной: сегодня, на дату, в планы или удалить") else null,
     )
     section(tr("Выполнено"), inList(board.done), data, today, collapsed = tr("Выполнено") in collapsed, onCollapse = onCollapse, inset = TODAY_INSET)
-    item(key = "archive") {
+    if (Feature.ARCHIVE.on()) item(key = "archive") {
         // 8 dp — с внутренней отбивкой кнопки (12) её текст стоит вровень с заголовками разделов и краем карточек.
         Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 8.dp)) {
             TextButton(onClick = onArchive) { Text(tr("Архив выполненных →")) }
@@ -270,7 +270,7 @@ private fun HabitRow(entry: EntryEntity, info: HabitInfo, today: Long) {
     val actions = LocalActions.current
     // Серия — на смену данных или дня, а не на каждую перерисовку строки (расчёт идёт по всей истории привычки).
     val streak = remember(info, today) { Habits.stats(info, today).current }
-    HabitTodayRow(entry, today in info.doneDays, streak) { actions.toggleHabit(entry.id, today) }
+    HabitTodayRow(entry, today in info.doneDays, streak, info.markMinutes[today]) { actions.toggleHabit(entry.id, today) }
 }
 
 /**
@@ -331,7 +331,7 @@ internal fun SectionTitle(
 
 /** Привычка на «Сегодня»: кружок отмечает сегодняшний день. Выполненное — зелёным (успех). */
 @Composable
-internal fun HabitTodayRow(entry: EntryEntity, done: Boolean, streak: Int, onToggle: () -> Unit) {
+internal fun HabitTodayRow(entry: EntryEntity, done: Boolean, streak: Int, minute: Int? = null, onToggle: () -> Unit) {
     val (fill, mark) = doneColors(MaterialTheme.colorScheme.background.luminance() < 0.5f)
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -344,6 +344,7 @@ internal fun HabitTodayRow(entry: EntryEntity, done: Boolean, streak: Int, onTog
             ) { if (done) Text("✓", color = mark, style = MaterialTheme.typography.labelMedium) }
             Spacer(Modifier.width(14.dp))
             Text(entry.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            minute?.let { Text(RuText.time(it), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 8.dp)) }
             if (streak > 0) Text("🔥 $streak", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

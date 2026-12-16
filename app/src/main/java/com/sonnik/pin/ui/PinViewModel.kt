@@ -269,7 +269,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Отметки привычек окном ~2 года: тепловая карта года и серии покрыты, вся история не грузится. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private val habitDoneWindow = today.filterNotNull().flatMapLatest { repo.habitDoneSince(it - 800) }
+    private val habitDoneWindow = today.filterNotNull().flatMapLatest { repo.habitMarksSince(it - 800) }
 
     val ui: StateFlow<PinUi?> = combine(repo.allEntries, today.filterNotNull(), repo.settings, combine(repo.people, repo.lists) { p, l -> p to l }, habitDoneWindow) { all, day, settings, (people, lists), habitDone ->
         // Сборка (доска, поводы, привычки) тяжёлая на большой базе — на Default, а не на главном потоке. Сам поток
@@ -302,7 +302,8 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
                 },
                 lists = lists,
                 habits = all.filter { it.entryType == EntryType.HABIT }.sortedBy { it.createdAt }.map { e ->
-                    HabitInfo(e.id, e.rule, e.repeatAnchor ?: day, habitDone[e.id].orEmpty())
+                    val marks = habitDone[e.id].orEmpty()
+                    HabitInfo(e.id, e.rule, e.repeatAnchor ?: day, marks.keys, marks)
                 },
             )
         }

@@ -231,6 +231,9 @@ private fun chooseFolder(current: String): File? {
 
 /** Функции, которые есть в программе для Windows (свайпы, голос и сетевой Диск — только на телефоне). */
 internal val DESKTOP_FEATURES = listOf(
+    Feature.TODAY, Feature.CALENDAR, Feature.SEARCH, Feature.ARCHIVE,
+    Feature.TAGS, Feature.HOLIDAYS,
+    Feature.COMMENTS, Feature.ATTACHMENTS, Feature.PRINT,
     Feature.QUICK_ADD, Feature.REVIEW, Feature.UPCOMING, Feature.HABITS, Feature.LISTS,
     Feature.MATRIX, Feature.FOCUS, Feature.PEOPLE, Feature.PLANS, Feature.MOMENTS, Feature.STATS,
 )

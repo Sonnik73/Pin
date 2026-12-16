@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sonnik.pin.data.toMoment
 import com.sonnik.pin.engine.EntryType
+import com.sonnik.pin.engine.averageMark
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.StatBucket
 import com.sonnik.pin.engine.StatEvent
@@ -162,6 +163,9 @@ fun StatsScreen(
                 }
                 ui.habits.forEach { h ->
                     HabitRow(ui.entries[h.id]?.title ?: "", h, ui.today, onToggle = { onHabitToggle(h.id) }, onOpen = { onHabitOpen(h.id) }, card = false)
+                    h.averageMark(from, today, ui.dayBoundaryMinutes)?.let {
+                        Text(tr("Среднее время отметки: {0}", RuText.time(it)), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
                 androidx.compose.material3.TextButton(onClick = { onHabitOpen(null) }) { Text(tr("+ Привычка")) }
             }

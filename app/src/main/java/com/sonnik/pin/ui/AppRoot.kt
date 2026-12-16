@@ -43,8 +43,8 @@ private const val NEW = ""
 
 /** Название вкладки — на языке интерфейса, поэтому оно геттер, а не поле перечисления. */
 internal enum class Tab(val icon: ImageVector, val feature: com.sonnik.pin.engine.Feature? = null) {
-    TODAY(Icons.Filled.Home),
-    CALENDAR(Icons.Filled.DateRange),
+    TODAY(Icons.Filled.Home, com.sonnik.pin.engine.Feature.TODAY),
+    CALENDAR(Icons.Filled.DateRange, com.sonnik.pin.engine.Feature.CALENDAR),
     PEOPLE(Icons.Filled.Person, com.sonnik.pin.engine.Feature.PEOPLE),
     PLANS(Icons.Filled.Star, com.sonnik.pin.engine.Feature.PLANS),
     STATS(PinIcons.Chart, com.sonnik.pin.engine.Feature.STATS),

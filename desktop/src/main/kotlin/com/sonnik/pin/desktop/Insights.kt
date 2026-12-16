@@ -67,6 +67,7 @@ import com.sonnik.pin.engine.ListColor
 import com.sonnik.pin.engine.Matrix
 import com.sonnik.pin.engine.MatrixItem
 import com.sonnik.pin.engine.Quadrant
+import com.sonnik.pin.engine.averageMark
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.StatBucket
 import com.sonnik.pin.engine.StatEvent
@@ -150,6 +151,15 @@ internal fun StatsPane(data: PinData, today: Long, onFocus: () -> Unit = {}) {
             // «Не получилось выполнить» — только если нажимали.
             if (summary.failed > 0) {
                 Tile(tr("Не получилось"), "${summary.failed}", tr("раз нажали «Не получилось выполнить»"), Modifier.fillMaxWidth())
+            }
+            if (Feature.HABITS.on()) {
+                val habits = data.entries.filter { !it.deleted && !it.disabled && it.entryType == EntryType.HABIT }
+                if (habits.isNotEmpty()) StatCard(tr("Привычки")) {
+                    habits.forEach { habit ->
+                        val average = data.habitInfo(habit, today).averageMark(from, today, DesktopPrefs.boundaryMinutes)
+                        Text(habit.title + " · " + tr("Среднее время отметки: {0}", average?.let(RuText::time) ?: "—"))
+                    }
+                }
             }
             if (Feature.MOMENTS.on()) {
                 val moments = remember(data) { data.entries.mapNotNull { it.toMoment() } }

@@ -40,7 +40,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
-import com.sonnik.pin.data.JournalEvent
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.HabitInfo
 import com.sonnik.pin.engine.Habits
@@ -59,9 +58,6 @@ internal fun HabitsPane(data: PinData, today: Long, store: PinStore?) {
     var editing by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
     val habits = remember(data) { data.entries.filter { !it.deleted && it.entryType == EntryType.HABIT }.sortedBy { it.createdAt } }
-    val done = remember(data) {
-        data.journal.filter { it.event == JournalEvent.DONE }.groupBy({ it.entryId }, { it.day }).mapValues { it.value.toSet() }
-    }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
             PaneHeader(tr("Привычки"), tr("Отмечайте дни — щелчок по кружку"), tr("Привычка")) { creating = true }
@@ -69,7 +65,7 @@ internal fun HabitsPane(data: PinData, today: Long, store: PinStore?) {
         LazyColumn(Modifier.widthIn(max = 820.dp).fillMaxWidth().weight(1f).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (habits.isEmpty()) item { Hint(tr("Привычек пока нет. Например: «Зарядка», «Читать 20 страниц».")) }
             items(habits, key = { it.id }) { h ->
-                val info = HabitInfo(h.id, h.rule, h.repeatAnchor ?: today, done[h.id].orEmpty())
+                val info = data.habitInfo(h, today)
                 HabitCard(h, info, today, onOpen = { editing = h.id }, onToggle = { day ->
                     store?.commit { Edits.toggleHabit(it, h.id, day, today, System.currentTimeMillis()) }
                 })
@@ -133,6 +129,7 @@ internal fun HabitCard(h: EntryEntity, info: HabitInfo, today: Long, onOpen: () 
                         ) {
                             if (isDone) Text("✓", color = scheme.onPrimary, style = MaterialTheme.typography.labelMedium)
                         }
+                        Text(info.markMinutes[day]?.let(RuText::time).orEmpty(), style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }

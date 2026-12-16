@@ -9,6 +9,8 @@ data class HabitInfo(
     /** С какого дня привычка ведётся (дни раньше не считаются пропущенными). */
     val startDay: Long,
     val doneDays: Set<Long>,
+    /** Минута местного времени отметки по логическому дню. */
+    val markMinutes: Map<Long, Int> = emptyMap(),
 )
 
 data class HabitStats(
@@ -23,6 +25,18 @@ data class HabitStats(
 
 /** Клетка тепловой карты. */
 data class HeatCell(val day: Long, val scheduled: Boolean, val done: Boolean, val future: Boolean)
+
+/** Разворачиваем сутки от границы дня, чтобы 23:50 и 00:10 давали полночь. */
+fun HabitInfo.averageMark(from: Long, today: Long, boundary: Int): Int? {
+    var total = 0L
+    var count = 0
+    for ((day, minute) in markMinutes) {
+        if (day < startDay || day !in from..today || day !in doneDays) continue
+        total += if (minute < boundary) minute + 1440 else minute
+        count++
+    }
+    return if (count == 0) null else ((total + count / 2) / count % 1440).toInt()
+}
 
 object Habits {
     /**

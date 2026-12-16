@@ -5,6 +5,15 @@ import org.junit.Test
 
 class FeaturesTest {
     @Test
+    fun `все выключатели сохраняются, скрытые записи не попадают в календарь и поиск`() {
+        val all = Feature.entries.toSet()
+        assertEquals(all, Feature.parseDisabled(Feature.formatDisabled(all)))
+        assertEquals(false, Feature.visible(EntryType.HOLIDAY, all))
+        assertEquals(true, Feature.visible(EntryType.HOLIDAY, all - Feature.HOLIDAYS))
+        assertEquals(true, Feature.visible(EntryType.ONE_TIME, all))
+    }
+
+    @Test
     fun `выключенные функции сохраняются и читаются, неизвестные пропускаются`() {
         val off = setOf(Feature.PLANS, Feature.MATRIX)
         assertEquals("MATRIX,PLANS", Feature.formatDisabled(off))

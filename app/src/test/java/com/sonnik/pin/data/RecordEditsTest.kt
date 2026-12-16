@@ -445,6 +445,9 @@ class RecordEditsTest {
         assertTrue(e.onTime)
         assertTrue(c.entries.isEmpty())
 
+        val at = java.time.Instant.parse("2026-12-01T22:15:00Z").toEpochMilli()
+        val marks = RecordEdits.habitMarks(listOf(e.copy(at = at + 60000), e.copy(at = at)), java.time.ZoneOffset.ofHours(3))
+        assertEquals(75, marks[habit.id]?.get(today))
         val mark = e.copy(id = 9)
         val off = RecordEdits.toggleHabit(habit, today, today, mark, t0 + 2)!!
         assertEquals(listOf(mark), off.removed)

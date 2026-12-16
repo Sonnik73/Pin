@@ -80,7 +80,7 @@ fun FeaturesScreen(disabled: Set<Feature>, onSet: (Feature, Boolean) -> Unit, on
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
             }
-            items(Feature.entries, key = { it.name }) { f ->
+            items(Feature.entries.filterNot { it == Feature.PRINT }, key = { it.name }) { f ->
                 val on = f !in disabled
                 Row(
                     Modifier.fillMaxWidth().clickable { onSet(f, !on) }.padding(horizontal = 20.dp, vertical = 12.dp),
