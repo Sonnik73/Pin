@@ -42,22 +42,29 @@ import com.sonnik.pin.engine.tr
  */
 internal class CommentAsk(val item: String?, val of: Long? = null)
 
-/** Окно комментария — к текущему повтору ([CommentAsk.of] = null: к задаче целиком или к подпункту) или к прошедшему — с его датой. */
+/**
+ * Окно комментария — к текущему повтору ([CommentAsk.of] = null: к задаче целиком или к подпункту) или к прошедшему — с его
+ * датой. Заголовок короткий: текст длинного подпункта в заголовке окна не читался, теперь он — строкой над полем.
+ */
 @Composable
 internal fun CommentDialog(ask: CommentAsk, today: Long, onSend: (String, String?, Long?) -> Unit, onClose: () -> Unit) {
     val title = when {
         ask.of != null -> tr("Комментарий к повтору за {0}", RuText.date(ask.of, today))
         ask.item == null -> tr("Комментарий к задаче")
-        else -> tr("Комментарий к пункту «{0}»", ask.item)
+        else -> tr("Комментарий к пункту")
     }
-    EditDialog(title, 320, onClose = onClose) {
-        CommentDialogContent(onSend = { onSend(it, ask.item, ask.of) }, onClose = onClose)
+    // С подпунктом над полем его строка — окно чуть выше.
+    EditDialog(title, if (ask.item == null) 320 else 390, onClose = onClose) {
+        CommentDialogContent(ask.item, onSend = { onSend(it, ask.item, ask.of) }, onClose = onClose)
     }
 }
 
-/** Содержимое окна комментария: поле на несколько строк; «Добавить» не нажимается, пока текст пуст. */
+/**
+ * Содержимое окна комментария: к какому пункту он (не больше трёх строк — длинный пункт не выталкивает поле) и поле на
+ * несколько строк; «Добавить» не нажимается, пока текст пуст.
+ */
 @Composable
-internal fun CommentDialogContent(onSend: (String) -> Unit, onClose: () -> Unit) {
+internal fun CommentDialogContent(item: String?, onSend: (String) -> Unit, onClose: () -> Unit) {
     var text by remember { mutableStateOf("") }
     DialogBody(
         buttons = {
@@ -66,6 +73,16 @@ internal fun CommentDialogContent(onSend: (String) -> Unit, onClose: () -> Unit)
             Button(onClick = { onSend(text) }, enabled = text.isNotBlank()) { Text(tr("Добавить")) }
         },
     ) {
+        if (item != null) {
+            Text(
+                item,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         OutlinedTextField(
             text, { text = it },
             placeholder = { Text(tr("Напишите комментарий")) },

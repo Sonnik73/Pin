@@ -226,7 +226,10 @@ class ScreenshotTest {
         }
         shot("comments_fields", width = 620, height = 420) { CommentsFields(report, today, onAdd = {}, onRemove = {}) }
         shot("comments_fields_new", width = 620, height = 180) { CommentsFields(null, today, onAdd = {}, onRemove = {}) }
-        shot("comment_dialog", width = 560, height = 420) { CommentDialogContent(onSend = {}, onClose = {}) }
+        // Окно комментария к пункту: заголовок короткий, а длинный пункт — строкой над полем, не больше трёх строк.
+        val longItem = "Сделать комментарии к задачам и подпунктам задачи, которые появляются в результате выполнения задач " +
+            "или уточнения их данных, чтобы не приходилось редактировать описание самой задачи."
+        shot("comment_dialog", width = 560, height = 390) { CommentDialogContent(longItem, onSend = {}, onClose = {}) }
         shot("print_choice", width = 560, height = 380) {
             androidx.compose.foundation.layout.Box(Modifier.padding(24.dp)) {
                 PrintChoiceFields(PrintJob(Draft("Отправить отчёт по серверам", day = today), "Работа", emptyList(), report.commentList), false, {})
