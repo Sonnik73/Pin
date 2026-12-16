@@ -705,6 +705,16 @@ object Markdown {
         return done to total
     }
 
+    /**
+     * Текст подпункта в строке [line] описания — каким его узнаёт комментарий к пункту ([com.sonnik.pin.engine.Comments]):
+     * без галочки и метки момента, разметка и скобки имени сняты, края обрезаны. null — в этой строке нет подпункта.
+     */
+    fun itemText(text: String, line: Int): String? =
+        parse(text).filterIsInstance<Block.Task>().firstOrNull { it.line == line }?.let { plain(it.inlines).trim() }
+
+    /** Строка как текст: разметка снята, у ссылки — её подпись, у человека — имя. */
+    fun plain(inlines: List<Inline>): String = inlines.joinToString("") { it.text }
+
     private val SAFE_SCHEMES = setOf("http", "https", "mailto", "tel")
     private val SITE_HOST = Regex("""[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?""")
     /** Локальный путь без схемы: диск («C:\Docs\a.pdf») или сетевая папка («\\server\share»). */

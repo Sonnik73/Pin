@@ -312,5 +312,24 @@ internal object EnPhone2 {
         "(конфликт {0})" to "(conflict {0})",
         "хранилище ключей недоступно" to "the key store is unavailable",
         "не удалось закрыть секрет" to "couldn't encrypt the secret",
+
+        // Комментарии к задаче (1.20): строка задачи, диалог комментария, редактор.
+        "Комментарии" to "Comments",
+        "Комментарий к задаче" to "Comment on the task",
+        "Комментарий к пункту" to "Comment on the item",
+        "Комментарий к пункту «{0}»" to "Comment on “{0}”",
+        "к пункту «{0}»" to "on “{0}”",
+        "💬 Добавить комментарий" to "💬 Add comment",
+        "Напишите комментарий" to "Write a comment",
+        "Удалить комментарий" to "Delete comment",
+        "Удалить комментарий?" to "Delete comment?",
+        "Комментарий удаляется. Отмены нет." to "The comment is deleted for good.",
+        "Да, удалить" to "Yes, delete",
+        "Нет" to "No",
+        // Комментарий прошедшего повтора — из «Истории повторов» (HistoryBlock.kt, общий с Windows).
+        "Комментарий к повтору" to "Comment on the occurrence",
+        "Комментарий к повтору за {0}" to "Comment on the occurrence of {0}",
+        "История повторов" to "Occurrence history",
+        "Комментарий можно добавить после сохранения задачи." to "Comments can be added once the task is saved.",
     )
 }

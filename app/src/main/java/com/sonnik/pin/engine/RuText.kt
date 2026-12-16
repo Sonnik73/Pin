@@ -111,6 +111,12 @@ object RuText {
         return if (day == today) time else doneDay(at, today, zone) + " " + tr("в {0}", time)
     }
 
+    /**
+     * Когда добавлен комментарий: той же подписью, что момент отметки подпункта («14:32», «вчера в 09:05»); у записанного
+     * без момента ([TaskComment.undated]) — прочерк.
+     */
+    fun commentedAt(at: Long, today: Long, zone: ZoneId): String = if (at == 0L) "—" else doneTime(at, today, zone)
+
     /** День момента: сегодня и вчера — словами, дальше — дата. */
     private fun doneDay(at: Long, today: Long, zone: ZoneId): String {
         val day = dayOf(at, zone)

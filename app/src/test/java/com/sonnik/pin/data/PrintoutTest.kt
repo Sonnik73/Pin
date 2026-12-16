@@ -5,6 +5,7 @@ import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RepeatRule
+import com.sonnik.pin.engine.TaskComment
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -61,5 +62,14 @@ class PrintoutTest {
 
         val daily = Printout.of(TaskDraft(title = "Зарядка", day = today - 10, repeat = RepeatRule.parse("daily")), null, emptyList(), today)
         assertEquals(listOf("Каждый день, с 27 ноября 2026"), daily.details)
+    }
+
+    /** Комментарии на листе — только по выбору печатающего; по умолчанию лист без них. */
+    @Test
+    fun `комментарии на листе — только когда их попросили`() {
+        val draft = TaskDraft(title = "Отчёт", day = today, body = "- [ ] сводка")
+        assertTrue(Printout.of(draft, null, emptyList(), today).comments.isEmpty())
+        val comments = listOf(TaskComment(1_000_000_000_000L, "позвонил", null), TaskComment(1_000_000_001_000L, "готово", "сводка"))
+        assertEquals(comments, Printout.of(draft, null, emptyList(), today, withComments = comments).comments)
     }
 }

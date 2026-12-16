@@ -716,6 +716,31 @@ class PinRepository(
         onChanged?.invoke()
     }
 
+    /**
+     * Добавить комментарий — поверх свежей записи из базы: два комментария подряд не затирают друг друга. [of] — день повтора
+     * периодической задачи; по умолчанию — её текущий повтор (запись в базе уже досчитана переносом).
+     */
+    suspend fun addComment(entryId: String, text: String, item: String? = null, of: Long? = null) {
+        db.withTransaction {
+            val old = entries.get(entryId) ?: return@withTransaction
+            val at = now()
+            apply(TaskEdits.addComment(old, text, item, at, of ?: old.commentOccurrence) ?: return@withTransaction)
+            touch(at)
+        }
+        onChanged?.invoke()
+    }
+
+    /** Удалить комментарий [gone] записи — какой именно, знают по экрану (у каждого повтора свои). */
+    suspend fun deleteComment(entryId: String, gone: com.sonnik.pin.engine.TaskComment) {
+        db.withTransaction {
+            val old = entries.get(entryId) ?: return@withTransaction
+            val at = now()
+            apply(TaskEdits.deleteComment(old, gone, at) ?: return@withTransaction)
+            touch(at)
+        }
+        onChanged?.invoke()
+    }
+
     /** Сменить важность (матрица Эйзенхауэра). */
     suspend fun setPriority(entryId: String, priority: Priority) {
         db.withTransaction {

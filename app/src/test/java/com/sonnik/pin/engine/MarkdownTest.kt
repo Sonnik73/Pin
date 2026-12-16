@@ -473,4 +473,13 @@ class MarkdownTest {
         val closed = "[a](x(y)".repeat(25_000) + "[b](https://z)"
         assertEquals("https://z", Markdown.inline(closed).last().let { (it as Inline.Link).url })
     }
+
+    @Test
+    fun `текст подпункта для комментария — без галочки, момента и разметки`() {
+        val text = "- [x] собрать **логи**$mark\n- [ ] сводка [[Аня]]\n\nАбзац"
+        assertEquals("собрать логи", Markdown.itemText(text, 0))
+        assertEquals("сводка Аня", Markdown.itemText(text, 1))
+        assertNull(Markdown.itemText(text, 2))
+        assertNull(Markdown.itemText(text, 3))
+    }
 }

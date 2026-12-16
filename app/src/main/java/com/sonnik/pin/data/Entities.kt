@@ -103,8 +103,42 @@ data class EntryEntity(
      * если отметку снять. null — описание было пустым или повтор закрыла старая версия.
      */
     val completedBody: String? = null,
+    /**
+     * Комментарии к задаче (1.20) — по строке на комментарий ([com.sonnik.pin.engine.Comments]): появляются, когда задачу
+     * выполняют или уточняют её данные, вместо правки описания. Комментарии принадлежат повтору: у периодической задачи каждый
+     * помнит день своего повтора ([com.sonnik.pin.engine.TaskComment.of]) — новый повтор начинается без них, а записанное
+     * за прошедшие повторы остаётся в записи. null — комментариев нет.
+     */
+    val comments: String? = null,
 ) {
     val reminderList: List<Int> get() = com.sonnik.pin.engine.Reminders.parse(reminders, remindBefore)
+
+    /** Все комментарии записи по порядку добавления — всех повторов ([comments]). */
+    val commentList: List<com.sonnik.pin.engine.TaskComment> get() = com.sonnik.pin.engine.Comments.parse(comments)
+
+    /**
+     * Повтор, к которому относятся новые комментарии: у периодической — день текущего повтора ([originalDay] записи,
+     * досчитанной переносом на сегодня), у остальных записей — null. По нему же отбирают комментарии для экрана ([commentsFor]).
+     */
+    val commentOccurrence: Long? get() = if (entryType == EntryType.RECURRING) originalDay ?: dueDay else null
+
+    /** Комментарии повтора [occurrence]: записанные в нём и те, что без дня; null — у разовой задачи все комментарии. */
+    fun commentsFor(occurrence: Long?): List<com.sonnik.pin.engine.TaskComment> =
+        if (occurrence == null) commentList else commentList.filter { it.of == null || it.of == occurrence }
+
+    /** Комментарии текущего повтора — то, что показывают окно правки и лист печати. */
+    fun shownComments(): List<com.sonnik.pin.engine.TaskComment> = commentsFor(commentOccurrence)
+
+    /** Комментарии повтора, который показывает строка задачи: закрытый отметкой — своего дня, остальные — текущего ([shownComments]). */
+    fun rowComments(task: TaskSnapshot): List<com.sonnik.pin.engine.TaskComment> =
+        if (isCompletedOccurrence(task)) commentsFor(task.currentDay) else shownComments()
+
+    /** Комментарии прошедших повторов — по дням повтора; текущий [occurrence] не входит. Для «Истории повторов». */
+    fun pastComments(occurrence: Long?): Map<Long, List<com.sonnik.pin.engine.TaskComment>> =
+        com.sonnik.pin.engine.Comments.byOccurrence(commentList).filterKeys { it != occurrence }
+
+    /** Комментарии как текст для поиска: слова комментария и название его пункта всех повторов, без моментов; пусто — комментариев нет. */
+    fun commentsText(): String = commentList.joinToString(" ") { c -> c.text + (c.item?.let { " $it" } ?: "") }
 
     val rule: RepeatRule? get() = RepeatRule.parse(repeatRule)
 

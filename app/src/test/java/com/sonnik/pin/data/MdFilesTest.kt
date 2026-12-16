@@ -2,6 +2,8 @@ package com.sonnik.pin.data
 
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.MdDoc
+import com.sonnik.pin.engine.TaskComment
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
@@ -76,5 +78,37 @@ class MdFilesTest {
         val known = MdFiles.docToEntry(MdDoc.parse(head.replace("type: recipe", "type: plan")), plan, emptyList(), zone, now)!!
         assertNull(known.extra)
         assertNull(MdFiles.docToEntry(MdDoc.parse(head.replace("type: recipe", "type: plan")), null, emptyList(), zone, now)!!.extra)
+    }
+
+    /** Поле комментариев (1.20): элемент — «момент | пункт | текст» ([com.sonnik.pin.engine.Comments]). */
+    @Test
+    fun `комментарии — поле comments в шапке — списком пишутся, списком, блоком и строкой читаются`() {
+        val entry = EntryEntity(
+            id = "e1", type = EntryType.ONE_TIME.name, title = "Отчёт", dueDay = LocalDate.of(2026, 11, 5).toEpochDay(), originalDay = LocalDate.of(2026, 11, 5).toEpochDay(),
+            createdAt = now, updatedAt = now,
+            comments = "2026-11-05T06:30:00Z | | позвонил, обещали\n2026-11-05T06:31:00Z | собрать \"логи\" | готово | частично",
+        )
+        val text = MdFiles.entryToDoc(entry, emptyMap(), zone).render()
+        // Запятая и кавычки — в кавычках; разделители полей внутри элемента остаются как есть.
+        assertEquals(
+            "comments: [\"2026-11-05T06:30:00Z | | позвонил, обещали\", \"2026-11-05T06:31:00Z | собрать \\\"логи\\\" | готово | частично\"]\n",
+            text.lineSequence().first { it.startsWith("comments:") } + "\n",
+        )
+        assertEquals(entry, MdFiles.docToEntry(MdDoc.parse(text), null, emptyList(), zone, now))
+
+        // Руками — блоком «- » под ключом: «момент | текст» читается комментарием к задаче, без момента — текстом без времени.
+        val block = "comments:\n  - 2026-11-05T06:30:00Z | позвонил\n  - обещали к пятнице\n"
+        val hand = "---\nid: e1\ntype: one_time\ntitle: Отчёт\ndue: 2026-11-05\n${block}created: 2026-11-02T09:00:00Z\nupdated: 2026-11-02T09:00:00Z\n---\n"
+        val at = MdDoc.parseInstant("2026-11-05T06:30:00Z", zone)!!
+        assertEquals(
+            listOf(TaskComment(at, "позвонил", null), TaskComment(0L, "обещали к пятнице", null)),
+            MdFiles.docToEntry(MdDoc.parse(hand), null, emptyList(), zone, now)!!.commentList,
+        )
+        // Одиночной строкой — один комментарий: запятые в нём не делят.
+        val line = hand.replace(block, "comments: позвонил, обещали к пятнице\n")
+        assertEquals(listOf(TaskComment(0L, "позвонил, обещали к пятнице", null)), MdFiles.docToEntry(MdDoc.parse(line), null, emptyList(), zone, now)!!.commentList)
+        // Полный файл без поля — комментариев нет (их сняли на другом устройстве); короткий файл руками — прежние остаются.
+        assertNull(MdFiles.docToEntry(MdDoc.parse(hand.replace(block, "")), entry, emptyList(), zone, now)!!.comments)
+        assertEquals(entry.comments, MdFiles.docToEntry(MdDoc.parse("---\ntitle: Отчёт за ноябрь\n---\n"), entry, emptyList(), zone, now)!!.comments)
     }
 }

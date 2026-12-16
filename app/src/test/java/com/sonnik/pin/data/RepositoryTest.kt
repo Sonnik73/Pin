@@ -13,6 +13,7 @@ import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Rollover
 import com.sonnik.pin.engine.StatEvent
 import com.sonnik.pin.engine.Stats
+import com.sonnik.pin.engine.TaskComment
 import com.sonnik.pin.engine.TaskStatus
 import java.time.Clock
 import java.time.LocalDateTime
@@ -1208,5 +1209,45 @@ class RepositoryTest {
         assertEquals(day2, db.journal().between(day2, day2).single { it.entryId == daily && it.event == JournalEvent.FAILED }.occurrenceDay)
         repo.setDone(daily, false)
         assertEquals(day2 + 1, repo.get(daily)!!.dueDay)
+    }
+
+    /** Комментарии (1.20): хранятся при задаче, правка — поверх свежей записи, в файл едут полем шапки; у периодической — с днём повтора. */
+    @Test
+    fun `комментарии хранятся при задаче и едут в файл`() = runBlocking {
+        val id = repo.create(TaskDraft("Отправить отчёт", day = today()))
+        repo.addComment(id, "позвонил — обещали к пятнице")
+        repo.addComment(id, "логи готовы", "собрать логи")
+        // Пустой комментарий не пишется и поля не заводит.
+        val bare = repo.create(TaskDraft("Звонок", day = today()))
+        repo.addComment(bare, "  ")
+        assertNull(repo.get(bare)!!.comments)
+        now = now.plusMinutes(5)
+        repo.deleteComment(id, repo.get(id)!!.commentList[0])
+        val entry = repo.get(id)!!
+        val at = MdDoc.parseInstant("2026-11-02T09:00:00Z", zone)!!
+        assertEquals(listOf(TaskComment(at, "логи готовы", "собрать логи")), entry.commentList)
+        // В файле — поле шапки; обратно из файла — те же комментарии.
+        val file = MdFiles.export(listOf(entry), emptyList(), emptyList(), zone, includeDeleted = false).single()
+        assertTrue(file.text.contains("comments: [2026-11-02T09:00:00Z | собрать логи | логи готовы]\n"))
+        assertEquals(entry.comments, MdFiles.docToEntry(MdDoc.parse(file.text), null, emptyList(), zone, entry.updatedAt + 1)!!.comments)
+
+        // Периодическая: комментарий — с днём повтора; следующий начинается без него, записанное — в истории.
+        val daily = repo.create(TaskDraft("Зарядка", day = today(), repeat = RepeatRule.Daily))
+        repo.addComment(daily, "первый прогон")
+        val note = TaskComment(at + 300_000, "первый прогон", null, today())
+        assertEquals(listOf(note), repo.get(daily)!!.shownComments())
+        repo.setDone(daily, true)
+        val next = repo.get(daily)!!
+        assertEquals(today() + 1, next.dueDay)
+        assertEquals(emptyList<TaskComment>(), next.shownComments())
+        assertEquals(mapOf(today() to listOf(note)), next.pastComments(next.commentOccurrence))
+        // Заметка к прошедшему повтору — из «Истории повторов»; в файле — четыре поля.
+        now = now.plusMinutes(5)
+        repo.addComment(daily, "дописал назавтра", of = today())
+        val late = TaskComment(at + 600_000, "дописал назавтра", null, today())
+        assertEquals(mapOf(today() to listOf(note, late)), repo.get(daily)!!.pastComments(next.commentOccurrence))
+        val dailyFile = MdFiles.export(listOf(repo.get(daily)!!), emptyList(), emptyList(), zone, includeDeleted = false).single()
+        assertTrue(dailyFile.text.contains("2026-11-02T09:10:00Z | ${java.time.LocalDate.ofEpochDay(today())} | | дописал назавтра"))
+        assertEquals(mapOf(today() to listOf(note, late)), MdFiles.docToEntry(MdDoc.parse(dailyFile.text), null, emptyList(), zone, next.updatedAt + 1)!!.pastComments(today() + 1))
     }
 }

@@ -124,6 +124,8 @@ object TaskEdits {
         val replanned = dayChanged || ruleChanged
         val becameRecurring = rule != null && old.entryType != EntryType.RECURRING
         val first = rule?.let { firstOccurrence(it, start, old, today) } ?: start
+        // Текущий повтор записи после сохранения: новый план — с первого его повтора, иначе прежний.
+        val occurrence = (if (replanned) first else old.originalDay) ?: old.dueDay
         val (person, people) = responsibleFields(draft.personIds)
         val next = old.copy(
             type = when {
@@ -149,6 +151,9 @@ object TaskEdits {
             listId = draft.listId,
             personId = person,
             personIds = people,
+            // Комментарий без дня повтора у периодической задачи относится к её текущему повтору: разовая задача с комментариями
+            // стала периодической, или строка написана руками без дня.
+            comments = if (rule == null || occurrence == null) old.comments else com.sonnik.pin.engine.Comments.atOccurrence(old.comments, occurrence),
             updatedAt = now,
         )
         if (next.copy(updatedAt = old.updatedAt, snoozeUntil = old.snoozeUntil) == old) {
@@ -414,6 +419,21 @@ object TaskEdits {
     /** Сменить важность (матрица Эйзенхауэра). Переносы по приоритету при этом не меняются. */
     fun setPriority(old: EntryEntity, priority: Priority, now: Long): Change =
         Change().put(old.copy(priority = priority.level, updatedAt = now))
+
+    /**
+     * Добавить комментарий — [item] — текст подпункта описания, null — к задаче целиком. Сохраняется сразу, а не с полями
+     * черновика, — как вложение. null — текст пустой. Комментарий принадлежит повтору: [of] — его день, по умолчанию текущий
+     * повтор периодической задачи ([EntryEntity.commentOccurrence] записи, досчитанной переносом); у разовой задачи — null.
+     * Так новый повтор периодической задачи начинается без комментариев, а записанное за прошедшие — остаётся в записи.
+     */
+    fun addComment(old: EntryEntity, text: String, item: String? = null, now: Long, of: Long? = old.commentOccurrence): Change? =
+        com.sonnik.pin.engine.Comments.with(old.comments, now, text, item, of)?.let { Change().put(old.copy(comments = it, updatedAt = now)) }
+
+    /** Удалить комментарий [gone] (первый такой же в списке); null — его нет, запись не меняется. Последний — поле пустеет. */
+    fun deleteComment(old: EntryEntity, gone: com.sonnik.pin.engine.TaskComment, now: Long): Change? =
+        com.sonnik.pin.engine.Comments.without(old.comments, gone)?.let { rest ->
+            Change().put(old.copy(comments = com.sonnik.pin.engine.Comments.format(rest), updatedAt = now))
+        }
 
     /** Перенести запись в список (или убрать из списка). */
     fun setList(old: EntryEntity, listId: String?, now: Long): Change = Change().put(old.copy(listId = listId, updatedAt = now))

@@ -41,7 +41,7 @@ class MigrationTest {
     )
 
     @Test
-    fun `миграция 1 → 19`() = runBlocking {
+    fun `миграция 1 → 20`() = runBlocking {
         val name = "migration-test.db"
         context.deleteDatabase(name)
         SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name).apply { parentFile?.mkdirs() }, null).use { db ->
@@ -88,6 +88,51 @@ class MigrationTest {
             assertNull(entry.personIds)
             assertNull(entry.personId)
             assertEquals(emptyList<String>(), entry.personIdList)
+            // 1.20: комментариев у прежних записей нет.
+            assertNull(entry.comments)
+            assertEquals(emptyList<com.sonnik.pin.engine.TaskComment>(), entry.commentList)
+        } finally {
+            room.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    /** 1.20: у записи появляется поле комментариев; строки, бывшие до обновления, остаются на месте. */
+    @Test
+    fun `миграция 19 → 20 — записи с новой колонкой comments`() = runBlocking {
+        val name = "migration-test-19.db"
+        context.deleteDatabase(name)
+        // База версии 19 без Room: схема 0.1 и те же миграции по одной, до 19-й включительно.
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(name)
+                .callback(object : SupportSQLiteOpenHelper.Callback(19) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        v1.forEach(db::execSQL)
+                        PinDatabase.MIGRATIONS.filter { it.endVersion <= 19 }.forEach { it.migrate(db) }
+                        db.execSQL("INSERT INTO entries (id, type, title, body, dueDay, originalDay, timeMinutes, priority, tags, rollovers, status, createdAt, updatedAt, deleted) VALUES ('a', 'ONE_TIME', 'Отправить отчёт', '- [x] собрать логи', 100, 100, NULL, 2, 'работа', 0, 'OPEN', 1, 2, 0)")
+                    }
+
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build(),
+        )
+        helper.writableDatabase
+        helper.close()
+        val room = Room.databaseBuilder(context, PinDatabase::class.java, name)
+            .addMigrations(*PinDatabase.MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val entry = room.entries().get("a")!!
+            assertEquals("Отправить отчёт", entry.title)
+            assertEquals("- [x] собрать логи", entry.body)
+            assertNull(entry.comments)
+            // Новая колонка записывается и читается.
+            val stored = "2026-12-16T06:30:00Z | | позвонил — обещали к пятнице"
+            room.entries().upsert(entry.copy(comments = stored))
+            assertEquals(stored, room.entries().get("a")!!.comments)
+            assertEquals("позвонил — обещали к пятнице", room.entries().get("a")!!.commentList.single().text)
         } finally {
             room.close()
             context.deleteDatabase(name)

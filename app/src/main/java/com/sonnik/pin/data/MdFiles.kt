@@ -35,7 +35,7 @@ object MdFiles {
         "id", "type", "title", "due", "original", "time", "priority", "tags", "rollovers", "status", "completed",
         "completed_day", "repeat", "repeat_from", "person", "person_id", "people", "people_id", "birth_year", "remind", "gift_status", "price",
         "link", "occasion", "plan", "disabled", "deleted", "created", "updated", "remind_before", "list", "list_id", "attachments",
-        "reminders", "date", "end", "group", "ongoing", "remind_every", "completed_body",
+        "reminders", "date", "end", "group", "ongoing", "remind_every", "completed_body", "comments",
     )
 
     /** Служебный ключ в [EntryEntity.extra]: тип, которого эта версия не знает (файл из более новой) — пишется обратно вместо выведенного. */
@@ -92,6 +92,8 @@ object MdFiles {
         e.completedAt?.let { f["completed"] = MdDoc.formatInstant(it) }
         e.completedDay?.let { f["completed_day"] = MdDoc.formatDay(it) }
         e.completedBody?.let { f["completed_body"] = it }
+        // Комментарии — списком, по элементу на комментарий ([com.sonnik.pin.engine.Comments]); руками пишут и блоком «- ».
+        e.comments?.split('\n')?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }?.let { f["comments"] = it }
         e.repeatRule?.let { f["repeat"] = it }
         e.repeatAnchor?.let { f["repeat_from"] = MdDoc.formatDay(it) }
         val responsible = e.personIdList
@@ -219,6 +221,7 @@ object MdFiles {
             completedAt = field("completed", { doc.instant("completed", zone) }, null, base.completedAt),
             completedDay = field("completed_day", { doc.day("completed_day") }, null, base.completedDay),
             completedBody = field("completed_body", { doc.string("completed_body") }, null, base.completedBody),
+            comments = field("comments", { commentLines(doc).joinToString("\n") }, null, base.comments),
             repeatRule = field("repeat", { doc.string("repeat") }, null, base.repeatRule),
             repeatAnchor = field("repeat_from", { doc.day("repeat_from") }, null, base.repeatAnchor),
             personId = if (has("person_id") || has("person") || has("people_id") || has("people")) onePerson else if (full) null else base.personId,
@@ -242,6 +245,12 @@ object MdFiles {
         val extra = doc.fields.filterKeys { it !in ENTRY_KEYS }.toMutableMap()
         if (unknownType && declared != null) extra[UNKNOWN_TYPE] = declared
         return extra
+    }
+
+    /** Элементы поля «comments»: список — как есть (в скобках или блоком «- »), одиночная строка — один элемент, запятые в ней не делят. */
+    private fun commentLines(doc: MdDoc): List<String> = when (val v = doc.fields["comments"]) {
+        is List<*> -> v.map { it.toString() }.filter { it.isNotBlank() }
+        else -> listOfNotNull(doc.string("comments")?.takeIf { it.isNotBlank() })
     }
 
     private val TIME = Regex("""^(\d{1,2}):(\d{2})$""")

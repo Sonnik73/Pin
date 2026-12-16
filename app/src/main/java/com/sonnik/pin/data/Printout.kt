@@ -5,6 +5,7 @@ import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.TaskComment
 import com.sonnik.pin.engine.tr
 
 /**
@@ -21,11 +22,17 @@ object Printout {
         val blocks: List<Markdown.Block>,
         /** Имена вложенных файлов — сами файлы на бумагу не едут. */
         val attachments: List<String>,
+        /** Комментарии к задаче — только когда их попросили печатать ([withComments]); в порядке добавления. */
+        val comments: List<TaskComment> = emptyList(),
         /** «распечатано 7 декабря 2026». */
         val printed: String,
     )
 
-    fun of(draft: TaskDraft, listName: String?, attachments: List<Attachment>, today: Long): Sheet {
+    /**
+     * Лист задачи. Комментарии на лист не идут по умолчанию: лист берут на объект и отмечают пункты ручкой, а записанное
+     * по ходу дела — «позвонил, обещали к пятнице» — на бумагу попадает, только когда это выбрано ([withComments]).
+     */
+    fun of(draft: TaskDraft, listName: String?, attachments: List<Attachment>, today: Long, withComments: List<TaskComment> = emptyList()): Sheet {
         val date = if (draft.repeat == null) {
             RuText.headline(draft.day, year = true)
         } else {
@@ -43,6 +50,7 @@ object Printout {
             details = details,
             blocks = Markdown.parse(draft.body.trim()),
             attachments = attachments.map { it.name },
+            comments = withComments,
             printed = tr("распечатано {0}", RuText.dateWithYear(today)),
         )
     }

@@ -299,5 +299,12 @@ internal object EnDesktop2 {
         // Чтение Pin.zip: сообщения об ошибках, которые видны в плашке (PinData.kt).
         "файл пуст — в нём нет архива" to "the file is empty — there is no archive inside",
         "архив оборван" to "the archive is cut off",
+
+        // Комментарии к задаче (1.20): окно «Печать листа задачи» и раздел на листе (Comments.kt, TaskPrinter.kt);
+        // окно комментария и список — те же строки, что у телефона (EnPhone2).
+        "Печать листа задачи" to "Print task sheet",
+        "С комментариями ({0})" to "With comments ({0})",
+        "Лист берут с собой и отмечают пункты ручкой. Записи по ходу дела попадут на бумагу, только если отметить их здесь." to
+            "The sheet is taken along and its items are ticked by hand. Notes made along the way reach paper only if you tick them here.",
     )
 }

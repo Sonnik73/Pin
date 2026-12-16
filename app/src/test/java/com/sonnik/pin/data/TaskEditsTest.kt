@@ -7,6 +7,7 @@ import com.sonnik.pin.engine.MdDoc
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.QuickDraft
 import com.sonnik.pin.engine.RepeatRule
+import com.sonnik.pin.engine.TaskComment
 import com.sonnik.pin.engine.TaskStatus
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -658,6 +659,92 @@ class TaskEditsTest {
         val edited = TaskEdits.update(closed, draft.copy(title = "Отчёт за квартал"), today, t0 + 6).entries.getValue("1")
         assertEquals(TaskStatus.FAILED.name, edited.status)
         assertEquals("Отчёт за квартал", edited.title)
+    }
+
+    /** Комментарии (1.20): добавляются в конец, удаляется заданный; момент — секунды, как в файле. */
+    @Test
+    fun `комментарий добавляется в конец и удаляется — время правки двигается`() {
+        val task = task(body = "- [ ] собрать логи\n- [ ] сводка")
+        // Пустой текст — правило ничего не пишет.
+        assertNull(TaskEdits.addComment(task, "   ", now = t0 + 1_000))
+        val first = TaskEdits.addComment(task, " позвонил ", now = t0 + 1_000)!!.entries.getValue("1")
+        assertEquals(listOf(TaskComment(t0 + 1_000, "позвонил", null)), first.commentList)
+        assertEquals(t0 + 1_000, first.updatedAt)
+        // К пункту — по его тексту без галочки и разметки ([Markdown.itemText]).
+        val second = TaskEdits.addComment(first, "логи готовы", Markdown.itemText(first.body, 0), t0 + 2_000)!!.entries.getValue("1")
+        assertEquals(listOf(TaskComment(t0 + 1_000, "позвонил", null), TaskComment(t0 + 2_000, "логи готовы", "собрать логи")), second.commentList)
+        // Для поиска — слова комментариев и названия пунктов.
+        assertEquals("позвонил логи готовы собрать логи", second.commentsText())
+        // Момент — секунды: доли секунды отбрасываются.
+        assertEquals(t0 + 3_000, TaskEdits.addComment(task, "x", now = t0 + 3_999)!!.entries.getValue("1").commentList.single().at)
+        // Удаление: такого комментария нет — правило отказает; последний — поле пустеет.
+        val whole = TaskComment(t0 + 1_000, "позвонил", null)
+        val item = TaskComment(t0 + 2_000, "логи готовы", "собрать логи")
+        assertNull(TaskEdits.deleteComment(second, whole.copy(text = "нет такого"), t0 + 4_000))
+        val gone = TaskEdits.deleteComment(second, whole, t0 + 4_000)!!.entries.getValue("1")
+        assertEquals(listOf(item), gone.commentList)
+        assertEquals(t0 + 4_000, gone.updatedAt)
+        val empty = TaskEdits.deleteComment(gone, item, t0 + 5_000)!!.entries.getValue("1")
+        assertNull(empty.comments)
+        assertNull(TaskEdits.deleteComment(empty, item, t0 + 6_000))
+    }
+
+    /** Комментарии принадлежат повтору: следующий начинается без них, а записанное остаётся у задачи — для «Истории повторов». */
+    @Test
+    fun `комментарии принадлежат повтору — новый начинается без них, записанное остаётся в истории`() {
+        val daily = task(rule = RepeatRule.parse("daily"), body = "- [ ] сводка")
+        val first = TaskComment(t0 + 1_000, "первый прогон", null, today)
+        // Новый комментарий — с днём текущего повтора: у текущего его и показывают, в истории — ничего.
+        val with = TaskEdits.addComment(daily, "первый прогон", null, t0 + 1_000)!!.entries.getValue("1")
+        assertEquals(listOf(first), with.commentList)
+        assertEquals(listOf(first), with.shownComments())
+        assertEquals(emptyMap<Long, List<TaskComment>>(), with.pastComments(with.commentOccurrence))
+        // Выполнение закрывает повтор: список — с чистого листа, следующий повтор — без комментариев, записанное — в истории.
+        val done = TaskEdits.setDone(with, true, today, t0 + 2_000, null)!!.entries.getValue("1")
+        assertEquals(today + 1, done.dueDay)
+        assertEquals(with.comments, done.comments)
+        assertEquals(emptyList<TaskComment>(), done.shownComments())
+        assertEquals(mapOf(today to listOf(first)), done.pastComments(done.commentOccurrence))
+        // Строка закрытого повтора («Выполнено») показывает его записи.
+        assertEquals(listOf(first), done.commentsFor(today))
+        // Заметка к прошедшему повтору — из «Истории повторов»: с его днём, хотя задача уже на следующем.
+        val late = TaskComment(t0 + 3_000, "дописал назавтра", null, today)
+        val noted = TaskEdits.addComment(done, "дописал назавтра", null, t0 + 3_000, today)!!.entries.getValue("1")
+        assertEquals(mapOf(today to listOf(first, late)), noted.pastComments(noted.commentOccurrence))
+        assertEquals(emptyList<TaskComment>(), noted.shownComments())
+        // Снятие отметки возвращает тот же повтор — с его записями.
+        val reopened = TaskEdits.setDone(noted, false, today, t0 + 4_000, lastDone(today, t0 + 2_000))!!.entries.getValue("1")
+        assertEquals(listOf(first, late), reopened.shownComments())
+        // Новый повтор — свои комментарии, прошедшие не примешиваются.
+        val second = TaskComment(t0 + 5_000, "второй прогон", null, today + 1)
+        val next = TaskEdits.addComment(done, "второй прогон", null, t0 + 5_000)!!.entries.getValue("1")
+        assertEquals(listOf(second), next.shownComments())
+        assertEquals(mapOf(today to listOf(first)), next.pastComments(next.commentOccurrence))
+        // Редактор меняет поля черновика — комментарии не трогает; пустое сохранение и время не двигает.
+        val edited = TaskEdits.update(next, TaskDraft.of(next, today).copy(title = "Отчёт за неделю"), today, t0 + 6_000).entries.getValue("1")
+        assertEquals("Отчёт за неделю", edited.title)
+        assertEquals(next.comments, edited.comments)
+        assertTrue(TaskEdits.update(next, TaskDraft.of(next, today), today, t0 + 7_000).isEmpty)
+    }
+
+    /** Комментарий без дня повтора (разовая задача, строка написана руками) у периодической задачи относится к её текущему повтору. */
+    @Test
+    fun `разовая задача с комментариями стала периодической — комментарии уходят её первому повтору`() {
+        val note = TaskComment(t0 + 1_000, "позвонил", null)
+        val with = TaskEdits.addComment(task(), "позвонил", null, t0 + 1_000)!!.entries.getValue("1")
+        assertNull(with.commentOccurrence)
+        assertEquals(listOf(note), with.shownComments())
+        // Сделали ежедневной: первый повтор — сегодня, комментарии без дня — его.
+        val daily = TaskEdits.update(with, TaskDraft.of(with, today).copy(repeat = RepeatRule.parse("daily")), today, t0 + 2_000).entries.getValue("1")
+        assertEquals(listOf(note.copy(of = today)), daily.commentList)
+        assertEquals(daily.commentList, daily.shownComments())
+        // Новый план (другой день и правило): комментарии без дня уходят первому повтору нового плана.
+        val moved = TaskEdits.update(with, TaskDraft.of(with, today).copy(day = today + 3, repeat = RepeatRule.parse("weekly mon")), today, t0 + 2_000).entries.getValue("1")
+        assertEquals(listOf(note.copy(of = moved.dueDay)), moved.commentList)
+        // Обратно в разовую: показывают все комментарии, как у всякой разовой.
+        val plain = TaskEdits.update(daily, TaskDraft.of(daily, today).copy(repeat = null), today, t0 + 3_000).entries.getValue("1")
+        assertEquals(EntryType.ONE_TIME, plain.entryType)
+        assertEquals(daily.commentList, plain.shownComments())
     }
 
     /** Запись «не получилось» в журнале — как она хранится на телефоне (id из базы). */
