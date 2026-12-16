@@ -1,5 +1,15 @@
 # Pin changelog
 
+## 1.20.1
+
+- Phone: the review of overdue tasks opened with no buttons at all when the description was long — its card took
+  the whole screen. A description longer than its card now scrolls inside the card, and the actions ("I'll do it
+  today", "Tomorrow", "On a date…", "Already done", "To plans", "Delete", "Not now") always stay on screen.
+- Phone and Windows: the comment window for an item with a long text showed the whole text in its title — with the
+  keyboard open the field was out of sight. The title is short now ("Comment on the item"), and the item's text
+  stands above the field, in three lines at most.
+- Phone: the review screen's title, counters and buttons are now in English when the interface language is English.
+
 ## 1.20
 
 - Phone and Windows: comments on a task and its items — notes made along the way ("called — they promised the logs
