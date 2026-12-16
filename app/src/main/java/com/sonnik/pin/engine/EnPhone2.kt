@@ -146,6 +146,14 @@ internal object EnPhone2 {
         "Развернуть ↗" to "Expand ↗",
 
         // Разбор перенесённых (ReviewScreen.kt).
+        "Разбор перенесённых" to "Review overdue",
+        "{0} из {1}" to "{0} of {1}",
+        "Разобрано: {0}" to "Reviewed: {0}",
+        "Перенесённых задач нет." to "No overdue tasks.",
+        "Готово! Хвосты разобраны." to "Done! All loose ends reviewed.",
+        "К задачам" to "To tasks",
+        "В планы" to "To plans",
+        "Перенести" to "Move",
         "Подпункты: {0} из {1}" to "Checklist items: {0} of {1}",
         "Сделаю сегодня" to "I'll do it today",
         "На дату…" to "On a date…",
@@ -317,7 +325,6 @@ internal object EnPhone2 {
         "Комментарии" to "Comments",
         "Комментарий к задаче" to "Comment on the task",
         "Комментарий к пункту" to "Comment on the item",
-        "Комментарий к пункту «{0}»" to "Comment on “{0}”",
         "к пункту «{0}»" to "on “{0}”",
         "💬 Добавить комментарий" to "💬 Add comment",
         "Напишите комментарий" to "Write a comment",

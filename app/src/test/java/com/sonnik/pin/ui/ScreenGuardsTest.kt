@@ -24,7 +24,9 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -155,6 +157,7 @@ class ScreenGuardsTest {
         planIsNotSwipedTomorrow()
         calendarFollowsMonth()
         reviewIgnoresDoubleTap()
+        reviewKeepsButtonsWithLongBody()
         matrixCheckboxOnce()
         habitBeforeStart()
         personNameAndDate()
@@ -284,6 +287,25 @@ class ScreenGuardsTest {
         compose.waitForIdle()
         compose.onNodeWithText("Четвёртая").assertExists()
         compose.onAllNodesWithText("Третья").assertCountEquals(0)
+    }
+
+    /** Длинное описание не уводит кнопки разбора за экран: карточка занимает место, какое осталось после кнопок, и прокручивается сама. */
+    private fun reviewKeepsButtonsWithLongBody() {
+        step("разбор: длинное описание")
+        val body = (1..30).joinToString("\n\n") { "Пояснение $it: что нужно сделать по задаче, что уточнить и в каком порядке." } +
+            "\n\n- [ ] первый подпункт\n- [ ] второй подпункт"
+        val long = entry("long", "Сделать комментарии к задачам и подпунктам задач", original = today - 3, rollovers = 2).copy(body = body)
+        show { ReviewScreen(ui(listOf(long)), { _, _ -> }, {}) }
+        compose.onNodeWithText("Сделать комментарии к задачам и подпунктам задач").assertIsDisplayed()
+        // Все действия — на экране под карточкой, какое бы длинное ни было описание (карточка схлопывала их в нулевую высоту).
+        for (label in listOf("Сделаю сегодня", "Завтра", "На дату…", "Уже сделано", "В планы", "Удалить", "Не сейчас →")) {
+            compose.onNodeWithText(label).assertIsDisplayed()
+        }
+        // Хвост описания — за краем карточки; доезжает прокруткой внутри неё, кнопки при этом остаются на месте.
+        val tail = compose.onNodeWithText("Подпункты: 0 из 2")
+        tail.assertIsNotDisplayed()
+        tail.performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Сделаю сегодня").assertIsDisplayed()
     }
 
     /** secondary №12: двойное нажатие на галочку матрицы — одна отметка (иначе закрывались два повтора). */

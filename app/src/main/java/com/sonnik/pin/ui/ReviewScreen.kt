@@ -137,10 +137,13 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
                 return@Column
             }
             val recurring = entry.rule != null
+            // Карточка — какое место осталось после кнопок (fill = false: короткое описание не растягивает её), а описание
+            // длиннее карточки прокручивается в ней самой. Без веса карточка с длинным описанием занимала весь экран,
+            // и кнопки под ней схлопывались в нулевую высоту — «Разбор» открывался без единого действия.
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).heightIn(min = 160.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).weight(1f, fill = false).heightIn(min = 160.dp),
             ) {
                 Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(entry.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)

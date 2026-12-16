@@ -78,14 +78,18 @@ internal class CommentAsk {
 @Composable
 internal fun rememberCommentAsk(): CommentAsk = remember { CommentAsk() }
 
+/**
+ * Окно комментария. Заголовок короткий («Комментарий к пункту»), а текст пункта — строкой над полем, не больше трёх
+ * строк: заголовок с длинным пунктом целиком («Комментарий к пункту «…»») занимал всё окно, и при наборе не было видно
+ * ни поля, ни кнопок.
+ */
 @Composable
 private fun CommentDialog(item: String?, of: Long?, today: Long, onSend: (String) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf("") }
-    // К прошедшему повтору (из «Истории повторов») — с датой: строка задачи показывает уже следующий.
     val title = when {
         of != null -> tr("Комментарий к повтору за {0}", RuText.date(of, today))
         item == null -> tr("Комментарий к задаче")
-        else -> tr("Комментарий к пункту «{0}»", item)
+        else -> tr("Комментарий к пункту")
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -93,22 +97,36 @@ private fun CommentDialog(item: String?, of: Long?, today: Long, onSend: (String
         // Окно учитывает клавиатуру: сжимается над ней, а поле прокручивается к курсору.
         properties = KeyboardAwareDialog,
         modifier = Modifier.keyboardAware(),
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    placeholder = { Text(tr("Напишите комментарий")) },
-                    minLines = 3,
-                    maxLines = 6,
-                    modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                )
-            }
-        },
+        text = { CommentDialogContent(item, text, { text = it }) },
         confirmButton = { TextButton(onClick = { onSend(text) }, enabled = text.isNotBlank()) { Text(tr("Добавить")) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
     )
+}
+
+/** Содержимое окна комментария: к какому пункту он (не больше трёх строк — длинный пункт не выталкивает поле) и само поле. */
+@Composable
+internal fun CommentDialogContent(item: String?, text: String, onText: (String) -> Unit) {
+    Column(Modifier.verticalScroll(rememberScrollState())) {
+        if (item != null) {
+            Text(
+                item,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+        }
+        OutlinedTextField(
+            value = text,
+            onValueChange = onText,
+            placeholder = { Text(tr("Напишите комментарий")) },
+            minLines = 3,
+            maxLines = 6,
+            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        )
+    }
 }
 
 /**
