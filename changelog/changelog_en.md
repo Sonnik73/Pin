@@ -6,6 +6,7 @@
 - To restore the previous look, choose Classic under Settings → Appearance → Style. Each device remembers your style separately from the color theme.
 - Today and Calendar fit better with large fonts on Android. On Windows, the calendar and navigation are easier to use in small windows.
 - Editing a habit preserves its schedule. Long streaks now include check-ins older than 800 days.
+- On Android, notification channel names now follow the selected language immediately.
 
 ## 1.21
 

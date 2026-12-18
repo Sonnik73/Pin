@@ -75,8 +75,9 @@ class ThemeSettings(context: Context) {
     /** Сменить язык: сохраняется и сразу применяется ко всем текстам ([Strings.setLang]). */
     fun setLanguage(value: Lang) {
         prefs.edit().putString(KEY_LANGUAGE, value.name).apply()
-        _language.value = value
+        // PinApp обновляет каналы уведомлений в фоне сразу после публикации языка.
         Strings.setLang(value)
+        _language.value = value
     }
 
     /** Установить сохранённый язык при старте процесса (уведомления, виджеты и синхронизация пишут тексты тем же языком). */
