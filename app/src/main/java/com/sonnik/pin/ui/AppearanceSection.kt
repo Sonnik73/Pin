@@ -64,6 +64,8 @@ fun AppearanceSection() {
                 FilterChip(selected = m == mode, onClick = { settings.setMode(m) }, label = { Text(m.title, maxLines = 1, softWrap = false) })
             }
         }
+        Text(tr("Стиль"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        StyleChoices(LocalSoftDepth.current, settings::setSoftDepth)
         Text(tr("Цветовая тема"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ThemePalette.available.chunked(COLUMNS).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

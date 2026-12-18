@@ -161,7 +161,7 @@ fun ListsScreen(
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().clickable { editingId = l.id },
+                    modifier = Modifier.fillMaxWidth().softCard(16.dp).clickable { editingId = l.id },
                 ) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         ListDot(l, 16.dp)

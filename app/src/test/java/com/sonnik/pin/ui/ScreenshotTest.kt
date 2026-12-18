@@ -469,6 +469,36 @@ class ScreenshotTest {
         }
         widgetShot()
         val themes = (compose.activity.application as com.sonnik.pin.PinApp).themeSettings
+        val previousStyle = themes.softDepth.value
+        val previousBlack = themes.pureBlack.value
+        try {
+            themes.setPalette(ThemePalette.PIN)
+            themes.setMode(ThemeMode.LIGHT)
+            themes.setSoftDepth(false)
+            shot("classic_today") { TodayScreen(ui, {}, {}, { _, _ -> }, {}) }
+            themes.setSoftDepth(true)
+            themes.setPureBlack(false)
+            for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
+                themes.setMode(mode)
+                for (palette in ThemePalette.available) {
+                    themes.setPalette(palette)
+                    shot("soft_${palette.name}_${mode.name}") {
+                        androidx.compose.foundation.layout.Column {
+                            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) {
+                                TodayScreen(ui, {}, {}, { _, _ -> }, {})
+                            }
+                            PinNavigationBar(Tab.TODAY) {}
+                        }
+                    }
+                }
+            }
+            themes.setPureBlack(true)
+            themes.setPalette(ThemePalette.PIN)
+            shot("soft_black") { TodayScreen(ui, {}, {}, { _, _ -> }, {}) }
+        } finally {
+            themes.setSoftDepth(previousStyle)
+            themes.setPureBlack(previousBlack)
+        }
         themes.setPalette(ThemePalette.GARRISON)
         themes.setMode(ThemeMode.DARK)
         shot("16_theme_garrison_dark") { TodayScreen(full, {}, {}, { _, _ -> }, {}) }

@@ -107,6 +107,7 @@ private data class QuickOverrides(val day: Long? = null, val time: Int? = null, 
 private fun ExampleChip(label: String, onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(50),
+        shadowElevation = if (LocalSoftDepth.current) 1.dp else 0.dp,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         onClick = onClick,
     ) {
@@ -119,6 +120,7 @@ private fun ExampleChip(label: String, onClick: () -> Unit) {
 private fun AttrChip(label: String, active: Boolean = false, onClick: (() -> Unit)? = null) {
     Surface(
         shape = RoundedCornerShape(50),
+        shadowElevation = if (LocalSoftDepth.current) 1.dp else 0.dp,
         color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         onClick = onClick ?: {},
         enabled = onClick != null,
@@ -246,6 +248,8 @@ fun QuickAddField(
         },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { submit() }),
+        shape = if (LocalSoftDepth.current) RoundedCornerShape(14.dp) else androidx.compose.material3.OutlinedTextFieldDefaults.shape,
+        colors = quickFieldColors(),
         modifier = modifier.focusRequester(focus),
     )
 

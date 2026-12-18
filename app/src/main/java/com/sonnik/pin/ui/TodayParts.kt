@@ -37,7 +37,7 @@ import com.sonnik.pin.engine.tr
 @Composable
 fun ProgressRing(fraction: Float, size: Dp, stroke: Dp, color: Color, track: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit = {}) {
     val animated by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(600), label = "ring")
-    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).softDepth(androidx.compose.foundation.shape.CircleShape, 2.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
             val w = stroke.toPx()
             val style = Stroke(width = w, cap = StrokeCap.Round)
@@ -62,7 +62,7 @@ fun ProgressHeader(progress: DayProgress, modifier: Modifier = Modifier) {
     Surface(
         color = if (done) colors.primaryContainer else colors.surfaceContainer,
         shape = RoundedCornerShape(20.dp),
-        modifier = modifier,
+        modifier = modifier.softCard(20.dp),
     ) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             ProgressRing(

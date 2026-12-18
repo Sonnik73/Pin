@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.ThemePalette
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -71,9 +73,9 @@ class ScreenshotTest {
         blobs = emptyMap(),
     )
 
-    private fun shot(name: String, dark: Boolean = false, width: Int = 1120, height: Int = 820, content: @androidx.compose.runtime.Composable () -> Unit) {
+    private fun shot(name: String, dark: Boolean = false, width: Int = 1120, height: Int = 820, palette: ThemePalette = ThemePalette.PIN, soft: Boolean = true, content: @androidx.compose.runtime.Composable () -> Unit) {
         val dir = File("../app/build/screenshots").apply { mkdirs() }
-        val scene = ImageComposeScene(width, height, Density(1f)) { PinTheme(dark) { content() } }
+        val scene = ImageComposeScene(width, height, Density(1f)) { PinTheme(dark, palette, soft) { content() } }
         try {
             scene.render() // первый кадр — раскладка
             val image = scene.render(1_000_000_000L)
@@ -88,6 +90,18 @@ class ScreenshotTest {
     fun screenshots() {
         assumeTrue(System.getenv("SCREENSHOTS") == "1")
         shot("today") { TodayPane(data, today) }
+        shot("classic_today", soft = false) { TodayPane(data, today) }
+        for (palette in ThemePalette.entries - ThemePalette.DYNAMIC) {
+            for (dark in listOf(false, true)) {
+                val mode = if (dark) "DARK" else "LIGHT"
+                shot("soft_${palette.name}_$mode", dark = dark, palette = palette, width = 1260) {
+                    androidx.compose.foundation.layout.Row {
+                        MainWindowRail(Tab.TODAY, {}, offline = false, unsaved = false)
+                        TodayPane(data, today)
+                    }
+                }
+            }
+        }
         // «Сегодня» от 1000 dp — в две колонки (задачи слева, прогресс, события и привычки справа), уже — одной колонкой.
         shot("today_wide") { TodayPane(data, today) }
         shot("today_narrow", width = 760) { TodayPane(data, today) }

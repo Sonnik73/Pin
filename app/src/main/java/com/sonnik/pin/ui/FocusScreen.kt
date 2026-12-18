@@ -64,7 +64,7 @@ fun FocusBanner(state: FocusState, title: String?, onClick: () -> Unit, modifier
         onClick = onClick,
         color = MaterialTheme.colorScheme.primaryContainer,
         shape = MaterialTheme.shapes.large,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().softDepth(MaterialTheme.shapes.large),
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("⏱ ", style = MaterialTheme.typography.titleMedium)

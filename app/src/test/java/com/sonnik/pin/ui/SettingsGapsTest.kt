@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -69,6 +70,22 @@ class SettingsGapsTest {
         compose.onNodeWithText("Отключить Google Диск").performScrollTo().assertIsDisplayed().performClick()
         compose.waitForIdle()
         assertEquals(1, disconnected)
+    }
+
+    @Test
+    fun `стиль меняется сразу и доступен после открытия настроек`() {
+        val before = app.themeSettings.softDepth.value
+        try {
+            show { settings()() }
+            for ((title, soft) in listOf("Классический" to false, "Мягкий объём" to true)) {
+                compose.onNodeWithText(title).performScrollTo().performClick()
+                compose.waitForIdle()
+                compose.onNodeWithText(title).assertIsSelected()
+                assertEquals(soft, ThemeSettings(app).softDepth.value)
+            }
+        } finally {
+            app.themeSettings.setSoftDepth(before)
+        }
     }
 
     @Test

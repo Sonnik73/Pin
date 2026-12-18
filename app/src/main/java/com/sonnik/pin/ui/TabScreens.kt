@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -189,6 +190,11 @@ internal fun PinNavigationBar(tab: Tab, onSelect: (Tab) -> Unit) {
         Tab.entries.filter { it.visible(disabled) }.forEach { t ->
             NavigationBarItem(
                 selected = tab == t,
+                colors = if (LocalSoftDepth.current) NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                ) else NavigationBarItemDefaults.colors(),
                 onClick = { onSelect(t) },
                 icon = { Icon(t.icon, contentDescription = null) },
                 label = { FitText(t.label(disabled), labelSize) },

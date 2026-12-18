@@ -1,5 +1,8 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.softCard
+import com.sonnik.pin.ui.softDepth
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -185,7 +188,7 @@ private fun LazyListScope.todayHead(today: Long, quickText: String, onQuickText:
                     Text(tr("Сегодня"), style = MaterialTheme.typography.headlineLarge)
                     Text(longDate(today), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Button(onClick = { actions.add(today) }) {
+                Button(onClick = { actions.add(today) }, modifier = Modifier.softDepth(CircleShape)) {
                     Icon(Icons.Default.Add, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(tr("Задача"))
@@ -333,7 +336,7 @@ internal fun SectionTitle(
 @Composable
 internal fun HabitTodayRow(entry: EntryEntity, done: Boolean, streak: Int, minute: Int? = null, onToggle: () -> Unit) {
     val (fill, mark) = doneColors(MaterialTheme.colorScheme.background.luminance() < 0.5f)
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().softCard(16.dp)) {
         Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(22.dp).clip(CircleShape)
@@ -400,10 +403,10 @@ internal fun LazyListScope.section(
 
 @Composable
 internal fun ProgressCard(done: Int, total: Int, rolled: Int, important: Int) {
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().softCard(24.dp)) {
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             val share = if (total == 0) 0f else done.toFloat() / total
-            Box(contentAlignment = Alignment.Center) {
+            Box(Modifier.softDepth(CircleShape, 2.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(
                     progress = { share },
                     modifier = Modifier.size(64.dp),
@@ -431,7 +434,7 @@ internal fun ProgressCard(done: Int, total: Int, rolled: Int, important: Int) {
 
 @Composable
 internal fun EventsCard(events: List<CalendarEvent>, today: Long) {
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth().softCard(20.dp)) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (ev in events.take(6)) {
                 // Возраст не отрывается от «исполнится»: в узкой правой колонке строка переносится, и «36» оставалось одно на строке.
@@ -534,6 +537,7 @@ internal fun QuickAddField(today: Long, text: String, onText: (String) -> Unit) 
                 if (e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter)) { submit(); true } else false
             },
             shape = RoundedCornerShape(14.dp),
+            colors = com.sonnik.pin.ui.quickFieldColors(),
         )
         when {
             draft == null -> Row(Modifier.padding(start = 6.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -588,6 +592,7 @@ internal fun QuickAddField(today: Long, text: String, onText: (String) -> Unit) 
 private fun QuickChip(label: String, active: Boolean = false, onClick: (() -> Unit)? = null) {
     Surface(
         shape = RoundedCornerShape(50),
+        modifier = Modifier.softDepth(RoundedCornerShape(50), 1.dp),
         color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         onClick = onClick ?: {},
         enabled = onClick != null,

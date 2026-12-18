@@ -1,5 +1,8 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.softCard
+import com.sonnik.pin.ui.softDepth
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,7 +54,7 @@ internal fun PaneHeader(title: String, subtitle: String?, addLabel: String?, onA
             subtitle?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (addLabel != null) {
-            Button(onClick = onAdd) {
+            Button(onClick = onAdd, modifier = Modifier.softDepth(RoundedCornerShape(50))) {
                 Icon(Icons.Default.Add, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(addLabel)
@@ -65,7 +68,7 @@ internal fun Card(onClick: (() -> Unit)? = null, content: @Composable () -> Unit
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        modifier = Modifier.fillMaxWidth().softCard(16.dp).clip(RoundedCornerShape(16.dp)).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     ) {
         Box(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) { content() }
     }

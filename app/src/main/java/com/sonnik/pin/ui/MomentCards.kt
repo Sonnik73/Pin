@@ -69,7 +69,7 @@ private fun GroupChip(name: String, c: Color) {
 @Composable
 internal fun GroupSummaryCard(group: String, summary: Moments.Summary, modifier: Modifier = Modifier, c: Color = groupColor(group)) {
     val surface = MaterialTheme.colorScheme.surface
-    Surface(color = c.copy(alpha = 0.14f).compositeOver(surface), shape = RoundedCornerShape(22.dp), modifier = modifier) {
+    Surface(color = c.copy(alpha = 0.14f).compositeOver(surface), shape = RoundedCornerShape(22.dp), modifier = modifier.softCard(22.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(PinIcons.Folder, null, tint = c, modifier = Modifier.size(18.dp))
@@ -114,7 +114,7 @@ internal fun MomentCard(
         shape = RoundedCornerShape(22.dp),
         // Как у карточек задач: тонкая обводка отделяет от фона в любой палитре.
         border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().softCard(22.dp),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -184,8 +184,9 @@ internal fun PinCard(
     content: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(18.dp)
-    if (onClick != null) Surface(onClick = onClick, color = color, shape = shape, modifier = modifier.fillMaxWidth(), content = content)
-    else Surface(color = color, shape = shape, modifier = modifier.fillMaxWidth(), content = content)
+    val card = if (color.alpha == 0f) modifier else modifier.softDepth(shape)
+    if (onClick != null) Surface(onClick = onClick, color = color, shape = shape, modifier = card.fillMaxWidth(), content = content)
+    else Surface(color = color, shape = shape, modifier = card.fillMaxWidth(), content = content)
 }
 
 /** Круглая галочка задачи: пустой кружок (обводка [ring]) или залитый с отметкой. Зона нажатия — 48.
@@ -199,7 +200,7 @@ internal fun RoundCheck(checked: Boolean, onCheckedChange: (Boolean) -> Unit, ri
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(26.dp).clip(CircleShape)
+            Modifier.size(26.dp).then(if (checked) Modifier.softDepth(CircleShape, 2.dp) else Modifier).clip(CircleShape)
                 .background(if (checked) fill else Color.Transparent)
                 .border(2.dp, if (checked) fill else ring, CircleShape),
             contentAlignment = Alignment.Center,

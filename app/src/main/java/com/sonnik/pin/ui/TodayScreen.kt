@@ -142,7 +142,13 @@ fun TodayScreen(
         },
         bottomBar = {
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.CenterEnd) {
-                FilledTonalButton(onClick = onAdd) {
+                FilledTonalButton(
+                    onClick = onAdd,
+                    colors = if (LocalSoftDepth.current) androidx.compose.material3.ButtonDefaults.buttonColors()
+                        else androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(),
+                    elevation = if (LocalSoftDepth.current) androidx.compose.material3.ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
+                        else androidx.compose.material3.ButtonDefaults.filledTonalButtonElevation(),
+                ) {
                     Icon(Icons.Filled.Add, contentDescription = null)
                     Text(" " + tr("Задача"))
                 }
@@ -576,9 +582,9 @@ internal fun TaskRow(
     Surface(
         color = if (done) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainer,
         shape = RoundedCornerShape(18.dp),
-        // Тонкая обводка: карточка отделяется от фона в любой палитре, светлой и тёмной.
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).alpha(fade),
+        // В классическом стиле карточку отделяет от фона обводка, в объёмном — тень.
+        border = if (LocalSoftDepth.current) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).alpha(fade).softCard(18.dp),
     ) {
     Column {
     Row(
@@ -702,7 +708,7 @@ private fun EventsStrip(events: List<String>) {
             Surface(
                 color = tint.copy(alpha = 0.14f).compositeOver(colors.surface),
                 shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.width(168.dp),
+                modifier = Modifier.width(168.dp).softCard(18.dp),
             ) {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (event.kind == com.sonnik.pin.engine.DayEvent.Kind.MOMENT) Icon(PinIcons.Place, null, tint = tint, modifier = Modifier.size(20.dp))

@@ -1,5 +1,8 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.softCard
+import com.sonnik.pin.ui.softDepth
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -214,6 +217,7 @@ internal fun DayCell(
     BoxWithConstraints(
         modifier
             .padding(2.dp)
+            .then(if (isSelected) Modifier.softCard(12.dp) else Modifier)
             .clip(RoundedCornerShape(12.dp))
             .background(if (isSelected) scheme.primaryContainer.copy(alpha = 0.6f) else scheme.surfaceContainerLow.copy(alpha = if (inMonth) 1f else 0.4f))
             .clickable(onClick = onClick)
@@ -227,7 +231,7 @@ internal fun DayCell(
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(if (compact) 24.dp else 28.dp).clip(CircleShape).background(if (isToday) scheme.primary else Color.Transparent),
+                    Modifier.size(if (compact) 24.dp else 28.dp).then(if (isToday) Modifier.softDepth(CircleShape, 2.dp) else Modifier).clip(CircleShape).background(if (isToday) scheme.primary else Color.Transparent),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -282,7 +286,7 @@ internal fun DayDetails(data: PinData, day: Long, today: Long, events: List<Cale
             .filter { it.entry.entryType != EntryType.HOLIDAY && it.entry.entryType != EntryType.BIRTHDAY }
             .sortedWith(compareBy({ it.kind.ordinal }, { -it.entry.priority }, { it.entry.timeMinutes ?: Int.MAX_VALUE }))
     }
-    Surface(modifier, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(modifier.softCard(20.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
         LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
                 Text(longDate(day), style = MaterialTheme.typography.titleLarge)

@@ -436,6 +436,7 @@ private fun DayCell(dom: Int, isToday: Boolean, isSelected: Boolean, items: List
         Modifier
             .padding(3.dp)
             .fillMaxSize()
+            .then(if (isSelected) Modifier.softDepth(CircleShape, 3.dp) else Modifier)
             .background(background, CircleShape)
             .then(if (isToday && !isSelected) Modifier.border(1.5.dp, colors.primary, CircleShape) else Modifier)
             .clickable(onClick = onClick),

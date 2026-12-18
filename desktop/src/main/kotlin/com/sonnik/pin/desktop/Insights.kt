@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.softCard
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -207,7 +209,7 @@ internal fun StatsPane(data: PinData, today: Long, onFocus: () -> Unit = {}) {
 
 @Composable
 private fun Tile(title: String, value: String, caption: String, modifier: Modifier) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(16.dp), modifier = modifier) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(16.dp), modifier = modifier.softCard(16.dp)) {
         Column(Modifier.padding(14.dp)) {
             Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
@@ -218,7 +220,7 @@ private fun Tile(title: String, value: String, caption: String, modifier: Modifi
 
 @Composable
 private fun StatCard(title: String, content: @Composable () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().softCard(16.dp)) {
         Column(Modifier.padding(16.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 10.dp))
             content()
@@ -328,7 +330,7 @@ private fun QuadrantCard(q: Quadrant, items: List<MatrixItem>, data: PinData, to
         Quadrant.QUICK -> ListColor.AMBER
         Quadrant.LATER -> ListColor.GRAY
     }.let { Color(if (dark) it.dark else it.light) }
-    Surface(color = base.copy(alpha = if (dark) 0.16f else 0.10f), shape = RoundedCornerShape(16.dp), modifier = modifier.fillMaxHeight()) {
+    Surface(color = base.copy(alpha = if (dark) 0.16f else 0.10f), shape = RoundedCornerShape(16.dp), modifier = modifier.fillMaxHeight().softCard(16.dp)) {
         Column(Modifier.padding(top = 12.dp)) {
             // Заголовок поля — вход в окно списка его задач строками «Сегодня»: счётчик в нём тот же, что и в списке.
             Row(

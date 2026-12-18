@@ -37,6 +37,9 @@ class ThemeSettings(context: Context) {
     private val _palette = MutableStateFlow(ThemePalette.parse(prefs.getString(KEY_PALETTE, null)))
     val palette: StateFlow<ThemePalette> = _palette.asStateFlow()
 
+    private val _softDepth = MutableStateFlow(prefs.getBoolean(KEY_SOFT_DEPTH, true))
+    val softDepth: StateFlow<Boolean> = _softDepth.asStateFlow()
+
     private val _pureBlack = MutableStateFlow(prefs.getBoolean(KEY_PURE_BLACK, false))
     val pureBlack: StateFlow<Boolean> = _pureBlack.asStateFlow()
 
@@ -57,6 +60,11 @@ class ThemeSettings(context: Context) {
     fun setPalette(value: ThemePalette) {
         prefs.edit().putString(KEY_PALETTE, value.name).apply()
         _palette.value = value
+    }
+
+    fun setSoftDepth(value: Boolean) {
+        prefs.edit().putBoolean(KEY_SOFT_DEPTH, value).apply()
+        _softDepth.value = value
     }
 
     fun setPureBlack(value: Boolean) {
@@ -83,6 +91,7 @@ class ThemeSettings(context: Context) {
         const val KEY_LANGUAGE = "language"
         const val KEY_MODE = "theme_mode"
         const val KEY_PALETTE = "theme_palette"
+        const val KEY_SOFT_DEPTH = "soft_depth"
         const val KEY_PURE_BLACK = "pure_black"
     }
 }
@@ -132,12 +141,16 @@ fun PinTheme(content: @Composable () -> Unit) {
     }
     val mode by settings.mode.collectAsStateWithLifecycle()
     val palette by settings.palette.collectAsStateWithLifecycle()
+    val soft by settings.softDepth.collectAsStateWithLifecycle()
     val pureBlack by settings.pureBlack.collectAsStateWithLifecycle()
     val language by settings.language.collectAsStateWithLifecycle()
     // Смена языка пересобирает весь интерфейс: строки переведены в момент показа, и иначе экраны остались бы на старом языке.
     key(language) {
         UiLanguage {
-            MaterialTheme(colorScheme = colorSchemeFor(palette, isDarkTheme(mode), pureBlack), content = content)
+            val colors = colorSchemeFor(palette, isDarkTheme(mode), pureBlack)
+            CompositionLocalProvider(LocalSoftDepth provides soft) {
+                MaterialTheme(colorScheme = remember(colors, soft) { colors.withDepth(soft) }, content = content)
+            }
         }
     }
 }

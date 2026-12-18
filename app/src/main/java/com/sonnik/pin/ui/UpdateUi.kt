@@ -61,7 +61,7 @@ private fun Badge(background: Color, content: @Composable () -> Unit) {
 /** Карточка «что установлено / что на GitHub». */
 @Composable
 private fun VersionCard(rows: List<Pair<String, String>>) {
-    Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().softCard(16.dp)) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             rows.forEach { (label, value) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {

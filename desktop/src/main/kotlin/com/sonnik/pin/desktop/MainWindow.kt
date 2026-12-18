@@ -26,6 +26,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import com.sonnik.pin.ui.LocalSoftDepth
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -350,6 +352,11 @@ internal fun MainWindowRail(tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, un
         fun item(t: Tab) {
             NavigationRailItem(
                 selected = tab == t,
+                colors = if (LocalSoftDepth.current) NavigationRailItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                ) else NavigationRailItemDefaults.colors(),
                 onClick = { onTab(t) },
                 icon = {
                     Icon(

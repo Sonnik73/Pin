@@ -108,6 +108,8 @@ internal fun ThemeFields() {
         Text(tr("Чёрный фон в тёмной теме"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(checked = Appearance.pureBlack, onCheckedChange = { Appearance.update(pureBlack = it) })
     }
+    FieldLabel(tr("Стиль"))
+    com.sonnik.pin.ui.StyleChoices(com.sonnik.pin.ui.LocalSoftDepth.current) { Appearance.update(softDepth = it) }
     FieldLabel(tr("Палитра"))
     val dark = isDark()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

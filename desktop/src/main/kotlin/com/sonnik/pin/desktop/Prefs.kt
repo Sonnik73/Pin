@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import com.sonnik.pin.ui.LocalSoftDepth
+import com.sonnik.pin.ui.withDepth
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +65,8 @@ object Appearance {
         private set
     var palette by mutableStateOf(ThemePalette.parse(prefs.get("theme_palette", null)).let { if (it == ThemePalette.DYNAMIC) ThemePalette.PIN else it })
         private set
+    var softDepth by mutableStateOf(prefs.getBoolean("soft_depth", true))
+        private set
     var pureBlack by mutableStateOf(prefs.getBoolean("pure_black", false))
         private set
 
@@ -73,7 +79,9 @@ object Appearance {
     /** Выбранный язык; меняется только через [setLanguage] — вместе с сохранением и применением. */
     val language: Lang get() = chosenLanguage
 
-    fun update(mode: ThemeMode = this.mode, palette: ThemePalette = this.palette, pureBlack: Boolean = this.pureBlack) {
+    fun update(mode: ThemeMode = this.mode, palette: ThemePalette = this.palette, pureBlack: Boolean = this.pureBlack, softDepth: Boolean = this.softDepth) {
+        this.softDepth = softDepth
+        prefs.putBoolean("soft_depth", softDepth)
         this.mode = mode
         this.palette = palette
         this.pureBlack = pureBlack
@@ -121,11 +129,16 @@ internal fun isDark(): Boolean = when (Appearance.mode) {
 }
 
 @Composable
-internal fun PinTheme(dark: Boolean = isDark(), palette: ThemePalette = Appearance.palette, content: @Composable () -> Unit) {
+internal fun PinTheme(dark: Boolean = isDark(), palette: ThemePalette = Appearance.palette, soft: Boolean = Appearance.softDepth, content: @Composable () -> Unit) {
     // Смена языка пересобирает всё содержимое окна: строки переведены в момент показа, и иначе окно осталось бы на старом языке.
     key(Appearance.language) {
-        MaterialTheme(colorScheme = staticColorScheme(palette, dark, Appearance.pureBlack), typography = desktopTypography) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = content)
+        val colors = remember(palette, dark, Appearance.pureBlack, soft) {
+            staticColorScheme(palette, dark, Appearance.pureBlack).withDepth(soft)
+        }
+        CompositionLocalProvider(LocalSoftDepth provides soft) {
+            MaterialTheme(colorScheme = colors, typography = desktopTypography) {
+                Surface(Modifier.fillMaxSize(), color = colors.background, content = content)
+            }
         }
     }
 }

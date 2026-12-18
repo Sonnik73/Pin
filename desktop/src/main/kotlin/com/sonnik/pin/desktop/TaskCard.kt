@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.softCard
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -153,7 +155,7 @@ internal fun TaskCard(
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { actions.open(entry) },
+        modifier = Modifier.fillMaxWidth().softCard(16.dp).clip(RoundedCornerShape(16.dp)).clickable { actions.open(entry) },
     ) {
         // Полоса списка — вдоль левого края на всю высоту карточки. Высоту задаёт само содержимое, а не прикидка
         // «минимальной высоты» ряда: при прикидке каждая метка считается не шире одного слова, строка меток с несколькими

@@ -32,6 +32,25 @@ class ThemeSettingsTest {
     private val app: PinApp get() = context.applicationContext as PinApp
     private val prefs get() = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
 
+    @Test
+    fun `стиль сохраняется отдельно от палитры и чёрного фона`() {
+        val settings = ThemeSettings(context)
+        val before = settings.softDepth.value
+        val palette = settings.palette.value
+        val black = settings.pureBlack.value
+        try {
+            for (soft in listOf(false, true)) {
+                settings.setSoftDepth(soft)
+                val restored = ThemeSettings(context)
+                assertEquals(soft, restored.softDepth.value)
+                assertEquals(palette, restored.palette.value)
+                assertEquals(black, restored.pureBlack.value)
+            }
+        } finally {
+            settings.setSoftDepth(before)
+        }
+    }
+
     private var saved: String? = null
     private lateinit var locale: Locale
 

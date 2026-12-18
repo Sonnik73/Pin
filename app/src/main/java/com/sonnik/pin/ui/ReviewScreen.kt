@@ -143,7 +143,7 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).weight(1f, fill = false).heightIn(min = 160.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).weight(1f, fill = false).heightIn(min = 160.dp).softCard(20.dp),
             ) {
                 Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(entry.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)

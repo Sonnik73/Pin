@@ -136,7 +136,7 @@ private fun QuadrantCard(
     val openList = LocalEntryLists.current
     /** Заголовок поля и ссылка «Ещё» открывают один и тот же список. */
     fun open() = openList(EntryList(EntryList.Kind.QUADRANT, q.name).code())
-    Surface(color = tint.copy(alpha = 0.18f).compositeOver(surface), contentColor = MaterialTheme.colorScheme.onSurface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = tint.copy(alpha = 0.18f).compositeOver(surface), contentColor = MaterialTheme.colorScheme.onSurface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().softCard(16.dp)) {
         Column(Modifier.padding(top = 10.dp, bottom = 4.dp)) {
             Row(
                 Modifier.fillMaxWidth().clickable(onClickLabel = tr("Открыть списком")) { open() }.padding(horizontal = 12.dp),
