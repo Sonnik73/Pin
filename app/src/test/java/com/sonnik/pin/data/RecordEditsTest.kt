@@ -456,7 +456,10 @@ class RecordEditsTest {
         assertFalse(tomb.onTime)
 
         // Вчерашний день отмечается, но не считается «вовремя».
-        assertFalse(RecordEdits.toggleHabit(habit, today - 1, today, null, t0 + 3)!!.added.single().onTime)
+        assertNull(RecordEdits.toggleHabit(habit, today - 1, today, null, t0 + 3))
+        assertFalse(RecordEdits.toggleHabit(habit, today, today + 1, null, t0 + 3)!!.added.single().onTime)
+        // Ошибочную старую отметку можно снять.
+        assertTrue(RecordEdits.setHabit(habit, today - 1, today, false, mark.copy(day = today - 1), t0 + 3) != null)
         assertNull(RecordEdits.toggleHabit(habit, today + 1, today, null, t0 + 3))
     }
 

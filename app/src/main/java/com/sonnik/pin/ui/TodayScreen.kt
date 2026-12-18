@@ -43,7 +43,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -140,12 +140,13 @@ fun TodayScreen(
                 scrollBehavior = scrollBehavior,
             )
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onAdd,
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text(tr("Задача")) },
-            )
+        bottomBar = {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.CenterEnd) {
+                FilledTonalButton(onClick = onAdd) {
+                    Icon(Icons.Filled.Add, contentDescription = null)
+                    Text(" " + tr("Задача"))
+                }
+            }
         },
     ) { padding ->
         var listFilter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -190,7 +191,7 @@ fun TodayScreen(
         CompositionLocalProvider(LocalRowHold provides requestHold) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(bottom = 96.dp),
+            contentPadding = PaddingValues(bottom = 8.dp),
         ) {
             if (board.progress.total > 0) {
                 item(key = "progress") {

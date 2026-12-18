@@ -52,6 +52,22 @@ class RepositoryTest {
 
     private suspend fun today() = repo.logicalDay().today()
 
+    @Test
+    fun `отметки для серий не обрезаются после 800 дней`() = runBlocking {
+        val start = today() - 899
+        val id = repo.saveHabit(null, "Зарядка", null)
+        db.entries().upsert(repo.get(id)!!.copy(repeatAnchor = start))
+        db.journal().insertAll((start..today()).map { day ->
+            JournalEntity(entryId = id, event = JournalEvent.DONE, day = day, at = day * 86_400_000L,
+                kind = "HABIT", priority = 1, rollovers = 0)
+        })
+        val marks = repo.habitMarks.first().getValue(id)
+        val info = com.sonnik.pin.engine.HabitInfo(id, startDay = start, doneDays = marks.keys)
+        val stats = com.sonnik.pin.engine.Habits.stats(info, today())
+        assertEquals(900, stats.current)
+        assertEquals(900, stats.best)
+    }
+
     /** Момент отметки подпункта, как его пишет правило сохранения, — по часам хранилища ([now]). */
     private fun mark(at: LocalDateTime = now): String = " ✅ " + MdDoc.formatInstant(at.atZone(zone).toInstant().toEpochMilli())
 

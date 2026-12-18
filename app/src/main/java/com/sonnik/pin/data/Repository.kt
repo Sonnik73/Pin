@@ -72,11 +72,12 @@ class PinRepository(
 
     val lists: Flow<List<ListEntity>> = listDao.observe()
 
-    fun habitMarksSince(from: Long) = journal.observeHabitDoneSince(from).map {
+    /** Для текущей и лучшей серий нужны отметки с начала ведения привычки. */
+    val habitMarks = journal.observeHabitDoneSince(Long.MIN_VALUE).map {
         RecordEdits.habitMarks(it, clock().zone)
     }
 
-    /** Отметки привычек: id → дни. Окно [from].. покрывает тепловую карту года и серии. */
+    /** Отметки привычек: id → дни. Учитываются дни начиная с [from]. */
     fun habitDoneSince(from: Long): Flow<Map<String, Set<Long>>> = journal.observeHabitDoneSince(from).map { list ->
         list.groupBy({ it.entryId }, { it.day }).mapValues { it.value.toSet() }
     }

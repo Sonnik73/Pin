@@ -267,11 +267,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
     private val today = MutableStateFlow<Long?>(null)
     private var boundaryJob: Job? = null
 
-    /** Отметки привычек окном ~2 года: тепловая карта года и серии покрыты, вся история не грузится. */
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private val habitDoneWindow = today.filterNotNull().flatMapLatest { repo.habitMarksSince(it - 800) }
-
-    val ui: StateFlow<PinUi?> = combine(repo.allEntries, today.filterNotNull(), repo.settings, combine(repo.people, repo.lists) { p, l -> p to l }, habitDoneWindow) { all, day, settings, (people, lists), habitDone ->
+    val ui: StateFlow<PinUi?> = combine(repo.allEntries, today.filterNotNull(), repo.settings, combine(repo.people, repo.lists) { p, l -> p to l }, repo.habitMarks) { all, day, settings, (people, lists), habitDone ->
         // Сборка (доска, поводы, привычки) тяжёлая на большой базе — на Default, а не на главном потоке. Сам поток
         // собирается в viewModelScope и записывает состояние на главном потоке — его читает Compose. Прежде стоял
         // flowOn(Dispatchers.Default) перед stateIn: библиотека передавала готовое значение подписчику (Main.immediate)

@@ -92,6 +92,14 @@ class ScreenshotTest {
         shot("today_wide") { TodayPane(data, today) }
         shot("today_narrow", width = 760) { TodayPane(data, today) }
         shot("calendar") { CalendarPane(data, today) }
+        for ((w, h) in listOf(680 to 540, 500 to 560, 900 to 600, 1120 to 820)) {
+            shot("calendar_${w}_$h", width = w, height = h) {
+                androidx.compose.foundation.layout.Row {
+                    MainWindowRail(Tab.CALENDAR, {}, offline = false, unsaved = false)
+                    CalendarPane(data, today)
+                }
+            }
+        }
         shot("calendar_dark", dark = true) { CalendarPane(data, today) }
         // В клетках месяца — названия открытых задач: день с событием и задачами, день, где задачи не влезли («+N»), длинное название.
         val busy = PinData(

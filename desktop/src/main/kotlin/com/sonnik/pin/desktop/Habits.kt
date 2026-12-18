@@ -112,7 +112,8 @@ internal fun HabitCard(h: EntryEntity, info: HabitInfo, today: Long, onOpen: () 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (day in today - 6..today) {
                     val scheduled = Habits.isScheduled(info, day)
-                    val isDone = day in info.doneDays
+                    val tracked = day >= info.startDay
+                    val isDone = tracked && day in info.doneDays
                     val scheme = MaterialTheme.colorScheme
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
@@ -124,17 +125,24 @@ internal fun HabitCard(h: EntryEntity, info: HabitInfo, today: Long, onOpen: () 
                             Modifier.size(28.dp).clip(CircleShape)
                                 .background(if (isDone) scheme.primary else Color.Transparent)
                                 .border(2.dp, if (isDone) scheme.primary else if (scheduled) scheme.outline else scheme.outlineVariant, CircleShape)
-                                .clickable { onToggle(day) },
+                                .clickable(enabled = tracked) { onToggle(day) },
                             contentAlignment = Alignment.Center,
                         ) {
                             if (isDone) Text("✓", color = scheme.onPrimary, style = MaterialTheme.typography.labelMedium)
                         }
-                        Text(info.markMinutes[day]?.let(RuText::time).orEmpty(), style = MaterialTheme.typography.labelSmall)
+                        Text(info.markMinutes[day]?.takeIf { isDone }?.let(RuText::time).orEmpty(), style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
         }
     }
+}
+
+/** null в выборе дней означает, что пользователь не менял расписание из файла. */
+internal fun habitRuleAfterEdit(stored: RepeatRule?, picked: Set<DayOfWeek>?): RepeatRule? = when {
+    picked == null -> stored
+    picked.isEmpty() || picked.size == 7 -> null
+    else -> RepeatRule.Weekly(picked)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -147,16 +155,20 @@ internal fun HabitContent(
     onClose: () -> Unit,
 ) {
     val habit = id?.let(data.byId::get)
-    val codes = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-    val oldDays = (habit?.rule as? RepeatRule.Weekly)?.days ?: DayOfWeek.entries.toSet()
+    val stored = habit?.rule
+    var picked by remember(id) { mutableStateOf<Set<DayOfWeek>?>(null) }
+    val days = picked ?: when (stored) {
+        null, RepeatRule.Daily -> DayOfWeek.entries.toSet()
+        is RepeatRule.Weekly -> stored.days
+        else -> emptySet()
+    }
     var title by remember(id) { mutableStateOf(habit?.title ?: "") }
-    var days by remember(id) { mutableStateOf(oldDays) }
     var remind by remember(id) { mutableStateOf(habit?.timeMinutes?.let(RuText::time) ?: "") }
     var error by remember(id) { mutableStateOf<String?>(null) }
     val time = if (remind.isBlank()) null else DateText.parseTime(remind)
-    val rule = if (days.size == 7) null else RepeatRule.parse("weekly " + DayOfWeek.entries.filter { it in days }.joinToString(",") { codes[it.value - 1] })
+    val rule = habitRuleAfterEdit(stored, picked)
     // «Сохранить» недоступен, пока ничего не менялось; удаление привычки с её историей — в два шага.
-    val unchanged = habit != null && habit.title == title.trim() && habit.repeatRule == rule?.let { RepeatRule.format(it) } && habit.timeMinutes == time
+    val unchanged = habit != null && habit.title == title.trim() && stored == rule && picked?.isEmpty() != true && habit.timeMinutes == time
     val askDelete = rememberAsk(id) { habit?.let { onDelete(it.id) } }
     // «Выход» спрашивает о набранном: окно отмечает себя, пока «Сохранить» есть чем нажать.
     val draftKey = remember { Any() }
@@ -171,7 +183,7 @@ internal fun HabitContent(
             Button(enabled = !unchanged, onClick = {
                 when {
                     title.isBlank() -> error = tr("Напишите привычку")
-                    days.isEmpty() -> error = tr("Выберите хотя бы один день")
+                    picked?.isEmpty() == true -> error = tr("Выберите хотя бы один день")
                     remind.isNotBlank() && time == null -> error = tr("Время — в виде 8:30")
                     else -> onSave(title, rule, time)
                 }
@@ -181,11 +193,14 @@ internal fun HabitContent(
     ) {
         OutlinedTextField(title, { title = it; error = null }, label = { Text(tr("Привычка")) }, textStyle = fieldTextStyle, singleLine = true, isError = error != null && title.isBlank(), modifier = Modifier.fillMaxWidth())
         FieldLabel(tr("По каким дням"))
+        if (picked == null && stored != null && days.isEmpty()) {
+            Text(RepeatRule.describe(stored), color = MaterialTheme.colorScheme.primary)
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DayOfWeek.entries.forEach { dow ->
                 FilterChip(
                     selected = dow in days,
-                    onClick = { days = if (dow in days) days - dow else days + dow },
+                    onClick = { picked = if (dow in days) days - dow else days + dow },
                     label = { Text(dow.getDisplayName(TextStyle.SHORT_STANDALONE, Strings.locale())) },
                 )
             }

@@ -26,6 +26,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EditsTest {
+    @Test
+    fun `правка привычки сохраняет исходное расписание до выбора дней`() {
+        for (rule in listOf(RepeatRule.EveryNDays(3), RepeatRule.Monthly(15), RepeatRule.Daily)) {
+            val (initial, id) = Edits.saveHabit(data(), null, "Уборка", rule, null, today, t0)
+            val stored = initial.byId.getValue(id).rule
+            val edited = Edits.saveHabit(initial, id, "Уборка дома", habitRuleAfterEdit(stored, null), 480, today, t0 + 1).first
+            assertEquals(rule, roundTrip(edited).byId.getValue(id).rule)
+            val days = setOf(java.time.DayOfWeek.MONDAY)
+            assertEquals(RepeatRule.Weekly(days), habitRuleAfterEdit(stored, days))
+            assertNull(habitRuleAfterEdit(stored, java.time.DayOfWeek.entries.toSet()))
+            assertTrue(Edits.toggleHabit(initial, id, today - 1, today, t0 + 1) === initial)
+        }
+    }
+
     private val zone = ZoneId.of("Europe/Moscow")
     private val today = LocalDate.of(2026, 11, 4).toEpochDay()
     private val t0 = 1_780_000_000_000L

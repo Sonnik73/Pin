@@ -1,5 +1,8 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.focus.focusProperties
@@ -340,13 +344,10 @@ internal fun PinMainWindow(
 
 /** Левая колонка главного окна — вкладки; под ними тихие отметки о файле. */
 @Composable
-private fun MainWindowRail(tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, unsaved: Boolean) {
+internal fun MainWindowRail(tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, unsaved: Boolean) {
     NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Spacer(Modifier.padding(top = 12.dp))
-        Text("📌", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.padding(top = 12.dp))
-        Tab.entries.filter { it.feature?.on() != false }.forEach { t ->
-            if (t == Tab.SETTINGS) Spacer(Modifier.weight(1f))
+        @Composable
+        fun item(t: Tab) {
             NavigationRailItem(
                 selected = tab == t,
                 onClick = { onTab(t) },
@@ -371,6 +372,15 @@ private fun MainWindowRail(tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, uns
                 label = { Text(t.title) },
             )
         }
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("📌", Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.headlineMedium)
+            Tab.entries.filter { it != Tab.SETTINGS && it.feature?.on() != false }.forEach { item(it) }
+        }
+        item(Tab.SETTINGS)
         // Правки ещё не легли в файл (Google Диск держит его) — тихая отметка вместо плашки.
         if (offline) {
             Text(tr("● нет связи\nс файлом"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary, textAlign = TextAlign.Center)

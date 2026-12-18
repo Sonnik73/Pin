@@ -395,6 +395,7 @@ object RecordEdits {
         if (day > today) return null
         if (done == (existing != null)) return null
         if (existing != null) return Change().removeEvent(existing)
+        if (day < (habit.repeatAnchor ?: today)) return null
         return Change().add(
             JournalEntity(
                 entryId = habit.id,

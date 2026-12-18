@@ -364,7 +364,7 @@ class ScreenshotTest {
         big("today") {
             androidx.compose.foundation.layout.Column {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { TodayScreen(full, {}, {}, { _, _ -> }, {}) }
-                PinNavigationBar(Tab.CALENDAR) {}
+                PinNavigationBar(Tab.TODAY) {}
             }
         }
         big("calendar") { CalendarScreen(full, { _, _ -> flowOf(emptyList()) }, {}, {}, { _, _ -> }, {}) }

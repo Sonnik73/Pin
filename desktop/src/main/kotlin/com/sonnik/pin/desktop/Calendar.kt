@@ -1,6 +1,8 @@
 package com.sonnik.pin.desktop
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,10 +77,19 @@ internal fun CalendarPane(data: PinData, today: Long) {
     val events = remember(visible, first) { visible.monthEvents(gridStart, gridEnd).groupBy { it.day } }
     // Названия открытых задач — в клетках месяца; одним запросом на весь месяц.
     val openTasks = remember(data, first, today) { monthOpenTasks(data.dayItemsBetween(gridStart, gridEnd, today)) }
-    Row(Modifier.fillMaxSize().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        Column(Modifier.weight(1f).fillMaxHeight()) {
+
+    @Composable
+    fun MonthGrid(modifier: Modifier, compact: Boolean, narrow: Boolean = false) {
+        Column(modifier) {
+            if (narrow) Text(monthTitle(first), style = MaterialTheme.typography.titleLarge)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(monthTitle(first), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                if (!narrow) {
+                    Text(
+                        monthTitle(first),
+                        style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 TextButton(onClick = { month = LocalDate.ofEpochDay(today).withDayOfMonth(1); selected = today }) { Text(tr("Сегодня")) }
                 // Листая месяцы, выбирают день в новом месяце: иначе выбранный оставался в прежнем (за сеткой), а панель
                 // справа продолжала показывать его задачи.
@@ -92,7 +103,8 @@ internal fun CalendarPane(data: PinData, today: Long) {
                         d.getDisplayName(TextStyle.SHORT_STANDALONE, Strings.locale()).replaceFirstChar { it.uppercase() },
                         style = MaterialTheme.typography.labelLarge,
                         color = if (d.value >= 6) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f).padding(6.dp),
+                        modifier = Modifier.weight(1f).padding(if (compact) 2.dp else 6.dp),
+                        maxLines = 1,
                     )
                 }
             }
@@ -103,6 +115,7 @@ internal fun CalendarPane(data: PinData, today: Long) {
                         val date = LocalDate.ofEpochDay(day)
                         DayCell(
                             date = date,
+                            compact = compact,
                             inMonth = date.month == first.month,
                             isToday = day == today,
                             isSelected = day == selected,
@@ -119,7 +132,31 @@ internal fun CalendarPane(data: PinData, today: Long) {
                 }
             }
         }
-        DayDetails(data, selected, today, events[selected].orEmpty(), Modifier.width(380.dp).fillMaxHeight())
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val details = events[selected].orEmpty()
+        if (maxWidth >= 860.dp) {
+            val availableHeight = maxHeight - 40.dp
+            Row(Modifier.fillMaxSize().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                MonthGrid(
+                    Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
+                        .height(availableHeight.coerceAtLeast(420.dp)),
+                    compact = availableHeight < 500.dp,
+                )
+                DayDetails(data, selected, today, details, Modifier.width(380.dp).fillMaxHeight())
+            }
+        } else {
+            // Сетка и список дня друг под другом. В низком окне можно прокрутить их вместе.
+            val narrow = maxWidth < 420.dp
+            val gridHeight = if (narrow) 380.dp else 352.dp
+            val dayHeight = (maxHeight - gridHeight - 36.dp).coerceAtLeast(220.dp)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
+                MonthGrid(Modifier.fillMaxWidth().height(gridHeight), compact = true, narrow = narrow)
+                Spacer(Modifier.height(12.dp))
+                DayDetails(data, selected, today, details, Modifier.fillMaxWidth().height(dayHeight))
+            }
+        }
     }
 }
 
@@ -170,6 +207,7 @@ internal fun DayCell(
     tasks: List<EntryEntity>,
     onClick: () -> Unit,
     modifier: Modifier,
+    compact: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     val weekend = date.dayOfWeek.value >= 6
@@ -179,17 +217,17 @@ internal fun DayCell(
             .clip(RoundedCornerShape(12.dp))
             .background(if (isSelected) scheme.primaryContainer.copy(alpha = 0.6f) else scheme.surfaceContainerLow.copy(alpha = if (inMonth) 1f else 0.4f))
             .clickable(onClick = onClick)
-            .padding(6.dp),
+            .padding(if (compact) 1.dp else 6.dp),
     ) {
-        // Строка числа (28) и ряд точек (8) стоят всегда; между ними — сколько строк текста высотой [labelSmall] влезает целиком.
+        // Между числом и точками показываем только целые строки. В компактной сетке названия есть в панели дня.
         // В невысоком окне (ноутбук 1366×768) это две строки или одна — точки не выдавливаются из клетки.
         val lineHeight = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.lineHeight.toDp() }
-        val room = ((maxHeight - 40.dp) / lineHeight).toInt().coerceIn(1, MONTH_CELL_LINES)
-        val lines = if (inMonth) monthCellLines(events.map { ev -> (if (ev.birthday) "🎂 " else ev.emoji + " ") + ev.name }, tasks.map { it.title }, room) else emptyList()
+        val room = if (compact) 0 else ((maxHeight - 40.dp) / lineHeight).toInt().coerceIn(0, MONTH_CELL_LINES)
+        val lines = if (inMonth && room > 0) monthCellLines(events.map { ev -> (if (ev.birthday) "🎂 " else ev.emoji + " ") + ev.name }, tasks.map { it.title }, room) else emptyList()
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(28.dp).clip(CircleShape).background(if (isToday) scheme.primary else Color.Transparent),
+                    Modifier.size(if (compact) 24.dp else 28.dp).clip(CircleShape).background(if (isToday) scheme.primary else Color.Transparent),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -205,7 +243,7 @@ internal fun DayCell(
                 }
                 Spacer(Modifier.weight(1f))
                 if (marks?.important == true) Text("!", color = scheme.primary, style = MaterialTheme.typography.labelLarge)
-                if (marks?.birthday == true && (events.isEmpty() || !inMonth)) Text("🎂", style = MaterialTheme.typography.labelMedium)
+                if (marks?.birthday == true && (lines.isEmpty() || !inMonth)) Text("🎂", style = MaterialTheme.typography.labelMedium)
             }
             lines.forEach {
                 Text(
@@ -217,19 +255,22 @@ internal fun DayCell(
                 )
             }
             Spacer(Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            marks?.dots.orEmpty().forEach { kind ->
-                Box(
-                    Modifier.size(8.dp).clip(CircleShape).background(
-                        when (kind) {
-                            MarkKind.OPEN -> scheme.primary
-                            MarkKind.PROJECTED -> scheme.primary.copy(alpha = 0.35f)
-                            MarkKind.DONE -> scheme.onSurfaceVariant.copy(alpha = 0.5f)
-                        },
-                    ),
-                )
+            Row(
+                modifier = if (compact) Modifier.padding(start = 6.dp, bottom = 3.dp) else Modifier,
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
+            ) {
+                marks?.dots.orEmpty().forEach { kind ->
+                    Box(
+                        Modifier.size(if (compact) 5.dp else 8.dp).clip(CircleShape).background(
+                            when (kind) {
+                                MarkKind.OPEN -> scheme.primary
+                                MarkKind.PROJECTED -> scheme.primary.copy(alpha = 0.35f)
+                                MarkKind.DONE -> scheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            },
+                        ),
+                    )
+                }
             }
-        }
         }
     }
 }
