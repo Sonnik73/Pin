@@ -1,5 +1,12 @@
 # Pin changelog
 
+## 1.22
+
+- Soft depth is now the default style on Android and Windows. Cards, buttons and indicators have subtle shadows and highlights in every color theme.
+- To restore the previous look, choose Classic under Settings → Appearance → Style. Each device remembers your style separately from the color theme.
+- Today and Calendar fit better with large fonts on Android. On Windows, the calendar and navigation are easier to use in small windows.
+- Editing a habit preserves its schedule. Long streaks now include check-ins older than 800 days.
+
 ## 1.21
 
 - In Settings → Features, you can hide every tab except Settings. Separate switches control search, the archive
