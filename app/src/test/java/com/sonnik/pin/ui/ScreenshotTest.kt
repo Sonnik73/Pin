@@ -470,6 +470,16 @@ class ScreenshotTest {
         }
         widgetShot()
         val themes = (compose.activity.application as com.sonnik.pin.PinApp).themeSettings
+        fun todayWithNavigation(name: String) {
+            shot(name) {
+                androidx.compose.foundation.layout.Column {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) {
+                        TodayScreen(ui, {}, {}, { _, _ -> }, {})
+                    }
+                    PinNavigationBar(Tab.TODAY) {}
+                }
+            }
+        }
         val previousStyle = themes.softDepth.value
         val previousBlack = themes.pureBlack.value
         try {
@@ -483,17 +493,12 @@ class ScreenshotTest {
                 themes.setMode(mode)
                 for (palette in ThemePalette.available) {
                     themes.setPalette(palette)
-                    shot("soft_${palette.name}_${mode.name}") {
-                        androidx.compose.foundation.layout.Column {
-                            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) {
-                                TodayScreen(ui, {}, {}, { _, _ -> }, {})
-                            }
-                            PinNavigationBar(Tab.TODAY) {}
-                        }
-                    }
+                    todayWithNavigation("soft_${palette.name}_${mode.name}")
                 }
             }
             themes.setPureBlack(true)
+            themes.setPalette(ThemePalette.CYBER)
+            todayWithNavigation("today_cyber_amoled")
             themes.setPalette(ThemePalette.PIN)
             shot("soft_black") { TodayScreen(ui, {}, {}, { _, _ -> }, {}) }
         } finally {

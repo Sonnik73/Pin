@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -55,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -195,9 +197,15 @@ fun TodayScreen(
         Box(Modifier.fillMaxSize()) {
         Confetti(confetti, Modifier.fillMaxSize().zIndex(1f))
         CompositionLocalProvider(LocalRowHold provides requestHold) {
+        val direction = LocalLayoutDirection.current
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(bottom = 8.dp),
+            modifier = Modifier.fillMaxSize().absolutePadding(
+                left = padding.calculateLeftPadding(direction),
+                top = padding.calculateTopPadding(),
+                right = padding.calculateRightPadding(direction),
+            ),
+            // Список проходит под кнопкой, а в конце прокрутки последняя строка видна целиком.
+            contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 8.dp),
         ) {
             if (board.progress.total > 0) {
                 item(key = "progress") {

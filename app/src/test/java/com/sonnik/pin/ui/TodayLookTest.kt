@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sonnik.pin.data.EntryEntity
@@ -76,6 +78,22 @@ class TodayLookTest {
     private val moved = mutableListOf<String>()
     private val failed = mutableListOf<String>()
     private var reviewed = 0
+    private var adds = 0
+
+    @Test
+    fun listExtendsBehindAddButtonAndScrollsLastItemAboveIt() {
+        show((1..25).map { entry(it.toString(), "Дело $it") })
+        val list = compose.onNode(hasScrollToIndexAction())
+        val add = compose.onNodeWithText(" Задача")
+        val button = add.fetchSemanticsNode().boundsInRoot
+        assertTrue(list.fetchSemanticsNode().boundsInRoot.bottom >= button.bottom)
+
+        list.performScrollToKey("archive")
+        val archive = compose.onNodeWithText("Архив выполненных", substring = true).assertIsDisplayed()
+        assertTrue(archive.fetchSemanticsNode().boundsInRoot.bottom <= button.top)
+        add.performClick()
+        assertEquals(1, adds)
+    }
 
     private fun show(list: List<EntryEntity>) {
         compose.mainClock.autoAdvance = true
@@ -86,7 +104,7 @@ class TodayLookTest {
                         TodayScreen(
                             ui(list),
                             onOpen = { opened += it },
-                            onAdd = {},
+                            onAdd = { adds++ },
                             onToggle = { _, _ -> },
                             onSettings = {},
                             onTomorrow = { moved += it },

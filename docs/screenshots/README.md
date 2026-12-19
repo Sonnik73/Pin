@@ -56,7 +56,7 @@ Screens from the Android and Windows interfaces with sample data. Open any image
 | Graphite / Графит | [☀ Light](soft_GRAPHITE_LIGHT.png) · [☾ Dark](soft_GRAPHITE_DARK.png) | [☀ Light](desktop_soft_GRAPHITE_LIGHT.png) · [☾ Dark](desktop_soft_GRAPHITE_DARK.png) |
 | Forge / Кузница | [☀ Light](soft_FORGE_LIGHT.png) · [☾ Dark](soft_FORGE_DARK.png) | [☀ Light](desktop_soft_FORGE_LIGHT.png) · [☾ Dark](desktop_soft_FORGE_DARK.png) |
 | Garnizon / Гарнизон | [☀ Light](soft_GARRISON_LIGHT.png) · [☾ Dark](soft_GARRISON_DARK.png) | [☀ Light](desktop_soft_GARRISON_LIGHT.png) · [☾ Dark](desktop_soft_GARRISON_DARK.png) |
-| Cyberpunk / Киберпанк | [☀ Light](soft_CYBER_LIGHT.png) · [☾ Dark](soft_CYBER_DARK.png) | [☀ Light](desktop_soft_CYBER_LIGHT.png) · [☾ Dark](desktop_soft_CYBER_DARK.png) |
+| Cyberpunk / Киберпанк | [☀ Light](soft_CYBER_LIGHT.png) · [☾ Dark](soft_CYBER_DARK.png) · [AMOLED](today_cyber_amoled.png) | [☀ Light](desktop_soft_CYBER_LIGHT.png) · [☾ Dark](desktop_soft_CYBER_DARK.png) |
 | Crystal / Кристалл | [☀ Light](soft_CRYSTAL_LIGHT.png) · [☾ Dark](soft_CRYSTAL_DARK.png) | [☀ Light](desktop_soft_CRYSTAL_LIGHT.png) · [☾ Dark](desktop_soft_CRYSTAL_DARK.png) |
 | Wallpaper / Обои | [☀ Light](soft_DYNAMIC_LIGHT.png) · [☾ Dark](soft_DYNAMIC_DARK.png) | Android 12+ |
 
