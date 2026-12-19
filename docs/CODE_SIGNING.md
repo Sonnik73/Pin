@@ -1,6 +1,6 @@
 # Code signing policy
 
-**Status** — Pin is preparing an application to SignPath Foundation. The Windows MSI in [v1.22](https://github.com/Sonnik73/Pin/releases/tag/v1.22) is unsigned. No SignPath approval or endorsement is implied.
+**Status** — Pin has applied to SignPath Foundation. The Windows MSI in [v1.22](https://github.com/Sonnik73/Pin/releases/tag/v1.22) is unsigned. No SignPath approval or endorsement is implied.
 
 ## Scope and responsibility
 

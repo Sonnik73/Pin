@@ -13,7 +13,7 @@ Windows can start Pin at sign-in if you enable that option. Pin checks for new v
 
 ## Code signing policy
 
-[Read the Code signing policy](CODE_SIGNING.md) for verification instructions and signing roles. Pin is preparing to use SignPath Foundation for Windows releases, subject to approval. The v1.22 MSI is unsigned. Windows may show a SmartScreen warning. Check the source and file digest before installation.
+[Read the Code signing policy](CODE_SIGNING.md) for verification instructions and signing roles. Pin has applied to SignPath Foundation for Windows code signing. The v1.22 MSI is unsigned. Windows may show a SmartScreen warning. Check the source and file digest before installation.
 
 ## Uninstall
 

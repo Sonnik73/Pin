@@ -1,5 +1,11 @@
 # Pin changelog
 
+## 1.23
+
+- The new Crystal palette for Android and Windows keeps Steel’s background and green check marks. It uses vivid blue in light mode and Cyberpunk’s neon cyan in dark mode.
+- To select Crystal, open Settings → Appearance and choose Color theme on Android or Palette on Windows. Crystal works with both Soft depth and Classic.
+- On Android, the widgets and the Pin launcher icon background also follow the new palette.
+
 ## 1.22
 
 - Soft depth is now the default style on Android and Windows. Cards, buttons and indicators have subtle shadows and highlights in every color theme.

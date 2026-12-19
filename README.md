@@ -36,7 +36,7 @@ Choose a file from the [latest release](https://github.com/Sonnik73/Pin/releases
 - **Android 8 or later** · Open `Pin-X.Y.apk` on your phone. You can install updates over the previous version.
 - **Windows 10 or 11, x64** · Run `Pin-X.Y.msi`. Java is included. No administrator rights required.
 
-The Windows installer for v1.22 is unsigned. [Check the source and file digest](docs/CODE_SIGNING.md) before installing.
+Windows may show a SmartScreen warning for unsigned installers. [Check the source and file digest](docs/CODE_SIGNING.md) before installing.
 
 [Installation and removal](docs/DOWNLOAD.md) · [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
 
