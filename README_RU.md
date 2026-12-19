@@ -23,6 +23,10 @@
   <a href="https://github.com/Sonnik73/Pin/actions/workflows/build.yml"><img alt="Статус сборки" src="https://github.com/Sonnik73/Pin/actions/workflows/build.yml/badge.svg?branch=dev"></a>
   <a href="LICENSE"><img alt="GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-515862"></a>
 </p>
+<p>
+  <a href="https://visitorbadge.io/status?path=Sonnik73/Pin"><img alt="Просмотры" src="https://api.visitorbadge.io/api/visitors?user=Sonnik73&amp;repo=Pin&amp;labelColor=%23555555&amp;countColor=%23007ec6&amp;label=%D0%9F%D1%80%D0%BE%D1%81%D0%BC%D0%BE%D1%82%D1%80%D1%8B&amp;style=flat"></a>
+  <a href="https://github.com/Sonnik73/Pin/releases"><img alt="Скачивания" src="https://img.shields.io/github/downloads/Sonnik73/Pin/total?label=%D0%A1%D0%BA%D0%B0%D1%87%D0%B8%D0%B2%D0%B0%D0%BD%D0%B8%D1%8F&amp;color=2e7d5b"></a>
+</p>
 </div>
 
 ## Начать работу

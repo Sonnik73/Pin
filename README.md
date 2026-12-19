@@ -23,6 +23,10 @@
   <a href="https://github.com/Sonnik73/Pin/actions/workflows/build.yml"><img alt="Build status" src="https://github.com/Sonnik73/Pin/actions/workflows/build.yml/badge.svg?branch=dev"></a>
   <a href="LICENSE"><img alt="GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-515862"></a>
 </p>
+<p>
+  <a href="https://visitorbadge.io/status?path=Sonnik73/Pin"><img alt="views" src="https://api.visitorbadge.io/api/visitors?user=Sonnik73&amp;repo=Pin&amp;labelColor=%23555555&amp;countColor=%23007ec6&amp;label=views&amp;style=flat"></a>
+  <a href="https://github.com/Sonnik73/Pin/releases"><img alt="downloads" src="https://img.shields.io/github/downloads/Sonnik73/Pin/total?label=downloads&amp;color=2e7d5b"></a>
+</p>
 </div>
 
 ## Get started
