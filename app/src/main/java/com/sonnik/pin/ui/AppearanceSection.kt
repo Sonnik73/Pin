@@ -66,6 +66,9 @@ fun AppearanceSection() {
         }
         Text(tr("Стиль"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         StyleChoices(LocalSoftDepth.current, settings::setSoftDepth)
+        Text(tr("Масштаб интерфейса"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val scale by settings.uiScale.collectAsStateWithLifecycle()
+        ScaleChoices(scale, settings::setUiScale)
         Text(tr("Цветовая тема"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ThemePalette.available.chunked(COLUMNS).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

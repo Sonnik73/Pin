@@ -110,6 +110,8 @@ internal fun ThemeFields() {
     }
     FieldLabel(tr("Стиль"))
     com.sonnik.pin.ui.StyleChoices(com.sonnik.pin.ui.LocalSoftDepth.current) { Appearance.update(softDepth = it) }
+    FieldLabel(tr("Масштаб интерфейса"))
+    com.sonnik.pin.ui.ScaleChoices(Appearance.uiScale, Appearance::changeUiScale)
     FieldLabel(tr("Палитра"))
     val dark = isDark()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

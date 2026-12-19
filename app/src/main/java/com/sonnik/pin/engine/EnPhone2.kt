@@ -34,6 +34,7 @@ internal object EnPhone2 {
         "Кристалл" to "Crystal",
         "Обои" to "Wallpaper",
         "Стиль" to "Style",
+        "Масштаб интерфейса" to "Interface scale",
         "Мягкий объём" to "Soft depth",
         "Классический" to "Classic",
         "Цветовая тема" to "Color theme",

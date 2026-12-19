@@ -2,11 +2,15 @@ package com.sonnik.pin.desktop
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import com.sonnik.pin.ui.DEFAULT_UI_SCALE
+import com.sonnik.pin.ui.validUiScale
+import com.sonnik.pin.ui.scaledForPin
 import com.sonnik.pin.ui.LocalSoftDepth
 import com.sonnik.pin.ui.withDepth
 import androidx.compose.runtime.getValue
@@ -65,6 +69,14 @@ object Appearance {
         private set
     var palette by mutableStateOf(ThemePalette.parse(prefs.get("theme_palette", null)).let { if (it == ThemePalette.DYNAMIC) ThemePalette.PIN else it })
         private set
+    var uiScale by mutableStateOf(validUiScale(prefs.getInt("ui_scale", DEFAULT_UI_SCALE)))
+        private set
+
+    fun changeUiScale(percent: Int) {
+        uiScale = validUiScale(percent)
+        prefs.putInt("ui_scale", uiScale)
+    }
+
     var softDepth by mutableStateOf(prefs.getBoolean("soft_depth", true))
         private set
     var pureBlack by mutableStateOf(prefs.getBoolean("pure_black", false))
@@ -135,7 +147,10 @@ internal fun PinTheme(dark: Boolean = isDark(), palette: ThemePalette = Appearan
         val colors = remember(palette, dark, Appearance.pureBlack, soft) {
             staticColorScheme(palette, dark, Appearance.pureBlack).withDepth(soft)
         }
-        CompositionLocalProvider(LocalSoftDepth provides soft) {
+        CompositionLocalProvider(
+            LocalSoftDepth provides soft,
+            LocalDensity provides LocalDensity.current.scaledForPin(Appearance.uiScale),
+        ) {
             MaterialTheme(colorScheme = colors, typography = desktopTypography) {
                 Surface(Modifier.fillMaxSize(), color = colors.background, content = content)
             }

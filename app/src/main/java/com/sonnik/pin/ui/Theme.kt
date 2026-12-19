@@ -7,6 +7,7 @@ import android.content.res.Resources
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -36,6 +37,15 @@ class ThemeSettings(context: Context) {
 
     private val _palette = MutableStateFlow(ThemePalette.parse(prefs.getString(KEY_PALETTE, null)))
     val palette: StateFlow<ThemePalette> = _palette.asStateFlow()
+
+    private val _uiScale = MutableStateFlow(validUiScale(prefs.getInt(KEY_UI_SCALE, DEFAULT_UI_SCALE)))
+    val uiScale: StateFlow<Int> = _uiScale.asStateFlow()
+
+    fun setUiScale(percent: Int) {
+        val scale = validUiScale(percent)
+        prefs.edit().putInt(KEY_UI_SCALE, scale).apply()
+        _uiScale.value = scale
+    }
 
     private val _softDepth = MutableStateFlow(prefs.getBoolean(KEY_SOFT_DEPTH, true))
     val softDepth: StateFlow<Boolean> = _softDepth.asStateFlow()
@@ -92,6 +102,7 @@ class ThemeSettings(context: Context) {
         const val KEY_LANGUAGE = "language"
         const val KEY_MODE = "theme_mode"
         const val KEY_PALETTE = "theme_palette"
+        const val KEY_UI_SCALE = "ui_scale"
         const val KEY_SOFT_DEPTH = "soft_depth"
         const val KEY_PURE_BLACK = "pure_black"
     }
@@ -142,6 +153,7 @@ fun PinTheme(content: @Composable () -> Unit) {
     }
     val mode by settings.mode.collectAsStateWithLifecycle()
     val palette by settings.palette.collectAsStateWithLifecycle()
+    val scale by settings.uiScale.collectAsStateWithLifecycle()
     val soft by settings.softDepth.collectAsStateWithLifecycle()
     val pureBlack by settings.pureBlack.collectAsStateWithLifecycle()
     val language by settings.language.collectAsStateWithLifecycle()
@@ -149,7 +161,10 @@ fun PinTheme(content: @Composable () -> Unit) {
     key(language) {
         UiLanguage {
             val colors = colorSchemeFor(palette, isDarkTheme(mode), pureBlack)
-            CompositionLocalProvider(LocalSoftDepth provides soft) {
+            CompositionLocalProvider(
+                LocalSoftDepth provides soft,
+                LocalDensity provides LocalDensity.current.scaledForPin(scale),
+            ) {
                 MaterialTheme(colorScheme = remember(colors, soft) { colors.withDepth(soft) }, content = content)
             }
         }

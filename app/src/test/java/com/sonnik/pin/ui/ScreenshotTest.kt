@@ -480,6 +480,7 @@ class ScreenshotTest {
                 }
             }
         }
+        val previousScale = themes.uiScale.value
         val previousStyle = themes.softDepth.value
         val previousBlack = themes.pureBlack.value
         try {
@@ -499,9 +500,15 @@ class ScreenshotTest {
             themes.setPureBlack(true)
             themes.setPalette(ThemePalette.CYBER)
             todayWithNavigation("today_cyber_amoled")
+            for (scale in listOf(90, 110)) {
+                themes.setUiScale(scale)
+                todayWithNavigation("today_scale_$scale")
+            }
+            themes.setUiScale(previousScale)
             themes.setPalette(ThemePalette.PIN)
             shot("soft_black") { TodayScreen(ui, {}, {}, { _, _ -> }, {}) }
         } finally {
+            themes.setUiScale(previousScale)
             themes.setSoftDepth(previousStyle)
             themes.setPureBlack(previousBlack)
         }

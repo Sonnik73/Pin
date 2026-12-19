@@ -62,6 +62,28 @@ class SettingsGapsTest {
     }
 
     @Test
+    fun scaleChangesLayoutAndSurvivesReopeningSettings() {
+        val before = app.themeSettings.uiScale.value
+        try {
+            app.themeSettings.setUiScale(100)
+            show { settings()() }
+            val label = compose.onNodeWithText("Масштаб интерфейса")
+            val normal = label.performScrollTo().fetchSemanticsNode().size.width
+            for (scale in listOf(90, 95, 105, 110, 100)) {
+                val chip = compose.onNodeWithText("$scale%")
+                chip.performScrollTo().performClick()
+                compose.waitForIdle()
+                chip.assertIsSelected()
+                assertEquals(scale, ThemeSettings(app).uiScale.value)
+                val width = label.performScrollTo().fetchSemanticsNode().size.width
+                assertEquals(normal * scale / 100f, width.toFloat(), 4f)
+            }
+        } finally {
+            app.themeSettings.setUiScale(before)
+        }
+    }
+
+    @Test
     fun `Диск выключен в «Функциях», а подключение осталось — его можно отключить`() {
         var disconnected = 0
         show { CompositionLocalProvider(LocalDisabledFeatures provides setOf(Feature.DRIVE_NETWORK)) { settings(syncEnabled = true, onDriveDisconnect = { disconnected++ })() } }

@@ -25,7 +25,7 @@ val sharedSources = tasks.register<Sync>("sharedSources") {
             "com/sonnik/pin/data/Assignments.kt", "com/sonnik/pin/data/EntryLists.kt", "com/sonnik/pin/data/AesZip.kt", "com/sonnik/pin/data/SecretArchive.kt",
             "com/sonnik/pin/data/ImportEdits.kt", "com/sonnik/pin/data/IcsExport.kt",
         )
-        include("com/sonnik/pin/ui/Palettes.kt", "com/sonnik/pin/ui/SoftDepth.kt", "com/sonnik/pin/ui/Icons.kt", "com/sonnik/pin/ui/MomentCards.kt", "com/sonnik/pin/ui/HistoryBlock.kt")
+        include("com/sonnik/pin/ui/Palettes.kt", "com/sonnik/pin/ui/SoftDepth.kt", "com/sonnik/pin/ui/UiScale.kt", "com/sonnik/pin/ui/Icons.kt", "com/sonnik/pin/ui/MomentCards.kt", "com/sonnik/pin/ui/HistoryBlock.kt")
     }
     into(layout.buildDirectory.dir("shared"))
 }
