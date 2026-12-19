@@ -1,67 +1,61 @@
 <div align="center">
-<img src="docs/readme/icon.png" width="112" alt="Pin">
+
+<img src="docs/readme/icon.png" width="74" alt="">
 
 <h1>Pin</h1>
-
-<p><strong>Задачи, привычки и планы для Android и Windows — офлайн, в файлах, которые принадлежат вам.</strong></p>
+<p><strong>Планировщик на каждый день для Android и Windows</strong></p>
+<p>Ведите задачи и привычки офлайн. Храните записи в Markdown и открывайте один файл на телефоне и компьютере.</p>
 
 <p>
-  <a href="../../actions/workflows/build.yml"><img alt="Сборка" src="https://github.com/Sonnik73/Pin/actions/workflows/build.yml/badge.svg?branch=dev"></a>
-  <a href="../../releases/latest"><img alt="Релиз" src="https://img.shields.io/github/v/release/Sonnik73/Pin?label=релиз"></a>
-  <a href="../../releases"><img alt="Скачивания" src="https://img.shields.io/github/downloads/Sonnik73/Pin/total?label=скачиваний"></a>
-  <a href="https://visitorbadge.io/status?path=Sonnik73/Pin"><img alt="Посетители" src="https://api.visitorbadge.io/api/visitors?user=Sonnik73&amp;repo=Pin&amp;labelColor=%23555555&amp;countColor=%23007ec6&amp;label=%D0%BF%D0%BE%D1%81%D0%B5%D1%82%D0%B8%D1%82%D0%B5%D0%BB%D0%B5%D0%B9&amp;style=flat"></a>
-  <a href="LICENSE"><img alt="Лицензия: GPL-3.0" src="https://img.shields.io/badge/лицензия-GPL--3.0-blue"></a>
+  <a href="https://github.com/Sonnik73/Pin/releases/latest"><strong>Скачать</strong></a> ·
+  <a href="docs/screenshots/README.md">Галерея</a> ·
+  <a href="changelog/changelog_ru.md">Что нового</a> ·
+  <a href="README.md">English</a>
 </p>
 
-<p>
-  <a href="../../releases/latest"><img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white"></a>
-  <a href="../../releases/latest"><img alt="Windows 10/11 x64" src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D6?logo=windows11&logoColor=white"></a>
-  <a href="README.md"><img alt="Read in English" src="https://img.shields.io/badge/Read_in_English-8B1A1A"></a>
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/cover-ru-dark.png">
+  <img src="docs/readme/cover-ru-light.png" alt="Экран «Сегодня» в Pin на Windows и Android" width="100%">
+</picture>
 
 <p>
-  <a href="docs/CODE_SIGNING.md">Code signing policy</a> ·
-  <a href="docs/PRIVACY.md">Конфиденциальность</a> ·
-  <a href="docs/DOWNLOAD.md"><strong>Скачать</strong></a> ·
-  <a href="changelog/changelog_ru.md">Изменения</a> ·
-  <a href="docs/SPEC.md">Спецификация</a>
+  <a href="https://github.com/Sonnik73/Pin/releases/latest"><img alt="Версия" src="https://img.shields.io/github/v/release/Sonnik73/Pin?label=Pin&amp;color=c8423a"></a>
+  <a href="https://github.com/Sonnik73/Pin/actions/workflows/build.yml"><img alt="Статус сборки" src="https://github.com/Sonnik73/Pin/actions/workflows/build.yml/badge.svg?branch=dev"></a>
+  <a href="LICENSE"><img alt="GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-515862"></a>
 </p>
 </div>
 
-Pin — личный планировщик для тех, кто хочет держать задачи в обычных файлах. Работает без аккаунта и сервера, хранит
-всё в Markdown и работает на телефоне и на компьютере с одними и теми же данными. Выполненные задачи приносят бонусы
-в Крепости.
+## Начать работу
 
-<img src="docs/readme/desktop_calendar.png" alt="Pin для Windows: календарь и задачи дня" width="100%">
+Выберите файл на [странице последнего выпуска](https://github.com/Sonnik73/Pin/releases/latest).
 
-<p>
-  <img src="docs/readme/phone_today.png" alt="Сегодня" width="24.5%">
-  <img src="docs/readme/phone_task.png" alt="Задача" width="24.5%">
-  <img src="docs/readme/phone_calendar.png" alt="Календарь" width="24.5%">
-  <img src="docs/readme/phone_matrix.png" alt="Матрица Эйзенхауэра" width="24.5%">
+- **Android 8 и новее** · Откройте `Pin-X.Y.apk` на телефоне. Обновление ставится поверх предыдущей версии.
+- **Windows 10 и 11, x64** · Запустите `Pin-X.Y.msi`. Java входит в комплект, права администратора не нужны.
+
+Установщик Windows версии 1.22 не подписан. Перед запуском [проверьте источник и контрольную сумму](docs/CODE_SIGNING.md).
+
+[Установка и удаление](docs/DOWNLOAD.md) · [Code signing policy](docs/CODE_SIGNING.md) · [Конфиденциальность](docs/PRIVACY.md)
+
+## От записи до выполнения
+
+Введите `завтра в 18 позвонить маме` или `в пятницу отчёт #работа`. Pin распознает дату, время и тег.
+В календаре видно, чем занят день. Матрица помогает выбрать срочные и важные дела, а таймер запускается прямо из задачи.
+
+<p align="center">
+  <a href="docs/screenshots/3_calendar.png"><img src="docs/screenshots/3_calendar.png" width="31%" alt="Календарь"></a>
+  <a href="docs/screenshots/29_matrix.png"><img src="docs/screenshots/29_matrix.png" width="31%" alt="Матрица приоритетов"></a>
+  <a href="docs/screenshots/25_focus.png"><img src="docs/screenshots/25_focus.png" width="31%" alt="Таймер фокуса"></a>
 </p>
 
-<details>
-<summary>Ещё скриншоты</summary>
+Выберите **«Мягкий объём»** или **«Классический»** в разделе **Настройки → Оформление → Стиль**. Оба варианта работают со светлыми и тёмными палитрами. Для AMOLED можно включить чёрный фон.
 
-<p>
-  <img src="docs/readme/phone_stats.png" alt="Итоги" width="24.5%">
-  <img src="docs/readme/phone_habit.png" alt="Привычка" width="24.5%">
-  <img src="docs/readme/phone_focus.png" alt="Фокус-таймер" width="24.5%">
-  <img src="docs/readme/phone_dark.png" alt="Тёмная тема" width="24.5%">
-</p>
-
-<img src="docs/readme/desktop_today.png" alt="Pin для Windows: сегодня" width="100%">
-
-<img src="docs/readme/desktop_dark.png" alt="Pin для Windows в тёмной теме: календарь" width="100%">
-
-<img src="docs/readme/desktop_task.png" alt="Pin для Windows: окно задачи" width="440">
-
-</details>
+[**Открыть галерею**](docs/screenshots/README.md) · [Android · Светлая](docs/screenshots/soft_PIN_LIGHT.png) · [Android · Тёмная](docs/screenshots/soft_PIN_DARK.png) · [Windows · Светлая](docs/screenshots/desktop_calendar_1120_820.png) · [Windows · Тёмная](docs/screenshots/desktop_calendar_dark.png)
 
 ## Возможности
 
-**Задачи**
+<details>
+<summary><strong>Задачи</strong></summary>
+
 - Разовые и периодические: каждый день, каждые N дней, по дням недели, ежемесячно или ежегодно.
 - Невыполненное переезжает на следующий день само. Самые «зависшие» всплывают наверх, а «Разбор перенесённых»
   помогает перенести, убрать в планы или удалить.
@@ -75,7 +69,11 @@ Pin — личный планировщик для тех, кто хочет д�
 - «Не получилось выполнить» — попытка была, сделать не вышло: задача закрывается, не переезжает, и её можно
   вернуть в работу.
 
-**Не только задачи**
+</details>
+
+<details>
+<summary><strong>Привычки, фокус и планы</strong></summary>
+
 - Привычки с сериями и тепловой картой месяца.
 - Фокус-таймер (помодоро) — запускается из задачи.
 - Матрица Эйзенхауэра.
@@ -83,16 +81,24 @@ Pin — личный планировщик для тех, кто хочет д�
   «прошло…».
 - Итоги: выполнено против запланированного по дням, неделям и месяцам, доля вовремя, серии дней без долгов.
 
-**Android и Windows**
+</details>
+
+<details>
+<summary><strong>Android и Windows</strong></summary>
+
 - Pin для Windows — те же разделы, что на телефоне; живёт в трее и напоминает уведомлениями Windows.
 - Интерфейс — на русском или английском; выбор в настройках («Оформление» → «Язык»), после установки — как в системе.
 - Обновляется сама: скачает установщик, сверит его с выпуском и перезапустится, когда никто не работает в Pin.
   Компьютеры в одной локальной сети делят установщик через общую папку — интернет нужен только одному из них.
 - Распечатать можно задачу — или все открытые задачи человека: чёрным по белому, с квадратами, чтобы отмечать ручкой.
-- Светлая, тёмная темы и чёрный фон для AMOLED; необязательные части выключаются.
+- Светлая и тёмная темы, чёрный фон для AMOLED. Лишние вкладки можно скрыть в настройках.
 
-**Ваши данные**
-- Полный офлайн. Без аккаунта и сервера.
+</details>
+
+<details>
+<summary><strong>Ваши данные</strong></summary>
+
+- Планировщик работает офлайн без учётной записи Pin.
 - Одна запись — один файл Markdown с YAML-шапкой; экспорт — папка, которая открывается в Obsidian.
 - Синхронизация как удобнее: один `Pin.zip` через Google Диск, общая папка в локальной сети или Google Диск
   папкой `.md`-файлов.
@@ -104,25 +110,14 @@ Pin — личный планировщик для тех, кто хочет д�
   сохранении, закрытый архив открывают 7-Zip и WinRAR. На телефоне — блокировка при открытии: отпечаток, лицо или
   PIN телефона.
 
-## Установка
+</details>
 
-**Android.** Скачайте `Pin-X.Y.apk` из [последнего релиза](../../releases/latest) и откройте его. Android 8.0 или
-новее. Все релизы подписаны одним ключом — тем же, что и другие приложения экосистемы, — поэтому обновление встаёт
-поверх предыдущей версии.
+## Синхронизация
 
-**Windows.** Скачайте `Pin-X.Y.msi` со [страницы выпуска](../../releases/latest). Установщик включает Java
-и устанавливает Pin для текущего пользователя. Версия 1.22 для Windows не подписана. Перед установкой проверьте
-[источник файла и контрольную сумму](docs/CODE_SIGNING.md). Pin обновляется в периоды простоя. Если файл
-`Pin.zip` лежит в общей папке, другие компьютеры могут получить установщик из неё.
-Для удаления выйдите из Pin через значок в трее и выберите Pin в разделе «Параметры → Приложения → Удалить».
-Сохраните нужные данные перед удалением.
+На одном устройстве Pin работает без регистрации. Для обмена записями выберите общую папку или подключите свой Google Диск.
 
-### Как телефон и компьютер видят одни задачи
-
-Три способа, и ни один не требует аккаунта:
-
-1. **Google Диск — одним файлом.** На телефоне: *Настройки* → *«Google Диск — файлом»* → создать файл на Диске.
-   На компьютер поставьте «Google Диск для компьютера», затем в Pin для Windows нажмите *«Открыть Pin.zip…»* и
+1. **Google Диск — одним файлом.** На телефоне: *Settings → Google Drive — as a file* → создать файл на Диске.
+   На компьютер поставьте «Google Диск для компьютера», затем в Pin для Windows нажмите *Open Pin.zip…* и
    укажите этот файл. Если обе стороны что-то поменяли, победит более поздняя правка.
 2. **Общая папка в локальной сети.** Положите `Pin.zip` в общую папку и откройте его на каждом компьютере. На время
    сохранения файл блокируется, правки не перетирают друг друга; если папка недоступна, работа продолжается с
@@ -132,9 +127,9 @@ Pin — личный планировщик для тех, кто хочет д�
 
 ## Сборка из исходников
 
-Нужны JDK 21 и Android SDK, остальное скачает Gradle.
+Нужен JDK 21. Для Android дополнительно установите Android SDK. Установщик MSI собирается на Windows.
 
-```
+```sh
 ./gradlew assembleRelease                          # APK → app/build/outputs/apk/release/
 ./gradlew -PdesktopOnly=true :desktop:packageMsi   # MSI → desktop/build/compose/binaries/main/msi/
 ```

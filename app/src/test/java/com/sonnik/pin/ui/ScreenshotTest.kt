@@ -15,6 +15,7 @@ import com.sonnik.pin.data.JournalEntity
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.data.PinRepository
 import com.sonnik.pin.data.SettingsEntity
+import com.sonnik.pin.engine.Lang
 import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.EntryType
@@ -608,6 +609,60 @@ class ScreenshotTest {
             view.draw(Canvas(bitmap))
             val dir = File("build/screenshots").apply { mkdirs() }
             FileOutputStream(File(dir, "$name.png")).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    /** Английская витрина README. Тексты самих задач тоже должны быть на языке интерфейса. */
+    @Test
+    @Config(sdk = [34], qualifiers = "en-w460dp-h980dp-xxhdpi")
+    fun englishGallery() {
+        val settings = (compose.activity.application as com.sonnik.pin.PinApp).themeSettings
+        val language = settings.language.value
+        val mode = settings.mode.value
+        val palette = settings.palette.value
+        val soft = settings.softDepth.value
+        val black = settings.pureBlack.value
+        try {
+            settings.setLanguage(Lang.EN)
+            settings.setSoftDepth(true)
+            settings.setPureBlack(false)
+            settings.setPalette(ThemePalette.PIN)
+            val board = ui(listOf(
+                entry("1", "Send the server report", original = today - 3, rollovers = 3, priority = 2, tags = "work"),
+                entry("2", "Book a dentist appointment", original = today - 1, rollovers = 1),
+                entry("3", "Call the supplier", time = 11 * 60, tags = "work"),
+                entry("4", "Morning stretch", repeat = RepeatRule.Daily, time = 7 * 60 + 30),
+                entry("5", "Buy groceries", tags = "home", priority = 0, body = "- [x] Eggs\n- [ ] Milk\n- [ ] Bread"),
+                entry("6", "Water the plants", repeat = RepeatRule.EveryNDays(3), day = today + 2),
+                entry("7", "Pay the internet bill", status = TaskStatus.DONE, completedDay = today).copy(completedAt = at(9, 5)),
+                entry("8", "Pick up the parcel", day = today + 1, time = 18 * 60),
+                entry("9", "Change the tires", day = today + 5, priority = 2, tags = "car"),
+            ))
+            for (modeToShow in listOf(ThemeMode.DARK, ThemeMode.LIGHT)) {
+                settings.setMode(modeToShow)
+                shot("en_today_${modeToShow.name}") {
+                    androidx.compose.foundation.layout.Column {
+                        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) {
+                            TodayScreen(board, {}, {}, { _, _ -> }, {})
+                        }
+                        PinNavigationBar(Tab.TODAY) {}
+                    }
+                }
+            }
+            shot("en_calendar") { CalendarScreen(board, { _, _ -> flowOf(emptyList()) }, {}, {}, { _, _ -> }, {}) }
+            shot("en_matrix") { MatrixScreen(board, {}, { _, _ -> }, { _, _ -> }, {}) }
+            shot("en_focus") {
+                FocusScreen(
+                    com.sonnik.pin.engine.Focus.start(System.currentTimeMillis() - 7 * 60_000L, "1", round = 1),
+                    "Send the server report", 50, {}, {}, {},
+                )
+            }
+        } finally {
+            settings.setLanguage(language)
+            settings.setMode(mode)
+            settings.setPalette(palette)
+            settings.setSoftDepth(soft)
+            settings.setPureBlack(black)
         }
     }
 }

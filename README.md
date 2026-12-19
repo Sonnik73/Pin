@@ -1,67 +1,61 @@
 <div align="center">
-<img src="docs/readme/icon.png" width="112" alt="Pin">
+
+<img src="docs/readme/icon.png" width="74" alt="">
 
 <h1>Pin</h1>
-
-<p><strong>Tasks, habits and plans for Android and Windows — offline, in files you own.</strong></p>
+<p><strong>Plan your day on Android and Windows</strong></p>
+<p>Track tasks and habits offline. Keep your plans in Markdown and share them between devices with one file.</p>
 
 <p>
-  <a href="../../actions/workflows/build.yml"><img alt="Build" src="https://github.com/Sonnik73/Pin/actions/workflows/build.yml/badge.svg?branch=dev"></a>
-  <a href="../../releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Sonnik73/Pin?label=release"></a>
-  <a href="../../releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/Sonnik73/Pin/total"></a>
-  <a href="https://visitorbadge.io/status?path=Sonnik73/Pin"><img alt="Visitors" src="https://api.visitorbadge.io/api/visitors?user=Sonnik73&amp;repo=Pin&amp;labelColor=%23555555&amp;countColor=%23007ec6&amp;label=visitors&amp;style=flat"></a>
-  <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue"></a>
+  <a href="https://github.com/Sonnik73/Pin/releases/latest"><strong>Download</strong></a> ·
+  <a href="docs/screenshots/README.md">Gallery</a> ·
+  <a href="changelog/changelog_en.md">What's new</a> ·
+  <a href="README_RU.md">По-русски</a>
 </p>
 
-<p>
-  <a href="../../releases/latest"><img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white"></a>
-  <a href="../../releases/latest"><img alt="Windows 10/11 x64" src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D6?logo=windows11&logoColor=white"></a>
-  <a href="README_RU.md"><img alt="Читать по-русски" src="https://img.shields.io/badge/Читать_по--русски-8B1A1A"></a>
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/cover-en-dark.png">
+  <img src="docs/readme/cover-en-light.png" alt="Today in Pin on Windows and Android" width="100%">
+</picture>
 
 <p>
-  <a href="docs/CODE_SIGNING.md">Code signing policy</a> ·
-  <a href="docs/PRIVACY.md">Privacy policy</a> ·
-  <a href="docs/DOWNLOAD.md"><strong>Download</strong></a> ·
-  <a href="changelog/changelog_en.md">Changelog</a> ·
-  <a href="docs/SPEC.md">Specification</a>
+  <a href="https://github.com/Sonnik73/Pin/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Sonnik73/Pin?label=Pin&amp;color=c8423a"></a>
+  <a href="https://github.com/Sonnik73/Pin/actions/workflows/build.yml"><img alt="Build status" src="https://github.com/Sonnik73/Pin/actions/workflows/build.yml/badge.svg?branch=dev"></a>
+  <a href="LICENSE"><img alt="GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-515862"></a>
 </p>
 </div>
 
-Pin is a personal planner for people who want to keep their tasks in plain files. It works without an account or a
-server, stores everything as Markdown, and runs on the phone and on the computer from the same data. Completed tasks
-earn bonuses in Крепость.
+## Get started
 
-<img src="docs/readme/desktop_calendar.png" alt="Pin for Windows: the calendar and the tasks of the day" width="100%">
+Choose a file from the [latest release](https://github.com/Sonnik73/Pin/releases/latest).
 
-<p>
-  <img src="docs/readme/phone_today.png" alt="Today" width="24.5%">
-  <img src="docs/readme/phone_task.png" alt="Task" width="24.5%">
-  <img src="docs/readme/phone_calendar.png" alt="Calendar" width="24.5%">
-  <img src="docs/readme/phone_matrix.png" alt="Eisenhower matrix" width="24.5%">
+- **Android 8 or later** · Open `Pin-X.Y.apk` on your phone. You can install updates over the previous version.
+- **Windows 10 or 11, x64** · Run `Pin-X.Y.msi`. Java is included. No administrator rights required.
+
+The Windows installer for v1.22 is unsigned. [Check the source and file digest](docs/CODE_SIGNING.md) before installing.
+
+[Installation and removal](docs/DOWNLOAD.md) · [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
+
+## From a quick note to a focused session
+
+Type `tomorrow at 5pm call mom` or `next monday report #work`. Pin picks up the date, time and tag.
+Check your calendar, sort tasks by urgency and importance, then start a focus timer directly from a task.
+
+<p align="center">
+  <a href="docs/screenshots/en_calendar.png"><img src="docs/screenshots/en_calendar.png" width="31%" alt="Calendar"></a>
+  <a href="docs/screenshots/en_matrix.png"><img src="docs/screenshots/en_matrix.png" width="31%" alt="Priority matrix"></a>
+  <a href="docs/screenshots/en_focus.png"><img src="docs/screenshots/en_focus.png" width="31%" alt="Focus timer"></a>
 </p>
 
-<details>
-<summary>More screenshots</summary>
+Choose **Soft depth** or **Classic** under **Settings → Appearance → Style**. Both work with light and dark themes. For an AMOLED display, you can also turn on a black background.
 
-<p>
-  <img src="docs/readme/phone_stats.png" alt="Statistics" width="24.5%">
-  <img src="docs/readme/phone_habit.png" alt="Habit" width="24.5%">
-  <img src="docs/readme/phone_focus.png" alt="Focus timer" width="24.5%">
-  <img src="docs/readme/phone_dark.png" alt="Dark theme" width="24.5%">
-</p>
-
-<img src="docs/readme/desktop_today.png" alt="Pin for Windows: today" width="100%">
-
-<img src="docs/readme/desktop_dark.png" alt="Pin for Windows in the dark theme: the calendar" width="100%">
-
-<img src="docs/readme/desktop_task.png" alt="Pin for Windows: the task window" width="440">
-
-</details>
+[**Browse the gallery**](docs/screenshots/README.md) · [Android · Light](docs/screenshots/en_today_LIGHT.png) · [Android · Dark](docs/screenshots/en_today_DARK.png) · [Windows · Light](docs/screenshots/desktop_en_CALENDAR_LIGHT.png) · [Windows · Dark](docs/screenshots/desktop_en_CALENDAR_DARK.png)
 
 ## Features
 
-**Tasks**
+<details>
+<summary><strong>Tasks</strong></summary>
+
 - One-time and recurring tasks: every day, every N days, on given weekdays, monthly or yearly.
 - Unfinished tasks move to the next day on their own. The most postponed ones float to the top, and a separate
   review helps to reschedule, plan for later or delete them.
@@ -73,14 +67,22 @@ earn bonuses in Крепость.
 - Tags, coloured lists (projects), three priority levels, reminders, a morning digest and home-screen widgets.
 - A task that was attempted but not done is closed as such, not carried over — and can be returned to work.
 
-**More than tasks**
+</details>
+
+<details>
+<summary><strong>Habits, focus and planning</strong></summary>
+
 - Habits with streaks and a month heatmap.
 - Focus timer (Pomodoro) started from a task.
 - The Eisenhower matrix.
 - Calendar; people with birthdays and gift ideas; holidays; long-term plans; important dates with "days since" counters.
 - Statistics: done against planned by day, week and month, the share done on time, streaks of days without debts.
 
-**Android and Windows**
+</details>
+
+<details>
+<summary><strong>Android and Windows</strong></summary>
+
 - Pin for Windows has the same sections as the phone app, lives in the tray and reminds with Windows notifications.
 - The interface is Russian or English; the choice is in the settings (Appearance → Language), after a fresh install it
   follows the system.
@@ -89,8 +91,12 @@ earn bonuses in Крепость.
 - A task — or all of a person's open tasks — can be printed: black on white, with boxes to tick by hand and carry to a site.
 - Light, dark and AMOLED themes; the optional parts can be switched off.
 
-**Your data**
-- Fully offline. No account, no server.
+</details>
+
+<details>
+<summary><strong>Your data</strong></summary>
+
+- Plan offline without a Pin account.
 - One record is one Markdown file with a YAML header; the export is a folder that opens in Obsidian.
 - Sync as you prefer: a single `Pin.zip` through Google Drive, a shared folder in the local network, or Google Drive
   as a folder of `.md` files.
@@ -102,23 +108,15 @@ earn bonuses in Крепость.
   save, the locked archive opens in 7-Zip and WinRAR. On the phone — a lock on opening: a fingerprint, a face or the
   phone's PIN.
 
-## Install
+</details>
 
-**Android.** Download `Pin-X.Y.apk` from the [latest release](../../releases/latest) and open it. Android 8.0 or newer.
-Every release is signed with the same key, so an update installs over the previous version.
+## Sync your devices
 
-**Windows.** Download `Pin-X.Y.msi` from the [latest release](../../releases/latest). The installer includes Java
-and installs Pin for the current user. The v1.22 MSI is unsigned. Check the [file source and digest](docs/CODE_SIGNING.md)
-before installing. Pin updates itself when idle. If `Pin.zip` lives in a shared folder, other computers can obtain
-the installer there. See [installation and removal](docs/DOWNLOAD.md).
+You can use Pin on one device without an account. To share data, choose a folder or a Google Drive account you control.
 
-### Keeping phone and PC in sync
-
-Three ways, and none of them needs an account:
-
-1. **Google Drive, as a single file.** On the phone: *Настройки* → *«Google Диск — файлом»* → create the file on
-   Drive. Install *Google Drive for desktop* on the PC, then in Pin for Windows choose *«Открыть Pin.zip…»* and
-   point to that file. If both sides changed something, the later edit wins.
+1. **Google Drive, as a single file.** On the phone: *Settings → Google Drive — as a file* → create the file on
+   Drive. Install *Google Drive for desktop* on the PC, then in Pin for Windows choose *Open Pin.zip…* and
+   point to that file. If both sides changed something, the later edit wins for that record.
 2. **A shared folder in the local network.** Put `Pin.zip` in a shared folder and open it on every computer. The
    file is locked while saving, so edits do not overwrite each other; when the share is unreachable, work continues
    on the local copy and the changes reach the file when it is back.
@@ -127,9 +125,9 @@ Three ways, and none of them needs an account:
 
 ## Build from source
 
-JDK 21 and the Android SDK; Gradle downloads the rest.
+Use JDK 21. Android builds also need the Android SDK. Build the MSI on Windows.
 
-```
+```sh
 ./gradlew assembleRelease                          # APK → app/build/outputs/apk/release/
 ./gradlew -PdesktopOnly=true :desktop:packageMsi   # MSI → desktop/build/compose/binaries/main/msi/
 ```
@@ -138,7 +136,7 @@ Without the `SIGNING_*` environment variables the APK uses the debug key. See [W
 
 ## Documentation
 
-The interface and the documentation are in Russian.
+Pin supports English and Russian. The technical guides below are in Russian.
 
 - [Specification](docs/SPEC.md) — every screen, rule and decision
 - [File format](docs/FORMAT.md) — the `.md` files and the zip

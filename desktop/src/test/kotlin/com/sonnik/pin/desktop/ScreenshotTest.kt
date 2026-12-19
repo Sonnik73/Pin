@@ -15,6 +15,8 @@ import com.sonnik.pin.data.JournalEntity
 import com.sonnik.pin.data.JournalEvent
 import com.sonnik.pin.data.ListEntity
 import com.sonnik.pin.data.PersonEntity
+import com.sonnik.pin.engine.Lang
+import com.sonnik.pin.engine.Strings
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.MdDoc
 import com.sonnik.pin.engine.Priority
@@ -326,5 +328,53 @@ class ScreenshotTest {
         shot("update_settings", height = 2350) { SettingsPane(store.path, onChoose = {}, data = data, store = store, today = today) }
         shot("update_folder", width = 560, height = 330) { SharedFolderContent(null, File("\\\\nas\\family\\Pin"), onClose = {}, onSave = {}) }
         shot("update_folder_error", width = 560, height = 330) { SharedFolderContent(null, null, onClose = {}, onSave = {}) }
+    }
+
+    /** Английские примеры для README. Не меняем настройки пользователя на компьютере. */
+    @Test
+    fun englishGallery() {
+        assumeTrue(System.getenv("SCREENSHOTS") == "1")
+        val previous = Strings.lang
+        try {
+            Strings.setLang(Lang.EN)
+            val board = PinData(
+                entries = listOf(
+                    e("1", "Send the server report", today).copy(originalDay = today - 3, rollovers = 3,
+                        priority = Priority.HIGH.level, listId = "lw", tags = "work",
+                        body = "- [x] Collect logs${mark(8, 40)}\n- [ ] Update the spreadsheet"),
+                    e("2", "Book a dentist appointment", today).copy(originalDay = today - 1, rollovers = 1),
+                    e("3", "Call the supplier", today).copy(timeMinutes = 11 * 60, listId = "lw", tags = "work",
+                        attachments = "a1b2c3d4/Contract.pdf"),
+                    e("4", "Morning stretch", today, EntryType.RECURRING).copy(timeMinutes = 450, repeatRule = "daily", repeatAnchor = today - 10),
+                    e("5", "Buy groceries", today).copy(listId = "lh", body = "- [ ] Milk\n- [ ] Bread\n- [x] Eggs${mark(19, 20, 1)}"),
+                    e("6", "Water the plants", today).copy(status = TaskStatus.DONE.name, completedDay = today, completedAt = at(9, 5)),
+                    e("7", "Change the tires", today + 2).copy(listId = "lc"),
+                    e("8", "Pay the internet bill", today + 5).copy(priority = Priority.HIGH.level),
+                    data.byId.getValue("h").copy(title = "Read for 15 minutes"),
+                    data.byId.getValue("b").copy(title = "Anna’s birthday"),
+                ),
+                people = listOf(PersonEntity("p1", "Anna", "FRIEND", createdAt = t0, updatedAt = t0)),
+                lists = listOf(
+                    ListEntity("lw", "Work", "BLUE", 0, t0, t0),
+                    ListEntity("lh", "Home", "GREEN", 1, t0, t0),
+                    ListEntity("lc", "Car", "ORANGE", 2, t0, t0),
+                ),
+                journal = data.journal,
+                blobs = emptyMap(),
+            )
+            for (dark in listOf(false, true)) {
+                val mode = if (dark) "DARK" else "LIGHT"
+                for (tab in listOf(Tab.TODAY, Tab.CALENDAR)) {
+                    shot("en_${tab.name}_$mode", dark = dark, width = 1260) {
+                        androidx.compose.foundation.layout.Row {
+                            MainWindowRail(tab, {}, offline = false, unsaved = false)
+                            if (tab == Tab.TODAY) TodayPane(board, today) else CalendarPane(board, today)
+                        }
+                    }
+                }
+            }
+        } finally {
+            Strings.setLang(previous)
+        }
     }
 }
