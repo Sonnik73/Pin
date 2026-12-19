@@ -250,6 +250,9 @@ jobs:
   # Программа для Windows: тот же Pin.zip, что у телефона. Установщик .msi собирается на Windows.
   desktop:
     runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read
     defaults:
       run:
         shell: bash
@@ -276,7 +279,18 @@ jobs:
       # Без них шаг проходит с предупреждением: неподписанной программе SmartScreen показывает лишнее предупреждение. Подпись
       # со штампом времени (RFC 3161) остаётся действительной и после окончания срока сертификата. Шаг — до отправки артефакта:
       # в выпуск попадает уже подписанный файл, и его сумма (её сверяет обновление) — сумма подписанного.
-      - name: Sign MSI
+      - name: Check Windows signing mode
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          MODE: ${{ vars.WINDOWS_SIGNING_MODE }}
+        run: |
+          case "$MODE" in
+            ""|signpath) ;;
+            *) echo "::error::Unknown WINDOWS_SIGNING_MODE"; exit 1 ;;
+          esac
+
+      - name: Sign MSI with local certificate
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.WINDOWS_SIGNING_MODE == ''
         env:
           MSI_CERT_BASE64: ${{ secrets.MSI_CERT_BASE64 }}
           MSI_CERT_PASSWORD: ${{ secrets.MSI_CERT_PASSWORD }}
@@ -296,6 +310,51 @@ jobs:
           "$SIGNTOOL" verify /pa /all dist/*.msi
           echo "::notice::Установщик подписан и проверен: $(basename dist/*.msi) ($(stat -c %s dist/*.msi) байт)."
 
+      - name: Upload unsigned Pin MSI
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.WINDOWS_SIGNING_MODE == 'signpath'
+        id: unsigned
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unsigned-msi-${{ github.run_attempt }}
+          path: dist/*.msi
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Request SignPath approval
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.WINDOWS_SIGNING_MODE == 'signpath'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: signed
+
+      - name: Verify SignPath MSI before publication
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.WINDOWS_SIGNING_MODE == 'signpath'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $original = @(Get-ChildItem dist -File -Filter '*.msi')
+          $signed = @(Get-ChildItem signed -File -Recurse -Filter '*.msi')
+          if ($original.Count -ne 1 -or $signed.Count -ne 1 -or $signed[0].Name -cne $original[0].Name) {
+            throw 'Expected exactly one matching Pin MSI'
+          }
+          $file = $signed[0].FullName
+          $sig = Get-AuthenticodeSignature -LiteralPath $file
+          if ($sig.Status -ne 'Valid' -or !$sig.TimeStamperCertificate) { throw 'Missing valid timestamped signature' }
+          $publisher = $sig.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+          if ($publisher -ne 'SignPath Foundation') { throw "Unexpected publisher: $publisher" }
+          $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          if (!$tool) { throw 'SignTool unavailable' }
+          & $tool.FullName verify /pa /all /tw $file
+          if ($LASTEXITCODE -ne 0) { throw 'SignTool verification failed' }
+          Copy-Item -LiteralPath $file -Destination $original[0].FullName -Force
+
       - name: Report failures as annotations
         if: failure()
         run: |
@@ -311,6 +370,7 @@ jobs:
         with:
           name: msi
           path: dist/*.msi
+          if-no-files-found: error
 
   # Релиз только с общим ключом: APK с отладочной подписью не встанет рядом с остальными приложениями.
   # И только после проверки запуска на эмуляторе.
@@ -340,6 +400,9 @@ jobs:
           VERSION=$(basename "$APK" .apk | sed 's/^Pin-//')
           if [ -z "$VERSION" ] || [ ! -f dist/release-notes.md ]; then echo "::error::Нет APK или release-notes.md"; exit 1; fi
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+
+          echo >> dist/release-notes.md
+          echo '[Code signing policy](https://github.com/Sonnik73/Pin/blob/dev/docs/CODE_SIGNING.md) · [Privacy policy](https://github.com/Sonnik73/Pin/blob/dev/docs/PRIVACY.md)' >> dist/release-notes.md
 
       - name: Publish release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
