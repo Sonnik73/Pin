@@ -25,6 +25,7 @@
     <color name="launcher_garrison">#EFEFE0</color>
     <!-- «Киберпанк» — тёмная неоновая ночь: светлая булавка на фиолетовой. -->
     <color name="launcher_cyber">#241B3E</color>
+    <color name="launcher_crystal">#72E9FF</color>
 
     <!-- Экран ошибки после падения: подложка отчёта и текст на акцентной кнопке (ночью акцент светлый — текст тёмный). -->
     <color name="crash_box">#14000000</color>

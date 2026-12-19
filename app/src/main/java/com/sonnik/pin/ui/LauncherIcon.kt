@@ -12,7 +12,7 @@ import android.content.pm.PackageManager
  */
 object LauncherIcon {
     /** Алиасы из манифеста: суффикс компонента. Имена не переименовывать — синхронно с манифестом. */
-    val ALL = listOf("Pin", "Steel", "Forest", "Sunset", "Amethyst", "Graphite", "Forge", "Garrison", "Cyber")
+    val ALL = listOf("Pin", "Steel", "Forest", "Sunset", "Amethyst", "Graphite", "Forge", "Garrison", "Cyber", "Crystal")
 
     /** Палитра → алиас; «Обои» перекрашивают интерфейс с обоев, значку достаётся «Сталь». */
     private val OF_PALETTE = mapOf(
@@ -25,6 +25,7 @@ object LauncherIcon {
         ThemePalette.FORGE to "Forge",
         ThemePalette.GARRISON to "Garrison",
         ThemePalette.CYBER to "Cyber",
+        ThemePalette.CRYSTAL to "Crystal",
         ThemePalette.DYNAMIC to "Steel",
     )
 

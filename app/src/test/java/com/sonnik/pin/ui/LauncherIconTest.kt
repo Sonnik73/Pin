@@ -33,7 +33,12 @@ class LauncherIconTest {
         assertEquals(false, enabled("Pin"))
         assertEquals(false, enabled("Steel"))
 
+        LauncherIcon.apply(context, ThemePalette.CRYSTAL)
+        assertTrue(enabled("Crystal"))
+        assertEquals(false, enabled("Cyber"))
+
         LauncherIcon.apply(context, ThemePalette.GARRISON)
+        assertEquals(false, enabled("Crystal"))
         assertTrue(enabled("Garrison"))
         assertEquals(false, enabled("Cyber"))
 

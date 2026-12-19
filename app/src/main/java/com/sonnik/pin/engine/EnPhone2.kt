@@ -31,6 +31,7 @@ internal object EnPhone2 {
         "Кузница" to "Forge",
         "Гарнизон" to "Garnizon",
         "Киберпанк" to "Cyberpunk",
+        "Кристалл" to "Crystal",
         "Обои" to "Wallpaper",
         "Стиль" to "Style",
         "Мягкий объём" to "Soft depth",

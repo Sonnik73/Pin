@@ -72,6 +72,9 @@ enum class ThemePalette(
     /** «Киберпанк»: неоновый жёлтый и циан на ночной фиолетовой подложке; контейнеры акцента — ярче обычного. */
     CYBER(Color(0xFF8F6B00), Color(0xFFFCEE0A), Color(0xFF00696E), Color(0xFF00E0F0), Color(0xFF5A4395), tintStrength = 3f, containerMix = 0.35f),
 
+    /** Нейтральная «Сталь» с синим акцентом и неоновым цианом «Киберпанка» в тёмном режиме. */
+    CRYSTAL(Color(0xFF0062D6), CYBER.darkTertiary, STEEL.lightTertiary, STEEL.darkTertiary, STEEL.tint),
+
     /** «Обои»: цвета обоев телефона, задаёт система (Android 12+). */
     DYNAMIC(Color(0xFF2F5C8F), Color(0xFFA9C7F0), Color(0xFF2E7D5B), Color(0xFF8FD6AE), Color(0xFF2F5C8F));
 
@@ -86,6 +89,7 @@ enum class ThemePalette(
         FORGE -> tr("Кузница")
         GARRISON -> tr("Гарнизон")
         CYBER -> tr("Киберпанк")
+        CRYSTAL -> tr("Кристалл")
         DYNAMIC -> tr("Обои")
     }
 
@@ -259,6 +263,11 @@ fun staticColorScheme(palette: ThemePalette, dark: Boolean, pureBlack: Boolean =
     val scheme = when (palette) {
         ThemePalette.PIN -> if (dark) Dark else Light
         ThemePalette.STEEL, ThemePalette.DYNAMIC -> if (dark) BaseDark else BaseLight
+        ThemePalette.CRYSTAL -> if (dark) {
+            BaseDark.copy(primary = palette.darkPrimary, primaryContainer = Color(0xFF004D68))
+        } else {
+            BaseLight.copy(primary = palette.lightPrimary, primaryContainer = Color(0xFFCCE9FF))
+        }
         else -> if (dark) darkScheme(palette) else lightScheme(palette)
     }
     return if (dark && pureBlack) scheme.pureBlack() else scheme
