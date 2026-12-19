@@ -1,5 +1,13 @@
 # Pin changelog
 
+## 1.24
+
+- Reorder and collapse sections on Today and see your next reminder. On Android, the add button floats over the list and can hide as you scroll.
+- Use the task menu to duplicate a task or move it to the evening, the weekend or a specific date. You can undo a move. A progress bar shows how much of a checklist is complete.
+- Give habits an icon and color, review the last seven days, or pause for 1, 7, 14 or 30 days. A pause preserves your streak and silences reminders.
+- Tap a chart bar in Stats to see the tasks behind it. Compare weeks, find your most productive weekday, follow habit trends and record reasons for missed tasks.
+- Adjust interface scale from 90% to 110% in Settings → Appearance. Open Cards and section order to enable compact cards and task dragging, reorder tabs, adjust shadow depth or disable animations.
+
 ## 1.23
 
 - The new Crystal palette for Android and Windows keeps Steel’s background and green check marks. It uses vivid blue in light mode and Cyberpunk’s neon cyan in dark mode.
