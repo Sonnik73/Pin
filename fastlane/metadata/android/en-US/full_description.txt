@@ -1,0 +1,3 @@
+Pin puts today’s tasks, recurring routines and upcoming birthdays in one place. Schedule reminders, use the focus timer or review your week in the calendar. No account is needed for local use.
+
+Keep plans on the phone or share a Pin.zip file with Pin for Windows. Google Drive is optional and uses Google Play services. Pin checks GitHub Releases for updates.
