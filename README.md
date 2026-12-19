@@ -20,7 +20,9 @@
 </p>
 
 <p>
-  <a href="../../releases/latest"><strong>Download</strong></a> ·
+  <a href="docs/CODE_SIGNING.md">Code signing policy</a> ·
+  <a href="docs/PRIVACY.md">Privacy policy</a> ·
+  <a href="docs/DOWNLOAD.md"><strong>Download</strong></a> ·
   <a href="changelog/changelog_en.md">Changelog</a> ·
   <a href="docs/SPEC.md">Specification</a>
 </p>
@@ -105,12 +107,10 @@ earn bonuses in Крепость.
 **Android.** Download `Pin-X.Y.apk` from the [latest release](../../releases/latest) and open it. Android 8.0 or newer.
 Every release is signed with the same key, so an update installs over the previous version.
 
-**Windows.** Download `Pin-X.Y.msi` from the [latest release](../../releases/latest). The installer is per-user (no
-administrator rights) and brings its own Java runtime. It is signed with an Authenticode certificate when a code-signing
-certificate is configured for the build (repository secrets `MSI_CERT_BASE64`, `MSI_CERT_PASSWORD`); an unsigned installer makes
-SmartScreen ask for confirmation the first time: *More info* → *Run anyway*. After that Pin updates itself — it installs
-a new version at a moment when you are not working in it. If `Pin.zip` lives in a shared folder of a local network, the
-installer is put there too, and the other computers take it from the network.
+**Windows.** Download `Pin-X.Y.msi` from the [latest release](../../releases/latest). The installer includes Java
+and installs Pin for the current user. The v1.22 MSI is unsigned. Check the [file source and digest](docs/CODE_SIGNING.md)
+before installing. Pin updates itself when idle. If `Pin.zip` lives in a shared folder, other computers can obtain
+the installer there. See [installation and removal](docs/DOWNLOAD.md).
 
 ### Keeping phone and PC in sync
 
@@ -134,8 +134,7 @@ JDK 21 and the Android SDK; Gradle downloads the rest.
 ./gradlew -PdesktopOnly=true :desktop:packageMsi   # MSI → desktop/build/compose/binaries/main/msi/
 ```
 
-Without the `SIGNING_*` environment variables the APK is signed with the debug key; the MSI is signed by CI only when the
-`MSI_CERT_*` secrets are set.
+Without the `SIGNING_*` environment variables the APK uses the debug key. See [Windows signing setup](docs/SIGNPATH.md) for MSI signing.
 
 ## Documentation
 

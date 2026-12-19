@@ -1,0 +1,20 @@
+# Pin privacy policy
+
+Pin is a personal planner for Windows and Android. You can use it offline without a Pin account. Pin has no developer-operated backend for planner data and does not send usage analytics to its maintainers.
+
+## Files and sharing
+
+- On Windows, Pin reads and writes the planner file you select. Tasks, habits, notes, contacts and attachments can contain personal information. A shared folder or sync client can make these files available to other people or devices. Check access permissions before choosing a location.
+- On Android, the app keeps a local database. Optional Google Drive access uses Google's authorization flow and the `drive.file` scope. If enabled, sync transfers planner content to your Google account. See [Drive setup](DRIVE.md) and [Google's privacy policy](https://policies.google.com/privacy).
+- On Windows, a service such as Google Drive for desktop may sync the chosen folder independently of Pin. The provider's privacy policy applies. Exporting, printing or sharing data sends it to the destination you choose.
+- Reminders can display planner content on your device. Review your system notification settings if other people can see the screen.
+
+## Update traffic
+
+Pin checks [GitHub Releases](https://github.com/Sonnik73/Pin/releases) automatically and may download updates from GitHub and its delivery network. Requests disclose the network address and HTTP request metadata, including a Pin user agent and, on Windows, the app version. Update requests do not include planner records. See the [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
+The Windows updater can share an installer through the folder holding the planner file and install updates when Pin is idle. Offline planning works without access to GitHub. Downloading updates requires connectivity or access to a shared installer.
+
+## Retention and contact
+
+Uninstalling the app does not erase exported files, shared copies or backups. Delete copies you control and manage cloud retention with your provider. Avoid posting private tasks, credentials, planner archives or unredacted logs in [public issues](https://github.com/Sonnik73/Pin/issues).
