@@ -33,6 +33,7 @@ class UpdateFlowTest {
 
     @Before
     fun noNetworkOnStart() {
+        assumeTrue(!com.sonnik.pin.BuildConfig.FDROID)
         // При старте модель сама спрашивает GitHub — тестам это не нужно.
         app.updates.enabled = false
     }

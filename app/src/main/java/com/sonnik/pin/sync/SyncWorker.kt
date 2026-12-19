@@ -1,5 +1,6 @@
 package com.sonnik.pin.sync
 
+import com.sonnik.pin.BuildConfig.FDROID
 import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -26,6 +27,7 @@ import com.sonnik.pin.engine.tr
 /** Синхронизация с Google Диском в фоне: раз в несколько часов и вскоре после изменений. */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        if (FDROID) return Result.success()
         val app = applicationContext as PinApp
         val repo = app.repository
         if (!repo.settings().syncEnabled) return Result.success()
@@ -99,12 +101,14 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
 
         fun schedule(context: Context) {
+            if (FDROID) return
             val request = PeriodicWorkRequestBuilder<SyncWorker>(6, TimeUnit.HOURS).setConstraints(network).build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
         }
 
         /** Синхронизировать вскоре: изменения подряд схлопываются в одну отправку. */
         fun requestSoon(context: Context, delaySeconds: Long = 30) {
+            if (FDROID) return
             val request = OneTimeWorkRequestBuilder<SyncWorker>()
                 .setConstraints(network)
                 .setInitialDelay(delaySeconds, TimeUnit.SECONDS)

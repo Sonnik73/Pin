@@ -1,15 +1,12 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.BuildConfig.FDROID
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import com.sonnik.pin.data.PhoneCalendar
-import android.app.Activity
 import android.app.AlarmManager
-import android.content.ContextWrapper
-import androidx.activity.result.IntentSenderRequest
-import com.sonnik.pin.sync.DriveAuth
 import com.sonnik.pin.sync.FileSyncWorker
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.Context
@@ -92,12 +89,7 @@ fun SettingsScreen(
     onWidgetsChanged: () -> Unit = {},
     listsCount: Int = 0,
 ) {
-    val appContext = LocalContext.current.applicationContext
-    val signIn = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        runCatching { DriveAuth.resultFromIntent(appContext, result.data) }
-            .onSuccess { if (it.accessToken != null) onDriveConnected() else onMessage(tr("Google не выдал доступ к Диску")) }
-            .onFailure { onMessage(tr("Вход не удался: {0}", DriveAuth.describe(it))) }
-    }
+    val login = rememberDriveLogin(onDriveConnected, onMessage)
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         uri?.let(onExport)
     }
@@ -282,9 +274,9 @@ fun SettingsScreen(
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Section(tr("Google Диск — файлом"))
+            Section(if (FDROID) tr("Общий файл Pin.zip") else tr("Google Диск — файлом"))
             FileSyncSection(onMessage)
-            if (com.sonnik.pin.engine.Feature.DRIVE_NETWORK.on()) {
+            if (!FDROID && com.sonnik.pin.engine.Feature.DRIVE_NETWORK.on()) {
             Text(
                 tr("Папкой .md-файлов (для Obsidian) — нужна разовая настройка Google Cloud, см. docs/DRIVE.md:"),
                 style = MaterialTheme.typography.bodySmall,
@@ -313,17 +305,17 @@ fun SettingsScreen(
                     )
                 }
                 if (settings.lastSyncError != null) {
-                    SettingRow(title = tr("Войти заново"), subtitle = tr("Если Google просит подтвердить доступ"), onClick = { connectDrive(context, signIn, onDriveConnected, onMessage) })
+                    SettingRow(title = tr("Войти заново"), subtitle = tr("Если Google просит подтвердить доступ"), onClick = login)
                 }
                 SettingRow(title = tr("Отключить"), subtitle = tr("Файлы на Диске останутся, синхронизация остановится"), onClick = onDriveDisconnect)
             } else {
                 SettingRow(
                     title = tr("Подключить Google Диск"),
                     subtitle = tr("Папка «Pin» с .md-файлами; Pin видит только свои файлы"),
-                    onClick = { connectDrive(context, signIn, onDriveConnected, onMessage) },
+                    onClick = login,
                 )
             }
-            } else if (settings.syncEnabled) {
+            } else if (!FDROID && settings.syncEnabled) {
                 // Сеть для Диска выключена в «Функциях», а подключение осталось: закрыть его можно только здесь.
                 SettingRow(
                     title = tr("Отключить Google Диск"),
@@ -355,19 +347,21 @@ fun SettingsScreen(
                 title = "Pin ${BuildConfigInfo.versionName(context)}",
                 subtitle = tr("Таск-трекер экосистемы Крепости. Работает без интернета."),
             )
-            val updates = (context.applicationContext as? com.sonnik.pin.PinApp)?.updates
-            var checkUpdates by remember { mutableStateOf(updates?.enabled ?: true) }
-            SwitchRow(
-                title = tr("Проверять обновления"),
-                subtitle = tr("При входе, не чаще раза в 6 часов: спросить GitHub, нет ли новой версии"),
-                checked = checkUpdates,
-                onCheckedChange = { on -> updates?.enabled = on; checkUpdates = on },
-            )
-            SettingRow(
-                title = tr("Проверить сейчас"),
-                subtitle = tr("Последний выпуск на github.com/Sonnik73/Pin"),
-                onClick = onCheckUpdates,
-            )
+            if (!FDROID) {
+                val updates = (context.applicationContext as? com.sonnik.pin.PinApp)?.updates
+                var checkUpdates by remember { mutableStateOf(updates?.enabled ?: true) }
+                SwitchRow(
+                    title = tr("Проверять обновления"),
+                    subtitle = tr("При входе, не чаще раза в 6 часов: спросить GitHub, нет ли новой версии"),
+                    checked = checkUpdates,
+                    onCheckedChange = { on -> updates?.enabled = on; checkUpdates = on },
+                )
+                SettingRow(
+                    title = tr("Проверить сейчас"),
+                    subtitle = tr("Последний выпуск на github.com/Sonnik73/Pin"),
+                    onClick = onCheckUpdates,
+                )
+            }
             SettingRow(
                 title = tr("История версий"),
                 subtitle = tr("Что нового в каждом выпуске"),
@@ -411,7 +405,7 @@ private fun FileSyncSection(onMessage: (String) -> Unit) {
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) {
             FileSyncWorker.attach(context, uri)
-            onMessage(tr("Файл создан. Pin будет сам сохранять в него изменения; приложение Google Диска отправит его в облако."))
+            onMessage(if (FDROID) tr("Файл создан. Pin будет сохранять в него изменения.") else tr("Файл создан. Pin будет сам сохранять в него изменения; приложение Google Диска отправит его в облако."))
         }
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -422,8 +416,8 @@ private fun FileSyncSection(onMessage: (String) -> Unit) {
     }
     if (!state.enabled) {
         SettingRow(
-            title = tr("Создать файл на Диске"),
-            subtitle = tr("Выберите Google Диск в окне сохранения, например «Мой диск / Pin». Без входа и Google Cloud."),
+            title = if (FDROID) tr("Создать Pin.zip") else tr("Создать файл на Диске"),
+            subtitle = if (FDROID) tr("Выберите папку в системном окне сохранения.") else tr("Выберите Google Диск в окне сохранения, например «Мой диск / Pin». Без входа и Google Cloud."),
             onClick = { create.launch("Pin.zip") },
         )
         SettingRow(
@@ -455,7 +449,7 @@ private fun FileSyncSection(onMessage: (String) -> Unit) {
                 open.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
             })
         }
-        SettingRow(title = tr("Отключить файл"), subtitle = tr("Сам файл на Диске останется"), onClick = { FileSyncWorker.detach(context) })
+        SettingRow(title = tr("Отключить файл"), subtitle = if (FDROID) tr("Сам файл сохранится") else tr("Сам файл на Диске останется"), onClick = { FileSyncWorker.detach(context) })
         if (state.repaired || state.brokenCopy != null) {
             // Общий файл не читался и заменён данными этого телефона: на другом устройстве могли остаться правки, которых
             // больше нет, — предупреждение остаётся, пока его не подтвердят. Что читалось из него целиком, слилось с базой,
@@ -484,44 +478,12 @@ private fun FileSyncSection(onMessage: (String) -> Unit) {
     }
 }
 
-private fun connectDrive(
-    context: Context,
-    launcher: androidx.activity.result.ActivityResultLauncher<IntentSenderRequest>,
-    onConnected: () -> Unit,
-    onMessage: (String) -> Unit,
-) {
-    val activity = context.findActivity() ?: return
-    if (!DriveAuth.playServicesAvailable(context)) {
-        onMessage(tr("На телефоне нет сервисов Google Play — вход в Google Диск невозможен. Экспорт в zip работает без Google."))
-        return
-    }
-    DriveAuth.authorize(activity)
-        .addOnSuccessListener { result ->
-            val pending = result.pendingIntent
-            if (result.hasResolution() && pending != null) {
-                launcher.launch(IntentSenderRequest.Builder(pending.intentSender).build())
-            } else {
-                onConnected()
-            }
-        }
-        .addOnFailureListener { onMessage(tr("Вход не удался: {0}", DriveAuth.describe(it))) }
-}
-
 /** Имя подключённого файла по адресу документа; провайдер не ответил — «Pin.zip». Блокирующий вызов — только вне главного потока. */
 internal fun documentName(context: Context, uri: String): String =
     runCatching {
         context.contentResolver.query(Uri.parse(uri), arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
     }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Pin.zip"
-
-private fun Context.findActivity(): Activity? {
-    var c: Context? = this
-    while (c is ContextWrapper) {
-        if (c is Activity) return c
-        c = c.baseContext
-    }
-    return null
-}
 
 private fun canExactAlarms(context: Context): Boolean =
     Build.VERSION.SDK_INT < 31 || context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()

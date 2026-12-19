@@ -16,14 +16,22 @@ val appVersionCode = providers.gradleProperty("appVersionCode").get().toInt()
 
 // Ключ подписи — тот же, что у SonnikToPower и Крепости (секреты GitHub Actions).
 // Только с общим ключом Крепость получает разрешение читать данные задач.
-val signingStoreFile = System.getenv("SIGNING_STORE_FILE")
+// -Pfdroid=true сохраняет обычные задачи и пути APK для сборок GitHub.
+val fdroid = providers.gradleProperty("fdroid").orNull?.toBooleanStrict() ?: false
+val signingStoreFile = if (fdroid) null else System.getenv("SIGNING_STORE_FILE")
 
 android {
     namespace = "com.sonnik.pin"
     compileSdk = 35
+    sourceSets.getByName("main").java.srcDir(if (fdroid) "src/fdroid/java" else "src/github/java")
+    if (fdroid) {
+        sourceSets.getByName("release").manifest.srcFile("src/fdroid/AndroidManifest.xml")
+        sourceSets.getByName("debug").manifest.srcFile("src/fdroid/AndroidManifest.xml")
+    }
 
     defaultConfig {
         applicationId = "com.sonnik.pin"
+        buildConfigField("boolean", "FDROID", fdroid.toString())
         minSdk = 26
         targetSdk = 35
         versionCode = appVersionCode
@@ -51,7 +59,7 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Без секретов релиз подписывается отладочным ключом, чтобы APK можно было поставить.
-            signingConfig = if (signingStoreFile != null) {
+            signingConfig = if (fdroid) null else if (signingStoreFile != null) {
                 signingConfigs.getByName("sonnik")
             } else {
                 signingConfigs.getByName("debug")
@@ -67,6 +75,7 @@ android {
         jvmTarget = "17"
     }
     buildFeatures {
+        buildConfig = true
         compose = true
     }
     dependenciesInfo {
@@ -102,9 +111,10 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.work.runtime.ktx)
     // Только для входа в Google Диск (Authorization API, область drive.file).
-    implementation(libs.play.services.auth)
+    if (!fdroid) implementation(libs.play.services.auth)
     // Только для блокировки при открытии: окно подтверждения системы (отпечаток, лицо или PIN телефона).
     implementation(libs.androidx.biometric)
+    implementation(libs.androidx.fragment)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)

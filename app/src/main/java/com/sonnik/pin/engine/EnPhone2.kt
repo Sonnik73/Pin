@@ -3,6 +3,11 @@ package com.sonnik.pin.engine
 /** Английские тексты телефона: люди, привычки, важные даты, фокус, уведомления, виджеты, синхронизация и остальное. */
 internal object EnPhone2 {
     val map: Map<String, String> = mapOf(
+        "Файл создан. Pin будет сохранять в него изменения." to "File created. Pin will save changes to it.",
+        "Сам файл сохранится" to "The file will be kept",
+        "Выберите папку в системном окне сохранения." to "Choose a folder in the system file picker.",
+        "Создать Pin.zip" to "Create Pin.zip",
+        "Общий файл Pin.zip" to "Shared Pin.zip file",
         "Карточки и порядок разделов" to "Cards and section order",
         "Компактные карточки" to "Compact cards",
         "Анимации Pin" to "Pin animations",

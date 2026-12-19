@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.BuildConfig.FDROID
 import com.sonnik.pin.data.habitDesign
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -352,7 +353,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         )
         refresh()
         // Новая версия — окно предложения; APK качается по кнопке «Скачать», установщик — при следующем входе.
-        startCheck = viewModelScope.launch { update.value = updates.checkIfDue() }
+        if (!FDROID) startCheck = viewModelScope.launch { update.value = updates.checkIfDue() }
     }
 
     override fun onCleared() {
@@ -363,6 +364,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
     val updateCheck = MutableStateFlow<UpdateCheckState?>(null)
 
     fun checkUpdatesNow() {
+        if (FDROID) return
         // «Повторить» — новая проверка вместо прежней.
         checkJob?.cancel()
         updateCheck.value = UpdateCheckState.Checking
@@ -397,6 +399,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun startUpdateDownload(release: ReleaseInfo) {
+        if (FDROID) return
         if (downloadJob?.isActive == true) return
         updateDownload.value = UpdateDownloadState.Downloading(0, release.apkBytes)
         downloadJob = viewModelScope.launch {
@@ -429,6 +432,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Кнопка «Установить» в окне обновления. */
     fun installUpdate(release: ReleaseInfo) {
+        if (FDROID) return
         viewModelScope.launch(Dispatchers.IO) {
             installLock.withLock {
                 updates.downloaded(release.version)?.let {
@@ -450,6 +454,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
      * предлагают как прежде.
      */
     fun offerPendingInstall() {
+        if (FDROID) return
         viewModelScope.launch(Dispatchers.IO) {
             installLock.withLock {
                 startCheck?.takeIf { it.isActive }?.let { withTimeoutOrNull(startCheckWaitMs) { it.join() } }

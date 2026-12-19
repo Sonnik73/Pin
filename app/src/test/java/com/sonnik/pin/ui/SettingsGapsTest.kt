@@ -89,6 +89,12 @@ class SettingsGapsTest {
         show { CompositionLocalProvider(LocalDisabledFeatures provides setOf(Feature.DRIVE_NETWORK)) { settings(syncEnabled = true, onDriveDisconnect = { disconnected++ })() } }
         // Раньше раздел скрывался целиком — вместе с «Отключить»: закрыть подключение из интерфейса было нельзя.
         compose.onAllNodesWithText("Подключить Google Диск").assertCountEquals(0)
+        if (com.sonnik.pin.BuildConfig.FDROID) {
+            compose.onAllNodesWithText("Отключить Google Диск").assertCountEquals(0)
+            compose.onAllNodesWithText("Проверить сейчас").assertCountEquals(0)
+            compose.onNodeWithText("Создать Pin.zip").performScrollTo().assertIsDisplayed()
+            return
+        }
         compose.onNodeWithText("Отключить Google Диск").performScrollTo().assertIsDisplayed().performClick()
         compose.waitForIdle()
         assertEquals(1, disconnected)

@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.BuildConfig.FDROID
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -38,7 +39,7 @@ class FeatureSettings(context: Context) {
     private val _disabled = MutableStateFlow(Feature.parseDisabled(prefs.getString(KEY, null)))
     val disabled: StateFlow<Set<Feature>> = _disabled.asStateFlow()
 
-    fun isOn(feature: Feature): Boolean = feature !in _disabled.value
+    fun isOn(feature: Feature): Boolean = !(FDROID && feature == Feature.DRIVE_NETWORK) && feature !in _disabled.value
 
     fun set(feature: Feature, on: Boolean) {
         val next = if (on) _disabled.value - feature else _disabled.value + feature
@@ -80,7 +81,7 @@ fun FeaturesScreen(disabled: Set<Feature>, onSet: (Feature, Boolean) -> Unit, on
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
             }
-            items(Feature.entries.filterNot { it == Feature.PRINT }, key = { it.name }) { f ->
+            items(Feature.entries.filterNot { it == Feature.PRINT || (FDROID && it == Feature.DRIVE_NETWORK) }, key = { it.name }) { f ->
                 val on = f !in disabled
                 Row(
                     Modifier.fillMaxWidth().clickable { onSet(f, !on) }.padding(horizontal = 20.dp, vertical = 12.dp),
