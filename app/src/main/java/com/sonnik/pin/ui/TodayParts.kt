@@ -36,7 +36,7 @@ import com.sonnik.pin.engine.tr
 /** Кольцо прогресса: дорожка и дуга по доле [fraction]; дуга плавно доезжает при изменении. */
 @Composable
 fun ProgressRing(fraction: Float, size: Dp, stroke: Dp, color: Color, track: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit = {}) {
-    val animated by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(600), label = "ring")
+    val animated by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(if (LocalPlanner.current.motion) 600 else 0), label = "ring")
     Box(modifier.size(size).softDepth(androidx.compose.foundation.shape.CircleShape, 2.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
             val w = stroke.toPx()
@@ -111,7 +111,7 @@ fun SectionHeader(
     action: Pair<String, () -> Unit>? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val rotation by animateFloatAsState(if (collapsed) -90f else 0f, label = "arrow")
+    val rotation by animateFloatAsState(if (collapsed) -90f else 0f, animationSpec = tween(if (LocalPlanner.current.motion) 180 else 0), label = "arrow")
     Row(
         Modifier
             .fillMaxWidth()
@@ -221,6 +221,7 @@ fun SwipeTask(
  */
 @Composable
 fun Confetti(key: Int, modifier: Modifier = Modifier) {
+    if (!LocalPlanner.current.motion) return
     if (key == 0) return
     val colors = MaterialTheme.colorScheme
     val palette = listOf(colors.primary, colors.tertiary, colors.secondary, Color(0xFFF2B33D), Color(0xFF4CAF50), Color(0xFF42A5F5))

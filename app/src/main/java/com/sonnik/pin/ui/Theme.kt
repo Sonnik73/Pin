@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 class ThemeSettings(context: Context) {
     private val prefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
 
+    internal val planner = PlannerOptions({ prefs.getString("planner.$it", "").orEmpty() }, { k,v -> prefs.edit().putString("planner.$k",v).apply() })
     private val _mode = MutableStateFlow(ThemeMode.entries.firstOrNull { it.name == prefs.getString(KEY_MODE, null) } ?: ThemeMode.SYSTEM)
     val mode: StateFlow<ThemeMode> = _mode.asStateFlow()
 
@@ -163,6 +164,7 @@ fun PinTheme(content: @Composable () -> Unit) {
             val colors = colorSchemeFor(palette, isDarkTheme(mode), pureBlack)
             CompositionLocalProvider(
                 LocalSoftDepth provides soft,
+                LocalPlanner provides settings.planner,
                 LocalDensity provides LocalDensity.current.scaledForPin(scale),
             ) {
                 MaterialTheme(colorScheme = remember(colors, soft) { colors.withDepth(soft) }, content = content)

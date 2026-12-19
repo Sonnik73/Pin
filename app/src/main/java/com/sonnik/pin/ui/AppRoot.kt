@@ -216,6 +216,15 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
             }
             // «Выполнено · Отменить» и «Не выполнено · Вернуть»: случайную отметку снимают сразу, не ища задачу (UndoBars).
             val snackbar = remember { SnackbarHostState() }
+            val moved by viewModel.movedTask.collectAsStateWithLifecycle()
+            LaunchedEffect(moved) {
+                val pair = moved ?: return@LaunchedEffect
+                if (snackbar.showSnackbar(tr("Перенесено") + " · " + pair.first.title, tr("Отменить"),
+                        duration = androidx.compose.material3.SnackbarDuration.Short) == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                    viewModel.undoMove(pair.first, pair.second)
+                }
+                if (viewModel.movedTask.value == pair) viewModel.movedTask.value = null
+            }
             val undo by viewModel.undoDone.collectAsStateWithLifecycle()
             val undoFail by viewModel.undoFail.collectAsStateWithLifecycle()
             UndoBars(
@@ -288,6 +297,7 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                 CommentActions(add = { e, text, item, of -> viewModel.addComment(e.id, text, item, of) }, delete = { e, gone -> viewModel.deleteComment(e.id, gone) })
             }
             androidx.compose.runtime.CompositionLocalProvider(
+                LocalQuickActions provides QuickActions({ viewModel.save(null, it) }, { e, day, minute -> viewModel.moveTask(e.id, day, minute) }),
                 LocalPeople provides lookup, LocalEntryLists provides openList, LocalToday provides state.today, LocalComments provides commentActions,
             ) {
                 /** Задача в редакторе — экраном над тем, откуда её открыли. */
@@ -458,6 +468,7 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                             HabitScreen(
                                 ui = state,
                                 habitId = habitId,
+                                onStyledSave = { title, rule, time, design -> viewModel.saveHabit(habitId, title, rule, time, design) },
                                 onSave = { title, rule, remindAt -> viewModel.saveHabit(habitId, title, rule, remindAt) },
                                 onToggle = { day -> habitId?.let { viewModel.toggleHabit(it, day) } },
                                 onDelete = { habitId?.let(viewModel::delete) },

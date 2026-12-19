@@ -11,6 +11,9 @@ data class HabitInfo(
     val doneDays: Set<Long>,
     /** Минута местного времени отметки по логическому дню. */
     val markMinutes: Map<Long, Int> = emptyMap(),
+    val breaks: List<LongRange> = emptyList(),
+    val icon: String = "",
+    val color: Int = 0,
 )
 
 data class HabitStats(
@@ -52,7 +55,7 @@ object Habits {
     }
 
     fun isScheduled(habit: HabitInfo, day: Long): Boolean {
-        if (day < habit.startDay) return false
+        if (day < habit.startDay || habit.breaks.any { day in it }) return false
         val rule = habit.rule ?: return true
         return rule.nextAfter(day - 1, habit.startDay) == day
     }

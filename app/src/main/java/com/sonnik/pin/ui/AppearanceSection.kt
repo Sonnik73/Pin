@@ -69,6 +69,8 @@ fun AppearanceSection() {
         Text(tr("Масштаб интерфейса"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val scale by settings.uiScale.collectAsStateWithLifecycle()
         ScaleChoices(scale, settings::setUiScale)
+        val disabled = LocalDisabledFeatures.current
+        PlannerControls(Tab.entries.filter { it.visible(disabled) }.associate { it.name to it.label(disabled) }, true)
         Text(tr("Цветовая тема"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ThemePalette.available.chunked(COLUMNS).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

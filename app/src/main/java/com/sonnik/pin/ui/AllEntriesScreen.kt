@@ -222,7 +222,7 @@ fun AllEntriesScreen(
                         task,
                         shownUi,
                         showDay = true,
-                        modifier = Modifier.animateItem(),
+                        modifier = if (LocalPlanner.current.motion) Modifier.animateItem() else Modifier,
                         onOpen = onOpen,
                         onToggle = onToggle,
                         onBodyChange = onBodyChange,

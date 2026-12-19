@@ -17,6 +17,7 @@ data class StatEvent(
     /** Для DONE: отмечено пунктов списка в описании из скольких на момент выполнения; null — списка не было или отметка старой версии. */
     val itemsDone: Int? = null,
     val itemsTotal: Int? = null,
+    val timestamp: Long = 0,
 )
 
 /** Итог одного дня. Тот же набор цифр отдаётся Крепости (`day_stats`). */

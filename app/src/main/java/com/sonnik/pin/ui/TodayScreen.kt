@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -108,6 +109,8 @@ fun TodayScreen(
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val fail = failWithConfirm(onFail)
+    val options = LocalPlanner.current
+    val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
     Scaffold(
         topBar = {
             TopAppBar(
@@ -143,7 +146,13 @@ fun TodayScreen(
             )
         },
         bottomBar = {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.CenterEnd) {
+            val hidden = options["hide"] == "1" && scroll.canScrollBackward && scroll.canScrollForward && scroll.lastScrolledForward
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).then(
+                Modifier.layout { measurable, constraints ->
+                    val button = measurable.measure(constraints)
+                    layout(button.width, button.height) { if (!hidden) button.place(0, 0) }
+                }
+            ), contentAlignment = Alignment.CenterEnd) {
                 FilledTonalButton(
                     onClick = onAdd,
                     colors = if (LocalSoftDepth.current) androidx.compose.material3.ButtonDefaults.buttonColors()
@@ -158,9 +167,6 @@ fun TodayScreen(
         },
     ) { padding ->
         var listFilter by rememberSaveable { mutableStateOf<String?>(null) }
-        // Свёрнутые разделы («Выполнено», «Скоро») — список названий.
-        var collapsed by rememberSaveable { mutableStateOf(listOf<String>()) }
-        val toggleSection: (String) -> Unit = { t -> collapsed = if (t in collapsed) collapsed - t else collapsed + t }
         val listsOn = com.sonnik.pin.engine.Feature.LISTS.on()
         val habitsOn = com.sonnik.pin.engine.Feature.HABITS.on()
         val reviewOn = com.sonnik.pin.engine.Feature.REVIEW.on()
@@ -198,7 +204,10 @@ fun TodayScreen(
         Confetti(confetti, Modifier.fillMaxSize().zIndex(1f))
         CompositionLocalProvider(LocalRowHold provides requestHold) {
         val direction = LocalLayoutDirection.current
+        val blocks = options.blocks
+        val folds = blocks.associateWith { options.folded(it) }
         LazyColumn(
+            state = scroll,
             modifier = Modifier.fillMaxSize().absolutePadding(
                 left = padding.calculateLeftPadding(direction),
                 top = padding.calculateTopPadding(),
@@ -233,44 +242,48 @@ fun TodayScreen(
                     )
                 }
             }
-            if (events.isNotEmpty()) {
-                item(key = "events") { EventsStrip(events) }
+            item(key = "notice") {
+                val open = remember(ui.entries) { ui.entries.values.filter { !it.deleted && !it.disabled &&
+                    it.entryType in setOf(EntryType.ONE_TIME, EntryType.RECURRING) }.mapNotNull { it.toSnapshot() } }
+                NextNotice(open, ui.today, ui.settings.dayBoundaryMinutes,
+                    if (!habitsOn) emptyList() else ui.habits.mapNotNull { h -> ui.entries[h.id]?.let { e -> e.timeMinutes?.let { com.sonnik.pin.engine.HabitAlarm(h, e.title, it) } } })
             }
-            // Сначала задачи дня: они на первом экране, под строкой добавления. Перенесённые и привычки — за ними:
-            // перенесённые разбирают, когда с сегодняшним уже определились.
-            section(tr("На сегодня"), inList(board.today), shown, onOpen, onToggle, onBodyChange, expandedIds, onTomorrow = onTomorrow, onFail = fail)
-            // Привычки на сегодня (и отмеченные сегодня вне расписания).
-            val todayHabits = if (!habitsOn) emptyList() else ui.habits.filter { Habits.isScheduled(it, ui.today) || ui.today in it.doneDays }
-            if (todayHabits.isNotEmpty()) {
-                item(key = "habits-header") {
-                    Row(Modifier.padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(tr("Привычки"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            "${todayHabits.count { ui.today in it.doneDays }}/${todayHabits.size}",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
+            for (id in blocks) {
+                val folded = folds[id] == true
+                val fold: (String) -> Unit = { options.fold(id) }
+                when (id) {
+                    "events" -> if (events.isNotEmpty()) {
+                        item(key = "events-header") { FoldHeading(id, tr("События")) }
+                        if (!folded) item(key = "events") { EventsStrip(events) }
                     }
-                }
-                items(todayHabits, key = { "habit-${it.id}" }) { h ->
-                    HabitRow(ui.entries[h.id]?.title ?: "", h, ui.today, onToggle = { onHabitToggle(h.id) }, onOpen = { onHabitOpen(h.id) })
+                    "habits" -> {
+                        val todayHabits = if (!habitsOn) emptyList() else ui.habits.filter { Habits.isScheduled(it, ui.today) || ui.today in it.doneDays }
+                        if (todayHabits.isNotEmpty()) {
+                            item(key = "habits-header") {
+                                FoldHeading(id, tr("Привычки") + " · ${todayHabits.count { ui.today in it.doneDays }}/${todayHabits.size}")
+                            }
+                            if (!folded) items(todayHabits, key = { "habit-${it.id}" }) { h ->
+                                HabitRow(ui.entries[h.id]?.title ?: "", h, ui.today, onToggle = { onHabitToggle(h.id) }, onOpen = { onHabitOpen(h.id) })
+                            }
+                        }
+                    }
+                    "tasks" -> section(tr("На сегодня"), options.order(inList(board.today), id), shown, onOpen, onToggle, onBodyChange, expandedIds, onTomorrow = onTomorrow, onFail = fail, collapsible = true, collapsed = folded, onCollapse = fold, dragId = id)
+                    "rolled" -> section(
+                        tr("Перенесённые"), options.order(inList(board.rolledOver), id), shown, onOpen, onToggle, onBodyChange, expandedIds, accent = true, onTomorrow = onTomorrow, onFail = fail, collapsible = true, collapsed = folded, onCollapse = fold, dragId = id,
+                        action = if (reviewOn) tr("Разобрать") + " →" to onReview else null,
+                    )
+                    "done" -> {
+                        section(tr("Выполнено"), inList(board.done), shown, onOpen, onToggle, onBodyChange, expandedIds, collapsible = true, collapsed = folded, onCollapse = fold)
+                        // Выполненное видно здесь до конца дня; с завтрашнего — в архиве.
+                        item(key = "archive") {
+                            if (com.sonnik.pin.engine.Feature.ARCHIVE.on()) TextButton(onClick = onArchive, modifier = Modifier.padding(start = 8.dp)) {
+                                Text(tr("Архив выполненных") + " →")
+                            }
+                        }
+                    }
+                    "soon" -> if (upcomingOn) section(tr("Скоро"), inList(board.upcoming), shown, onOpen, onToggle, onBodyChange, expandedIds, showDay = true, collapsible = true, collapsed = folded, onCollapse = fold)
                 }
             }
-            // Название раздела — заодно ключ свёрнутых: и в заголовке, и в collapsed его берут через tr, одним языком.
-            // Разбор перенесённых — действием в заголовке раздела: отдельная плашка над ним повторяла то же число.
-            section(
-                tr("Перенесённые"), inList(board.rolledOver), shown, onOpen, onToggle, onBodyChange, expandedIds, accent = true, onTomorrow = onTomorrow, onFail = fail,
-                action = if (reviewOn) tr("Разобрать") + " →" to onReview else null,
-            )
-            section(tr("Выполнено"), inList(board.done), shown, onOpen, onToggle, onBodyChange, expandedIds, collapsible = true, collapsed = tr("Выполнено") in collapsed, onCollapse = toggleSection)
-            // Выполненное видно здесь до конца дня; с завтрашнего — в архиве.
-            item(key = "archive") {
-                if (com.sonnik.pin.engine.Feature.ARCHIVE.on()) TextButton(onClick = onArchive, modifier = Modifier.padding(start = 8.dp)) {
-                    Text(tr("Архив выполненных") + " →")
-                }
-            }
-            if (upcomingOn) section(tr("Скоро"), inList(board.upcoming), shown, onOpen, onToggle, onBodyChange, expandedIds, showDay = true, collapsible = true, collapsed = tr("Скоро") in collapsed, onCollapse = toggleSection)
         }
         }
         }
@@ -363,6 +376,7 @@ internal fun LazyListScope.section(
     look: (TaskSnapshot) -> RowLook = { RowLook() },
     /** Действие в конце заголовка (название и что делает) — у «Перенесённых» на «Сегодня» это разбор. */
     action: Pair<String, () -> Unit>? = null,
+    dragId: String? = null,
 ) {
     if (tasks.isEmpty()) return
     val prefix = title ?: "rows"
@@ -382,7 +396,7 @@ internal fun LazyListScope.section(
     }
     items(tasks, key = { "$prefix-${it.id}" }) { task ->
         val l = look(task)
-        TaskLine(task, ui, showDay, expandedIds, Modifier.animateItem(), onOpen, onToggle, onBodyChange, onTomorrow, onFail, notes = l.notes, canToggle = l.canToggle, trailing = l.trailing)
+        TaskLine(task, ui, showDay, expandedIds, if (LocalPlanner.current.motion) Modifier.animateItem() else Modifier, onOpen, onToggle, onBodyChange, onTomorrow, onFail, notes = l.notes, canToggle = l.canToggle, trailing = if (dragId != null && LocalPlanner.current["drag"] == "1") ({ DragHandle(dragId, tasks, task) }) else l.trailing)
     }
 }
 
@@ -427,7 +441,7 @@ internal fun TaskLine(
             completing = false
         }
     }
-    val requestHold = LocalRowHold.current
+    val requestHold = LocalRowHold.current.takeIf { LocalPlanner.current.motion }
     // Свайпы: вправо — готово, влево — на завтра. Пока строка «уходится» (отметка отправлена, ответа ещё нет), оба выключены:
     // «вернуть» дослало бы снятие отметки и отменило бы только что поставленную.
     val swiping = !completing
@@ -560,7 +574,7 @@ internal fun TaskRow(
     // Отметка: галочка и зачёркивание сразу, в базу — тоже сразу; в «Выполнено» строка уезжает через мгновение — список это
     // время показывает прежние данные ([ListHold]).
     val done = realDone || completing
-    val fade by androidx.compose.animation.core.animateFloatAsState(if (completing) 0.55f else 1f, label = "fade")
+    val fade by androidx.compose.animation.core.animateFloatAsState(if (completing && LocalPlanner.current.motion) 0.55f else 1f, label = "fade")
     var expanded by rememberSaveable(task.id) { mutableStateOf(startExpanded) }
     // Выполненный повтор периодической задачи: в записи уже чистый список следующего, здесь — описание на момент
     // отметки, только смотреть.
@@ -577,9 +591,11 @@ internal fun TaskRow(
     val commentList = if (commentsOn) entry.commentsFor(shown) else emptyList()
     val commentAsk = rememberCommentAsk()
     // Меню строки: «На завтра», затем редкое «Не получилось выполнить».
+    val quick = quickMenu(entry, today, done, LocalQuickActions.current.takeUnless { canToggle == false }, body)
     val menu = buildList {
         onTomorrow?.let { add(tr("На завтра") to it) }
         onFail?.let { add(tr("Не получилось выполнить") to it) }
+        addAll(quick)
     }
     // Карточка: кружок галочки — цвета списка, а без списка — важности.
     val ring = when {
@@ -592,7 +608,7 @@ internal fun TaskRow(
         shape = RoundedCornerShape(18.dp),
         // В классическом стиле карточку отделяет от фона обводка, в объёмном — тень.
         border = if (LocalSoftDepth.current) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).alpha(fade).softCard(18.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (LocalPlanner.current.compact) 1.dp else 4.dp).alpha(fade).softCard(18.dp),
     ) {
     Column {
     Row(
@@ -601,7 +617,7 @@ internal fun TaskRow(
     ) {
         // Место галочки пустое: название стоит там же, где у остальных строк раздела.
         if (canToggle) RoundCheck(done, onCheck, ring) else Spacer(Modifier.size(48.dp))
-        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+        Column(Modifier.weight(1f).padding(vertical = if (LocalPlanner.current.compact) 1.dp else 8.dp)) {
             Text(
                 task.title,
                 style = MaterialTheme.typography.bodyLarge,
@@ -665,6 +681,7 @@ internal fun TaskRow(
                     }
                 }
             }
+            ChecklistProgress(body)
         }
         trailing?.invoke()
         RowMenu(menu)

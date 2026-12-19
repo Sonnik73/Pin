@@ -50,6 +50,20 @@ class EditsTest {
 
     private fun data(vararg e: EntryEntity) = PinData(e.toList(), emptyList(), emptyList(), emptyList(), emptyMap())
 
+    @Test
+    fun undoTaskPreservesOtherRowsAndRejectsChangedTask() {
+        val original = entry("a", "Покупки", today)
+        val closed = Edits.setDone(data(original), "a", true, today, t0 + 1000)
+        val after = closed.byId.getValue("a")
+        val (more, id) = Edits.create(closed, Draft("Ещё", day = today), t0 + 2000)
+        val restored = roundTrip(Edits.undoTask(more, original, after, closed.journal, t0 + 3000))
+        assertEquals("Ещё", restored.byId.getValue(id).title)
+        assertEquals("OPEN", restored.byId.getValue("a").status)
+        assertFalse(restored.journal.any { it.event == "DONE" })
+        val changed = Edits.reschedule(data(original), "a", today + 1, t0 + 2000)
+        assertTrue(changed === Edits.undoTask(changed, original, after, emptyList(), t0 + 3000))
+    }
+
     /** Записать и прочитать заново — как увидит телефон. */
     private fun roundTrip(d: PinData) = PinData.read(Edits.toBytes(d, zone), zone)
 

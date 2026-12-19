@@ -65,6 +65,7 @@ object DesktopPrefs {
 object Appearance {
     private val prefs = Preferences.userRoot().node("com/sonnik/pin")
 
+    internal val planner = com.sonnik.pin.ui.PlannerOptions({ prefs.get("planner.$it", "") }, { k,v -> if (v.length <= Preferences.MAX_VALUE_LENGTH) prefs.put("planner.$k",v) })
     var mode by mutableStateOf(ThemeMode.entries.firstOrNull { it.name == prefs.get("theme_mode", null) } ?: ThemeMode.SYSTEM)
         private set
     var palette by mutableStateOf(ThemePalette.parse(prefs.get("theme_palette", null)).let { if (it == ThemePalette.DYNAMIC) ThemePalette.PIN else it })
@@ -149,6 +150,7 @@ internal fun PinTheme(dark: Boolean = isDark(), palette: ThemePalette = Appearan
         }
         CompositionLocalProvider(
             LocalSoftDepth provides soft,
+            com.sonnik.pin.ui.LocalPlanner provides Appearance.planner,
             LocalDensity provides LocalDensity.current.scaledForPin(Appearance.uiScale),
         ) {
             MaterialTheme(colorScheme = colors, typography = desktopTypography) {

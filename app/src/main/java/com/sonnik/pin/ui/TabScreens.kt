@@ -187,7 +187,7 @@ internal fun PinNavigationBar(tab: Tab, onSelect: (Tab) -> Unit) {
     val labelSize = 12.sp / fontScale
     NavigationBar {
         val disabled = LocalDisabledFeatures.current
-        Tab.entries.filter { it.visible(disabled) }.forEach { t ->
+        ordered(Tab.entries, LocalPlanner.current["tabs"]) { it.name }.filter { it.visible(disabled) }.forEach { t ->
             NavigationBarItem(
                 selected = tab == t,
                 colors = if (LocalSoftDepth.current) NavigationBarItemDefaults.colors(

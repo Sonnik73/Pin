@@ -125,6 +125,16 @@ class ScreenshotTest {
     fun screens() {
         val ui = ui(sample)
         shot("1_today") { TodayScreen(ui, {}, {}, { _, _ -> }, {}) }
+        val compact = PlannerOptions().apply {
+            this["compact"] = "1"
+            this["drag"] = "1"
+            this["blocks"] = "rolled,tasks,done"
+        }
+        shot("today_compact") {
+            androidx.compose.runtime.CompositionLocalProvider(LocalPlanner provides compact) {
+                TodayScreen(ui, {}, {}, { _, _ -> }, {})
+            }
+        }
         shot("2_today_empty") { TodayScreen(ui(emptyList()), {}, {}, { _, _ -> }, {}) }
         val done = listOf(
             JournalEntity(1, "7", "DONE", today, 0, "ONE_TIME", 1, 0, true),

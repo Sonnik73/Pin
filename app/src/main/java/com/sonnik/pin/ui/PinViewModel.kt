@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.data.habitDesign
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -299,7 +300,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
                 lists = lists,
                 habits = all.filter { it.entryType == EntryType.HABIT }.sortedBy { it.createdAt }.map { e ->
                     val marks = habitDone[e.id].orEmpty()
-                    HabitInfo(e.id, e.rule, e.repeatAnchor ?: day, marks.keys, marks)
+                    e.habitDesign().let { style -> HabitInfo(e.id, e.rule, e.repeatAnchor ?: day, marks.keys, marks, style.breaks, style.icon, style.color) }
                 },
             )
         }
@@ -501,7 +502,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val statEvents: StateFlow<List<StatEvent>> = today.filterNotNull().flatMapLatest { day ->
         repo.journalSince(day - 730).map { list ->
-            list.map { StatEvent(it.entryId, it.event, it.day, EntryType.parse(it.kind) ?: EntryType.ONE_TIME, it.priority, it.rollovers, it.onTime, it.occurrenceDay, it.itemsDone, it.itemsTotal) }
+            list.map { StatEvent(it.entryId, it.event, it.day, EntryType.parse(it.kind) ?: EntryType.ONE_TIME, it.priority, it.rollovers, it.onTime, it.occurrenceDay, it.itemsDone, it.itemsTotal, it.at) }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -883,10 +884,20 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         message.value = tr("Синхронизация запущена.")
     }
 
+    val movedTask = MutableStateFlow<Pair<EntryEntity, EntryEntity>?>(null)
+
+    fun moveTask(id: String, day: Long, minute: Int? = null) {
+        viewModelScope.launch { movedTask.value = repo.reschedule(id, day, minute) }
+    }
+
+    fun undoMove(before: EntryEntity, after: EntryEntity) {
+        viewModelScope.launch { repo.restoreMove(before, after) }
+    }
+
     fun review(id: String, action: ReviewAction) {
         viewModelScope.launch {
             when (action) {
-                is ReviewAction.Keep -> repo.reschedule(id, action.day)
+                is ReviewAction.Keep -> movedTask.value = repo.reschedule(id, action.day)
                 ReviewAction.Done -> repo.setDone(id, true)
                 ReviewAction.ToPlans -> repo.moveToPlans(id)
                 ReviewAction.SkipOccurrence -> repo.skipOccurrence(id)
@@ -901,8 +912,8 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
     /** Открыть экран по просьбе извне (кнопка в уведомлении): «review» — разбор дня. */
     val pendingScreen = MutableStateFlow<String?>(null)
 
-    fun saveHabit(id: String?, title: String, rule: RepeatRule?, remindAt: Int?) {
-        viewModelScope.launch { repo.saveHabit(id, title, rule, remindAt) }
+    fun saveHabit(id: String?, title: String, rule: RepeatRule?, remindAt: Int?, design: com.sonnik.pin.data.HabitDesign? = null) {
+        viewModelScope.launch { repo.saveHabit(id, title, rule, remindAt, design) }
     }
 
     fun toggleHabit(id: String, day: Long) {

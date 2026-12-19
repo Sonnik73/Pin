@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.data.removeEvent
+import com.sonnik.pin.data.put
 import com.sonnik.pin.data.Archive
 import com.sonnik.pin.data.Change
 import com.sonnik.pin.data.EntryEntity
@@ -148,9 +150,16 @@ object Edits {
     }
 
     /** Перенести на [day] (как «на завтра» и «на дату» в разборе): у одноразовой — новый исходный день. */
-    fun reschedule(data: PinData, id: String, day: Long, now: Long): PinData {
+    fun undoTask(data: PinData, before: EntryEntity, after: EntryEntity, added: List<JournalEntity>, now: Long): PinData {
+        if (data.byId[after.id] != after || !data.journal.containsAll(added)) return data
+        val change = Change().put(before.copy(updatedAt = now))
+        added.forEach { change.removeEvent(it) }
+        return data.withChange(change)
+    }
+
+    fun reschedule(data: PinData, id: String, day: Long, now: Long, minute: Int? = null): PinData {
         val old = data.byId[id] ?: return data
-        return data.withChange(TaskEdits.reschedule(old, day, now))
+        return data.withChange(TaskEdits.reschedule(old, day, now, minute))
     }
 
     /** Задача уходит в планы «когда-нибудь». */
@@ -364,9 +373,9 @@ object Edits {
     // ---------- Привычки ----------
 
     /** Создать или изменить привычку; [rule] = null — каждый день. Новая ведётся с сегодняшнего дня. */
-    fun saveHabit(data: PinData, id: String?, title: String, rule: RepeatRule?, remindAt: Int?, today: Long, now: Long): Pair<PinData, String> {
+    fun saveHabit(data: PinData, id: String?, title: String, rule: RepeatRule?, remindAt: Int?, today: Long, now: Long, design: com.sonnik.pin.data.HabitDesign? = null): Pair<PinData, String> {
         val habitId = id ?: UUID.randomUUID().toString()
-        return data.withChange(RecordEdits.saveHabit(data.byId[habitId], habitId, title, rule, remindAt, today, now)) to habitId
+        return data.withChange(RecordEdits.saveHabit(data.byId[habitId], habitId, title, rule, remindAt, today, now, design)) to habitId
     }
 
     /** Отметить привычку за [day] или снять отметку. Будущие дни не отмечаются. */

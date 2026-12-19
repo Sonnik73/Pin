@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.data.habitDesign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,9 +79,9 @@ internal fun HabitsPane(data: PinData, today: Long, store: PinStore?) {
         EditDialog(if (id == null) tr("Новая привычка") else tr("Привычка"), 520, onClose = { creating = false; editing = null }) {
             HabitContent(
                 data, id,
-                onSave = { title, rule, remind ->
+                today = today, onSave = { title, rule, remind, design ->
                     // Записи уже нет (удалили на другом устройстве) — окно не закрывают: набранное ещё можно забрать.
-                    if (store.commitEditOrNotice(id) { Edits.saveHabit(it, id, title, rule, remind, today, System.currentTimeMillis()).first }) {
+                    if (store.commitEditOrNotice(id) { Edits.saveHabit(it, id, title, rule, remind, today, System.currentTimeMillis(), design).first }) {
                         creating = false
                         editing = null
                     }
@@ -98,8 +99,9 @@ internal fun HabitCard(h: EntryEntity, info: HabitInfo, today: Long, onOpen: () 
     Card(onClick = onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(h.title, style = MaterialTheme.typography.bodyLarge)
+                Text(listOf(info.icon,h.title).filter { it.isNotBlank() }.joinToString(" "), color = com.sonnik.pin.ui.habitInk(info.color), style = MaterialTheme.typography.bodyLarge)
                 val parts = buildList {
+                    if (info.breaks.any { today in it }) add(tr("Пауза"))
                     add(h.rule?.let(RepeatRule::describe) ?: tr("каждый день"))
                     h.timeMinutes?.let { add("⏰ " + RuText.time(it)) }
                     if (stats.current > 0) add("🔥 ${stats.current}")
@@ -150,11 +152,14 @@ internal fun habitRuleAfterEdit(stored: RepeatRule?, picked: Set<DayOfWeek>?): R
 internal fun HabitContent(
     data: PinData,
     id: String?,
-    onSave: (String, RepeatRule?, Int?) -> Unit,
+    today: Long,
+    onSave: (String, RepeatRule?, Int?, com.sonnik.pin.data.HabitDesign) -> Unit,
     onDelete: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     val habit = id?.let(data.byId::get)
+    val initial = habit?.habitDesign() ?: com.sonnik.pin.data.HabitDesign()
+    var design by remember(id) { mutableStateOf(initial) }
     val stored = habit?.rule
     var picked by remember(id) { mutableStateOf<Set<DayOfWeek>?>(null) }
     val days = picked ?: when (stored) {
@@ -168,7 +173,7 @@ internal fun HabitContent(
     val time = if (remind.isBlank()) null else DateText.parseTime(remind)
     val rule = habitRuleAfterEdit(stored, picked)
     // «Сохранить» недоступен, пока ничего не менялось; удаление привычки с её историей — в два шага.
-    val unchanged = habit != null && habit.title == title.trim() && stored == rule && picked?.isEmpty() != true && habit.timeMinutes == time
+    val unchanged = design == initial && habit != null && habit.title == title.trim() && stored == rule && picked?.isEmpty() != true && habit.timeMinutes == time
     val askDelete = rememberAsk(id) { habit?.let { onDelete(it.id) } }
     // «Выход» спрашивает о набранном: окно отмечает себя, пока «Сохранить» есть чем нажать.
     val draftKey = remember { Any() }
@@ -185,7 +190,7 @@ internal fun HabitContent(
                     title.isBlank() -> error = tr("Напишите привычку")
                     picked?.isEmpty() == true -> error = tr("Выберите хотя бы один день")
                     remind.isNotBlank() && time == null -> error = tr("Время — в виде 8:30")
-                    else -> onSave(title, rule, time)
+                    else -> onSave(title, rule, time, design)
                 }
             }) { Text(tr("Сохранить")) }
         },
@@ -205,6 +210,7 @@ internal fun HabitContent(
                 )
             }
         }
+        com.sonnik.pin.ui.HabitOptions(design, today) { design = it }
         OutlinedTextField(
             remind, { remind = it; error = null },
             label = { Text(tr("Напомнить в")) },

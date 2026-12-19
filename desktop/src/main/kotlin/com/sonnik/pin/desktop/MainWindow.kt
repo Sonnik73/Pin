@@ -213,9 +213,28 @@ internal fun PinMainWindow(
         editors = editors.filter { it.key !in keys }
     }
 
-    val actions = remember(store) {
+    var undo by remember(store.path) { mutableStateOf<(() -> Unit)?>(null) }
+    LaunchedEffect(undo) { if (undo != null) { kotlinx.coroutines.delay(5000); undo = null } }
+    fun reversible(id: String, edit: (PinData) -> PinData) {
+        val data = store.loaded?.data ?: return
+        val before = data.byId[id] ?: return
+        if (!store.commit(edit)) return
+        val result = store.loaded?.data ?: return
+        val after = result.byId[id] ?: return
+        val added = result.journal.filter { it.entryId == id && it !in data.journal }
+        undo = { store.commit { Edits.undoTask(it, before, after, added, System.currentTimeMillis()) }; undo = null }
+    }
+
+    val actions = remember(store, store.path) {
         Actions(
-            toggle = { e, done -> store.commit { Edits.setDone(it, e.id, done, currentDay(), System.currentTimeMillis()) } },
+            quick = com.sonnik.pin.ui.QuickActions(
+                { draft -> store.commit { Edits.create(it, draft, System.currentTimeMillis()).first } },
+                { e, day, minute -> reversible(e.id) { Edits.reschedule(it, e.id, day, System.currentTimeMillis(), minute) } },
+            ),
+            toggle = { e, done ->
+                if (done) reversible(e.id) { Edits.setDone(it, e.id, true, currentDay(), System.currentTimeMillis()) }
+                else { undo = null; store.commit { Edits.setDone(it, e.id, false, currentDay(), System.currentTimeMillis()) } }
+            },
             open = { e ->
                 // Задачи — в окне правки; остальное — на своей вкладке, как на телефоне.
                 when (e.entryType) {
@@ -229,10 +248,10 @@ internal fun PinMainWindow(
             },
             add = { day -> openEditor(EditTarget(null, day)) },
             quickAdd = { draft -> store.commit { Edits.quickAdd(it, draft, System.currentTimeMillis()).first } },
-            reschedule = { e, day -> store.commit { Edits.reschedule(it, e.id, day, System.currentTimeMillis()) } },
+            reschedule = { e, day -> reversible(e.id) { Edits.reschedule(it, e.id, day, System.currentTimeMillis()) } },
             toPlans = { e -> store.commit { Edits.moveToPlans(it, e.id, System.currentTimeMillis()) } },
             skip = { e -> store.commit { Edits.skipOccurrence(it, e.id, currentDay(), System.currentTimeMillis()) } },
-            fail = { e -> store.commit { Edits.fail(it, e.id, currentDay(), System.currentTimeMillis()) } },
+            fail = { e -> reversible(e.id) { Edits.fail(it, e.id, currentDay(), System.currentTimeMillis()) } },
             delete = { e -> store.commit { Edits.delete(it, e.id, System.currentTimeMillis()) } },
             setBody = { e, body -> store.commit { Edits.setBody(it, e.id, body, currentDay(), System.currentTimeMillis()) } },
             toggleHabit = { id, day -> store.commit { Edits.toggleHabit(it, id, day, currentDay(), System.currentTimeMillis()) } },
@@ -272,6 +291,7 @@ internal fun PinMainWindow(
     Row(Modifier.fillMaxSize()) {
         MainWindowRail(activeTab, onTab = { select(it) }, offline = store.offline, unsaved = store.unsaved)
         Column(Modifier.weight(1f).fillMaxHeight()) {
+            undo?.let { action -> androidx.compose.material3.TextButton(onClick = action) { Text("↶ " + tr("Отменить")) } }
             store.problem?.let { ProblemBanner(it, onRetry = store::reload, onDismiss = store::dismissProblem) }
             store.copyProblem?.let { ProblemBanner(it, onRetry = store::retryCopy, onDismiss = store::dismissCopyProblem) }
             // Правка, которая не применилась (правило отказало, данных ещё нет), — кратко и без «Повторить»: это не беда с файлом.
@@ -385,7 +405,7 @@ internal fun MainWindowRail(tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, un
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text("📌", Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.headlineMedium)
-            Tab.entries.filter { it != Tab.SETTINGS && it.feature?.on() != false }.forEach { item(it) }
+            com.sonnik.pin.ui.ordered(Tab.entries, Appearance.planner["tabs"]) { it.name }.filter { it != Tab.SETTINGS && it.feature?.on() != false }.forEach { item(it) }
         }
         item(Tab.SETTINGS)
         // Правки ещё не легли в файл (Google Диск держит его) — тихая отметка вместо плашки.

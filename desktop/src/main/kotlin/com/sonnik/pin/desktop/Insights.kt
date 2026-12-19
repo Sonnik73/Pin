@@ -86,7 +86,7 @@ import kotlinx.coroutines.delay
 internal fun PinData.statEvents(): List<StatEvent> = journal.map {
     StatEvent(
         it.entryId, it.event, it.day, EntryType.parse(it.kind) ?: EntryType.ONE_TIME, it.priority, it.rollovers, it.onTime,
-        it.occurrenceDay, it.itemsDone, it.itemsTotal,
+        it.occurrenceDay, it.itemsDone, it.itemsTotal, it.at,
     )
 }
 
@@ -119,7 +119,8 @@ internal fun StatsPane(data: PinData, today: Long, onFocus: () -> Unit = {}) {
         Period.YEAR -> LocalDate.ofEpochDay(today).withDayOfMonth(1).minusMonths(11).toEpochDay()
     }
     val events = remember(data) { data.statEvents() }
-    val openToday = remember(data, today) { data.board(today).openCount }
+    val currentBoard = remember(data, today) { data.board(today) }
+    val openToday = currentBoard.openCount
     val summary = remember(events, from, today, openToday) {
         Stats.summary(events, from, today, today, { data.byId[it]?.tagList.orEmpty() }, mapOf(today to openToday))
     }
@@ -168,11 +169,15 @@ internal fun StatsPane(data: PinData, today: Long, onFocus: () -> Unit = {}) {
                 if (moments.isNotEmpty()) StatCard(tr("Важные даты")) { MomentStatsBlock(moments, today) { id -> data.byId[id]?.let(actions.open) } }
             }
             StatCard(tr("Выполнено и долги")) {
-                BarChart(buckets, Modifier.fillMaxWidth().height(200.dp))
+                com.sonnik.pin.ui.ChartDetails(buckets, events, data.byId, currentBoard, { id -> data.byId[id]?.let(actions.open) }) { modifier ->
+                    BarChart(buckets, modifier.fillMaxWidth().height(200.dp))
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 8.dp)) {
                     Legend(MaterialTheme.colorScheme.primary, tr("выполнено"))
                     Legend(MaterialTheme.colorScheme.tertiary, tr("не сделано в свой день"))
                 }
+                com.sonnik.pin.ui.Trends(events, today, summary.days,
+                    if (Feature.HABITS.on()) data.entries.filter { !it.deleted && !it.disabled && it.entryType == EntryType.HABIT }.map { data.habitInfo(it, today) } else emptyList(), data.byId)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {

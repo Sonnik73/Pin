@@ -771,11 +771,11 @@ class PinRepository(
     // ---------- Привычки (2.4) ----------
 
     /** Создать или изменить привычку; [rule] = null — каждый день. Ведётся с сегодняшнего дня. */
-    suspend fun saveHabit(id: String?, title: String, rule: RepeatRule?, remindAt: Int? = null): String {
+    suspend fun saveHabit(id: String?, title: String, rule: RepeatRule?, remindAt: Int? = null, design: com.sonnik.pin.data.HabitDesign? = null): String {
         val at = now()
         val habitId = id ?: UUID.randomUUID().toString()
         db.withTransaction {
-            apply(RecordEdits.saveHabit(entries.get(habitId), habitId, title, rule, remindAt, logicalDay().today(), at))
+            apply(RecordEdits.saveHabit(entries.get(habitId), habitId, title, rule, remindAt, logicalDay().today(), at, design))
             touch(at)
         }
         onChanged?.invoke()
@@ -865,7 +865,7 @@ class PinRepository(
         val habits = entries.all().filter { it.entryType == EntryType.HABIT && !it.disabled && it.timeMinutes != null }
         if (habits.isEmpty()) return emptyList()
         val done = journal.habitDoneBetween(today - 1, today + 1).groupBy({ it.entryId }, { it.day }).mapValues { it.value.toSet() }
-        return habits.map { HabitAlarm(HabitInfo(it.id, it.rule, it.repeatAnchor ?: today, done[it.id].orEmpty()), it.title, it.timeMinutes!!) }
+        return habits.map { HabitAlarm(HabitInfo(it.id, it.rule, it.repeatAnchor ?: today, done[it.id].orEmpty(), breaks = it.habitDesign().breaks), it.title, it.timeMinutes!!) }
     }
 
     /** Отметить привычку за [day], если ещё не отмечена (кнопка в уведомлении). */
@@ -937,12 +937,25 @@ class PinRepository(
      * (история переносов остаётся в журнале). У периодической день повтора не меняется. План дню не подлежит
      * (свайп «на завтра» по плану в списке квадранта): для него ничего не происходит.
      */
-    suspend fun reschedule(id: String, day: Long) {
+    suspend fun restoreMove(before: EntryEntity, after: EntryEntity) {
+        db.withTransaction {
+            if (entries.get(after.id) != after) return@withTransaction
+            val at = now()
+            apply(Change().put(before.copy(updatedAt = at)))
+            touch(at)
+        }
+        rollover()
+        onChanged?.invoke()
+    }
+
+    suspend fun reschedule(id: String, day: Long, minute: Int? = null): Pair<EntryEntity, EntryEntity>? {
+        var moved: Pair<EntryEntity, EntryEntity>? = null
         var changed = false
         db.withTransaction {
             val old = entries.get(id) ?: return@withTransaction
             val at = now()
-            val c = TaskEdits.reschedule(old, day, at)
+            val c = TaskEdits.reschedule(old, day, at, minute)
+            c.entries[id]?.let { moved = old to it }
             if (!c.isEmpty) {
                 apply(c)
                 touch(at)
@@ -951,6 +964,7 @@ class PinRepository(
         }
         if (changed) rollover()
         onChanged?.invoke()
+        return moved
     }
 
     /** Задача уходит в планы «когда-нибудь». */
@@ -1048,7 +1062,7 @@ class PinRepository(
         val done = journal.habitDoneBetween(from, to).groupBy({ it.entryId }, { it.day }).mapValues { it.value.toSet() }
         val today = logicalDay().today()
         val habits = entries.all().filter { it.entryType == EntryType.HABIT }
-            .map { HabitInfo(it.id, it.rule, it.repeatAnchor ?: today, done[it.id].orEmpty()) }
+            .map { HabitInfo(it.id, it.rule, it.repeatAnchor ?: today, done[it.id].orEmpty(), breaks = it.habitDesign().breaks) }
         return (from..to).map { d -> Habits.dayCounts(habits, d).let { (n, total) -> Triple(d, n, total) } }
     }
 

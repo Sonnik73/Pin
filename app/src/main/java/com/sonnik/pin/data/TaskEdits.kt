@@ -284,13 +284,15 @@ object TaskEdits {
      * (история переносов остаётся в журнале). У периодической день повтора не меняется.
      * План дню не подлежит («на завтра» из списка квадранта не должен превращать его в задачу): пустой `Change`.
      */
-    fun reschedule(old: EntryEntity, day: Long, now: Long): Change {
+    fun reschedule(old: EntryEntity, day: Long, now: Long, minute: Int? = null): Change {
         if (old.entryType == EntryType.PLAN) return Change()
         val recurring = old.schedule != null
         return Change().put(
             old.copy(
                 dueDay = day,
                 originalDay = if (recurring) old.originalDay else day,
+                timeMinutes = minute ?: old.timeMinutes,
+                snoozeUntil = null,
                 rollovers = 0,
                 updatedAt = now,
             ),

@@ -53,9 +53,10 @@ internal fun ColorScheme.withDepth(soft: Boolean): ColorScheme {
 internal fun Modifier.softDepth(shape: Shape, elevation: Dp = 4.dp): Modifier {
     if (!LocalSoftDepth.current) return this
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    return shadow(elevation, shape, clip = false).drawWithCache {
+    val strength = LocalPlanner.current.depth / 100f
+    return shadow(elevation * strength, shape, clip = false).drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
-        val light = Color.White.copy(alpha = if (dark) 0.09f else 0.26f)
+        val light = Color.White.copy(alpha = strength * (if (dark) 0.09f else 0.26f))
         val shade = Color.Black.copy(alpha = if (dark) 0.10f else 0.016f)
         // Ширина блика не растёт вместе с многострочной карточкой.
         val edge = ((if (dark) 6.dp else 2.dp).toPx() / size.height).coerceAtMost(0.28f)

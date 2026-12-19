@@ -361,9 +361,9 @@ object RecordEdits {
     // ---------- Привычки ----------
 
     /** Создать или изменить привычку; [rule] = null — каждый день. Новая ведётся с [today]. */
-    fun saveHabit(old: EntryEntity?, id: String, title: String, rule: RepeatRule?, remindAt: Int?, today: Long, now: Long): Change = Change().put(
+    fun saveHabit(old: EntryEntity?, id: String, title: String, rule: RepeatRule?, remindAt: Int?, today: Long, now: Long, design: com.sonnik.pin.data.HabitDesign? = null): Change = Change().put(
         (old ?: EntryEntity(id = id, type = EntryType.HABIT.name, title = "", repeatAnchor = today, createdAt = now, updatedAt = now))
-            .copy(title = title.trim(), repeatRule = rule?.let { RepeatRule.format(it) }, timeMinutes = remindAt, updatedAt = now),
+            .copy(extra = if (design == null) old?.extra else design.encode(old?.extra), title = title.trim(), repeatRule = rule?.let { RepeatRule.format(it) }, timeMinutes = remindAt, updatedAt = now),
     )
 
     /**
@@ -457,4 +457,33 @@ object RecordEdits {
         val gone = Attachments.parse(old.attachments).firstOrNull { it.id == attachmentId } ?: return Change() to null
         return Change().put(old.copy(attachments = Attachments.format(Attachments.parse(old.attachments) - gone), updatedAt = now)) to gone
     }
+}
+
+/** Метаданные привычки синхронизируются через сохраняемые поля Markdown без миграции Room. */
+data class HabitDesign(val icon: String = "", val color: Int = 0, val breaks: List<LongRange> = emptyList()) {
+    fun pause(today: Long, days: Int): HabitDesign {
+        val past = breaks.mapNotNull { r -> if (r.first < today) r.first..minOf(today - 1, r.last) else null }
+        return copy(breaks = if (days == 0) past else past + listOf(today..today + days - 1))
+    }
+
+    fun encode(extra: String?): String? = MdFiles.encodeExtra(MdFiles.decodeExtra(extra).toMutableMap().apply {
+        put("habit_icon", icon)
+        put("habit_color", color.toString())
+        put("habit_breaks", breaks.joinToString(";") { "${it.first}:${it.last}" })
+        entries.removeAll { it.key in listOf("habit_icon", "habit_color", "habit_breaks") && (it.value.isEmpty() || it.value == "0") }
+    })
+}
+
+fun EntryEntity.habitDesign(): HabitDesign {
+    return decodeHabitDesign(extra)
+}
+
+fun decodeHabitDesign(extra: String?): HabitDesign {
+    val fields = MdFiles.decodeExtra(extra)
+    return HabitDesign(fields["habit_icon"].orEmpty(), fields["habit_color"]?.toIntOrNull() ?: 0,
+        fields["habit_breaks"].orEmpty().split(';').mapNotNull { pair ->
+            val start = pair.substringBefore(':').toLongOrNull() ?: return@mapNotNull null
+            val end = pair.substringAfter(':').toLongOrNull() ?: return@mapNotNull null
+            (start..end).takeIf { start <= end && start >= java.time.LocalDate.MIN.toEpochDay() && end < java.time.LocalDate.MAX.toEpochDay() }
+        })
 }

@@ -176,11 +176,15 @@ fun StatsScreen(
             }
 
             Card(tr("Выполнено и долги")) {
-                BarChart(buckets, Modifier.fillMaxWidth().height(180.dp))
+                com.sonnik.pin.ui.ChartDetails(buckets, events, ui.entries, ui.board, onOpen) { modifier ->
+                    BarChart(buckets, modifier.fillMaxWidth().height(180.dp))
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 8.dp)) {
                     Legend(MaterialTheme.colorScheme.primary, tr("выполнено"))
                     Legend(MaterialTheme.colorScheme.tertiary, tr("не сделано в свой день"))
                 }
+                com.sonnik.pin.ui.Trends(events, today, summary.days,
+                    if (com.sonnik.pin.engine.Feature.HABITS.on()) ui.habits else emptyList(), ui.entries)
             }
 
             if (summary.byKind.isNotEmpty()) {

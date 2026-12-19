@@ -85,6 +85,7 @@ fun HabitRow(title: String, habit: HabitInfo, today: Long, onToggle: () -> Unit,
         onClick = onOpen,
         color = if (card) colors.surfaceContainer else androidx.compose.ui.graphics.Color.Transparent,
     ) {
+    Column {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = if (card) 12.dp else 0.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -96,7 +97,7 @@ fun HabitRow(title: String, habit: HabitInfo, today: Long, onToggle: () -> Unit,
             fraction = if (week.second == 0) 0f else week.first.toFloat() / week.second,
             size = 44.dp,
             stroke = 4.dp,
-            color = colors.tertiary,
+            color = habitInk(habit.color),
             track = colors.tertiary.copy(alpha = 0.15f),
         ) {
             Box(
@@ -111,7 +112,8 @@ fun HabitRow(title: String, habit: HabitInfo, today: Long, onToggle: () -> Unit,
             }
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(listOf(habit.icon, title).filter { it.isNotBlank() }.joinToString(" "), style = MaterialTheme.typography.bodyLarge)
+            if (habit.breaks.any { today in it }) Text(tr("Пауза"))
             Text(
                 buildList {
                     habit.markMinutes[today]?.let { add("✓ " + RuText.time(it)) }
@@ -127,6 +129,8 @@ fun HabitRow(title: String, habit: HabitInfo, today: Long, onToggle: () -> Unit,
             Text("🔥 ${stats.current}", style = MaterialTheme.typography.titleSmall, color = colors.tertiary)
         }
     }
+    if (card) HabitWeek(habit, today)
+    }
     }
 }
 
@@ -140,8 +144,11 @@ fun HabitScreen(
     onToggle: (day: Long) -> Unit,
     onDelete: () -> Unit,
     onClose: () -> Unit,
+    onStyledSave: ((String, RepeatRule?, Int?, com.sonnik.pin.data.HabitDesign) -> Unit)? = null,
 ) {
     val entry = habitId?.let { ui.entries[it] }
+    var designFields by rememberSaveable(habitId) { mutableStateOf(entry?.extra) }
+    val design = remember(designFields) { com.sonnik.pin.data.decodeHabitDesign(designFields) }
     val habit = ui.habits.firstOrNull { it.id == habitId }
     var title by rememberSaveable { mutableStateOf(entry?.title ?: "") }
     val stored = entry?.rule
@@ -164,7 +171,7 @@ fun HabitScreen(
     BackHandler(onBack = onClose)
     fun save() {
         if (title.isBlank()) return
-        onSave(title, rule, remindAt)
+        if (onStyledSave == null) onSave(title, rule, remindAt) else onStyledSave(title, rule, remindAt, design)
         onClose()
     }
 
@@ -211,6 +218,7 @@ fun HabitScreen(
                     }, label = { Text(label) })
                 }
             }
+            HabitOptions(design, ui.today) { designFields = it.encode(null) }
             Text(tr("Напоминание"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(

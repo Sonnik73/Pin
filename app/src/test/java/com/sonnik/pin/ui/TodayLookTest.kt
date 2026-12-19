@@ -95,11 +95,50 @@ class TodayLookTest {
         assertEquals(1, adds)
     }
 
-    private fun show(list: List<EntryEntity>) {
+    @Test
+    fun habitPauseHasDistinctDurationsAndCanBeCancelled() {
+        val design = androidx.compose.runtime.mutableStateOf(com.sonnik.pin.data.HabitDesign())
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                PinTheme {
+                    androidx.compose.foundation.layout.Column {
+                        HabitOptions(design.value, today) { design.value = it }
+                    }
+                }
+            }
+        }
+        for (n in listOf(1, 7, 14, 30)) {
+            compose.onNodeWithText(if (n == 1) "1 день" else "$n дней").performClick()
+            assertEquals(listOf(today..today + n - 1), design.value.breaks)
+        }
+        compose.onNodeWithText("Без паузы").performClick()
+        assertTrue(design.value.breaks.isEmpty())
+    }
+
+    @Test
+    fun quickActionsAndCollapse() {
+        val options = PlannerOptions()
+        val drafts = mutableListOf<com.sonnik.pin.data.TaskDraft>()
+        val dates = mutableListOf<Long>()
+        show(entries, options, QuickActions({ drafts += it }, { _, day, _ -> dates += day }))
+        compose.onNodeWithText("На сегодня").performClick()
+        compose.onAllNodesWithText("Звонок").assertCountEquals(0)
+        assertTrue(options.folded("tasks"))
+        compose.onNodeWithText("На сегодня").performClick()
+        compose.onNode(rowMenu("Звонок")).performClick()
+        compose.onNodeWithText("Дублировать").performClick()
+        assertEquals("Звонок", drafts.single().title)
+        compose.onNode(rowMenu("Звонок")).performClick()
+        compose.onNodeWithText("На выходные").performClick()
+        assertEquals(today + 5, dates.single())
+    }
+
+    private fun show(list: List<EntryEntity>, options: PlannerOptions = PlannerOptions(), quick: QuickActions? = null) {
         compose.mainClock.autoAdvance = true
         compose.runOnUiThread {
             compose.activity.setContent {
                 PinTheme {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalPlanner provides options, LocalQuickActions provides quick) {
                     Surface(Modifier.fillMaxSize()) {
                         TodayScreen(
                             ui(list),
@@ -111,6 +150,7 @@ class TodayLookTest {
                             onFail = { failed += it },
                             onReview = { reviewed++ },
                         )
+                    }
                     }
                 }
             }

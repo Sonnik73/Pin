@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.data.habitDesign
 import com.sonnik.pin.data.Archive
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.JournalEntity
@@ -80,7 +81,7 @@ class PinData(
 
     fun habitInfo(e: EntryEntity, today: Long): HabitInfo {
         val marks = habitMarks[e.id].orEmpty()
-        return HabitInfo(e.id, e.rule, e.repeatAnchor ?: today, marks.keys, marks)
+        return e.habitDesign().let { style -> HabitInfo(e.id, e.rule, e.repeatAnchor ?: today, marks.keys, marks, style.breaks, style.icon, style.color) }
     }
 
     /** Привычки на «Сегодня»: по расписанию на сегодня или уже отмеченные сегодня. */

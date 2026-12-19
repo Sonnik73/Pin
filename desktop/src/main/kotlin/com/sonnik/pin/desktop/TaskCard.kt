@@ -140,7 +140,6 @@ internal fun TaskCard(
     var confirm by remember(entry.id) { mutableStateOf<TaskConfirm?>(null) }
     // Комментарий, который просят: к подпункту описания («💬» у пункта) или к задаче целиком.
     var commentAsk by remember(entry.id) { mutableStateOf<CommentAsk?>(null) }
-    val menu = taskMenu(entry, done, today, actions, focusMenu, canToggle) { confirm = it }
     // Запись в памяти могла отстать от ночного переноса (файл давно не перечитан): показываем её на сегодняшнем повторе.
     val shown = remember(entry, today) { Edits.rolled(entry, today) }
     // Комментарии принадлежат повтору: строка закрытого отметкой повтора показывает записи этого повтора, остальные —
@@ -149,6 +148,8 @@ internal fun TaskCard(
     val comments = if (Feature.COMMENTS.on()) shown.rowComments(task) else emptyList()
     // Выполненный повтор периодической задачи — описание на момент отметки; в записи уже чистый список следующего, его не трогаем.
     val body = shown.bodyFor(task)
+    val menu = taskMenu(entry, done, today, actions, focusMenu, canToggle) { confirm = it } +
+        com.sonnik.pin.ui.quickMenu(entry, today, done, actions.quick.takeIf { canToggle }, body)
     // Строка «только посмотреть» (будущий повтор в дне) не правит запись и галочками в описании: они меняли бы текущий повтор.
     val locked = completed || !canToggle
     androidx.compose.foundation.ContextMenuArea(items = { menu.map { (label, act) -> androidx.compose.foundation.ContextMenuItem(label, act) } }) {
@@ -164,7 +165,7 @@ internal fun TaskCard(
             Modifier
                 .fillMaxWidth()
                 .drawBehind { drawRect(stripe, size = Size(4.dp.toPx(), size.height)) }
-                .padding(start = 18.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = 18.dp, end = 16.dp, top = if (Appearance.planner.compact) 5.dp else 12.dp, bottom = if (Appearance.planner.compact) 5.dp else 12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusMark(done, if (canToggle && checkable) ({ actions.toggle(entry, !done) }) else null)
@@ -233,6 +234,7 @@ internal fun TaskCard(
                     attachments.forEach { a -> Chip("📎 " + a.name) { openAttachment(scope, data, a, onError = { Notifier.show(tr("Вложение не открылось"), it) }) } }
                 }
             }
+            com.sonnik.pin.ui.ChecklistProgress(body)
             if (expanded && body.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
                 Box(Modifier.padding(start = 34.dp)) {
