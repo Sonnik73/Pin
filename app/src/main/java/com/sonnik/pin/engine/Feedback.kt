@@ -3,6 +3,8 @@ package com.sonnik.pin.engine
 import java.net.URLEncoder
 
 internal const val PIN_REPOSITORY = "https://github.com/Sonnik73/Pin"
+internal const val TELEGRAM_CHANNEL = "https://t.me/PinPlannerApp"
+internal const val TELEGRAM_GROUP = "https://t.me/PinPlannerChat"
 internal const val SUPPORT_EMAIL = "pin.support.app@gmail.com"
 
 internal enum class FeedbackKind {

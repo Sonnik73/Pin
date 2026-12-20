@@ -23,6 +23,10 @@ internal fun FeedbackSection(info: FeedbackInfo, modifier: Modifier = Modifier, 
     var selected by rememberSaveable { mutableStateOf<FeedbackKind?>(null) }
     var notice by remember { mutableStateOf("") }
     val clipboard = LocalClipboardManager.current
+    fun openWebsite(url: String) {
+        notice = if (open(url)) "" else tr("Не удалось открыть браузер") + "\n" + url
+    }
+
     fun copy(value: String): String = try {
         clipboard.setText(AnnotatedString(value))
         tr("Текст скопирован")
@@ -37,9 +41,10 @@ internal fun FeedbackSection(info: FeedbackInfo, modifier: Modifier = Modifier, 
                 FeedbackRow(kind.title) { notice = ""; selected = kind }
             }
             HorizontalDivider(Modifier.padding(horizontal = 12.dp))
-            FeedbackRow(tr("Поддержать проект на GitHub")) {
-                notice = if (open(PIN_REPOSITORY)) "" else tr("Не удалось открыть браузер")
-            }
+            FeedbackRow(tr("Новости Pin в Telegram")) { openWebsite(TELEGRAM_CHANNEL) }
+            FeedbackRow(tr("Чат поддержки Pin в Telegram")) { openWebsite(TELEGRAM_GROUP) }
+            HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+            FeedbackRow(tr("Поддержать проект на GitHub")) { openWebsite(PIN_REPOSITORY) }
             FeedbackRow(tr("Копировать информацию о приложении")) { notice = copy(info.preview()) }
             if (notice.isNotEmpty()) Text(notice, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
         }

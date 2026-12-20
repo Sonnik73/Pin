@@ -12,6 +12,11 @@
   <a href="changelog/changelog_ru.md">Что нового</a> ·
   <a href="README.md">English</a>
 </p>
+<p>
+  <strong>Telegram</strong> ·
+  <a href="https://t.me/PinPlannerApp">Новости и советы Pin</a> ·
+  <a href="https://t.me/PinPlannerChat">Обсуждение и поддержка</a>
+</p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/cover-ru-dark.png">

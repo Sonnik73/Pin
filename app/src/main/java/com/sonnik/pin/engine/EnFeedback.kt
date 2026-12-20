@@ -6,6 +6,8 @@ internal object EnFeedback {
         "Сообщить об ошибке" to "Report a bug",
         "Предложить улучшение" to "Suggest an improvement",
         "Написать разработчику" to "Email the developer",
+        "Новости Pin в Telegram" to "Pin news on Telegram",
+        "Чат поддержки Pin в Telegram" to "Pin support chat on Telegram",
         "Поддержать проект на GitHub" to "Support Pin on GitHub",
         "Копировать информацию о приложении" to "Copy app information",
         "Текст скопирован" to "Text copied",

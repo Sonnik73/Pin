@@ -10,6 +10,8 @@ import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Markdown
+import com.sonnik.pin.engine.TELEGRAM_CHANNEL
+import com.sonnik.pin.engine.TELEGRAM_GROUP
 import java.io.File
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -231,6 +233,8 @@ class EditorRulesTest {
     fun `схема ссылки решает чем её открывать`() {
         assertEquals(LinkKind.WEB, linkKind("https://example.com/a?b=1"))
         assertEquals(LinkKind.WEB, linkKind("http://example.com"))
+        assertEquals(LinkKind.WEB, linkKind(TELEGRAM_CHANNEL))
+        assertEquals(LinkKind.WEB, linkKind(TELEGRAM_GROUP))
         assertEquals(LinkKind.MAIL, linkKind("mailto:anya@example.com"))
         assertEquals(LinkKind.CALL, linkKind("tel:+79001234567"))
         assertEquals(LinkKind.LOCAL, linkKind("C:\\Docs\\Отчёт.pdf"))

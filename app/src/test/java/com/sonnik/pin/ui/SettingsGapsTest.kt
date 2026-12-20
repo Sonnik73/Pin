@@ -1,6 +1,7 @@
 package com.sonnik.pin.ui
 
 import android.Manifest
+import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
@@ -64,6 +65,21 @@ class SettingsGapsTest {
             onDayBoundary = {}, onChange = {}, onHolidays = {}, onExport = {}, onImport = {}, onDriveConnected = {},
             onDriveDisconnect = onDriveDisconnect, onSyncNow = {}, onMessage = {}, onChangelog = {}, onClose = {},
         )
+    }
+
+    @Test
+    fun telegramButtonsOpenTheChannelAndSupportGroup() {
+        show { settings()() }
+        for ((label, url) in listOf(
+            "Новости Pin в Telegram" to "https://t.me/PinPlannerApp",
+            "Чат поддержки Pin в Telegram" to "https://t.me/PinPlannerChat",
+        )) {
+            compose.onNodeWithText(label).performScrollTo().assertIsDisplayed().performClick()
+            compose.waitForIdle()
+            val opened = shadowOf(app).nextStartedActivity
+            assertEquals(Intent.ACTION_VIEW, opened?.action)
+            assertEquals(url, opened?.dataString)
+        }
     }
 
     @Test
