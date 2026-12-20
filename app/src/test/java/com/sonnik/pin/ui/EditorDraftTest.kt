@@ -1,7 +1,10 @@
 package com.sonnik.pin.ui
 
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -13,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -98,6 +102,22 @@ class EditorDraftTest {
         compose.onNodeWithText("Создать #спорт").performClick()
         compose.onNodeWithText("Готово · 2").performClick()
         assertEquals("работа, спорт", result)
+    }
+
+    @Test fun tagFieldOpensPickerAndAppliesSearchResult() {
+        val tags = mutableStateOf("")
+        val known = listOf("дом") + (1..200).map { "тег$it" }
+        show { Column { TagField(tags.value, { tags.value = it }, known) } }
+        compose.onNodeWithText("Выбрать теги").performClick()
+        // В отдельном окне нижней панели обращаемся к действиям строк по подписи.
+        fun tap(text: String) = compose.onNodeWithText(text).assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
+        tap("#дом")
+        compose.onNodeWithText("Найти или создать тег").performTextReplacement("тег200")
+        tap("#тег200")
+        assertEquals("", tags.value)
+        tap("Готово · 2")
+        compose.waitForIdle()
+        assertEquals("дом, тег200", tags.value)
     }
 
     @Test fun recurringSaveAsksBeforeRescheduling() {

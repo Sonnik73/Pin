@@ -17,9 +17,12 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +38,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.rememberDialogState
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.ListEntity
@@ -56,6 +61,8 @@ import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.Tags
 import com.sonnik.pin.engine.tr
 import com.sonnik.pin.ui.HistoryBlock
+import com.sonnik.pin.ui.SelectedTags
+import com.sonnik.pin.ui.TagChoices
 import java.awt.FileDialog
 import java.io.File
 import java.time.LocalDate
@@ -413,24 +420,7 @@ internal fun EditorContent(
             }
 
             if (Feature.TAGS.on()) {
-                var pickingTags by remember { mutableStateOf(false) }
-                fun changeTags(value: String) { tags = value; error = null }
-                androidx.compose.foundation.layout.Box {
-                    OutlinedTextField(tags, ::changeTags, label = { Text(tr("Теги через запятую")) },
-                        textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                        trailingIcon = {
-                            androidx.compose.material3.TextButton({ pickingTags = true }) { Text(tr("Выбрать теги")) }
-                        })
-                    androidx.compose.material3.DropdownMenu(pickingTags, { pickingTags = false }) {
-                        androidx.compose.foundation.layout.Box(Modifier.width(340.dp).heightIn(max = 440.dp)) {
-                            com.sonnik.pin.ui.TagChoices(tags, data.rankedTags) {
-                                changeTags(it)
-                                pickingTags = false
-                            }
-                        }
-                    }
-                }
-                com.sonnik.pin.ui.SelectedTags(tags, ::changeTags)
+                EditorTags(tags, data.rankedTags) { tags = it; error = null }
             }
 
             BodyField(
@@ -537,6 +527,45 @@ internal fun Choice(current: String, options: List<Pair<String, () -> Unit>>, en
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { (label, pick) ->
                 DropdownMenuItem(text = { Text(label) }, onClick = { pick(); open = false })
+            }
+        }
+    }
+}
+
+@Composable
+internal fun EditorTags(tags: String, rankedTags: List<String>, changeTags: (String) -> Unit) {
+    OutlinedTextField(
+        tags, changeTags, label = { Text(tr("Теги через запятую")) },
+        textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        trailingIcon = { TagPickerButton(tags, rankedTags, changeTags) },
+    )
+    SelectedTags(tags, changeTags)
+}
+
+@Composable
+private fun TagPickerButton(tags: String, rankedTags: List<String>, changeTags: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }) { Text(tr("Выбрать теги")) }
+        if (open) {
+            // DropdownMenu запрашивает высоту всех строк заранее. LazyColumn в TagChoices измеряет только видимые.
+            Popup(
+                popupPositionProvider = remember { BelowAnchor(0) },
+                onDismissRequest = { open = false },
+                properties = PopupProperties(focusable = true),
+            ) {
+                Surface(
+                    modifier = Modifier.padding(8.dp).width(340.dp).heightIn(max = 440.dp),
+                    shape = MenuDefaults.shape,
+                    color = MenuDefaults.containerColor,
+                    tonalElevation = MenuDefaults.TonalElevation,
+                    shadowElevation = MenuDefaults.ShadowElevation,
+                ) {
+                    TagChoices(tags, rankedTags) {
+                        changeTags(it)
+                        open = false
+                    }
+                }
             }
         }
     }

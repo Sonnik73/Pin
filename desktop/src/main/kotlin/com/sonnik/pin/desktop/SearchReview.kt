@@ -231,8 +231,8 @@ internal fun <T> FilterMenuPanel(
     }
 }
 
-/** Панель фильтра — под своей кнопкой, левым краем по ней; у кромки окна уходит внутрь, снизу места не хватило — над кнопкой. */
-private class BelowAnchor(private val gap: Int) : PopupPositionProvider {
+/** Всплывающая панель — под своей кнопкой, левым краем по ней; у кромки окна уходит внутрь, снизу места не хватило — над кнопкой. */
+internal class BelowAnchor(private val gap: Int) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val x = anchorBounds.left.coerceIn(gap, (windowSize.width - popupContentSize.width - gap).coerceAtLeast(gap))
         val below = anchorBounds.bottom + gap
