@@ -19,7 +19,7 @@ import androidx.compose.ui.window.Dialog
 import com.sonnik.pin.engine.*
 
 @Composable
-internal fun FeedbackSection(info: FeedbackInfo, open: (String) -> Boolean) {
+internal fun FeedbackSection(info: FeedbackInfo, modifier: Modifier = Modifier, open: (String) -> Boolean) {
     var selected by rememberSaveable { mutableStateOf<FeedbackKind?>(null) }
     var notice by remember { mutableStateOf("") }
     val clipboard = LocalClipboardManager.current
@@ -30,18 +30,18 @@ internal fun FeedbackSection(info: FeedbackInfo, open: (String) -> Boolean) {
         tr("Не удалось скопировать текст")
     }
 
-    Surface(Modifier.fillMaxWidth().softCard(18.dp), shape = RoundedCornerShape(18.dp),
+    Surface(modifier.fillMaxWidth().softCard(14.dp), shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainer) {
         Column {
             FeedbackKind.entries.forEach { kind ->
                 FeedbackRow(kind.title) { notice = ""; selected = kind }
             }
-            HorizontalDivider()
+            HorizontalDivider(Modifier.padding(horizontal = 12.dp))
             FeedbackRow(tr("Поддержать проект на GitHub")) {
                 notice = if (open(PIN_REPOSITORY)) "" else tr("Не удалось открыть браузер")
             }
             FeedbackRow(tr("Копировать информацию о приложении")) { notice = copy(info.preview()) }
-            if (notice.isNotEmpty()) Text(notice, Modifier.padding(16.dp))
+            if (notice.isNotEmpty()) Text(notice, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
         }
     }
     selected?.let { kind ->
@@ -53,8 +53,13 @@ internal fun FeedbackSection(info: FeedbackInfo, open: (String) -> Boolean) {
 
 @Composable
 private fun FeedbackRow(title: String, onClick: () -> Unit) {
-    Text(title, Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
-        .padding(horizontal = 16.dp, vertical = 14.dp), style = MaterialTheme.typography.bodyLarge)
+    Box(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 @Composable

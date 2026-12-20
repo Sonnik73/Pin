@@ -353,6 +353,7 @@ fun SettingsScreen(
                         "${com.sonnik.pin.BuildConfig.VERSION_NAME} (${com.sonnik.pin.BuildConfig.VERSION_CODE})" + if (FDROID) " F-Droid" else "",
                         "Android ${Build.VERSION.RELEASE}", palette.title, isDarkTheme(mode), LocalSoftDepth.current, scale,
                     ),
+                    modifier = Modifier.padding(horizontal = 8.dp),
                 ) { url ->
                     val action = if (url.startsWith("mailto:")) Intent.ACTION_SENDTO else Intent.ACTION_VIEW
                     runCatching { context.startActivity(Intent(action, Uri.parse(url))) }.isSuccess

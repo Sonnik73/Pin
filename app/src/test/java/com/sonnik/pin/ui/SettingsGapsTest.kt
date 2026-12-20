@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performTextInput
 import com.sonnik.pin.engine.FeedbackInfo
@@ -98,6 +99,9 @@ class SettingsGapsTest {
             show { settings()() }
             val label = compose.onNodeWithText("Масштаб интерфейса")
             val normal = label.performScrollTo().fetchSemanticsNode().size.width
+            val feedback = compose.onNodeWithText("Сообщить об ошибке")
+            val caption = compose.onNodeWithText("Сообщить об ошибке", useUnmergedTree = true)
+            val heading = compose.onNodeWithText("Обратная связь и поддержка")
             for (scale in listOf(90, 95, 105, 110, 100)) {
                 val chip = compose.onNodeWithText("$scale%")
                 chip.performScrollTo().performClick()
@@ -106,6 +110,10 @@ class SettingsGapsTest {
                 assertEquals(scale, ThemeSettings(app).uiScale.value)
                 val width = label.performScrollTo().fetchSemanticsNode().size.width
                 assertEquals(normal * scale / 100f, width.toFloat(), 4f)
+                // Однострочная кнопка занимает 48 dp в масштабе Pin, подпись выровнена по заголовку.
+                val row = feedback.performScrollTo().assertHasClickAction().fetchSemanticsNode()
+                assertEquals(48f * compose.density.density * scale / 100f, row.size.height.toFloat(), 1f)
+                assertEquals(heading.fetchSemanticsNode().positionInRoot.x, caption.fetchSemanticsNode().positionInRoot.x, 1f)
             }
         } finally {
             app.themeSettings.setUiScale(before)
