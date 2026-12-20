@@ -1,5 +1,10 @@
 # Pin changelog
 
+## 1.25.1
+
+- The Feedback and support buttons are more compact on Android and Windows. On Android, the labels now line up with the section heading.
+- Fixed a crash when clicking Choose tags in the Windows task editor. Thanks to tester YuyW for finding the bug!
+
 ## 1.25
 
 - Move a single occurrence or change the schedule for the whole series. Reopen a completed task when moving it to a future date. Jump to the new date in the calendar or undo the move.
