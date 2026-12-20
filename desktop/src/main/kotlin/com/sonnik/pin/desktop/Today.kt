@@ -141,7 +141,7 @@ internal fun TodayPane(data: PinData, today: Long) {
         if (maxWidth >= TODAY_TWO_COLUMNS_AT) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 LazyColumn(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    todayHead(today, quickText, { quickText = it }, progress = null, filter = if (showFilter) TodayFilter(lists, active) { listFilter = it } else null)
+                    todayHead(today, quickText, { quickText = it }, data.rankedTags, progress = null, filter = if (showFilter) TodayFilter(lists, active) { listFilter = it } else null)
                     notice()
                     todayTasks(board, inList, data, today, blocks, { actions.review() }, { actions.search(com.sonnik.pin.engine.SearchState.DONE) }, nothing, nothingText)
                 }
@@ -165,7 +165,7 @@ internal fun TodayPane(data: PinData, today: Long) {
             }
         } else {
             LazyColumn(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                todayHead(today, quickText, { quickText = it }, progress = progress.takeIf { it.total > 0 }, filter = null)
+                todayHead(today, quickText, { quickText = it }, data.rankedTags, progress = progress.takeIf { it.total > 0 }, filter = null)
                 if (showFilter) {
                     item(key = "filter") {
                         Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = TODAY_INSET, end = TODAY_INSET, top = 10.dp)) {
@@ -206,7 +206,7 @@ private class TodayFilter(val lists: List<ListEntity>, val active: String?, val 
  * Шапка «Сегодня» — первый элемент списка: название с датой и кнопкой «Задача», быстрое добавление, а под ним — то, что
  * в этой раскладке идёт строкой ниже: в двух колонках это фильтр списков ([filter]), в одной — прогресс дня ([progress]).
  */
-private fun LazyListScope.todayHead(today: Long, quickText: String, onQuickText: (String) -> Unit, progress: DayProgress?, filter: TodayFilter?) {
+private fun LazyListScope.todayHead(today: Long, quickText: String, onQuickText: (String) -> Unit, rankedTags: List<String>, progress: DayProgress?, filter: TodayFilter?) {
     item {
         val actions = LocalActions.current
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = TODAY_INSET, end = TODAY_INSET, top = 20.dp)) {
@@ -223,7 +223,7 @@ private fun LazyListScope.todayHead(today: Long, quickText: String, onQuickText:
             }
             if (Feature.QUICK_ADD.on()) {
                 Spacer(Modifier.height(16.dp))
-                QuickAddField(today, quickText, onQuickText)
+                QuickAddField(today, quickText, onQuickText, rankedTags)
             }
             if (progress != null) {
                 Spacer(Modifier.height(12.dp))
@@ -501,7 +501,7 @@ internal fun singleLineText(text: String): String {
  * и далеко за экраном она уходит из композиции вместе со всем, что помнила.
  */
 @Composable
-internal fun QuickAddField(today: Long, text: String, onText: (String) -> Unit) {
+internal fun QuickAddField(today: Long, text: String, onText: (String) -> Unit, rankedTags: List<String> = emptyList()) {
     val actions = LocalActions.current
     // Автообновлению нужно только знать, набрана ли строка; сам текст живёт во вкладке и пропадает вместе с ней.
     SideEffect { QuickAddLine.text.value = text }
@@ -568,6 +568,7 @@ internal fun QuickAddField(today: Long, text: String, onText: (String) -> Unit) 
             shape = RoundedCornerShape(14.dp),
             colors = com.sonnik.pin.ui.quickFieldColors(),
         )
+        if (Feature.TAGS.on()) com.sonnik.pin.ui.QuickTagHints(text, rankedTags, onText)
         when {
             draft == null -> Row(Modifier.padding(start = 6.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(tr("завтра в 9 тренировка"), tr("в пятницу отчёт #работа"), tr("! срочно позвонить")).forEach { ex ->

@@ -15,5 +15,7 @@ internal val enParts: List<() -> Map<String, String>> = listOf(
     { EnImportPhone.map }, // импорт и экспорт календаря: экраны телефона
     { EnImportDesktop.map }, // импорт и экспорт календаря: окна Windows
     { EnSecurity.map }, // пароль на общий файл и блокировка приложения
+    { EnFeedback.map }, // обратная связь на обеих платформах
+    { EnPlanner.map },
     { EnDesktop3.map }, // Windows: компоновка 1.18 — «Сегодня» в две колонки, календарь, настройки
 )

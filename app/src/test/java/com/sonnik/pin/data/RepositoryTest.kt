@@ -53,6 +53,50 @@ class RepositoryTest {
     private suspend fun today() = repo.logicalDay().today()
 
     @Test
+    fun tomorrowOnCompletedTaskRequiresExplicitReopen() = runBlocking {
+        val day = today()
+        val id = repo.create(TaskDraft("Отчёт", day = day))
+        repo.setDone(id, true)
+        val draft = TaskDraft.of(repo.get(id)!!, day)
+        repo.update(id, draft.copy(day = day + 1))
+        assertEquals(day + 1, repo.get(id)!!.dueDay)
+        assertEquals(TaskStatus.DONE, repo.get(id)!!.entryStatus)
+        assertTrue(openByDay(repo.allEntries.first(), day + 1, day + 1).isEmpty())
+        assertEquals(id, repo.doneBetween(day, day).first().single().entryId)
+        val moved = repo.update(id, draft.copy(day = day + 2, dateEdit = DateEdit.REOPEN))!!
+        assertEquals(TaskStatus.OPEN, moved.second.entryStatus)
+        assertNull(moved.second.completedDay)
+        assertEquals(id, openByDay(repo.allEntries.first(), day + 2, day + 2).getValue(day + 2).single().entry.id)
+        assertEquals(id, repo.doneBetween(day, day).first().single().entryId)
+        repo.restoreMove(moved.first, moved.second)
+        assertEquals(TaskStatus.DONE, repo.get(id)!!.entryStatus)
+    }
+
+    @Test
+    fun tomorrowInCalendarAfterEditingDueTask() = runBlocking {
+        val day = today()
+        val once = repo.create(TaskDraft("Разовая", day = day))
+        val daily = repo.create(TaskDraft("Каждый день", day = day, repeat = RepeatRule.Daily))
+        val weekly = repo.create(TaskDraft("По понедельникам", day = day, repeat = RepeatRule.Weekly(setOf(java.time.DayOfWeek.MONDAY))))
+        for (id in listOf(once, daily, weekly)) {
+            val draft = TaskDraft.of(repo.get(id)!!, day)
+            repo.update(id, draft.copy(day = day + 1))
+        }
+        fun placed(entries: List<EntryEntity>) = openByDay(entries, day, day + 7)
+        val calendar = placed(repo.allEntries.first())
+        assertTrue(calendar[day].isNullOrEmpty())
+        assertEquals(setOf(once, daily), calendar.getValue(day + 1).map { it.entry.id }.toSet())
+        assertTrue(calendar.getValue(day + 2).single().projected)
+        assertEquals(day + 7, repo.get(weekly)!!.dueDay)
+        // «На завтра» для исходной серии, до изменения её расписания.
+        val another = repo.create(TaskDraft("Отдельный перенос", day = day, repeat = repo.get(weekly)!!.rule))
+        repo.reschedule(another, day + 1)
+        val moved = placed(repo.allEntries.first())
+        assertTrue(moved.getValue(day + 1).any { it.entry.id == another && !it.projected })
+        assertTrue(moved.getValue(day + 7).any { it.entry.id == another && it.projected })
+    }
+
+    @Test
     fun `отметки для серий не обрезаются после 800 дней`() = runBlocking {
         val start = today() - 899
         val id = repo.saveHabit(null, "Зарядка", null)

@@ -98,6 +98,14 @@ internal fun SettingsPane(
             SettingsSection(tr("Напоминания")) { ReminderSettings() }
             SettingsSection(tr("Обновление")) { UpdateSettings(store) }
             SettingsSection(tr("Функции")) { FeatureFields() }
+            SettingsSection(tr("Обратная связь и поддержка")) {
+                com.sonnik.pin.ui.FeedbackSection(
+                    com.sonnik.pin.engine.FeedbackInfo(
+                        "$APP_VERSION ($APP_VERSION_CODE)", "${System.getProperty("os.name")} ${System.getProperty("os.version")}",
+                        Appearance.palette.title, isDark(), Appearance.softDepth, Appearance.uiScale,
+                    ),
+                ) { openLink(it) == null }
+            }
         }
     }
 

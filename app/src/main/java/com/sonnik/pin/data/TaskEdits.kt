@@ -13,11 +13,13 @@ import com.sonnik.pin.engine.Tags
 import com.sonnik.pin.engine.TaskStatus
 
 // Правки задач — одно правило для телефона и Windows: этот файл, как Entities.kt и MdFiles.kt, собирается в оба модуля.
+enum class DateEdit { DEFAULT, OCCURRENCE, SERIES, REOPEN }
+
 /** Поля, которые пользователь задаёт в редакторе. */
 data class TaskDraft(
     val title: String,
     val body: String = "",
-    /** Для одноразовой — её день; для периодической — с какого дня начинать повторы. */
+    /** День задачи или начало серии. Для OCCURRENCE — новый срок текущего повтора. */
     val day: Long,
     val timeMinutes: Int? = null,
     val priority: Priority = Priority.NORMAL,
@@ -31,7 +33,24 @@ data class TaskDraft(
     val personIds: List<String> = emptyList(),
     /** Напоминания: за сколько минут до времени задачи, до пяти; пусто — не напоминать. */
     val reminders: List<Int> = listOf(remindBefore),
+    val dateEdit: DateEdit = DateEdit.DEFAULT,
 ) {
+    /** Перенос всей серии начинается с выбранной даты, включая смену дня недели. */
+    fun shiftedSeries(entry: EntryEntity): TaskDraft {
+        val date = java.time.LocalDate.ofEpochDay(day)
+        val shifted = when (val rule = repeat) {
+            is RepeatRule.Weekly -> {
+                val offset = day - (entry.originalDay ?: entry.dueDay ?: day)
+                RepeatRule.Weekly(rule.days.map { it.plus(offset) }.toSet())
+            }
+            is RepeatRule.Monthly -> if (rule.lastDay && date.dayOfMonth == date.lengthOfMonth()) rule
+                else RepeatRule.Monthly(date.dayOfMonth)
+            is RepeatRule.Yearly -> RepeatRule.Yearly(date.monthValue, date.dayOfMonth)
+            else -> rule
+        }
+        return copy(repeat = shifted, dateEdit = DateEdit.SERIES)
+    }
+
     companion object {
         /**
          * Редактор открывается на записи: те же поля, что в ней. Задаче без дня подставляется [undated] — день, который
@@ -59,6 +78,13 @@ data class TaskDraft(
  * Windows приводит запись к сегодняшнему дню перед ней (Edits.rolled).
  */
 object TaskEdits {
+    /** Отмена переноса из редактора не откатывает правки названия, описания и тегов. */
+    fun beforeDateEdit(before: EntryEntity, after: EntryEntity) = before.copy(
+        title = after.title, body = after.body, priority = after.priority, tags = after.tags,
+        personId = after.personId, personIds = after.personIds, listId = after.listId,
+        timeMinutes = after.timeMinutes, reminders = after.reminders, remindBefore = after.remindBefore,
+    )
+
     /** Первый повтор правила начиная с [day] включительно. */
     private fun firstOccurrence(rule: RepeatRule, day: Long): Long = rule.nextAfter(day - 1, day)
 
@@ -117,10 +143,16 @@ object TaskEdits {
         val rule = draft.repeat
         val ruleText = rule?.let { RepeatRule.format(it) }
         val oldStart = if (old.repeatRule != null) old.repeatAnchor ?: old.dueDay else old.dueDay
-        val dayChanged = oldStart != draft.day
-        val ruleChanged = ruleText != old.repeatRule
+        val single = draft.dateEdit == DateEdit.OCCURRENCE && old.schedule != null && rule == old.rule
+        val dayChanged = !single && (oldStart != draft.day || draft.dateEdit == DateEdit.SERIES)
+        val reopen = draft.dateEdit == DateEdit.REOPEN && old.entryStatus == TaskStatus.DONE && rule == null
+        val ruleChanged = !single && ruleText != old.repeatRule
         // День нового плана: тот, что стоит в поле; при смене правила у периодической без смены дня — сегодня.
-        val start = if (ruleChanged && !dayChanged && old.repeatRule != null) today else draft.day
+        val start = when {
+            single -> oldStart ?: draft.day
+            ruleChanged && !dayChanged && old.repeatRule != null -> today
+            else -> draft.day
+        }
         val replanned = dayChanged || ruleChanged
         val becameRecurring = rule != null && old.entryType != EntryType.RECURRING
         val first = rule?.let { firstOccurrence(it, start, old, today) } ?: start
@@ -133,18 +165,20 @@ object TaskEdits {
                 old.entryType == EntryType.RECURRING -> EntryType.ONE_TIME.name
                 else -> old.type
             },
-            status = if (becameRecurring || (old.entryStatus == TaskStatus.FAILED && replanned)) TaskStatus.OPEN.name else old.status,
+            completedDay = if (reopen) null else old.completedDay,
+            completedAt = if (reopen) null else old.completedAt,
+            status = if (reopen || becameRecurring || (old.entryStatus == TaskStatus.FAILED && replanned)) TaskStatus.OPEN.name else old.status,
             title = draft.title.trim(),
             // Отмеченная в редакторе строка списка получает момент отметки — время сохранения.
             body = Markdown.stampChecks(old.body, draft.body, now),
-            dueDay = if (replanned) first else old.dueDay,
+            dueDay = if (single) draft.day else if (replanned) first else old.dueDay,
             originalDay = if (replanned) first else old.originalDay,
-            rollovers = if (replanned) 0 else old.rollovers,
+            rollovers = if (single || replanned) 0 else old.rollovers,
             timeMinutes = draft.timeMinutes,
             priority = draft.priority.level,
             tags = Tags.normalize(draft.tags),
             repeatRule = ruleText,
-            repeatAnchor = rule?.let { start },
+            repeatAnchor = if (single) old.repeatAnchor else rule?.let { start },
             remindBefore = Reminders.normalize(draft.reminders).firstOrNull() ?: 0,
             reminders = Reminders.format(draft.reminders),
             snoozeUntil = null,

@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.TaskEdits
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -214,7 +216,13 @@ internal fun PinMainWindow(
     }
 
     var undo by remember(store.path) { mutableStateOf<(() -> Unit)?>(null) }
-    LaunchedEffect(undo) { if (undo != null) { kotlinx.coroutines.delay(5000); undo = null } }
+    var moveDay by remember(store.path) { mutableStateOf<Long?>(null) }
+    val calendarJump = remember(store.path) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(undo) { if (undo != null) { kotlinx.coroutines.delay(7000); undo = null } }
+    fun offerUndo(before: EntryEntity, after: EntryEntity, added: List<com.sonnik.pin.data.JournalEntity>, day: Long?) {
+        moveDay = day
+        undo = { store.commit { Edits.undoTask(it, before, after, added, System.currentTimeMillis()) }; undo = null }
+    }
     fun reversible(id: String, edit: (PinData) -> PinData) {
         val data = store.loaded?.data ?: return
         val before = data.byId[id] ?: return
@@ -222,7 +230,7 @@ internal fun PinMainWindow(
         val result = store.loaded?.data ?: return
         val after = result.byId[id] ?: return
         val added = result.journal.filter { it.entryId == id && it !in data.journal }
-        undo = { store.commit { Edits.undoTask(it, before, after, added, System.currentTimeMillis()) }; undo = null }
+        offerUndo(before, after, added, after.dueDay.takeIf { added.isEmpty() && it != before.dueDay })
     }
 
     val actions = remember(store, store.path) {
@@ -291,7 +299,14 @@ internal fun PinMainWindow(
     Row(Modifier.fillMaxSize()) {
         MainWindowRail(activeTab, onTab = { select(it) }, offline = store.offline, unsaved = store.unsaved)
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            undo?.let { action -> androidx.compose.material3.TextButton(onClick = action) { Text("↶ " + tr("Отменить")) } }
+            undo?.let { action ->
+                val day = moveDay
+                if (day == null) androidx.compose.material3.TextButton(onClick = action) { Text("↶ " + tr("Отменить")) }
+                else com.sonnik.pin.ui.MoveNotice(day, Feature.CALENDAR.on(), onCalendar = {
+                    calendarJump.value = day
+                    select(Tab.CALENDAR)
+                }, onUndo = action)
+            }
             store.problem?.let { ProblemBanner(it, onRetry = store::reload, onDismiss = store::dismissProblem) }
             store.copyProblem?.let { ProblemBanner(it, onRetry = store::retryCopy, onDismiss = store::dismissCopyProblem) }
             // Правка, которая не применилась (правило отказало, данных ещё нет), — кратко и без «Повторить»: это не беда с файлом.
@@ -313,6 +328,7 @@ internal fun PinMainWindow(
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 MainWindowPane(
+                    calendarJump = calendarJump,
                     store = store,
                     data = store.loaded?.data,
                     today = today,
@@ -335,6 +351,7 @@ internal fun PinMainWindow(
 
     // Разбор перенесённых, окно списков и окна правки — поверх главного окна.
     MainWindowWindows(
+        onMoved = { before, after -> offerUndo(TaskEdits.beforeDateEdit(before, after), after, emptyList(), after.dueDay) },
         store = store,
         data = store.loaded?.data,
         today = today,
@@ -480,6 +497,7 @@ internal val UNPLACED: Modifier = Modifier
  */
 @Composable
 private fun MainWindowPane(
+    calendarJump: androidx.compose.runtime.MutableState<Long?>,
     store: PinStore,
     data: PinData?,
     today: Long,
@@ -516,7 +534,7 @@ private fun MainWindowPane(
                             PaneInputs(shown, today, searchKey, assignments, personToOpen, actions, onPersonOpened, onOpenTasks) { onTab(Tab.FOCUS) }
                         } ?: return@forEach
                         key(pane) {
-                            Box(if (pane == selected) Modifier.fillMaxSize() else UNPLACED) { PaneBody(pane, inputs, store) }
+                            Box(if (pane == selected) Modifier.fillMaxSize() else UNPLACED) { PaneBody(pane, inputs, store, calendarJump) }
                         }
                     }
                 }
@@ -535,10 +553,10 @@ private fun MainWindowPane(
 }
 
 @Composable
-private fun PaneBody(pane: Pane, i: PaneInputs, store: PinStore) {
+private fun PaneBody(pane: Pane, i: PaneInputs, store: PinStore, calendarJump: androidx.compose.runtime.MutableState<Long?>) {
     when (pane) {
         Pane.TODAY -> TodayPane(i.data, i.today)
-        Pane.CALENDAR -> CalendarPane(i.data, i.today)
+        Pane.CALENDAR -> CalendarPane(i.data, i.today, calendarJump)
         Pane.PEOPLE -> PeoplePane(i.data, i.today, store, openId = i.personToOpen, onOpened = i.onPersonOpened, onOpenTasks = i.onOpenTasks, index = i.assignments)
         Pane.PLANS -> PlansPane(i.data, i.today, store)
         Pane.MOMENTS -> MomentsPane(i.data, i.today, store)
@@ -564,6 +582,7 @@ internal fun personSheet(data: PinData, personId: String, today: Long): Printout
  */
 @Composable
 private fun MainWindowWindows(
+    onMoved: (EntryEntity, EntryEntity) -> Unit,
     store: PinStore,
     data: PinData?,
     today: Long,
@@ -612,8 +631,14 @@ private fun MainWindowWindows(
                         onSave = { draft ->
                             val now = System.currentTimeMillis()
                             // Записи уже нет (удалена на другом устройстве) — окно не закрывают: набранное ещё можно забрать.
+                            val before = target.id?.let { store.loaded?.data?.byId?.get(it) }
                             val saved = store.commitEdit(target.id) {
                                 if (target.id == null) Edits.create(it, draft, now).first else Edits.update(it, target.id, draft, currentDay(), now)
+                            }
+                            if (saved && before != null) {
+                                val after = store.loaded?.data?.byId?.get(before.id)
+                                if (after?.dueDay != null && after.dueDay != before.dueDay &&
+                                    after.entryStatus == com.sonnik.pin.engine.TaskStatus.OPEN) onMoved(before, after)
                             }
                             if (saved) onEditors(editors - open) else onGone(open.key)
                         },

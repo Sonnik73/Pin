@@ -15,6 +15,12 @@ The F-Droid build has no built-in updater. The GitHub builds of Pin check [GitHu
 
 The Windows updater can share an installer through the folder holding the planner file and install updates when Pin is idle. Offline planning works without access to GitHub. Downloading updates requires connectivity or access to a shared installer.
 
+## Feedback
+
+Feedback is optional. Pin opens a draft in your email app or browser. Technical details are off by default. You can preview the app version, operating system, palette, display mode, style and scale before including them. Pin does not attach planner records, logs or files. Opening a prefilled GitHub issue sends the draft to GitHub in the URL, which may remain in browser history. Published issues are public. Avoid private information. Text you copy may be saved or synced by your system clipboard.
+
 ## Retention and contact
+
+For feedback or private support requests, contact [pin.support.app@gmail.com](mailto:pin.support.app@gmail.com).
 
 Uninstalling the app does not erase exported files, shared copies or backups. Delete copies you control and manage cloud retention with your provider. Avoid posting private tasks, credentials, planner archives or unredacted logs in [public issues](https://github.com/Sonnik73/Pin/issues).

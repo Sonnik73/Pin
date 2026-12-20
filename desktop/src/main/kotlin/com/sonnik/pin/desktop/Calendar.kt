@@ -69,9 +69,15 @@ internal fun monthPickDay(first: LocalDate, today: Long): Long {
 }
 
 @Composable
-internal fun CalendarPane(data: PinData, today: Long) {
+internal fun CalendarPane(data: PinData, today: Long, jump: androidx.compose.runtime.MutableState<Long?>? = null) {
     var month by remember { mutableStateOf(LocalDate.ofEpochDay(today).withDayOfMonth(1)) }
     var selected by remember { mutableLongStateOf(today) }
+    androidx.compose.runtime.LaunchedEffect(jump?.value) {
+        val day = jump?.value ?: return@LaunchedEffect
+        month = LocalDate.ofEpochDay(day).withDayOfMonth(1)
+        selected = day
+        jump.value = null
+    }
     val first = month
     val gridStart = first.minusDays((first.dayOfWeek.value - 1).toLong()).toEpochDay()
     val gridEnd = gridStart + 41

@@ -6,6 +6,18 @@ import org.junit.Test
 class TagsTest {
     private val all = listOf("работа", "дом", "дача", "машина", "подработка", "Ремонт")
 
+    @Test fun pickerAndQuickAdd() {
+        val ranked = Tags.ranked(listOf("дом", "Работа", "дача", "работа", "#РАБОТА"))
+        assertEquals(listOf("работа", "дача", "дом"), ranked)
+        assertEquals("дом, дача", Tags.toggle("дом; #Работа дача", "работа"))
+        assertEquals("дом, дача", Tags.toggle("#Дом", "#Дача"))
+        assertEquals(ranked, Tags.quickSuggestions(ranked, "Встреча #"))
+        assertEquals(listOf("дом"), Tags.quickSuggestions(ranked, "Встреча #дача #д"))
+        assertEquals(emptyList<String>(), Tags.quickSuggestions(ranked, "https://example.org/#д"))
+        assertEquals(listOf("дом"), QuickAdd.parse(Tags.completeQuick("Отчёт #д", "дом"), 20000L).tags)
+        assertEquals("дом, дача, ", Tags.apply("дом; да", "дача"))
+    }
+
     @Test
     fun `подсказки по последнему слову`() {
         assertEquals(listOf("работа", "подработка"), Tags.suggest(all, "раб"))

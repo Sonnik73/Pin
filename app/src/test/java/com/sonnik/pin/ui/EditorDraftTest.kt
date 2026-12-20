@@ -78,6 +78,40 @@ class EditorDraftTest {
 
     private fun title() = compose.onNode(hasSetTextAction() and hasText("Что сделать"))
 
+    @Test fun completedQuickEditOffersReopen() {
+        var saved: TaskDraft? = null
+        show { QuickEditContent(entry(today, TaskStatus.DONE), today, onSave = { saved = it }) }
+        compose.onNodeWithText("Завтра").performClick()
+        compose.onNodeWithText("Сохранить").performClick()
+        assertNull(saved)
+        compose.onNodeWithText("Вернуть в работу").performClick()
+        assertEquals(com.sonnik.pin.data.DateEdit.REOPEN, saved?.dateEdit)
+        assertEquals(day, saved?.day)
+    }
+
+    @Test fun pickerCreatesAndTogglesTags() {
+        var result = ""
+        show { TagChoices("дом", listOf("дом", "работа")) { result = it } }
+        compose.onNodeWithText("#дом").performClick()
+        compose.onNodeWithText("#работа").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("спорт")
+        compose.onNodeWithText("Создать #спорт").performClick()
+        compose.onNodeWithText("Готово · 2").performClick()
+        assertEquals("работа, спорт", result)
+    }
+
+    @Test fun recurringSaveAsksBeforeRescheduling() {
+        val e = entry(today, rule = "daily").copy(repeatAnchor = today - 10)
+        var saved: TaskDraft? = null
+        show { EditorScreen(e, today, onSave = { saved = it }, onDelete = {}, onClose = {}) }
+        compose.onNodeWithText("Завтра").performScrollTo().performClick()
+        compose.onNodeWithText("Сохранить").performClick()
+        assertNull(saved)
+        compose.onNodeWithText("Только этот повтор").performClick()
+        assertEquals(com.sonnik.pin.data.DateEdit.OCCURRENCE, saved?.dateEdit)
+        assertEquals(day, saved?.day)
+    }
+
     @Test
     fun `«Отметить выполненной» сначала сохраняет набранное, затем отмечает и закрывает`() {
         val steps = Steps()

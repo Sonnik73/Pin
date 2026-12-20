@@ -222,7 +222,7 @@ fun TodayScreen(
                 }
             }
             if (quickOn) item(key = "quick") {
-                QuickAddField(ui.today, onQuickAdd, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+                QuickAddField(ui.today, onQuickAdd, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), rankedTags = ui.rankedTags)
             }
             if (listsOn && ui.lists.isNotEmpty()) {
                 item(key = "lists") {

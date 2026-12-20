@@ -218,13 +218,19 @@ class PinRepository(
     }
 
     /** Правка из редактора: смена дня или правила повтора — новый план (правило общее, [TaskEdits.update]). */
-    suspend fun update(id: String, draft: TaskDraft) {
+    suspend fun update(id: String, draft: TaskDraft): Pair<EntryEntity, EntryEntity>? {
+        var move: Pair<EntryEntity, EntryEntity>? = null
         val today = logicalDay().today()
         var changed = false
         db.withTransaction {
             val old = entries.get(id) ?: return@withTransaction
             val at = now()
             val c = TaskEdits.update(old, draft, today, at)
+            c.entries[id]?.let { next ->
+                if (old.dueDay != next.dueDay && next.entryStatus == TaskStatus.OPEN && next.dueDay != null && next.dueDay >= today) {
+                    move = TaskEdits.beforeDateEdit(old, next) to next
+                }
+            }
             // Сохранение без изменений: ни записи, ни отметки времени, ни пересборки экрана и файла.
             if (!c.isEmpty) {
                 apply(c)
@@ -234,6 +240,7 @@ class PinRepository(
         }
         if (changed) rollover()
         onChanged?.invoke()
+        return move
     }
 
     suspend fun delete(id: String) {

@@ -33,6 +33,39 @@ class TaskEditsTest {
         priority = Priority.NORMAL.level, rollovers = rollovers, occurrenceDay = occurrenceDay,
     )
 
+    @Test fun moveCurrentOrShiftSeries() {
+        val weekly = RepeatRule.Weekly(setOf(java.time.DayOfWeek.WEDNESDAY, java.time.DayOfWeek.FRIDAY))
+        val old = task(weekly)
+        val draft = TaskDraft.of(old, today).copy(day = today + 1, title = "Новый отчёт", tags = listOf("дом"))
+        val single = TaskEdits.update(old, draft.copy(dateEdit = DateEdit.OCCURRENCE), today, t0 + 1).entries.getValue("1")
+        assertEquals(today + 1, single.dueDay)
+        assertEquals(today, single.originalDay)
+        assertEquals(old.repeatAnchor, single.repeatAnchor)
+        assertEquals(weekly, single.rule)
+        assertEquals("дом", single.tags)
+        val moved = TaskEdits.update(old, draft.shiftedSeries(old), today, t0 + 1).entries.getValue("1")
+        assertEquals(today + 1, moved.dueDay)
+        assertEquals(today + 1, moved.repeatAnchor)
+        assertEquals(RepeatRule.Weekly(setOf(java.time.DayOfWeek.THURSDAY, java.time.DayOfWeek.SATURDAY)), moved.rule)
+        val undo = TaskEdits.beforeDateEdit(old, moved)
+        assertEquals(old.dueDay, undo.dueDay)
+        assertEquals(weekly, undo.rule)
+        assertEquals("Новый отчёт", undo.title)
+        assertEquals("дом", undo.tags)
+    }
+
+    @Test fun newScheduleIncludesTheSelectedDate() {
+        val target = LocalDate.of(2028, 2, 29).toEpochDay()
+        for (rule in listOf(RepeatRule.Monthly(4), RepeatRule.Monthly(null), RepeatRule.Yearly(11, 4), RepeatRule.EveryNDays(3))) {
+            val old = task(rule)
+            val draft = TaskDraft.of(old, today).copy(day = target).shiftedSeries(old)
+            val moved = TaskEdits.update(old, draft, today, t0 + 1).entries.getValue("1")
+            assertEquals(target, moved.dueDay)
+            assertEquals(target, moved.repeatAnchor)
+            if (rule == RepeatRule.Monthly(null)) assertEquals(rule, moved.rule)
+        }
+    }
+
     @Test
     fun `создание — разовая на свой день, периодическая на первый повтор`() {
         val one = TaskEdits.create(

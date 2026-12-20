@@ -1,5 +1,7 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.runtime.remember
 import androidx.compose.material3.SnackbarHostState
@@ -219,11 +221,26 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
             val moved by viewModel.movedTask.collectAsStateWithLifecycle()
             LaunchedEffect(moved) {
                 val pair = moved ?: return@LaunchedEffect
-                if (snackbar.showSnackbar(tr("Перенесено") + " · " + pair.first.title, tr("Отменить"),
-                        duration = androidx.compose.material3.SnackbarDuration.Short) == androidx.compose.material3.SnackbarResult.ActionPerformed) {
-                    viewModel.undoMove(pair.first, pair.second)
-                }
+                kotlinx.coroutines.delay(7000)
                 if (viewModel.movedTask.value == pair) viewModel.movedTask.value = null
+            }
+            moved?.let { pair ->
+                val day = pair.second.dueDay ?: return@let
+                androidx.compose.ui.window.Popup(alignment = Alignment.BottomCenter) {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(bottom = 84.dp)) {
+                        MoveNotice(day, com.sonnik.pin.engine.Feature.CALENDAR.on(), onCalendar = {
+                            coverEditor()
+                            screen = null
+                            lists = emptyList()
+                            tab = Tab.CALENDAR
+                            viewModel.calendarJump.value = day
+                            viewModel.movedTask.value = null
+                        }, onUndo = {
+                            viewModel.movedTask.value = null
+                            viewModel.undoMove(pair.first, pair.second)
+                        })
+                    }
+                }
             }
             val undo by viewModel.undoDone.collectAsStateWithLifecycle()
             val undoFail by viewModel.undoFail.collectAsStateWithLifecycle()
@@ -322,7 +339,7 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                                 history = history?.collectAsStateWithLifecycle()?.value,
                                 today = state.today,
                                 newDay = if (newDay == Long.MIN_VALUE) state.today else newDay,
-                                allTags = state.allTags,
+                                allTags = state.rankedTags,
                                 lists = state.lists,
                                 people = state.people,
                                 draft = start,

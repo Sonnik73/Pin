@@ -85,6 +85,7 @@ data class PinUi(
     val dayBoundaryMinutes: Int get() = settings.dayBoundaryMinutes
 
     /** Все теги записей — для подсказок при вводе. */
+    val rankedTags by lazy { com.sonnik.pin.engine.Tags.ranked(entries.values.filterNot { it.deleted }.flatMap { it.tagList }) }
     val allTags: List<String> by lazy { entries.values.flatMap { it.tagList }.distinct().sorted() }
 }
 
@@ -528,7 +529,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
                 repo.create(draft)
                 repo.rollover()
             } else {
-                repo.update(id, draft)
+                repo.update(id, draft)?.let { movedTask.value = it }
             }
         }
     }

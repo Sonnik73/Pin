@@ -57,6 +57,7 @@ class PinData(
     private val names: Map<String, String> = people.filter { !it.deleted }.associate { it.id to it.name }
 
     /** Видимые записи: не удалённые и не выключенные. */
+    val rankedTags by lazy { com.sonnik.pin.engine.Tags.ranked(entries.filterNot { it.deleted }.flatMap { it.tagList }) }
     private val live: List<EntryEntity> = entries.filter { !it.deleted && !it.disabled }
 
     fun blob(a: Attachment): ByteArray? = blobs[a.path]

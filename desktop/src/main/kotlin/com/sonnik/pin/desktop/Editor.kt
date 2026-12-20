@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -194,7 +196,7 @@ internal fun EditorContent(
     // День, когда окно открыли: новая задача, открытая на «сегодня», и наутро относится к «сегодня».
     val openedToday = remember(target) { today }
     var title by remember(target) { mutableStateOf(initial.title) }
-    var dateText by remember(target) { mutableStateOf(DateText.format(initial.day)) }
+    var dateText by remember(target) { mutableStateOf(DateText.format(entry?.dueDay ?: initial.day)) }
     // Поле даты правили — сохраняют как записано; нетронутое следует записи (окно простояло ночь — задача перенесена на сегодня).
     var dateEdited by remember(target) { mutableStateOf(false) }
     var timeText by remember(target) { mutableStateOf(initial.timeMinutes?.let(RuText::time) ?: "") }
@@ -213,7 +215,9 @@ internal fun EditorContent(
     // дне — с ней сверяются, не изменили ли задачу на другом устройстве: ночной перенос — не чужая правка. Нетронутые дату и описание
     // берутся из записи на сегодня ([settledBase]) и показываются в полях: что в окне, то и сохранится.
     val settledEntry = opened?.let { Edits.rolled(it, today) }
-    val settled = settledBase(opened, initial, openedToday, today)
+    val base = settledBase(opened, initial, openedToday, today)
+    val settled = base.copy(day = settledEntry?.dueDay ?: base.day)
+    val confirmDate = com.sonnik.pin.ui.dateConfirmation(settledEntry, today)
     LaunchedEffect(settled) {
         if (!dateEdited) dateText = DateText.format(settled.day)
         if (!bodyEdited && body.text != settled.body) body = TextFieldValue(settled.body)
@@ -295,7 +299,7 @@ internal fun EditorContent(
     fun save() {
         val p = problem()
         // Не изменилось — и сохранять нечего: «Сохранить» для этого недоступен, окно закрывают «Отменой».
-        if (p != null) error = p else if (draft() != settled) run { onSave(draft()) }
+        if (p != null) error = p else if (draft() != settled) confirmDate(draft()) { result -> run { onSave(result) } }
     }
 
     /**
@@ -307,8 +311,9 @@ internal fun EditorContent(
         if (p == null) {
             val d = draft()
             // Поля не трогали — перезаписывать нечего, и спрашивать не о чем.
-            val action: () -> Unit = { onSaveAndToggle(if (d == settled) null else d, done) }
-            if (d == settled) action() else run(action)
+            if (d == settled) onSaveAndToggle(null, done)
+            else if (d.repeat != null) confirmDate(d) { result -> run { onSaveAndToggle(result, done) } }
+            else run { onSaveAndToggle(d, done) }
         } else {
             error = p
         }
@@ -407,7 +412,26 @@ internal fun EditorContent(
                 )
             }
 
-            if (com.sonnik.pin.engine.Feature.TAGS.on()) OutlinedTextField(tags, { tags = it; error = null }, label = { Text(tr("Теги через запятую")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+            if (Feature.TAGS.on()) {
+                var pickingTags by remember { mutableStateOf(false) }
+                fun changeTags(value: String) { tags = value; error = null }
+                androidx.compose.foundation.layout.Box {
+                    OutlinedTextField(tags, ::changeTags, label = { Text(tr("Теги через запятую")) },
+                        textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = {
+                            androidx.compose.material3.TextButton({ pickingTags = true }) { Text(tr("Выбрать теги")) }
+                        })
+                    androidx.compose.material3.DropdownMenu(pickingTags, { pickingTags = false }) {
+                        androidx.compose.foundation.layout.Box(Modifier.width(340.dp).heightIn(max = 440.dp)) {
+                            com.sonnik.pin.ui.TagChoices(tags, data.rankedTags) {
+                                changeTags(it)
+                                pickingTags = false
+                            }
+                        }
+                    }
+                }
+                com.sonnik.pin.ui.SelectedTags(tags, ::changeTags)
+            }
 
             BodyField(
                 { body }, ::editBody, who,

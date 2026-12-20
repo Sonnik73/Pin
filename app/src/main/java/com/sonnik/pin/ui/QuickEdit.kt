@@ -75,9 +75,10 @@ fun QuickEditContent(entry: EntryEntity, today: Long, onSave: (TaskDraft) -> Uni
         reminders = entry.reminderList,
     )
 
+    val confirmDate = dateConfirmation(entry, today)
     fun save() {
         if (title.isBlank()) return
-        onSave(draft())
+        confirmDate(draft(), onSave)
     }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(),

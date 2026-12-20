@@ -342,6 +342,23 @@ fun SettingsScreen(
             ImportExportSection(onMessage)
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Section(tr("Обратная связь и поддержка"))
+            val appearance = (context.applicationContext as? com.sonnik.pin.PinApp)?.themeSettings
+            if (appearance != null) {
+                val palette by appearance.palette.collectAsStateWithLifecycle()
+                val mode by appearance.mode.collectAsStateWithLifecycle()
+                val scale by appearance.uiScale.collectAsStateWithLifecycle()
+                FeedbackSection(
+                    com.sonnik.pin.engine.FeedbackInfo(
+                        "${com.sonnik.pin.BuildConfig.VERSION_NAME} (${com.sonnik.pin.BuildConfig.VERSION_CODE})" + if (FDROID) " F-Droid" else "",
+                        "Android ${Build.VERSION.RELEASE}", palette.title, isDarkTheme(mode), LocalSoftDepth.current, scale,
+                    ),
+                ) { url ->
+                    val action = if (url.startsWith("mailto:")) Intent.ACTION_SENDTO else Intent.ACTION_VIEW
+                    runCatching { context.startActivity(Intent(action, Uri.parse(url))) }.isSuccess
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section(tr("О приложении"))
             SettingRow(
                 title = "Pin ${BuildConfigInfo.versionName(context)}",

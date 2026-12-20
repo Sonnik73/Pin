@@ -6,6 +6,10 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.performTextInput
+import com.sonnik.pin.engine.FeedbackInfo
+import com.sonnik.pin.engine.FeedbackKind
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
@@ -59,6 +63,31 @@ class SettingsGapsTest {
             onDayBoundary = {}, onChange = {}, onHolidays = {}, onExport = {}, onImport = {}, onDriveConnected = {},
             onDriveDisconnect = onDriveDisconnect, onSyncNow = {}, onMessage = {}, onChangelog = {}, onClose = {},
         )
+    }
+
+    @Test
+    fun feedbackUsesOnlyExplicitlySelectedDetails() {
+        val links = mutableListOf<String>()
+        val info = FeedbackInfo("1.24 (128)", "Android 15", "Crystal", true, true, 105)
+        // Robolectric не завершает отрисовку Dialog с OutlinedTextField (см. CommentsTest).
+        show { FeedbackForm(FeedbackKind.BUG, info.preview(), { links.add(it) }, { "" }, {}) }
+        fun tap(label: String) = compose.onNodeWithText(label).performScrollTo().performClick()
+        compose.onNodeWithText("Открыть GitHub Issues").assertIsNotEnabled()
+        compose.onNodeWithText("Что произошло?").performTextInput("A & B")
+        tap("Открыть GitHub Issues")
+        assertEquals(true, links.single().endsWith("&body=A%20%26%20B"))
+        tap("Добавить техническую информацию")
+        tap("Открыть письмо")
+        assertEquals(true, links.last().startsWith("mailto:"))
+        assertEquals(true, links.last().contains("Android%2015"))
+        assertEquals(2, links.size)
+    }
+
+    @Test
+    fun privateFeedbackHasNoPublicAction() {
+        show { FeedbackForm(FeedbackKind.MESSAGE, "Android", { false }, { "" }, {}) }
+        compose.onAllNodesWithText("Открыть GitHub Issues").assertCountEquals(0)
+        compose.onNodeWithText("Открыть письмо").assertIsNotEnabled()
     }
 
     @Test

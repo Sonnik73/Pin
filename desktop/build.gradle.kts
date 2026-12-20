@@ -25,7 +25,7 @@ val sharedSources = tasks.register<Sync>("sharedSources") {
             "com/sonnik/pin/data/Assignments.kt", "com/sonnik/pin/data/EntryLists.kt", "com/sonnik/pin/data/AesZip.kt", "com/sonnik/pin/data/SecretArchive.kt",
             "com/sonnik/pin/data/ImportEdits.kt", "com/sonnik/pin/data/IcsExport.kt",
         )
-        include("com/sonnik/pin/ui/Palettes.kt", "com/sonnik/pin/ui/SoftDepth.kt", "com/sonnik/pin/ui/UiScale.kt", "com/sonnik/pin/ui/Planner*.kt", "com/sonnik/pin/ui/Icons.kt", "com/sonnik/pin/ui/MomentCards.kt", "com/sonnik/pin/ui/HistoryBlock.kt")
+        include("com/sonnik/pin/ui/FeedbackSection.kt", "com/sonnik/pin/ui/Palettes.kt", "com/sonnik/pin/ui/SoftDepth.kt", "com/sonnik/pin/ui/UiScale.kt", "com/sonnik/pin/ui/Planner*.kt", "com/sonnik/pin/ui/Icons.kt", "com/sonnik/pin/ui/MomentCards.kt", "com/sonnik/pin/ui/HistoryBlock.kt")
     }
     into(layout.buildDirectory.dir("shared"))
 }
@@ -49,11 +49,12 @@ val sharedTestSources = tasks.register<Sync>("sharedTestSources") {
 val versionSource = tasks.register("versionSource") {
     val out = layout.buildDirectory.dir("version")
     inputs.property("version", appVersion)
+    inputs.property("versionCode", appVersionCode)
     outputs.dir(out)
     doLast {
         val f = out.get().file("com/sonnik/pin/desktop/Version.kt").asFile
         f.parentFile.mkdirs()
-        f.writeText("package com.sonnik.pin.desktop\n\nconst val APP_VERSION = \"$appVersion\"\n")
+        f.writeText("package com.sonnik.pin.desktop\n\nconst val APP_VERSION = \"$appVersion\"\nconst val APP_VERSION_CODE = $appVersionCode\n")
     }
 }
 

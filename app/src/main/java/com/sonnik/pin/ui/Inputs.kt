@@ -86,9 +86,10 @@ fun DateField(
 fun TagField(value: String, onValue: (String) -> Unit, allTags: Collection<String>, modifier: Modifier = Modifier) {
     var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
+    var picking by rememberSaveable { mutableStateOf(false) }
     var dismissed by rememberSaveable { mutableStateOf(false) }
     val suggestions = remember(value, allTags) { Tags.suggest(allTags, value) }
-    val expanded = suggestions.isNotEmpty() && !dismissed
+    val expanded = suggestions.isNotEmpty() && !dismissed && !picking
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { dismissed = !it }, modifier = modifier) {
         OutlinedTextField(
             value = field,
@@ -99,6 +100,11 @@ fun TagField(value: String, onValue: (String) -> Unit, allTags: Collection<Strin
             },
             label = { Text(tr("Теги через запятую")) },
             placeholder = { Text(tr("дом, работа")) },
+            trailingIcon = {
+                androidx.compose.material3.TextButton(onClick = { dismissed = true; picking = true }) {
+                    Text(tr("Выбрать теги"))
+                }
+            },
             singleLine = true,
             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryEditable).fillMaxWidth(),
         )
@@ -112,6 +118,19 @@ fun TagField(value: String, onValue: (String) -> Unit, allTags: Collection<Strin
                         onValue(next)
                     },
                 )
+            }
+        }
+    }
+    SelectedTags(value) { dismissed = true; onValue(it) }
+    if (picking) {
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = { picking = false },
+            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            TagChoices(value, allTags) { next ->
+                dismissed = true
+                onValue(next)
+                picking = false
             }
         }
     }

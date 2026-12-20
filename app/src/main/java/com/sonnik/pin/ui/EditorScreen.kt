@@ -118,9 +118,8 @@ fun EditorScreen(
     val start = startDraft(entry, draft, today, newDay, lists, people)
     var title by rememberSaveable { mutableStateOf(start.title) }
     var body by rememberSaveable { mutableStateOf(start.body) }
-    // У периодической в поле «с какого дня» — якорь повторов, а не текущий повтор. Задаче без дня подставляется сегодня;
-    // день последнего «Добавить» из календаря ([newDay]) — только новой задаче.
-    var day by rememberSaveable { mutableStateOf(start.day) }
+    // У существующей серии показываем текущий срок. Начало серии сохраняется отдельно в forEditorSave.
+    var day by rememberSaveable { mutableStateOf(if (draft == null) entry?.dueDay ?: start.day else start.day) }
     var repeat by rememberSaveable { mutableStateOf(if (draft != null) draft.repeat?.let(RepeatRule::format) else entry?.repeatRule) }
     var pickRepeat by rememberSaveable { mutableStateOf(false) }
     var time by rememberSaveable { mutableStateOf(start.timeMinutes) }
@@ -147,7 +146,7 @@ fun EditorScreen(
     fun draft(): TaskDraft =
         TaskDraft(title, body, day, time, priority, Tags.parse(tags), RepeatRule.parse(repeat), listId = listId, personIds = responsibleIds, reminders = reminders)
     // Запись, какой её открыли: черновик совпадает с ней — сохранять нечего (remindBefore — производное от reminders).
-    val opened = entry?.let { TaskDraft.of(it, today).copy(remindBefore = 0) }
+    val opened = entry?.let { TaskDraft.of(it, today).copy(day = it.dueDay ?: start.day, remindBefore = 0) }
 
     /** Набранное или null, если поля не трогали: тогда запись не правится — снятие отметки вернёт галочки выполненного повтора. */
     fun changedDraft(): TaskDraft? {
@@ -162,24 +161,29 @@ fun EditorScreen(
         return false
     }
 
+    val confirmDate = dateConfirmation(entry, today)
     fun save() {
         if (!canSave) return
-        onSave(draft())
-        onClose()
+        confirmDate(draft()) { onSave(it); onClose() }
     }
 
     /** «Отметить выполненной» / «Вернуть в невыполненные»: сперва сохраняет набранное, затем отметка. */
     fun markDone(done: Boolean) {
         if (!savesCleanly()) return
         val saveAndToggle = onSaveAndToggle
-        if (saveAndToggle != null) saveAndToggle(changedDraft(), done) else onToggleDone(done)
-        onClose()
+        fun finish(value: TaskDraft?) {
+            if (saveAndToggle != null) saveAndToggle(value, done) else onToggleDone(done)
+            onClose()
+        }
+        val value = changedDraft()
+        if (value != null && value.repeat != null) confirmDate(value, ::finish) else finish(value)
     }
 
     /** «Фокус на задаче»: набранное сохраняется, иначе правки, сделанные в редакторе, пропали бы вместе с ним. */
     fun startFocus() {
         if (!savesCleanly()) return
-        onFocus?.invoke(changedDraft())
+        val value = changedDraft()
+        if (value != null) confirmDate(value) { onFocus?.invoke(it) } else onFocus?.invoke(null)
     }
 
     BackHandler(onBack = onClose)
@@ -232,7 +236,7 @@ fun EditorScreen(
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Label(if (repeat != null) tr("Повторять, начиная с") else tr("Когда"))
+                Label(if (repeat != null && entry?.rule == null) tr("Повторять, начиная с") else tr("Когда"))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = day == today, onClick = { day = today }, label = { Text(tr("Сегодня")) })
                     FilterChip(selected = day == today + 1, onClick = { day = today + 1 }, label = { Text(tr("Завтра")) })

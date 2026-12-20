@@ -1,5 +1,11 @@
 # Pin changelog
 
+## 1.25
+
+- Move a single occurrence or change the schedule for the whole series. Reopen a completed task when moving it to a future date. Jump to the new date in the calendar or undo the move.
+- Use Choose tags to find, create or select multiple tags. Frequent tags appear first. Type # in quick add for suggestions.
+- Open Feedback and support in Settings to draft an email or GitHub issue. Technical details are optional and off by default.
+
 ## 1.24
 
 - Reorder and collapse sections on Today and see your next reminder. On Android, the add button floats over the list and can hide as you scroll.

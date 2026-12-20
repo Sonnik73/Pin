@@ -27,6 +27,37 @@ import org.junit.Test
 
 class EditsTest {
     @Test
+    fun tomorrowScopePersistsInArchive() {
+        val weekly = RepeatRule.Weekly(setOf(java.time.DayOfWeek.WEDNESDAY))
+        val (initial, id) = Edits.create(data(), Draft("Отчёт", day = today, repeat = weekly), t0)
+        val old = initial.byId.getValue(id)
+        val draft = Edits.draftOf(old, today).copy(day = today + 1, title = "Отчёт за неделю")
+        for (one in listOf(true, false)) {
+            val choice = if (one) draft.copy(dateEdit = com.sonnik.pin.data.DateEdit.OCCURRENCE) else draft.shiftedSeries(old)
+            val result = roundTrip(Edits.update(initial, id, choice, today, t0 + 1))
+            val items = result.dayItemsBetween(today, today + 8, today)
+            assertEquals(listOf(today + 1, if (one) today + 7 else today + 8), items.map { it.day })
+            assertEquals("Отчёт за неделю", items.first().entry.title)
+        }
+    }
+
+    @Test
+    fun tomorrowAfterEditingAndReopeningCalendar() {
+        val weekly = RepeatRule.Weekly(setOf(java.time.DayOfWeek.WEDNESDAY))
+        for (rule in listOf(null, RepeatRule.Daily, weekly)) {
+            val (initial, id) = Edits.create(data(), Draft("Отчёт", day = today, repeat = rule), t0)
+            val draft = Edits.draftOf(initial.byId.getValue(id), today).copy(day = today + 1)
+            val saved = roundTrip(Edits.update(initial, id, draft, today, t0 + 1))
+            val items = saved.dayItemsBetween(today, today + 7, today)
+            val expected = if (rule == weekly) today + 7 else today + 1
+            assertEquals(expected, items.single { it.kind == com.sonnik.pin.engine.MarkKind.OPEN }.day)
+            assertFalse(items.any { it.day < expected })
+            val moved = roundTrip(Edits.reschedule(initial, id, today + 1, t0 + 2))
+            assertEquals(id, moved.dayItemsBetween(today + 1, today + 1, today).single().entry.id)
+        }
+    }
+
+    @Test
     fun `правка привычки сохраняет исходное расписание до выбора дней`() {
         for (rule in listOf(RepeatRule.EveryNDays(3), RepeatRule.Monthly(15), RepeatRule.Daily)) {
             val (initial, id) = Edits.saveHabit(data(), null, "Уборка", rule, null, today, t0)

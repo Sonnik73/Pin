@@ -64,6 +64,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.sonnik.pin.PinApp
+import androidx.compose.runtime.collectAsState
 import com.sonnik.pin.engine.QuickAdd
 import com.sonnik.pin.engine.QuickAdd.QuickMarkKind
 import com.sonnik.pin.engine.QuickDraft
@@ -149,6 +150,7 @@ fun QuickAddField(
     modifier: Modifier = Modifier,
     autoFocus: Boolean = false,
     initialText: String = "",
+    rankedTags: List<String> = emptyList(),
 ) {
     var text by rememberSaveable { mutableStateOf(initialText) }
     val context = LocalContext.current
@@ -253,6 +255,8 @@ fun QuickAddField(
         modifier = modifier.focusRequester(focus),
     )
 
+    if (com.sonnik.pin.engine.Feature.TAGS.on()) QuickTagHints(text, rankedTags) { text = it }
+
     if (pickDate && draft != null) {
         // День мог прийти из строки («через 999 месяцев») или с синхронизацией — год выбирается и за пределами 1900–2100.
         val state = rememberDatePickerState(initialSelectedDateMillis = draft.day * DAY_MILLIS, yearRange = pickerYearRange(draft.day))
@@ -323,7 +327,9 @@ class QuickAddActivity : ComponentActivity() {
                                     style = MaterialTheme.typography.titleMedium,
                                     modifier = Modifier.padding(bottom = 8.dp),
                                 )
+                                val entries by repo.allEntries.collectAsState(initial = emptyList())
                                 QuickAddField(
+                                    rankedTags = remember(entries) { com.sonnik.pin.engine.Tags.ranked(entries.flatMap { it.tagList }) },
                                     today = today,
                                     autoFocus = true,
                                     initialText = shared?.line.orEmpty(),
