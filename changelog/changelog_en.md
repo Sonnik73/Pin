@@ -1,5 +1,10 @@
 # Pin changelog
 
+## 1.25.2
+
+- On Android and Windows, open Settings → Feedback and support. Choose “Pin news on Telegram” for updates and tips or “Pin support chat on Telegram” to ask a question or suggest an improvement.
+- If a link in this section fails to open, Pin shows its address.
+
 ## 1.25.1
 
 - The Feedback and support buttons are more compact on Android and Windows. On Android, the labels now line up with the section heading.
