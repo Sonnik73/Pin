@@ -24,3 +24,7 @@ Feedback is optional. Pin opens a draft in your email app or browser. Technical 
 For feedback or private support requests, contact [pin.support.app@gmail.com](mailto:pin.support.app@gmail.com).
 
 Uninstalling the app does not erase exported files, shared copies or backups. Delete copies you control and manage cloud retention with your provider. Avoid posting private tasks, credentials, planner archives or unredacted logs in [public issues](https://github.com/Sonnik73/Pin/issues).
+
+### Optional courtyard in Garnizon
+
+On Android you can enable courtyard sharing in Pin settings. Only the locally installed Garnizon app signed with the same key can request each person's name, identifier and counts of open and completed assignments. This option is off by default. Turn it off to revoke access. Task text and contact details are excluded.

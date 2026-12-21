@@ -159,8 +159,10 @@ Pin supports English and Russian. The technical guides below are in Russian.
 Pin is one of a family of offline apps by the same author:
 
 - [SonnikToPower](https://github.com/Sonnik73/SonnikToPoer) — a workout diary for Android
-- Крепость (*Garnizon*) — a game where the fortress grows from real workouts and completed tasks; Pin passes it
-  only the numbers, never the names of tasks or people
+- Крепость (*Garnizon*) — a game where real workouts and completed tasks help build a fortress.
+  By default, Pin shares only numerical summaries. If you turn on **Krepost courtyard** in Pin settings on Android,
+  Garnizon can read the name, ID and counts of open and completed assignments for everyone in People, including
+  people with no tasks. Task titles and descriptions stay in Pin.
 
 ## License
 

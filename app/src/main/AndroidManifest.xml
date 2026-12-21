@@ -303,7 +303,7 @@
                 android:resource="@xml/calendar_widget_info" />
         </receiver>
 
-        <!-- Сводки задач для приложений экосистемы (Крепость): только чтение, только цифры. docs/CONTRACT.md -->
+        <!-- Сводки задач доступны только для чтения. Для имён в courtyard нужно отдельное согласие. См. docs/CONTRACT.md. -->
         <provider
             android:name=".ecosystem.PinProvider"
             android:authorities="com.sonnik.pin.ecosystem"

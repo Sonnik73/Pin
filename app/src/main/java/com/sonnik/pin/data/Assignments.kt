@@ -235,6 +235,32 @@ object Assignments {
     fun counts(people: List<PersonEntity>, entries: Iterable<EntryEntity>, today: Long): Map<String, Int> =
         index(people, entries, today).counts()
 
+    data class Resident(val person: PersonEntity, val open: Int, val done: Int)
+
+    /** Снимок по текущим ответственным. Повторы считаем по журналу, пункты чужих задач — по галочкам. */
+    fun courtyard(people: List<PersonEntity>, entries: List<EntryEntity>, completions: Map<String, Int>, today: Long): List<Resident> {
+        val living = people.filterNot { it.deleted }
+        val names = Names(living)
+        val open = mutableMapOf<String, Int>()
+        val done = mutableMapOf<String, Int>()
+        for (e in entries) {
+            if (e.entryType != EntryType.ONE_TIME && e.entryType != EntryType.RECURRING) continue
+            val active = isOpenTask(e) && (e.dueDay ?: today) <= today
+            val owners = e.personIdList.toSet()
+            for (id in owners) {
+                if (active) open[id] = open.getOrDefault(id, 0) + 1
+                val count = completions[e.id] ?: if (e.entryStatus == TaskStatus.DONE) 1 else 0
+                done[id] = done.getOrDefault(id, 0) + count
+            }
+            for ((item, id) in itemOwners(e, names)) {
+                if (id in owners) continue
+                if (item.checked) done[id] = done.getOrDefault(id, 0) + 1
+                else if (active) open[id] = open.getOrDefault(id, 0) + 1
+            }
+        }
+        return living.map { Resident(it, open[it.id] ?: 0, done[it.id] ?: 0) }
+    }
+
     /** Открытая разовая или периодическая задача — не удалённая и не выключенная; планы, праздники и привычки — не задачи. */
     fun isOpenTask(e: EntryEntity): Boolean =
         !e.deleted && !e.disabled && e.entryStatus == TaskStatus.OPEN && (e.entryType == EntryType.ONE_TIME || e.entryType == EntryType.RECURRING)

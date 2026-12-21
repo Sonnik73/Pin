@@ -120,7 +120,7 @@ object EcosystemContract {
 
     /**
      * Pin 📌 (com.sonnik.pin) — сводки задач. Отдельный провайдер со своей authority и своей версией схемы;
-     * разрешение — то же [PERMISSION_READ]. Только цифры: без названий задач и имён людей.
+     * разрешение — то же [PERMISSION_READ]. Имена доступны только в Courtyard с отдельного согласия.
      * Дни — логические эпохальные дни (LocalDate.toEpochDay) с границей дня Pin (по умолчанию 04:00).
      * Полное описание — docs/CONTRACT.md, раздел «Pin».
      */
@@ -152,6 +152,17 @@ object EcosystemContract {
             const val DAY_BOUNDARY_MINUTES = "day_boundary_minutes"
 
             @JvmField val COLUMNS = arrayOf(SCHEMA_VERSION, APP_VERSION, LAST_CHANGED_AT, DAY_BOUNDARY_MINUTES)
+        }
+
+        /** Необязательный канал для Крепости. Включается владельцем Pin отдельно. */
+        object Courtyard {
+            const val PATH = "courtyard"
+            const val URI = BASE_URI + PATH
+            const val ID = "person_id"
+            const val NAME = "name"
+            const val OPEN = "open_count"
+            const val DONE = "done_count"
+            @JvmField val COLUMNS = arrayOf(ID, NAME, OPEN, DONE)
         }
 
         object DayStats {

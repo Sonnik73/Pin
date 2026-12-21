@@ -1052,6 +1052,14 @@ class PinRepository(
 
     // ---------- Данные для Крепости (0.7) ----------
 
+    suspend fun courtyard(): List<Assignments.Resident> {
+        val today = logicalDay().today()
+        return db.withTransaction {
+            val done = journal.doneSince(0L).groupingBy { it.entryId }.eachCount()
+            Assignments.courtyard(peopleDao.allWithDeleted(), entries.allWithDeleted(), done, today)
+        }
+    }
+
     /** Сводки по дням для провайдера: те же цифры, что в «Итогах». */
     suspend fun dayStats(from: Long, to: Long): List<DayStat> {
         val today = logicalDay().today()

@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Что уходит в копию Android 12 и новее. В облаке — как в backup_rules.xml: база, настройки и журнал, без APK обновления
-    и вложений (квота 25 МБ). При переносе на новый телефон квоты нет — вложения переносятся, APK обновления не нужен и там.
+    Android 12 и новее. Согласие на обмен с Крепостью и скачанный APK остаются на устройстве.
+    Вложения исключены из облачной копии (квота 25 МБ), но переносятся напрямую на новый телефон.
 -->
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="sharedpref" path="courtyard.xml" />
         <exclude domain="file" path="updates" />
         <exclude domain="file" path="attachments" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="sharedpref" path="courtyard.xml" />
         <exclude domain="file" path="updates" />
     </device-transfer>
 </data-extraction-rules>
