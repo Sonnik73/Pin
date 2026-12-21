@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.sonnik.pin.ecosystem.PinProvider
 import com.sonnik.pin.BuildConfigInfo
 import com.sonnik.pin.data.SettingsEntity
 import com.sonnik.pin.engine.RuText
@@ -148,6 +149,17 @@ fun SettingsScreen(
                 title = tr("Списки"),
                 subtitle = if (listsCount == 0) tr("Проекты для задач: «Дом», «Работа»…") else tr("{0} · цвет, название, удаление", "$listsCount " + RuText.plural(listsCount, "список", "списка", "списков")),
                 onClick = onLists,
+            )
+
+            var courtyard by remember { mutableStateOf(PinProvider.courtEnabled(context)) }
+            SwitchRow(
+                title = tr("Внутренний двор Крепости"),
+                subtitle = tr("Передавать Крепости имена и идентификаторы людей, число открытых и выполненных дел. Тексты задач остаются в Pin."),
+                checked = courtyard,
+                onCheckedChange = {
+                    courtyard = it
+                    PinProvider.setCourtEnabled(context, it)
+                },
             )
 
             SwitchRow(

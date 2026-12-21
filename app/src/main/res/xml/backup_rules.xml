@@ -5,6 +5,7 @@
 -->
 <full-backup-content>
     <!-- Скачанный APK обновления: после восстановления он не нужен, а места занимает больше всего. -->
+    <exclude domain="sharedpref" path="courtyard.xml" />
     <exclude domain="file" path="updates" />
     <!-- Вложения задач: своя резервная копия — «Экспорт в zip» в настройках. -->
     <exclude domain="file" path="attachments" />

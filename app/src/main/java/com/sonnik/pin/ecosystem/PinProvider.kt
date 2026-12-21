@@ -13,7 +13,7 @@ import com.sonnik.pin.engine.EntryType
 import kotlinx.coroutines.runBlocking
 
 /**
- * Данные задач для приложений экосистемы (Крепость): только чтение, только цифры.
+ * Данные задач для приложений экосистемы (Крепость): только чтение. Имена доступны отдельно с согласия владельца.
  * Доступ — по разрешению экосистемы (signature), см. AndroidManifest и docs/CONTRACT.md.
  */
 class PinProvider : ContentProvider() {
@@ -39,6 +39,22 @@ class PinProvider : ContentProvider() {
                                 Tasks.Info.DAY_BOUNDARY_MINUTES to settings.dayBoundaryMinutes,
                             ),
                         )
+                    }
+                }
+                Tasks.Courtyard.PATH -> {
+                    if (callingPackage != "com.sonnik.garnizon" || !courtEnabled(app)) {
+                        throw SecurityException("Доступ к жителям закрыт")
+                    }
+                    val residents = repo.courtyard()
+                    rows(Tasks.Courtyard.COLUMNS, projection) {
+                        residents.forEach { r ->
+                            add(mapOf(
+                                Tasks.Courtyard.ID to r.person.id,
+                                Tasks.Courtyard.NAME to r.person.name,
+                                Tasks.Courtyard.OPEN to r.open,
+                                Tasks.Courtyard.DONE to r.done,
+                            ))
+                        }
                     }
                 }
                 Tasks.DayStats.PATH -> {
@@ -132,6 +148,15 @@ class PinProvider : ContentProvider() {
         throw UnsupportedOperationException("Только чтение")
 
     companion object {
+        private fun preferences(context: Context) = context.getSharedPreferences("courtyard", Context.MODE_PRIVATE)
+
+        fun courtEnabled(context: Context) = preferences(context).getBoolean("enabled", false)
+
+        fun setCourtEnabled(context: Context, enabled: Boolean) {
+            preferences(context).edit().putBoolean("enabled", enabled).apply()
+            notifyChanged(context)
+        }
+
         private const val DAY_MS = 24L * 60 * 60 * 1000
         /** Больше двух лет за раз не отдаём — защита от случайно огромного запроса. */
         private const val MAX_DAYS = 800L

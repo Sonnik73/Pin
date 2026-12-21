@@ -35,6 +35,15 @@ class AssignmentsTest {
     private val boris = person("b", "Борис")
     private val people = listOf(anya, boris)
 
+    @Test fun courtyardSharesWorkAndKeepsSleepers() {
+        val shared = task("1", "Дрова").copy(personIds = "a,b")
+        val own = task("2", "Склад", "- [x] [[Борис]]\n- [ ] [[Аня]]", personId = "a")
+        val later = task("3", "Завтра", day = today + 1, personId = "b")
+        val rows = Assignments.courtyard(people + person("c", "Вера"), listOf(shared, own, later), mapOf("1" to 3), today)
+        assertEquals(listOf(2, 1, 0), rows.map { it.open })
+        assertEquals(listOf(3, 4, 0), rows.map { it.done })
+    }
+
     @Test
     fun `задачи человека — его задачи и его пункты чужих, только открытые, по датам`() {
         val mine = task("1", "Помыть машину", "- [ ] Кузов\n- [ ] Коврики [[Борис]]", today - 2, personId = "a")
