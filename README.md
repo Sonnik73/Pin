@@ -163,6 +163,8 @@ Pin is one of a family of offline apps by the same author:
   By default, Pin shares only numerical summaries. If you turn on **Krepost courtyard** in Pin settings on Android,
   Garnizon can read the name, ID and counts of open and completed assignments for everyone in People, including
   people with no tasks. Task titles and descriptions stay in Pin.
+  Enable **Birthdays in Krepost** separately to let the courtyard celebrate today's birthdays.
+  Pin does not share dates of birth or ages.
 
 ## License
 

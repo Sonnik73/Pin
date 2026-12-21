@@ -28,3 +28,5 @@ Uninstalling the app does not erase exported files, shared copies or backups. De
 ### Optional courtyard in Garnizon
 
 On Android you can enable courtyard sharing in Pin settings. Only the locally installed Garnizon app signed with the same key can request each person's name, identifier and counts of open and completed assignments. This option is off by default. Turn it off to revoke access. Task text and contact details are excluded.
+
+The optional “Birthdays in Krepost” switch lets Garnizon see who has a birthday on the current Pin day. This can reveal the month and day of a birthday. Pin sends no date of birth, birth year or age. Turning off courtyard sharing also resets birthday sharing.

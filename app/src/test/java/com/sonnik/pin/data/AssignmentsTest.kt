@@ -35,6 +35,22 @@ class AssignmentsTest {
     private val boris = person("b", "Борис")
     private val people = listOf(anya, boris)
 
+    @Test fun courtyardCelebratesAllBirthdaysEvenAfterCongratulations() {
+        val birthday = task("1", "День рождения", personId = "a").copy(
+            type = EntryType.BIRTHDAY.name, status = TaskStatus.DONE.name,
+            repeatRule = RepeatRule.format(RepeatRule.Yearly(2, 29)),
+        )
+        val second = birthday.copy(id = "2", personId = "b", repeatRule = RepeatRule.format(RepeatRule.Yearly(2, 28)))
+        fun guests(day: String, first: EntryEntity = birthday) =
+            Assignments.courtyard(people, listOf(first, second), emptyMap(), LocalDate.parse(day).toEpochDay())
+                .filter { it.birthday }.map { it.person.id }
+        assertEquals(listOf("a", "b"), guests("2027-02-28"))
+        assertEquals(listOf("b"), guests("2028-02-28"))
+        assertEquals(listOf("a"), guests("2028-02-29"))
+        assertEquals(emptyList<String>(), guests("2028-03-01"))
+        assertEquals(emptyList<String>(), guests("2028-02-29", birthday.copy(deleted = true)))
+    }
+
     @Test fun courtyardSharesWorkAndKeepsSleepers() {
         val shared = task("1", "Дрова").copy(personIds = "a,b")
         val own = task("2", "Склад", "- [x] [[Борис]]\n- [ ] [[Аня]]", personId = "a")

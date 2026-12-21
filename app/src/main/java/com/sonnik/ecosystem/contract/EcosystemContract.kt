@@ -162,7 +162,10 @@ object EcosystemContract {
             const val NAME = "name"
             const val OPEN = "open_count"
             const val DONE = "done_count"
-            @JvmField val COLUMNS = arrayOf(ID, NAME, OPEN, DONE)
+            // 1 — отмечает сегодня, 0 — нет, null — обмен праздниками отключён.
+            const val BIRTHDAY = "birthday_today"
+            const val NEXT_BOUNDARY = "next_boundary_ms" // extras курсора
+            @JvmField val COLUMNS = arrayOf(ID, NAME, OPEN, DONE, BIRTHDAY)
         }
 
         object DayStats {

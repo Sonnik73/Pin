@@ -3,10 +3,12 @@ package com.sonnik.pin.data
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Relation
+import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Search
 import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.TodayBoard
+import java.time.LocalDate
 
 /**
  * Задачи человека — общая часть для телефона и Windows (этот файл, как Printout.kt, собирается в оба модуля): какие задачи
@@ -235,7 +237,7 @@ object Assignments {
     fun counts(people: List<PersonEntity>, entries: Iterable<EntryEntity>, today: Long): Map<String, Int> =
         index(people, entries, today).counts()
 
-    data class Resident(val person: PersonEntity, val open: Int, val done: Int)
+    data class Resident(val person: PersonEntity, val open: Int, val done: Int, val birthday: Boolean)
 
     /** Снимок по текущим ответственным. Повторы считаем по журналу, пункты чужих задач — по галочкам. */
     fun courtyard(people: List<PersonEntity>, entries: List<EntryEntity>, completions: Map<String, Int>, today: Long): List<Resident> {
@@ -243,7 +245,14 @@ object Assignments {
         val names = Names(living)
         val open = mutableMapOf<String, Int>()
         val done = mutableMapOf<String, Int>()
+        val birthdays = mutableSetOf<String>()
+        val date = LocalDate.ofEpochDay(today)
         for (e in entries) {
+            if (e.entryType == EntryType.BIRTHDAY && !e.deleted && !e.disabled) {
+                // Поздравление могли уже отметить, а следующий повтор перенести на будущий год.
+                val annual = e.rule as? RepeatRule.Yearly
+                if (annual?.inYear(date.year) == date) e.personId?.let(birthdays::add)
+            }
             if (e.entryType != EntryType.ONE_TIME && e.entryType != EntryType.RECURRING) continue
             val active = isOpenTask(e) && (e.dueDay ?: today) <= today
             val owners = e.personIdList.toSet()
@@ -258,7 +267,7 @@ object Assignments {
                 else if (active) open[id] = open.getOrDefault(id, 0) + 1
             }
         }
-        return living.map { Resident(it, open[it.id] ?: 0, done[it.id] ?: 0) }
+        return living.map { Resident(it, open[it.id] ?: 0, done[it.id] ?: 0, it.id in birthdays) }
     }
 
     /** Открытая разовая или периодическая задача — не удалённая и не выключенная; планы, праздники и привычки — не задачи. */

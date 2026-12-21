@@ -162,6 +162,19 @@ fun SettingsScreen(
                 },
             )
 
+            if (courtyard) {
+                var birthdays by remember { mutableStateOf(PinProvider.birthdaysEnabled(context)) }
+                SwitchRow(
+                    title = tr("Дни рождения в Крепости"),
+                    subtitle = tr("Сообщать, у кого сегодня день рождения. Дата и год рождения остаются в Pin."),
+                    checked = birthdays,
+                    onCheckedChange = {
+                        birthdays = it
+                        PinProvider.setBirthdaysEnabled(context, it)
+                    },
+                )
+            }
+
             SwitchRow(
                 title = tr("Календарь телефона"),
                 subtitle = if (phoneCalendar) tr("события видны во вкладке «Календарь» — только чтение") else tr("показывать события из календаря телефона"),
