@@ -297,6 +297,10 @@ internal object EnPhone1 {
         "Выключить ненужное: привычки, планы, матрицу, фокус…" to "Turn off what you don't need: habits, plans, matrix, focus…",
         "Проекты для задач: «Дом», «Работа»…" to "Projects for tasks: “Home”, “Work”…",
         "{0} · цвет, название, удаление" to "{0} · color, name, deletion",
+        "Внутренний двор Крепости" to "Krepost courtyard",
+        "Передавать Крепости имена и идентификаторы людей, число открытых и выполненных дел. Тексты задач остаются в Pin." to
+            "Share each person's name, ID and counts of open and completed assignments with Krepost. Task text stays in Pin.",
+        "Доступ к жителям закрыт" to "Access to courtyard residents is denied",
         "Календарь телефона" to "Phone calendar",
         "события видны во вкладке «Календарь» — только чтение" to "events are shown in the Calendar tab — read-only",
         "показывать события из календаря телефона" to "show events from the phone calendar",

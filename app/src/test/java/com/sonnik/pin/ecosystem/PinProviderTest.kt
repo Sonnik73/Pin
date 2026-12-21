@@ -14,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -62,6 +63,35 @@ class PinProviderTest {
         val projected = query(Tasks.DayStats.URI, arrayOf(Tasks.DayStats.DONE, Tasks.DayStats.DAY))
         assertEquals(listOf(Tasks.DayStats.DONE, Tasks.DayStats.DAY), projected.columnNames.toList())
         projected.close()
+    }
+
+    @Test
+    fun `двор доступен только Крепости с согласия владельца и не раскрывает тексты задач и заметок`() = runBlocking {
+        val repo = app.repository
+        val id = repo.savePerson(null, "Аня", "OTHER", "Личная заметка", null, emptyList())
+        val day = repo.logicalDay().today()
+        val task = repo.create(TaskDraft("Секретная задача", day = day, personIds = listOf(id)))
+        val courtyard = Tasks.Courtyard
+        fun denied() {
+            val error = runCatching { query(courtyard.URI).close() }.exceptionOrNull()
+            assertTrue("Запрос должен завершаться отказом в доступе", error is SecurityException)
+        }
+
+        shadowOf(provider).setCallingPackage("com.sonnik.garnizon")
+        denied()
+        PinProvider.setCourtEnabled(app, true)
+        try {
+            shadowOf(provider).setCallingPackage("com.example.other")
+            denied()
+            shadowOf(provider).setCallingPackage("com.sonnik.garnizon")
+            val expected = mapOf("person_id" to id, "name" to "Аня", "open_count" to "1", "done_count" to "0")
+            assertEquals(expected, query(courtyard.URI).rows().single())
+            repo.setDone(task, true)
+            assertEquals(expected + mapOf("open_count" to "0", "done_count" to "1"), query(courtyard.URI).rows().single())
+        } finally {
+            PinProvider.setCourtEnabled(app, false)
+        }
+        denied()
     }
 
     @Test(expected = IllegalArgumentException::class)

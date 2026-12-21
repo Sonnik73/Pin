@@ -10,6 +10,7 @@ import com.sonnik.ecosystem.contract.EcosystemContract.Tasks
 import com.sonnik.pin.BuildConfigInfo
 import com.sonnik.pin.PinApp
 import com.sonnik.pin.engine.EntryType
+import com.sonnik.pin.engine.tr
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -43,7 +44,7 @@ class PinProvider : ContentProvider() {
                 }
                 Tasks.Courtyard.PATH -> {
                     if (callingPackage != "com.sonnik.garnizon" || !courtEnabled(app)) {
-                        throw SecurityException("Доступ к жителям закрыт")
+                        throw SecurityException(tr("Доступ к жителям закрыт"))
                     }
                     val residents = repo.courtyard()
                     rows(Tasks.Courtyard.COLUMNS, projection) {
