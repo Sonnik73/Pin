@@ -1,5 +1,9 @@
 # Pin changelog
 
+## 1.29
+
+- Turn on “Shared assignments in Krepost” in the Android courtyard settings to build friendships through teamwork. Pin shares partner IDs and the number of tasks each pair completed together. This setting is off by default.
+
 ## 1.28
 
 - Enable “Krepost courtyard” and then “Birthdays in Krepost” in Android settings within Pin. On a birthday, all residents gather for a feast in Krepost 0.20.

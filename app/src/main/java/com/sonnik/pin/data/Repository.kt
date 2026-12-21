@@ -1052,11 +1052,11 @@ class PinRepository(
 
     // ---------- Данные для Крепости (0.7) ----------
 
-    suspend fun courtyard(): List<Assignments.Resident> {
+    suspend fun courtyard(shareWork: Boolean = false): List<Assignments.Resident> {
         val today = logicalDay().today()
         return db.withTransaction {
             val done = journal.doneSince(0L).groupingBy { it.entryId }.eachCount()
-            Assignments.courtyard(peopleDao.allWithDeleted(), entries.allWithDeleted(), done, today)
+            Assignments.courtyard(peopleDao.allWithDeleted(), entries.allWithDeleted(), done, today, shareWork)
         }
     }
 

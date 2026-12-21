@@ -163,6 +163,16 @@ fun SettingsScreen(
             )
 
             if (courtyard) {
+                var work by remember { mutableStateOf(PinProvider.workEnabled(context)) }
+                SwitchRow(
+                    title = tr("Совместные дела в Крепости"),
+                    subtitle = tr("Для дружбы жителей сообщать, кто с кем выполнил сколько общих дел. Без названий задач."),
+                    checked = work,
+                    onCheckedChange = {
+                        work = it
+                        PinProvider.setWorkEnabled(context, it)
+                    },
+                )
                 var birthdays by remember { mutableStateOf(PinProvider.birthdaysEnabled(context)) }
                 SwitchRow(
                     title = tr("Дни рождения в Крепости"),

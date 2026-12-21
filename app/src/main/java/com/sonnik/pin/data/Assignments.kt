@@ -237,15 +237,19 @@ object Assignments {
     fun counts(people: List<PersonEntity>, entries: Iterable<EntryEntity>, today: Long): Map<String, Int> =
         index(people, entries, today).counts()
 
-    data class Resident(val person: PersonEntity, val open: Int, val done: Int, val birthday: Boolean)
+    data class Resident(
+        val person: PersonEntity, val open: Int, val done: Int, val birthday: Boolean,
+        val shared: Map<String, Int>?,
+    )
 
     /** Снимок по текущим ответственным. Повторы считаем по журналу, пункты чужих задач — по галочкам. */
-    fun courtyard(people: List<PersonEntity>, entries: List<EntryEntity>, completions: Map<String, Int>, today: Long): List<Resident> {
+    fun courtyard(people: List<PersonEntity>, entries: List<EntryEntity>, completions: Map<String, Int>, today: Long, shareWork: Boolean = false): List<Resident> {
         val living = people.filterNot { it.deleted }
         val names = Names(living)
         val open = mutableMapOf<String, Int>()
         val done = mutableMapOf<String, Int>()
         val birthdays = mutableSetOf<String>()
+        val links = if (shareWork) living.associate { it.id to mutableMapOf<String, Int>() } else null
         val date = LocalDate.ofEpochDay(today)
         for (e in entries) {
             if (e.entryType == EntryType.BIRTHDAY && !e.deleted && !e.disabled) {
@@ -256,9 +260,18 @@ object Assignments {
             if (e.entryType != EntryType.ONE_TIME && e.entryType != EntryType.RECURRING) continue
             val active = isOpenTask(e) && (e.dueDay ?: today) <= today
             val owners = e.personIdList.toSet()
+            val count = completions[e.id] ?: if (e.entryStatus == TaskStatus.DONE) 1 else 0
+            if (links != null && !e.deleted && count > 0 && owners.size > 1) {
+                val team = owners.filter { it in links }
+                for (id in team) {
+                    val partners = links.getValue(id)
+                    for (other in team) if (other != id) {
+                        partners[other] = partners.getOrDefault(other, 0) + count
+                    }
+                }
+            }
             for (id in owners) {
                 if (active) open[id] = open.getOrDefault(id, 0) + 1
-                val count = completions[e.id] ?: if (e.entryStatus == TaskStatus.DONE) 1 else 0
                 done[id] = done.getOrDefault(id, 0) + count
             }
             for ((item, id) in itemOwners(e, names)) {
@@ -267,7 +280,7 @@ object Assignments {
                 else if (active) open[id] = open.getOrDefault(id, 0) + 1
             }
         }
-        return living.map { Resident(it, open[it.id] ?: 0, done[it.id] ?: 0, it.id in birthdays) }
+        return living.map { Resident(it, open[it.id] ?: 0, done[it.id] ?: 0, it.id in birthdays, links?.get(it.id)) }
     }
 
     /** Открытая разовая или периодическая задача — не удалённая и не выключенная; планы, праздники и привычки — не задачи. */
