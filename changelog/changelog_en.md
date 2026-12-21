@@ -1,5 +1,13 @@
 # Pin changelog
 
+## 1.26
+
+- Today has a new layout across all color themes on Android and Windows. The progress ring shows completed tasks. Next to it, you can see how many tasks are left, how many carried over and how many are important.
+- Tasks in each section now share a card. Select a heading to expand or collapse the section. Completed tasks are collapsed by default. Pin keeps your previous choice if you already set one.
+- Tap or click the empty quick entry field to see examples of tasks with dates and times.
+- In wide Windows layouts, progress, events and habits appear on the right. In narrower windows, select the event or habit summary to see details.
+- Two new themes are available in Settings → Appearance. CyberSec pairs red and blue. Teminal uses green monospaced text on a black background even when the system is in light mode. Both themes support Soft depth and Classic styles.
+
 ## 1.25.2
 
 - On Android and Windows, open Settings → Feedback and support. Choose “Pin news on Telegram” for updates and tips or “Pin support chat on Telegram” to ask a question or suggest an improvement.
