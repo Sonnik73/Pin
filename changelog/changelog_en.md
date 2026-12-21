@@ -1,5 +1,10 @@
 # Pin changelog
 
+## 1.26.1
+
+- On Android, new and saved plans now open in a full-screen editor, just like tasks. The title, tags and description fields are wider. With the keyboard open, you can scroll through the form while Save stays at the top.
+- On Windows, the plan window now opens at the same size as the task window. The description shows more lines. In narrow windows, the button to turn a plan into a task moves below the date and time fields.
+
 ## 1.26
 
 - Today has a new layout across all color themes on Android and Windows. The progress ring shows completed tasks. Next to it, you can see how many tasks are left, how many carried over and how many are important.
