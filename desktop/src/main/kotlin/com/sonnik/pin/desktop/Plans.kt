@@ -76,7 +76,7 @@ internal fun PlansPane(data: PinData, today: Long, store: PinStore?) {
     }
     if (store != null && (creating || editing != null)) {
         val id = editing
-        EditDialog(if (id == null) tr("Новый план") else tr("План"), 720, onClose = { creating = false; editing = null }) {
+        EntryEditorWindow(if (id == null) tr("Новый план") else tr("План"), onClose = { creating = false; editing = null }) {
             PlanContent(
                 data, id, today,
                 onSave = { title, body, scope, tags ->
@@ -195,13 +195,14 @@ internal fun PlanContent(
                 body = if (cont != null) androidx.compose.ui.text.input.TextFieldValue(cont.first, androidx.compose.ui.text.TextRange(cont.second)) else new
             },
             label = { Text(tr("Описание (markdown)")) },
-            minLines = 5,
+            // У нового плана свободно место, которое при правке занимают дата и время перевода в задачу.
+            minLines = if (plan == null) 11 else 6,
             modifier = Modifier.fillMaxWidth(),
         )
         if (plan != null) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             FieldLabel(tr("Сделать задачей"))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val day = DateText.parse(taskDate, today)
                 val time = if (taskTime.isBlank()) null else DateText.parseTime(taskTime)
                 OutlinedTextField(taskDate, { taskDate = it }, label = { Text(tr("Дата")) }, textStyle = fieldTextStyle, singleLine = true, isError = day == null, modifier = Modifier.width(160.dp))

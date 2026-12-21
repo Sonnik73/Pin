@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Settings
@@ -59,9 +57,8 @@ private const val DAY_MS = 24L * 60 * 60 * 1000
 @Composable
 fun PlansScreen(
     ui: PinUi,
-    onSave: (id: String?, title: String, body: String, scope: PlanScope, tags: List<String>) -> Unit,
-    onToTask: (id: String, day: Long, time: Int?, title: String, body: String, scope: PlanScope, tags: List<String>) -> Unit,
-    onDelete: (String) -> Unit,
+    /** Без id открывается новый план. */
+    onEdit: (String?) -> Unit,
     onSettings: () -> Unit,
     onBodyChange: (String, String) -> Unit = { _, _ -> },
     /** Какие планы раскрыты сразу (для скриншотов). */
@@ -69,8 +66,6 @@ fun PlansScreen(
     /** Переключатель «Планы / Важные даты» вместо заголовка. */
     switcher: (@Composable () -> Unit)? = null,
 ) {
-    // null — диалог закрыт; "" — новый план.
-    var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val plans = ui.entries.values.filter { it.entryType == EntryType.PLAN }
         .groupBy { PlanScope.parse(it.planScope) }
         .toSortedMap(compareBy { PlanScope.sortKey(it) })
@@ -82,7 +77,7 @@ fun PlansScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { editing = "" }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text(tr("План")) })
+            ExtendedFloatingActionButton(onClick = { onEdit(null) }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text(tr("План")) })
         },
     ) { padding ->
         if (plans.isEmpty()) {
@@ -111,7 +106,7 @@ fun PlansScreen(
                         var expanded by rememberSaveable(plan.id) { mutableStateOf(plan.id in expandedIds) }
                         PinCard(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                         Column(Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth().clickable { editing = plan.id }.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp)) {
+                            Column(Modifier.fillMaxWidth().clickable { onEdit(plan.id) }.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp)) {
                                 Text(plan.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                                 val tags = plan.tagList.takeIf { it.isNotEmpty() }?.joinToString(" ") { "#$it" }
                                 // Первая строка описания — только пока оно свёрнуто и это не список.
@@ -133,30 +128,17 @@ fun PlansScreen(
             }
         }
     }
-
-    val id = editing
-    if (id != null) {
-        PlanDialog(
-            plan = if (id.isEmpty()) null else ui.entries[id],
-            today = ui.today,
-            onSave = { title, body, scope, tags -> onSave(id.ifEmpty { null }, title, body, scope, tags); editing = null },
-            onToTask = { day, time, title, body, scope, tags -> onToTask(id, day, time, title, body, scope, tags); editing = null },
-            onDelete = { onDelete(id); editing = null },
-            onDismiss = { editing = null },
-            allTags = ui.allTags,
-        )
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun PlanDialog(
+internal fun PlanEditorScreen(
     plan: EntryEntity?,
     today: Long,
     onSave: (String, String, PlanScope, List<String>) -> Unit,
     onToTask: (Long, Int?, String, String, PlanScope, List<String>) -> Unit,
     onDelete: () -> Unit,
-    onDismiss: () -> Unit,
+    onClose: () -> Unit,
     allTags: Collection<String> = emptyList(),
 ) {
     val now = LocalDate.ofEpochDay(today)
@@ -177,40 +159,38 @@ private fun PlanDialog(
         if (scope !in this) add(scope)
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (plan == null) tr("Новый план") else tr("План")) },
-        // Окно учитывает клавиатуру: сжимается над ней, а поле прокручивается к курсору.
-        properties = KeyboardAwareDialog,
-        modifier = Modifier.keyboardAware(),
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text(tr("Что сделать")) }, modifier = Modifier.fillMaxWidth(), keyboardOptions = SENTENCES)
-                Text(tr("Когда"), style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    options.forEach { o ->
-                        FilterChip(
-                            selected = o == scope,
-                            onClick = { scopeText = PlanScope.format(o) },
-                            label = { Text(PlanScope.describe(o)) },
-                        )
-                    }
-                }
-                TagField(tags, { tags = it }, allTags, Modifier.fillMaxWidth())
-                MarkdownField(body = body, onChange = { body = it }, modifier = Modifier.fillMaxWidth())
-                if (plan != null) {
-                    TextButton(onClick = { pickDay = true }) { Text(tr("Превратить в задачу…")) }
-                    TextButton(onClick = { confirmDelete = true }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) }
+    val canSave = title.isNotBlank()
+    EntryEditorScaffold(
+        title = if (plan == null) tr("Новый план") else tr("План"),
+        canSave = canSave,
+        onClose = onClose,
+        onSave = { onSave(title, body, scope, Tags.parse(tags)) },
+        onDelete = if (plan == null) null else ({ confirmDelete = true }),
+    ) {
+        OutlinedTextField(
+            title, { title = it }, label = { Text(tr("Что сделать")) },
+            modifier = Modifier.fillMaxWidth(), keyboardOptions = SENTENCES,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(tr("Когда"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                options.forEach { o ->
+                    FilterChip(
+                        selected = o == scope,
+                        onClick = { scopeText = PlanScope.format(o) },
+                        label = { Text(PlanScope.describe(o)) },
+                    )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(enabled = title.isNotBlank(), onClick = { onSave(title, body, scope, Tags.parse(tags)) }) { Text(tr("Сохранить")) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
-    )
+        }
+        TagField(tags, { tags = it }, allTags, Modifier.fillMaxWidth())
+        MarkdownField(body = body, onChange = { body = it }, modifier = Modifier.fillMaxWidth())
+        if (plan != null) {
+            TextButton(enabled = canSave, onClick = { pickDay = true }) { Text(tr("Превратить в задачу…")) }
+        }
+    }
 
-    // Удаление — с вопросом, как у момента, списка и человека: кнопка стоит рядом с «Превратить в задачу», а отмены у удаления нет.
+    // Удаление плана нельзя отменить — сначала спрашиваем подтверждение.
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },

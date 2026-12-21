@@ -3,16 +3,24 @@ package com.sonnik.pin.ui
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sonnik.pin.MainActivity
+import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -48,6 +56,52 @@ class TabStateTest {
     /** Кнопка «Сегодня» в календаре: появляется, только когда календарь ушёл с сегодняшнего месяца или дня. */
     private fun backToToday(compose: AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>) =
         compose.onAllNodes(hasText("Сегодня") and SemanticsMatcher("не выбираемый") { !it.config.contains(SemanticsProperties.Selected) })
+
+    @Test
+    fun `план открывается целым экраном с полями той же ширины, что у задачи`() {
+        assumeTrue(onDemand)
+        val compose = requireNotNull(screen)
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText("Планы") and selectable).fetchSemanticsNodes().isNotEmpty() }
+
+        compose.onNodeWithText(" Задача").performClick()
+        val title = compose.onNodeWithText("Что сделать")
+        val taskWidth = title.fetchSemanticsNode().size.width
+        compose.onNodeWithContentDescription("Закрыть").performClick()
+        tab(compose, "Планы").performClick()
+        compose.onNodeWithText("План", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("Новый план").assertIsDisplayed()
+        tab(compose, "Календарь").assertDoesNotExist()
+        val fields = compose.onAllNodes(hasSetTextAction())
+        assertEquals("название, теги и описание", List(3) { taskWidth }, fields.fetchSemanticsNodes().map { it.size.width })
+        val save = compose.onNodeWithText("Сохранить")
+        save.assertIsNotEnabled()
+        title.performTextInput("Поездка в горы")
+        fields[1].performScrollTo().performTextInput("отдых")
+        fields[2].performScrollTo().performTextInput("Подобрать маршрут")
+        // Если поверх открылось уведомление, «назад» возвращает все поля черновика.
+        compose.runOnIdle { ViewModelProvider(compose.activity)[PinViewModel::class.java].pendingScreen.value = SCREEN_REVIEW }
+        compose.onNodeWithText("Разбор перенесённых").assertIsDisplayed()
+        compose.activity.onBackPressedDispatcher.onBackPressed()
+        compose.onNodeWithText("Новый план").assertIsDisplayed()
+        save.assertIsDisplayed().performClick()
+
+        compose.waitUntil(15_000) {
+            compose.onAllNodes(hasText("Поездка в горы")).fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodes(hasText("Календарь") and selectable).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Поездка в горы").performClick()
+        tab(compose, "Календарь").assertDoesNotExist()
+        assertEquals(taskWidth, title.fetchSemanticsNode().size.width)
+        compose.onNodeWithText("отдых").assertExists()
+        compose.onNodeWithText("Подобрать маршрут").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Превратить в задачу…").performScrollTo().assertIsDisplayed()
+        compose.activity.onBackPressedDispatcher.onBackPressed()
+        compose.onNodeWithText("Поездка в горы").assertIsDisplayed()
+        compose.onNodeWithText("План", useUnmergedTree = true).performClick()
+        save.assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Закрыть").performClick()
+        compose.onNodeWithText("Поездка в горы").assertIsDisplayed()
+    }
 
     @Test
     fun `вкладка помнит месяц календаря, пока открыта другая вкладка или экран поверх`() {

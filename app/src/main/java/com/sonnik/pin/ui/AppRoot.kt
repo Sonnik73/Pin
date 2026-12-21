@@ -40,8 +40,9 @@ import com.sonnik.pin.LaunchRequest
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.tr
 
-/** Значение editorId для новой задачи. */
-private const val NEW = ""
+/** Ключ редактора — вид записи и её id. Пустой id означает создание. */
+private const val TASK_EDITOR = "task:"
+private const val PLAN_EDITOR = "plan:"
 
 /** Название вкладки — на языке интерфейса, поэтому оно геттер, а не поле перечисления. */
 internal enum class Tab(val icon: ImageVector, val feature: com.sonnik.pin.engine.Feature? = null) {
@@ -126,7 +127,6 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val ui by viewModel.ui.collectAsStateWithLifecycle()
             val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
-            // null — открыт список; "" — новая задача; иначе id редактируемой.
             var editorId by rememberSaveable { mutableStateOf<String?>(null) }
             // Быстрая правка разовой задачи — панель снизу поверх экрана.
             var quickEditId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -268,7 +268,7 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                     EntryType.MOMENT -> { tab = Tab.PLANS; plansSection = PlansSection.MOMENTS; screen = null }
                     EntryType.HABIT -> screen = SCREEN_HABIT + entryId
                     EntryType.ONE_TIME -> quickEditId = entryId
-                    else -> editorId = entryId
+                    else -> editorId = TASK_EDITOR + entryId
                 }
             }
             quickEditId?.let { qid ->
@@ -284,7 +284,7 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                             // Полный редактор начинает с набранного в панели, а не с сохранённой записи.
                             viewModel.editorDraft = draft
                             quickEditId = null
-                            editorId = qid
+                            editorId = TASK_EDITOR + qid
                         },
                         onDismiss = { quickEditId = null },
                     )
@@ -292,7 +292,11 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
             }
             // Люди — разметке описания («[[Имя]]») и карточке задачи: метка человека открывает его карточку.
             // Открыватель читается через состояние, поэтому lookup меняется только со сменой людей, а не при каждой перерисовке.
-            val openPerson by androidx.compose.runtime.rememberUpdatedState { id: String -> screen = SCREEN_PERSON + id }
+            val openPerson by androidx.compose.runtime.rememberUpdatedState { id: String ->
+                // Ссылка из описания плана открывает карточку поверх черновика.
+                if (editorId?.startsWith(PLAN_EDITOR) == true) coverEditor()
+                screen = SCREEN_PERSON + id
+            }
             val lookup = remember(state.people) { PeopleLookup(state.people) { id -> openPerson(id) } }
             // Тег и список в строке просят открыть свои задачи; тот же список, что уже открыт наверху, вторым слоем не кладётся.
             // Открываемый заново слой начинают с начала: запасённое состояние (прокрутку) стирают до того, как слой соберётся, —
@@ -319,11 +323,12 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
             ) {
                 /** Задача в редакторе — экраном над тем, откуда её открыли. */
                 @Composable
-                fun taskEditor(id: String) {
-                    val entry = if (id == NEW) null else state.entries[id]
+                fun taskEditor(editorKey: String) {
+                    val id = editorKey.removePrefix(TASK_EDITOR).ifEmpty { null }
+                    val entry = id?.let(state.entries::get)
                     // Черновик панели быстрой правки («Развернуть») читается один раз — поля редактора начинают с него.
                     val start = remember(id) { viewModel.editorDraft.also { viewModel.editorDraft = null } }
-                    if (id != NEW && entry == null) {
+                    if (id != null && entry == null) {
                         // Запись удалили, пока редактор открыт (синхронизация с другого устройства). Без этого экран стал бы
                         // «Новой задачей», и «Сохранить» создал бы дубль.
                         LaunchedEffect(id) { closeEditor() }
@@ -333,7 +338,7 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                     val history = remember(entry?.id, entry?.rule) { entry?.takeIf { it.rule != null }?.let { e -> viewModel.history(e.id) } }
                     key(id) {
                         // Состояние полей держит держатель: экран, открытый поверх по просьбе извне, не выбрасывает черновик.
-                        editorState.SaveableStateProvider(id) {
+                        editorState.SaveableStateProvider(editorKey) {
                             EditorScreen(
                                 entry = entry,
                                 history = history?.collectAsStateWithLifecycle()?.value,
@@ -444,6 +449,30 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                             },
                         )
                     }
+                    id != null && id.startsWith(PLAN_EDITOR) -> {
+                        val planId = id.removePrefix(PLAN_EDITOR).ifEmpty { null }
+                        val plan = planId?.let(state.entries::get)
+                        // После синхронизации план мог исчезнуть или уже стать задачей.
+                        if (planId != null && plan?.entryType != EntryType.PLAN) {
+                            LaunchedEffect(id) { closeEditor() }
+                        } else editorState.SaveableStateProvider(id) {
+                            PlanEditorScreen(
+                                plan = plan,
+                                today = state.today,
+                                allTags = state.allTags,
+                                onSave = { title, body, scope, tags ->
+                                    viewModel.savePlan(planId, title, body, scope, tags)
+                                    closeEditor()
+                                },
+                                onToTask = { day, time, title, body, scope, tags ->
+                                    planId?.let { viewModel.planToTask(it, day, time, title, body, scope, tags) }
+                                    closeEditor()
+                                },
+                                onDelete = { planId?.let(viewModel::delete); closeEditor() },
+                                onClose = ::closeEditor,
+                            )
+                        }
+                    }
                     id != null -> taskEditor(id)
                     current == SCREEN_SETTINGS -> SettingsScreen(
                         settings = state.settings,
@@ -530,7 +559,7 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                     onPlansSection = { plansSection = it },
                     focusState = focusState, snackbar = snackbar, appContext = appContext,
                     open = ::open,
-                    onAdd = { newDay = it; editorId = NEW },
+                    onAdd = { newDay = it; editorId = TASK_EDITOR },
                     onSettings = { screen = SCREEN_SETTINGS },
                     onSearch = { screen = SCREEN_SEARCH },
                     onReview = { screen = SCREEN_REVIEW },
@@ -538,6 +567,7 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                     onMatrix = { screen = SCREEN_MATRIX },
                     onArchive = { screen = SCREEN_ARCHIVE },
                     onHabitOpen = { screen = SCREEN_HABIT + (it ?: "") },
+                    onPlanOpen = { editorId = PLAN_EDITOR + it.orEmpty() },
                     onPerson = { id -> screen = if (id == null) SCREEN_PERSON else SCREEN_PERSON + id },
                     onTab = { tab = it },
                 )

@@ -55,6 +55,7 @@ internal fun TabScreens(
     onMatrix: () -> Unit,
     onArchive: () -> Unit,
     onHabitOpen: (String?) -> Unit,
+    onPlanOpen: (String?) -> Unit,
     /** Карточка человека; без id — новый человек. */
     onPerson: (String?) -> Unit,
     onTab: (Tab) -> Unit,
@@ -159,10 +160,8 @@ internal fun TabScreens(
                     } else {
                         PlansScreen(
                             ui = state,
-                            onSave = viewModel::savePlan,
-                            onToTask = viewModel::planToTask,
+                            onEdit = onPlanOpen,
                             onBodyChange = viewModel::setBody,
-                            onDelete = viewModel::delete,
                             onSettings = onSettings,
                             switcher = switcher,
                         )

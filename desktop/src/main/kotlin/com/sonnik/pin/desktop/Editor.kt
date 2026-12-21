@@ -38,6 +38,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
+import androidx.compose.ui.window.DialogWindowScope
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.rememberDialogState
@@ -94,6 +95,20 @@ internal fun repeatChoices(day: Long, current: RepeatRule?): List<Pair<String, R
 internal fun createdList(lists: List<ListEntity>, name: String): ListEntity? =
     Lists.match(lists.filter { !it.deleted }.map { TaskListRef(it.id, it.name) }, name)?.let { ref -> lists.firstOrNull { it.id == ref.id } }
 
+/** У задачи и плана одинаковое растягиваемое окно. На низком экране высоту ограничивает рабочая область. */
+@Composable
+internal fun EntryEditorWindow(title: String, onClose: () -> Unit, content: @Composable DialogWindowScope.() -> Unit) {
+    DialogWindow(
+        onCloseRequest = onClose,
+        title = title,
+        state = rememberDialogState(size = dialogSize(EDITOR_WIDTH, EDITOR_HEIGHT)),
+        resizable = true,
+    ) {
+        DarkTitleBar()
+        PinTheme { content() }
+    }
+}
+
 @Composable
 internal fun EditorWindow(
     data: PinData,
@@ -118,28 +133,18 @@ internal fun EditorWindow(
     onAddComment: (String, String?, Long?) -> Unit = { _, _, _ -> },
     onDeleteComment: (TaskComment) -> Unit = {},
 ) {
-    DialogWindow(
-        onCloseRequest = onClose,
-        title = if (target.id == null) tr("Новая задача") else tr("Задача"),
-        // Широкое окно (760): короткие поля идут в две колонки — «Когда» и «Напоминания» слева, «Приоритет», «Список» и
-        // «Повтор» справа; остальное — во всю ширину. В узком окне колонки снова складываются в одну.
-        state = rememberDialogState(size = dialogSize(EDITOR_WIDTH, 780)),
-        resizable = true,
-    ) {
-        DarkTitleBar()
-        PinTheme {
-            EditorContent(
-                data, target, today, onClose, onSave, onDelete, onAttach, onRemoveAttachment, onCreateList, onPrint,
-                pickFile = {
-                    val dialog = FileDialog(window, tr("Приложить файл"), FileDialog.LOAD).apply { isVisible = true }
-                    dialog.file?.let { File(dialog.directory, it) }
-                },
-                onOpenPerson = onOpenPerson,
-                onSaveAndToggle = onSaveAndToggle,
-                onAddComment = onAddComment,
-                onDeleteComment = onDeleteComment,
-            )
-        }
+    EntryEditorWindow(if (target.id == null) tr("Новая задача") else tr("Задача"), onClose) {
+        EditorContent(
+            data, target, today, onClose, onSave, onDelete, onAttach, onRemoveAttachment, onCreateList, onPrint,
+            pickFile = {
+                val dialog = FileDialog(window, tr("Приложить файл"), FileDialog.LOAD).apply { isVisible = true }
+                dialog.file?.let { File(dialog.directory, it) }
+            },
+            onOpenPerson = onOpenPerson,
+            onSaveAndToggle = onSaveAndToggle,
+            onAddComment = onAddComment,
+            onDeleteComment = onDeleteComment,
+        )
     }
 }
 

@@ -383,7 +383,7 @@ class ScreenshotTest {
         big("settings") { SettingsScreen(SettingsEntity(), {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
         big("editor") { EditorScreen(listed.entries.getValue("5"), today, lists = lists, onSave = {}, onDelete = {}, onToggleDone = {}, onClose = {}) }
         big("matrix") { MatrixScreen(listed, {}, { _, _ -> }, { _, _ -> }, {}) }
-        big("plans") { PlansScreen(full, { _, _, _, _, _ -> }, { _, _, _, _, _, _, _ -> }, {}, {}, expandedIds = setOf("pl1")) }
+        big("plans") { PlansScreen(full, onEdit = {}, onSettings = {}, expandedIds = setOf("pl1")) }
         big("people") { PeopleScreen(full, {}, {}, {}) }
         val moments = listOf(
             com.sonnik.pin.data.momentEntry(null, "m1", "Отпуск", "Море, Сочи", today - 2, com.sonnik.pin.engine.Moments.endOf(today - 2, 17), "отдых", 0, "Отпуска"),
@@ -465,7 +465,7 @@ class ScreenshotTest {
             )
         }
         shot("44_day_tasks") { dayTasks() }
-        shot("11_plans") { PlansScreen(full, { _, _, _, _, _ -> }, { _, _, _, _, _, _, _ -> }, {}, {}, expandedIds = setOf("pl1")) }
+        shot("11_plans") { PlansScreen(full, onEdit = {}, onSettings = {}, expandedIds = setOf("pl1")) }
         val stats = (0 until 30).flatMap { i ->
             val d = today - i
             List((i * 7) % 4 + 1) { StatEvent("1", "DONE", d, EntryType.ONE_TIME, if (it == 0) 2 else 1, 0, it != 1) } +

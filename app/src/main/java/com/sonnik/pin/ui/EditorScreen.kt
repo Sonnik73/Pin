@@ -85,6 +85,49 @@ internal fun startDraft(entry: EntryEntity?, draft: TaskDraft?, today: Long, new
     return TaskDraft.of(entry, today).shown()
 }
 
+/** Полноэкранный редактор задачи или плана. Клавиатура уменьшает область прокрутки, действия остаются над ней. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun EntryEditorScaffold(
+    title: String,
+    canSave: Boolean,
+    onClose: () -> Unit,
+    onSave: () -> Unit,
+    onDelete: (() -> Unit)?,
+    fields: @Composable () -> Unit,
+) {
+    BackHandler(onBack = onClose)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = tr("Закрыть")) }
+                },
+                actions = {
+                    if (onDelete != null) {
+                        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = tr("Удалить")) }
+                    }
+                    TextButton(onClick = onSave, enabled = canSave) { Text(tr("Сохранить")) }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            fields()
+            Spacer(Modifier.height(32.dp))
+        }
+    }
+}
+
 /** Редактор задачи: [entry] = null — новая задача на [newDay]. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -186,175 +229,151 @@ fun EditorScreen(
         if (value != null) confirmDate(value) { onFocus?.invoke(it) } else onFocus?.invoke(null)
     }
 
-    BackHandler(onBack = onClose)
-
     // Комментарии: раздел под описанием — текущий повтор; «История повторов» — заметки к прошедшим. Диалог один на экран.
     val commentsOn = com.sonnik.pin.engine.Feature.COMMENTS.on()
     val commentActions = LocalComments.current.takeIf { commentsOn }
     val commentAsk = rememberCommentAsk()
     commentAsk.Dialog(today) { text, item, of -> entry?.let { commentActions?.add(it, text, item, of) } }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(if (entry == null) tr("Новая задача") else tr("Задача")) },
-                navigationIcon = {
-                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = tr("Закрыть")) }
-                },
-                actions = {
-                    if (entry != null) {
-                        IconButton(onClick = { confirmDelete = true }) {
-                            Icon(Icons.Filled.Delete, contentDescription = tr("Удалить"))
-                        }
-                    }
-                    TextButton(onClick = ::save, enabled = canSave) { Text(tr("Сохранить")) }
-                },
-            )
-        },
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it; titleProblem = false },
-                label = { Text(tr("Что сделать")) },
-                isError = titleProblem && !canSave,
-                supportingText = if (titleProblem && !canSave) {
-                    { Text(tr("Напишите, что сделать, — иначе набранное негде сохранить")) }
-                } else {
-                    null
-                },
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            )
+    EntryEditorScaffold(
+        title = if (entry == null) tr("Новая задача") else tr("Задача"),
+        canSave = canSave,
+        onClose = onClose,
+        onSave = ::save,
+        onDelete = if (entry == null) null else ({ confirmDelete = true }),
+    ) {
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it; titleProblem = false },
+            label = { Text(tr("Что сделать")) },
+            isError = titleProblem && !canSave,
+            supportingText = if (titleProblem && !canSave) {
+                { Text(tr("Напишите, что сделать, — иначе набранное негде сохранить")) }
+            } else {
+                null
+            },
+            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        )
 
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Label(if (repeat != null && entry?.rule == null) tr("Повторять, начиная с") else tr("Когда"))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = day == today, onClick = { day = today }, label = { Text(tr("Сегодня")) })
+                FilterChip(selected = day == today + 1, onClick = { day = today + 1 }, label = { Text(tr("Завтра")) })
+                AssistChip(
+                    onClick = { pickDate = true },
+                    label = { Text(if (day == today || day == today + 1) tr("Другой день…") else RuText.relativeDayWithDate(day, today)) },
+                )
+                AssistChip(
+                    onClick = { pickTime = true },
+                    label = { Text(time?.let { tr("в {0}", RuText.time(it)) } ?: tr("Без времени")) },
+                )
+                AssistChip(
+                    onClick = { pickRepeat = true },
+                    label = { Text(RepeatRule.parse(repeat)?.let { "↻ " + RepeatRule.describe(it) } ?: tr("Не повторять")) },
+                )
+            }
+        }
+
+        RemindersSection(
+            reminders = reminders,
+            hasTime = time != null,
+            onEdit = { pickAdvance = it },
+            onRemove = { i -> reminders = reminders.filterIndexed { j, _ -> j != i } },
+            onAdd = {
+                reminders = reminders + Reminders.suggestNext(reminders)
+                pickAdvance = reminders.lastIndex
+            },
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Label(tr("Приоритет"))
+            val options = listOf(Priority.LOW to tr("Низкий"), Priority.NORMAL to tr("Обычный"), Priority.HIGH to tr("Важный"))
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                options.forEachIndexed { i, (p, label) ->
+                    SegmentedButton(
+                        selected = priority == p,
+                        onClick = { priority = p },
+                        shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    ) { Text(label) }
+                }
+            }
+        }
+
+        ListPicker(lists, listId, { listId = it }, Modifier.fillMaxWidth())
+
+        if (who.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Label(if (repeat != null && entry?.rule == null) tr("Повторять, начиная с") else tr("Когда"))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = day == today, onClick = { day = today }, label = { Text(tr("Сегодня")) })
-                    FilterChip(selected = day == today + 1, onClick = { day = today + 1 }, label = { Text(tr("Завтра")) })
-                    AssistChip(
-                        onClick = { pickDate = true },
-                        label = { Text(if (day == today || day == today + 1) tr("Другой день…") else RuText.relativeDayWithDate(day, today)) },
-                    )
-                    AssistChip(
-                        onClick = { pickTime = true },
-                        label = { Text(time?.let { tr("в {0}", RuText.time(it)) } ?: tr("Без времени")) },
-                    )
-                    AssistChip(
-                        onClick = { pickRepeat = true },
-                        label = { Text(RepeatRule.parse(repeat)?.let { "↻ " + RepeatRule.describe(it) } ?: tr("Не повторять")) },
-                    )
+                Label(if (responsibleIds.size > 1) tr("Ответственные") else tr("Ответственный"))
+                val names = Assignments.namesOf(responsibleIds, who)
+                AssistChip(
+                    onClick = { pickPerson = true },
+                    label = { Text(if (names.isEmpty()) tr("Не задан") else "👤 ${names.joinToString(", ")}") },
+                )
+            }
+        }
+
+        if (com.sonnik.pin.engine.Feature.TAGS.on()) TagField(tags, { tags = it }, allTags, Modifier.fillMaxWidth())
+
+        if (com.sonnik.pin.engine.Feature.ATTACHMENTS.on()) AttachmentsSection(
+            list = com.sonnik.pin.engine.Attachments.parse(entry?.attachments),
+            onAdd = if (entry != null) onAttach else null,
+            onOpen = LocalOpenAttachment.current,
+            onRemove = { onRemoveAttachment(it.id) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        MarkdownField(body = body, onChange = { body = it }, people = who)
+
+        // Комментарии — задача и её подпункты; у плана и прочих записей их нет.
+        if (entry == null || entry.entryType == EntryType.ONE_TIME || entry.entryType == EntryType.RECURRING) {
+            if (commentsOn) CommentsSection(entry, today, ask = commentAsk)
+        }
+
+        if (entry != null) {
+            val originalDay = entry.originalDay
+            val info = buildList {
+                if (originalDay != null && originalDay != entry.dueDay) add(tr("изначально на {0}", RuText.relativeDay(originalDay, today)))
+                if (entry.rollovers > 0) add(RuText.rollovers(entry.rollovers))
+                // «выполнено вчера в 09:05»; у старых записей, где момента нет, — только день.
+                entry.completedDay?.let { day ->
+                    add(entry.completedAt?.let { RuText.done(it, today, ZoneId.systemDefault()) } ?: tr("выполнено {0}", RuText.relativeDay(day, today)))
+                }
+                if (entry.entryStatus == TaskStatus.FAILED) add(tr("не выполнено: закрыта, в списках задач не показывается"))
+            }
+            if (info.isNotEmpty()) {
+                Text(
+                    info.joinToString(" · ").replaceFirstChar { it.uppercaseChar() },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // Комментарии принадлежат повтору: под каждым прошедшим — записанное за него, в том числе за только что
+            // выполненный (строка задачи показывает уже следующий). Дни с комментариями, о которых журнал не знает, — тоже.
+            val past = if (commentsOn) entry.pastComments(entry.commentOccurrence) else emptyMap()
+            if (entry.rule != null && (history != null || past.isNotEmpty())) {
+                HistoryBlock(
+                    history ?: OccurrenceHistory(emptyList()),
+                    today,
+                    notes = past,
+                    onNote = commentActions?.let { { day -> commentAsk.request(null, day) } },
+                    onRemove = commentActions?.let { actions ->
+                        { day, index -> past[day]?.getOrNull(index)?.let { actions.delete(entry, it) } }
+                    },
+                )
+            }
+            val done = entry.entryStatus == TaskStatus.DONE
+            if (!done && onFocus != null && com.sonnik.pin.engine.Feature.FOCUS.on()) {
+                TextButton(onClick = ::startFocus) { Text(tr("⏱ Фокус на задаче — 25 минут")) }
+            }
+            // Без дня задачу правила закрыть не могут: кнопка «Отметить выполненной» у неё не показывается —
+            // иначе редактор закрылся бы, задача осталась открытой, а плашка «Выполнено» всё равно встала бы.
+            if (done || entry.dueDay != null) {
+                TextButton(onClick = { markDone(!done) }) {
+                    Text(if (done) tr("Вернуть в невыполненные") else tr("Отметить выполненной"))
                 }
             }
-
-            RemindersSection(
-                reminders = reminders,
-                hasTime = time != null,
-                onEdit = { pickAdvance = it },
-                onRemove = { i -> reminders = reminders.filterIndexed { j, _ -> j != i } },
-                onAdd = {
-                    reminders = reminders + Reminders.suggestNext(reminders)
-                    pickAdvance = reminders.lastIndex
-                },
-            )
-
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Label(tr("Приоритет"))
-                val options = listOf(Priority.LOW to tr("Низкий"), Priority.NORMAL to tr("Обычный"), Priority.HIGH to tr("Важный"))
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    options.forEachIndexed { i, (p, label) ->
-                        SegmentedButton(
-                            selected = priority == p,
-                            onClick = { priority = p },
-                            shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                        ) { Text(label) }
-                    }
-                }
-            }
-
-            ListPicker(lists, listId, { listId = it }, Modifier.fillMaxWidth())
-
-            if (who.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Label(if (responsibleIds.size > 1) tr("Ответственные") else tr("Ответственный"))
-                    val names = Assignments.namesOf(responsibleIds, who)
-                    AssistChip(
-                        onClick = { pickPerson = true },
-                        label = { Text(if (names.isEmpty()) tr("Не задан") else "👤 ${names.joinToString(", ")}") },
-                    )
-                }
-            }
-
-            if (com.sonnik.pin.engine.Feature.TAGS.on()) TagField(tags, { tags = it }, allTags, Modifier.fillMaxWidth())
-
-            if (com.sonnik.pin.engine.Feature.ATTACHMENTS.on()) AttachmentsSection(
-                list = com.sonnik.pin.engine.Attachments.parse(entry?.attachments),
-                onAdd = if (entry != null) onAttach else null,
-                onOpen = LocalOpenAttachment.current,
-                onRemove = { onRemoveAttachment(it.id) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            MarkdownField(body = body, onChange = { body = it }, people = who)
-
-            // Комментарии — задача и её подпункты; у плана и прочих записей их нет.
-            if (entry == null || entry.entryType == EntryType.ONE_TIME || entry.entryType == EntryType.RECURRING) {
-                if (commentsOn) CommentsSection(entry, today, ask = commentAsk)
-            }
-
-            if (entry != null) {
-                val originalDay = entry.originalDay
-                val info = buildList {
-                    if (originalDay != null && originalDay != entry.dueDay) add(tr("изначально на {0}", RuText.relativeDay(originalDay, today)))
-                    if (entry.rollovers > 0) add(RuText.rollovers(entry.rollovers))
-                    // «выполнено вчера в 09:05»; у старых записей, где момента нет, — только день.
-                    entry.completedDay?.let { day ->
-                        add(entry.completedAt?.let { RuText.done(it, today, ZoneId.systemDefault()) } ?: tr("выполнено {0}", RuText.relativeDay(day, today)))
-                    }
-                    if (entry.entryStatus == TaskStatus.FAILED) add(tr("не выполнено: закрыта, в списках задач не показывается"))
-                }
-                if (info.isNotEmpty()) {
-                    Text(
-                        info.joinToString(" · ").replaceFirstChar { it.uppercaseChar() },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                // Комментарии принадлежат повтору: под каждым прошедшим — записанное за него, в том числе за только что
-                // выполненный (строка задачи показывает уже следующий). Дни с комментариями, о которых журнал не знает, — тоже.
-                val past = if (commentsOn) entry.pastComments(entry.commentOccurrence) else emptyMap()
-                if (entry.rule != null && (history != null || past.isNotEmpty())) {
-                    HistoryBlock(
-                        history ?: OccurrenceHistory(emptyList()),
-                        today,
-                        notes = past,
-                        onNote = commentActions?.let { { day -> commentAsk.request(null, day) } },
-                        onRemove = commentActions?.let { actions ->
-                            { day, index -> past[day]?.getOrNull(index)?.let { actions.delete(entry, it) } }
-                        },
-                    )
-                }
-                val done = entry.entryStatus == TaskStatus.DONE
-                if (!done && onFocus != null && com.sonnik.pin.engine.Feature.FOCUS.on()) {
-                    TextButton(onClick = ::startFocus) { Text(tr("⏱ Фокус на задаче — 25 минут")) }
-                }
-                // Без дня задачу правила закрыть не могут: кнопка «Отметить выполненной» у неё не показывается —
-                // иначе редактор закрылся бы, задача осталась открытой, а плашка «Выполнено» всё равно встала бы.
-                if (done || entry.dueDay != null) {
-                    TextButton(onClick = { markDone(!done) }) {
-                        Text(if (done) tr("Вернуть в невыполненные") else tr("Отметить выполненной"))
-                    }
-                }
-            }
-            Spacer(Modifier.height(32.dp))
         }
     }
 

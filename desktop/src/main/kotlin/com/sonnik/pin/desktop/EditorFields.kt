@@ -62,8 +62,9 @@ import kotlinx.coroutines.withContext
  * состояния и читает заново в момент события — как раньше читал само окно.
  */
 
-/** Ширина окна задачи по умолчанию — короткие поля идут в две колонки. */
-internal val EDITOR_WIDTH = 760
+/** Начальный размер редакторов плана и задачи. На этой ширине короткие поля задачи идут в две колонки. */
+internal const val EDITOR_WIDTH = 760
+internal const val EDITOR_HEIGHT = 780
 
 /** Отступ между колонками коротких полей окна задачи. */
 internal val EDITOR_COLUMN_GAP = 28.dp
