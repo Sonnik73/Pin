@@ -1,5 +1,8 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -44,16 +47,27 @@ internal fun HabitOptions(value: HabitDesign, today: Long, change: (HabitDesign)
 @Composable
 internal fun HabitWeek(h: HabitInfo, today: Long) {
     if (LocalPlanner.current.compact) return
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-        for (day in today-6..today) {
-            val color = when {
-                day in h.doneDays -> habitInk(h.color)
-                Habits.isScheduled(h,day) -> MaterialTheme.colorScheme.outline
-                else -> MaterialTheme.colorScheme.outlineVariant
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(LocalDate.ofEpochDay(day).dayOfMonth.toString(), style = MaterialTheme.typography.labelSmall)
-                Text(if (day in h.doneDays) "✓" else if (Habits.isScheduled(h,day)) "○" else "–", color = color, style = MaterialTheme.typography.labelMedium)
+    val colors = MaterialTheme.colorScheme
+    val accent = habitInk(h.color)
+    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        for (day in today - 6..today) {
+            val marked = day in h.doneDays
+            val scheduled = Habits.isScheduled(h, day)
+            val date = LocalDate.ofEpochDay(day).dayOfMonth.toString()
+            val state = if (marked) "✓" else if (scheduled) "○" else "–"
+            Box(
+                Modifier.sizeIn(minWidth = 26.dp, minHeight = 26.dp)
+                    .semantics { contentDescription = "$date $state" }
+                    .then(when {
+                        marked -> Modifier.background(accent.copy(alpha = 0.18f), CircleShape)
+                        day == today -> Modifier.border(1.dp, colors.outline, CircleShape)
+                        else -> Modifier
+                    }),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(date, style = MaterialTheme.typography.labelMedium,
+                    color = if (scheduled || marked) colors.onSurface else colors.onSurfaceVariant)
+                if (marked) Box(Modifier.align(Alignment.BottomCenter).size(4.dp).background(accent, CircleShape))
             }
         }
     }

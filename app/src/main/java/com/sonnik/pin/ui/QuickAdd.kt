@@ -55,6 +55,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -138,9 +139,6 @@ private fun AttrChip(label: String, active: Boolean = false, onClick: (() -> Uni
 
 private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
 
-/** Сколько задач добавляют быстрой строкой с примерами под полем; дальше пустое поле — без них. */
-private const val EXAMPLES_WHILE = 10
-
 /** Строка быстрого добавления: распознанное подсвечивается, атрибуты — чипами, тап поправит их. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -154,9 +152,7 @@ fun QuickAddField(
 ) {
     var text by rememberSaveable { mutableStateOf(initialText) }
     val context = LocalContext.current
-    // Примеры под пустым полем — пока приём не освоен: после [EXAMPLES_WHILE] добавлений их место на «Сегодня» свободно.
-    val prefs = remember { context.getSharedPreferences("quick_add", android.content.Context.MODE_PRIVATE) }
-    var added by remember { mutableStateOf(prefs.getInt("added", 0)) }
+    var focused by remember { mutableStateOf(false) }
     // Голосовой ввод: распознавание речи Android (по возможности без интернета); результат — в строку для проверки.
     val speechAvailable = remember { SpeechRecognizer.isRecognitionAvailable(context) }
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -190,25 +186,22 @@ fun QuickAddField(
         if (d.title.isBlank()) return
         onAdd(d)
         text = ""
-        added++
-        prefs.edit().putInt("added", added).apply()
     }
     OutlinedTextField(
         value = text,
         onValueChange = { text = it },
-        placeholder = { Text(tr("Быстро: «завтра в 18 позвонить»"), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
-        supportingText = {
+        placeholder = { TodayQuickHint(phone = true) },
+        supportingText = if (draft == null && !focused) null else ({
             when {
                 // Пустое поле — примеры одним тапом: видно, что вообще можно писать.
-                draft == null && text.isBlank() && added < EXAMPLES_WHILE -> Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                draft == null && text.isBlank() -> Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(tr("завтра в 9 тренировка"), tr("в пятницу отчёт #работа"), tr("! срочно позвонить")).forEach { ex ->
                         ExampleChip(ex) { text = ex }
                     }
                 }
-                // Поле пусто, примеры уже освоены — без подписи.
                 draft == null -> Unit
-                draft != null && draft.title.isBlank() -> Text(tr("Добавьте, что сделать"))
-                draft != null -> Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                draft.title.isBlank() -> Text(tr("Добавьте, что сделать"))
+                else -> Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     AttrChip(RuText.relativeDay(draft.day, today), active = overrides.day != null, onClick = { pickDate = true })
                     if (draft.timeMinutes != null) {
                         AttrChip(RuText.time(draft.timeMinutes), active = overrides.hasTime, onClick = { pickTime = true })
@@ -226,7 +219,7 @@ fun QuickAddField(
                     draft.list?.let { AttrChip("@$it") }
                 }
             }
-        },
+        }),
         singleLine = true,
         visualTransformation = highlight,
         trailingIcon = {
@@ -252,7 +245,7 @@ fun QuickAddField(
         keyboardActions = KeyboardActions(onDone = { submit() }),
         shape = if (LocalSoftDepth.current) RoundedCornerShape(14.dp) else androidx.compose.material3.OutlinedTextFieldDefaults.shape,
         colors = quickFieldColors(),
-        modifier = modifier.focusRequester(focus),
+        modifier = modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused },
     )
 
     if (com.sonnik.pin.engine.Feature.TAGS.on()) QuickTagHints(text, rankedTags) { text = it }

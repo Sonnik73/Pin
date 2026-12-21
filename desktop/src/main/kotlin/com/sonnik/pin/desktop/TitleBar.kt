@@ -23,7 +23,7 @@ import java.lang.invoke.MethodHandle
 @Composable
 internal fun WindowScope.DarkTitleBar() {
     val bar = remember(window) { TitleBar({ window.frameHandle() }, { window.isShowing }) }
-    val dark = isDark()
+    val dark = Appearance.palette.usesDarkColors(isDark())
     SideEffect { bar.set(dark) }
 }
 

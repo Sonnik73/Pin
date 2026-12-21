@@ -75,8 +75,17 @@ enum class ThemePalette(
     /** Нейтральная «Сталь» с синим акцентом и неоновым цианом «Киберпанка» в тёмном режиме. */
     CRYSTAL(Color(0xFF0062D6), CYBER.darkTertiary, STEEL.lightTertiary, STEEL.darkTertiary, STEEL.tint),
 
+    /** «Кибербез»: красный акцент на холодной основе, синий — второй акцент. */
+    CYBERSEC(Color(0xFFBD1D39), Color(0xFFFF657A), Color(0xFF1558C6), Color(0xFF5BA9FF), Color(0xFF285EB6)),
+
+    /** Teminal сохраняет цвета консоли и при светлой системной теме. */
+    TEMINAL(Color(0xFF8AFF25), Color(0xFF8AFF25), Color(0xFF44F88C), Color(0xFF44F88C), Color(0xFF397E34)),
+
     /** «Обои»: цвета обоев телефона, задаёт система (Android 12+). */
     DYNAMIC(Color(0xFF2F5C8F), Color(0xFFA9C7F0), Color(0xFF2E7D5B), Color(0xFF8FD6AE), Color(0xFF2F5C8F));
+
+    /** У Teminal всегда чёрный фон. Выбранный пользователем режим остаётся для остальных палитр. */
+    fun usesDarkColors(dark: Boolean): Boolean = this == TEMINAL || dark
 
     /** Название палитры на языке интерфейса; перевод — в словаре ([tr]). */
     val title: String get() = when (this) {
@@ -90,6 +99,8 @@ enum class ThemePalette(
         GARRISON -> tr("Гарнизон")
         CYBER -> tr("Киберпанк")
         CRYSTAL -> tr("Кристалл")
+        CYBERSEC -> tr("Кибербез")
+        TEMINAL -> "Teminal"
         DYNAMIC -> tr("Обои")
     }
 
@@ -247,6 +258,37 @@ private fun darkScheme(p: ThemePalette): ColorScheme = BaseDark.copy(
     surfaceContainerHighest = lerp(BaseDark.surfaceContainerHighest, p.tint, 0.05f * p.tintStrength),
 )
 
+private fun cyberSecScheme(dark: Boolean): ColorScheme {
+    val p = ThemePalette.CYBERSEC
+    return if (dark) darkScheme(p).copy(
+        background = Color(0xFF090F1E), surface = Color(0xFF090F1E),
+        surfaceContainerLowest = Color(0xFF070C18), surfaceContainerLow = Color(0xFF0F192B),
+        surfaceContainer = Color(0xFF121E33), surfaceContainerHigh = Color(0xFF17253C),
+        surfaceContainerHighest = Color(0xFF1D2D48), surfaceVariant = Color(0xFF1F304D),
+        onSurfaceVariant = Color(0xFFAABBD6), outlineVariant = Color(0xFF304361),
+        secondary = p.darkTertiary, onSecondary = Color(0xFF001B3D),
+        secondaryContainer = Color(0xFF163662), onSecondaryContainer = Color(0xFFDAEAFF),
+        surfaceTint = p.darkPrimary,
+    ) else lightScheme(p).copy(
+        secondary = p.lightTertiary, secondaryContainer = Color(0xFFDCEAFF),
+        onSecondaryContainer = Color(0xFF0B336C), surfaceTint = p.lightPrimary,
+    )
+}
+
+private fun teminalScheme(): ColorScheme {
+    val p = ThemePalette.TEMINAL
+    return darkScheme(p).copy(
+        background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black,
+        onBackground = Color(0xFFB9FF99), onSurface = Color(0xFFB9FF99),
+        surfaceContainerLow = Color(0xFF051007), surfaceContainer = Color(0xFF08150B),
+        surfaceContainerHigh = Color(0xFF0F2113), surfaceContainerHighest = Color(0xFF162C19),
+        surfaceVariant = Color(0xFF152A18), onSurfaceVariant = Color(0xFF8BC78B),
+        secondary = Color(0xFF95DB81), onSecondary = Color(0xFF07250B),
+        secondaryContainer = Color(0xFF1C3B16), onSecondaryContainer = Color(0xFFBEFF9B),
+        outline = Color(0xFF619C5A), outlineVariant = Color(0xFF285431), surfaceTint = p.darkPrimary,
+    )
+}
+
 /** Чёрный фон для AMOLED: экран не светится, карточки чуть светлее. */
 private fun ColorScheme.pureBlack(): ColorScheme = copy(
     background = Color.Black,
@@ -268,7 +310,9 @@ fun staticColorScheme(palette: ThemePalette, dark: Boolean, pureBlack: Boolean =
         } else {
             BaseLight.copy(primary = palette.lightPrimary, primaryContainer = Color(0xFFCCE9FF))
         }
+        ThemePalette.CYBERSEC -> cyberSecScheme(dark)
+        ThemePalette.TEMINAL -> teminalScheme()
         else -> if (dark) darkScheme(palette) else lightScheme(palette)
     }
-    return if (dark && pureBlack) scheme.pureBlack() else scheme
+    return if (palette.usesDarkColors(dark) && pureBlack) scheme.pureBlack() else scheme
 }

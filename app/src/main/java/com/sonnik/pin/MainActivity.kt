@@ -45,7 +45,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val themes = (application as PinApp).themeSettings
         setContent {
             val mode by themes.mode.collectAsStateWithLifecycle()
-            val dark = isDarkTheme(mode)
+            val palette by themes.palette.collectAsStateWithLifecycle()
+            val dark = palette.usesDarkColors(isDarkTheme(mode))
             // Значки строки состояния — под выбранную тему, а не под системную.
             DisposableEffect(dark) {
                 enableEdgeToEdge(

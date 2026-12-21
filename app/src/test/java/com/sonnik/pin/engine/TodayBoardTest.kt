@@ -8,6 +8,17 @@ import org.junit.Test
 class TodayBoardTest {
     private val today = 200L
 
+    @Test
+    fun remainingTasksAndDetails() {
+        assertEquals("Осталась 1 задача", DayProgress(5, 6).remainingTitle)
+        assertEquals("Осталось 2 задачи", DayProgress(4, 6).remainingTitle)
+        assertEquals("Осталось 11 задач", DayProgress(1, 12).remainingTitle)
+        assertEquals("Осталась 21 задача", DayProgress(0, 21).remainingTitle)
+        assertEquals("Всё сделано!", DayProgress(10, 10).remainingTitle)
+        assertEquals(listOf("2 перенесены", "1 важная"), DayProgress(1, 6, 2, 1).remainingDetails)
+        assertTrue(DayProgress(1, 4).remainingDetails.isEmpty())
+    }
+
     private fun task(
         id: String,
         day: Long = today,

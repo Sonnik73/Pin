@@ -351,7 +351,7 @@ fun SettingsScreen(
                 FeedbackSection(
                     com.sonnik.pin.engine.FeedbackInfo(
                         "${com.sonnik.pin.BuildConfig.VERSION_NAME} (${com.sonnik.pin.BuildConfig.VERSION_CODE})" + if (FDROID) " F-Droid" else "",
-                        "Android ${Build.VERSION.RELEASE}", palette.title, isDarkTheme(mode), LocalSoftDepth.current, scale,
+                        "Android ${Build.VERSION.RELEASE}", palette.title, palette.usesDarkColors(isDarkTheme(mode)), LocalSoftDepth.current, scale,
                     ),
                     modifier = Modifier.padding(horizontal = 8.dp),
                 ) { url ->

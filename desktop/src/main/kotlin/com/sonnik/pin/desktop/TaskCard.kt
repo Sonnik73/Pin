@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.TodayPart
+import androidx.compose.ui.text.font.FontWeight
 import com.sonnik.pin.ui.softCard
 
 import androidx.compose.foundation.background
@@ -125,6 +127,7 @@ internal fun TaskCard(
     notes: List<String> = emptyList(),
     /** Звёздочка важности в конце строки — только в списке квадранта матрицы: [Boolean] — важна ли задача сейчас; переносит её в другое поле, как звёздочка в самом поле. */
     importance: Boolean? = null,
+    part: TodayPart? = null,
 ) {
     val actions = LocalActions.current
     val scope = rememberCoroutineScope()
@@ -134,7 +137,7 @@ internal fun TaskCard(
     val checkable = done || entry.dueDay != null
     // Сохраняемое: карточка в ленивом списке, уйдя за край экрана, разбирается — раскрытое описание сворачивалось, когда её прокручивали обратно.
     var expanded by rememberSaveable(entry.id) { mutableStateOf(startExpanded) }
-    val list = entry.listId?.let(data.listsById::get)
+    val list = entry.listId?.takeIf { Feature.LISTS.on() }?.let(data.listsById::get)
     val stripe = list?.let { listColor(it.color) } ?: Color.Transparent
     // «Удалить» и «Не получилось» из меню — с вопросом: после них нет пути назад, а плашек отмены в Windows-версии нет.
     var confirm by remember(entry.id) { mutableStateOf<TaskConfirm?>(null) }
@@ -153,10 +156,17 @@ internal fun TaskCard(
     // Строка «только посмотреть» (будущий повтор в дне) не правит запись и галочками в описании: они меняли бы текущий повтор.
     val locked = completed || !canToggle
     androidx.compose.foundation.ContextMenuArea(items = { menu.map { (label, act) -> androidx.compose.foundation.ContextMenuItem(label, act) } }) {
+    val spacing = when {
+        Appearance.planner.compact -> 5.dp
+        part != null -> 8.dp
+        else -> 12.dp
+    }
+    val shape = part?.shape(16.dp) ?: RoundedCornerShape(16.dp)
+    val frame = if (part == null) Modifier.softCard(16.dp) else Modifier
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth().softCard(16.dp).clip(RoundedCornerShape(16.dp)).clickable { actions.open(entry) },
+        modifier = Modifier.fillMaxWidth().then(frame).clip(shape).clickable { actions.open(entry) },
     ) {
         // Полоса списка — вдоль левого края на всю высоту карточки. Высоту задаёт само содержимое, а не прикидка
         // «минимальной высоты» ряда: при прикидке каждая метка считается не шире одного слова, строка меток с несколькими
@@ -164,15 +174,17 @@ internal fun TaskCard(
         Column(
             Modifier
                 .fillMaxWidth()
-                .drawBehind { drawRect(stripe, size = Size(4.dp.toPx(), size.height)) }
-                .padding(start = 18.dp, end = 16.dp, top = if (Appearance.planner.compact) 5.dp else 12.dp, bottom = if (Appearance.planner.compact) 5.dp else 12.dp),
+                .then(if (part != null) Modifier else Modifier.drawBehind { drawRect(stripe, size = Size(4.dp.toPx(), size.height)) })
+                .padding(start = 18.dp, end = 16.dp, top = spacing, bottom = spacing),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusMark(done, if (canToggle && checkable) ({ actions.toggle(entry, !done) }) else null)
+                StatusMark(done, if (canToggle && checkable) ({ actions.toggle(entry, !done) }) else null,
+                    important = part != null && task.priority == Priority.HIGH)
                 Spacer(Modifier.width(14.dp))
                 Text(
                     data.titleOf(entry),
                     style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (part != null && !done) FontWeight.Medium else null,
                     textDecoration = if (done) TextDecoration.LineThrough else null,
                     color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
@@ -190,10 +202,12 @@ internal fun TaskCard(
             }
             // Тег и список в карточке ведут своими задачами строками «Сегодня» (окно списка); остальное в строке сведений — только текст.
             val meta = buildList<Meta> {
-                list?.let { add(Meta("● " + it.name, listColor(it.color)) { actions.openEntryList(EntryList(EntryList.Kind.LIST, it.id)) }) }
+                val listLabel = list?.let { Meta("● " + it.name, listColor(it.color)) { actions.openEntryList(EntryList(EntryList.Kind.LIST, it.id)) } }
+                if (part == null && listLabel != null) add(listLabel)
                 // День — только у записи с днём: у снимка записи без дня день нулевой (1970 год).
                 if (showDay && entry.dueDay != null) add(Meta(RuText.relativeDayWithDate(task.currentDay, today)))
                 task.timeMinutes?.let { add(Meta(RuText.time(it))) }
+                if (part != null && listLabel != null) add(listLabel)
                 // Когда выполнена: «выполнено сегодня в 14:32»; у старых записей, где момента нет, — только день.
                 entry.doneLabel(task, today, systemZone())?.let { add(Meta(it)) }
                 if (task.priority == Priority.HIGH && !done) add(Meta(tr("важно"), MaterialTheme.colorScheme.primary))
@@ -234,7 +248,7 @@ internal fun TaskCard(
                     attachments.forEach { a -> Chip("📎 " + a.name) { openAttachment(scope, data, a, onError = { Notifier.show(tr("Вложение не открылось"), it) }) } }
                 }
             }
-            com.sonnik.pin.ui.ChecklistProgress(body)
+            if (part == null || expanded) com.sonnik.pin.ui.ChecklistProgress(body)
             if (expanded && body.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
                 Box(Modifier.padding(start = 34.dp)) {
@@ -355,7 +369,7 @@ internal fun MoreMenu(items: List<Pair<String, () -> Unit>>) {
 
 /** [spot] — защита от второго щелчка двойного ([ToggleSpot]); своя нужна только тесту — с его часами. */
 @Composable
-internal fun StatusMark(done: Boolean, onClick: (() -> Unit)?, spot: ToggleSpot = toggleSpot) {
+internal fun StatusMark(done: Boolean, onClick: (() -> Unit)?, spot: ToggleSpot = toggleSpot, important: Boolean = false) {
     // Выполненное — зелёным (успех), красный акцент оставлен важному.
     val (fill, mark) = doneColors(MaterialTheme.colorScheme.background.luminance() < 0.5f)
     // Точка нажатия в окне: после щелчка строка уходит, и на её месте встаёт соседняя — второй щелчок двойного узнают по месту.
@@ -371,7 +385,7 @@ internal fun StatusMark(done: Boolean, onClick: (() -> Unit)?, spot: ToggleSpot 
                     .clickable { if (spot.admit(origin.x + press.x, origin.y + press.y, radius)) onClick() }
                 else Modifier,
             )
-            .then(if (done) Modifier.background(fill) else Modifier.border(2.dp, MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(5.dp))),
+            .then(if (done) Modifier.background(fill) else Modifier.border(2.dp, if (important) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(5.dp))),
         contentAlignment = Alignment.Center,
     ) {
         if (done) Text("✓", color = mark, style = MaterialTheme.typography.labelMedium)

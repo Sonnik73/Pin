@@ -37,8 +37,16 @@ class LauncherIconTest {
         assertTrue(enabled("Crystal"))
         assertEquals(false, enabled("Cyber"))
 
-        LauncherIcon.apply(context, ThemePalette.GARRISON)
+        LauncherIcon.apply(context, ThemePalette.CYBERSEC)
+        assertTrue(enabled("CyberSec"))
         assertEquals(false, enabled("Crystal"))
+
+        LauncherIcon.apply(context, ThemePalette.TEMINAL)
+        assertTrue(enabled("Teminal"))
+        assertEquals(false, enabled("CyberSec"))
+
+        LauncherIcon.apply(context, ThemePalette.GARRISON)
+        assertEquals(false, enabled("Teminal"))
         assertTrue(enabled("Garrison"))
         assertEquals(false, enabled("Cyber"))
 

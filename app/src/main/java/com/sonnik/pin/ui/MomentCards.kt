@@ -181,10 +181,15 @@ internal fun PinCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     color: Color = MaterialTheme.colorScheme.surfaceContainer,
+    part: TodayPart? = null,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(18.dp)
-    val card = if (color.alpha == 0f) modifier else modifier.softDepth(shape)
+    val shape = part?.shape(18.dp) ?: RoundedCornerShape(18.dp)
+    val card = when {
+        part != null -> modifier.todayFrame(part, 18.dp, 68.dp)
+        color.alpha == 0f -> modifier
+        else -> modifier.softDepth(shape)
+    }
     if (onClick != null) Surface(onClick = onClick, color = color, shape = shape, modifier = card.fillMaxWidth(), content = content)
     else Surface(color = color, shape = shape, modifier = card.fillMaxWidth(), content = content)
 }

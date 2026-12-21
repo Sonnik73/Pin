@@ -8,14 +8,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,7 +27,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.sonnik.pin.engine.DayProgress
 import androidx.compose.ui.graphics.drawscope.rotate as rotateDraw
 import com.sonnik.pin.engine.tr
 
@@ -48,50 +45,6 @@ fun ProgressRing(fraction: Float, size: Dp, stroke: Dp, color: Color, track: Col
             if (animated > 0f) drawArc(color, -90f, 360f * animated, false, topLeft, arcSize, style = style)
         }
         content()
-    }
-}
-
-/**
- * Шапка «Сегодня»: кольцо «сделано из», что осталось. На четверть ниже прежней (кольцо 44 вместо 56): задачи дня
- * начинаются на первом экране, а не под ним — шапка держит день за взгляд, не занимая его.
- */
-@Composable
-fun ProgressHeader(progress: DayProgress, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    val done = progress.allDone
-    Surface(
-        color = if (done) colors.primaryContainer else colors.surfaceContainer,
-        shape = RoundedCornerShape(20.dp),
-        modifier = modifier.softCard(20.dp),
-    ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            ProgressRing(
-                fraction = progress.fraction,
-                size = 44.dp,
-                stroke = 6.dp,
-                color = colors.primary,
-                track = colors.primary.copy(alpha = 0.15f),
-            ) {
-                Text(
-                    if (done) "✓" else "${(progress.fraction * 100).toInt()}%",
-                    style = if (done) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.primary,
-                )
-            }
-            Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    progress.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (done) colors.onPrimaryContainer else colors.onSurface,
-                )
-                val sub = if (done) tr("Свободный вечер — заслужили 📌") else progress.subtitle
-                if (sub.isNotEmpty()) {
-                    Text(sub, style = MaterialTheme.typography.bodySmall, color = if (done) colors.onPrimaryContainer else colors.onSurfaceVariant)
-                }
-            }
-        }
     }
 }
 

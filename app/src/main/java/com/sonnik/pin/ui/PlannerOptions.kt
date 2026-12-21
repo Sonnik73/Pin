@@ -1,6 +1,5 @@
 package com.sonnik.pin.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -42,7 +41,12 @@ internal class PlannerOptions(
     val motion get() = this["motion"] != "0"
     val depth get() = this["depth"].toIntOrNull()?.coerceIn(50,150) ?: 100
     val blocks get() = ordered(blockTitles.keys.toList(), this["blocks"]) { it }
-    fun folded(id: String) = this["fold.$id"] == "1"
+    // Впервые показываем выполненные дела одной строкой. Явный выбор сохраняется и при обновлении.
+    fun folded(id: String) = when (this["fold.$id"]) {
+        "1" -> true
+        "0" -> false
+        else -> id == "done"
+    }
     fun fold(id: String) { this["fold.$id"] = if (folded(id)) "0" else "1" }
     fun order(tasks: List<TaskSnapshot>, id: String) = ordered(tasks, this["order.$id"]) { it.id }
 }
@@ -90,14 +94,6 @@ internal fun PlannerControls(tabs: Map<String, String>, phone: Boolean) {
             blockTitles.keys.forEach { p["fold.$it"] = "" }
         }) { Text(tr("Сбросить порядок")) }
     }
-}
-
-@Composable
-internal fun FoldHeading(id: String, title: String) {
-    val p = LocalPlanner.current
-    Text((if (p.folded(id)) "▸ " else "▾ ") + title,
-        Modifier.fillMaxWidth().clickable { p.fold(id) }.padding(horizontal = 16.dp, vertical = 10.dp),
-        style = MaterialTheme.typography.titleMedium)
 }
 
 @Composable

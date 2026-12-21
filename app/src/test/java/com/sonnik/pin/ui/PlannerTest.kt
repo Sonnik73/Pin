@@ -16,6 +16,10 @@ class PlannerTest {
         settings()["blocks"] = "rolled,missing,tasks"
         settings().fold("habits")
         assertTrue(settings().folded("habits"))
+        assertTrue(settings().folded("done"))
+        settings().fold("done")
+        assertFalse(settings().folded("done"))
+        assertFalse(settings().folded("tasks"))
         assertEquals(listOf("rolled","tasks","events","habits","done","soon"), settings().blocks)
         assertEquals(listOf("B","A","C"), ordered(listOf("A","B","C"),"B") { it })
     }

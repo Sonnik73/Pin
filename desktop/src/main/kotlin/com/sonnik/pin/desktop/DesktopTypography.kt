@@ -13,6 +13,7 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.sp
+import com.sonnik.pin.ui.mapStyles
 
 /**
  * Типографика Windows-версии: буквы стоят на целых пикселях, поэтому при наборе текст не «плывёт».
@@ -39,25 +40,7 @@ internal val desktopTypography: Typography by lazy {
             ),
         ),
     )
-    fun TextStyle.settled(): TextStyle = copy(letterSpacing = 0.sp, platformStyle = onWholePixels)
-    val base = Typography()
-    base.copy(
-        displayLarge = base.displayLarge.settled(),
-        displayMedium = base.displayMedium.settled(),
-        displaySmall = base.displaySmall.settled(),
-        headlineLarge = base.headlineLarge.settled(),
-        headlineMedium = base.headlineMedium.settled(),
-        headlineSmall = base.headlineSmall.settled(),
-        titleLarge = base.titleLarge.settled(),
-        titleMedium = base.titleMedium.settled(),
-        titleSmall = base.titleSmall.settled(),
-        bodyLarge = base.bodyLarge.settled(),
-        bodyMedium = base.bodyMedium.settled(),
-        bodySmall = base.bodySmall.settled(),
-        labelLarge = base.labelLarge.settled(),
-        labelMedium = base.labelMedium.settled(),
-        labelSmall = base.labelSmall.settled(),
-    )
+    Typography().mapStyles { copy(letterSpacing = 0.sp, platformStyle = onWholePixels) }
 }
 
 /**

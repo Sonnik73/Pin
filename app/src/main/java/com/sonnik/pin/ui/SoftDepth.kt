@@ -50,19 +50,19 @@ internal fun ColorScheme.withDepth(soft: Boolean): ColorScheme {
 
 /** Свет сверху и тень снизу. Эффект не меняет размеры и область нажатия. */
 @Composable
-internal fun Modifier.softDepth(shape: Shape, elevation: Dp = 4.dp): Modifier {
+internal fun Modifier.softDepth(shape: Shape, elevation: Dp = 4.dp, first: Boolean = true, last: Boolean = true): Modifier {
     if (!LocalSoftDepth.current) return this
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val strength = LocalPlanner.current.depth / 100f
     return shadow(elevation * strength, shape, clip = false).drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
-        val light = Color.White.copy(alpha = strength * (if (dark) 0.09f else 0.26f))
-        val shade = Color.Black.copy(alpha = if (dark) 0.10f else 0.016f)
+        val light = if (!first) Color.Transparent else Color.White.copy(alpha = strength * (if (dark) 0.09f else 0.26f))
+        val shade = if (!last) Color.Transparent else Color.Black.copy(alpha = if (dark) 0.10f else 0.016f)
         // Ширина блика не растёт вместе с многострочной карточкой.
         val edge = ((if (dark) 6.dp else 2.dp).toPx() / size.height).coerceAtMost(0.28f)
         val sheen = Brush.verticalGradient(0f to light, edge to Color.Transparent, 1f - edge to Color.Transparent, 1f to shade)
         val rim = Brush.verticalGradient(
-            0f to Color.White.copy(alpha = if (dark) 0.22f else 0.86f),
+            0f to (if (first) Color.White.copy(alpha = if (dark) 0.22f else 0.86f) else Color.Transparent),
             0.20f to Color.Transparent,
             0.80f to Color.Transparent,
             1f to shade,

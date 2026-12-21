@@ -55,10 +55,17 @@ data class WidgetColors(
             val app = context.applicationContext as? PinApp
             val palette = app?.themeSettings?.palette?.value ?: ThemePalette.PIN
             val mode = app?.themeSettings?.mode?.value ?: ThemeMode.SYSTEM
-            val dark = when (mode) {
+            val dark = palette.usesDarkColors(when (mode) {
                 ThemeMode.DARK -> true
                 ThemeMode.LIGHT -> false
                 ThemeMode.SYSTEM -> (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            })
+            if (palette == ThemePalette.TEMINAL) {
+                val colors = com.sonnik.pin.ui.staticColorScheme(palette, dark)
+                return of(argb(colors.primary), argb(colors.tertiary), 0, 0f, dark).copy(
+                    background = argb(colors.background), text = argb(colors.onBackground),
+                    muted = argb(colors.onSurfaceVariant), onAccent = argb(colors.onPrimary),
+                )
             }
             if (palette == ThemePalette.DYNAMIC && Build.VERSION.SDK_INT >= 31) {
                 val p = context.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600)

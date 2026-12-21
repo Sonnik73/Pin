@@ -4,12 +4,15 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -18,6 +21,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sonnik.pin.data.EntryEntity
@@ -32,6 +37,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * «Сегодня» после разбора внешнего вида: задачи дня — первыми, под строкой добавления (привычки и перенесённые — за ними);
@@ -43,6 +49,9 @@ import org.robolectric.annotation.Config
  * в [ScreenGuardsTest].
  */
 @RunWith(AndroidJUnit4::class)
+// При разных радиусах углов верхней и нижней строки Compose проверяет попадание
+// через Path. Нужна реализация Android, как у экранных снимков.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "ru-w400dp-h860dp-xxhdpi")
 class TodayLookTest {
     @get:Rule
@@ -76,6 +85,7 @@ class TodayLookTest {
 
     private val opened = mutableListOf<String>()
     private val moved = mutableListOf<String>()
+    private val toggled = mutableListOf<String>()
     private val failed = mutableListOf<String>()
     private var reviewed = 0
     private var adds = 0
@@ -144,7 +154,7 @@ class TodayLookTest {
                             ui(list),
                             onOpen = { opened += it },
                             onAdd = { adds++ },
-                            onToggle = { _, _ -> },
+                            onToggle = { id, _ -> toggled += id },
                             onSettings = {},
                             onTomorrow = { moved += it },
                             onFail = { failed += it },
@@ -162,6 +172,43 @@ class TodayLookTest {
     private fun rowMenu(title: String) = hasContentDescription("Ещё") and hasAnyAncestor(hasText(title))
 
     private fun y(text: String) = compose.onAllNodesWithText(text).onLast().fetchSemanticsNode().positionInRoot.y
+
+    @Test
+    fun summaryAndQuickExamplesFollowFocus() {
+        show(entries)
+        compose.onNodeWithText("Осталось 3 задачи").assertIsDisplayed()
+        compose.onNodeWithText("0/3").assertIsDisplayed()
+        compose.onNodeWithText("1 перенесена").assertIsDisplayed()
+        compose.onAllNodesWithText("завтра в 9 тренировка").assertCountEquals(0)
+        compose.onNode(hasSetTextAction()).performClick()
+        compose.onNodeWithText("завтра в 9 тренировка").assertIsDisplayed().performClick()
+        compose.onNode(hasSetTextAction()).assert(hasText("завтра в 9 тренировка"))
+    }
+
+    @Test
+    fun firstMiddleAndLastRowsHaveIndependentActions() {
+        show(listOf(entry("1", "Первая"), entry("2", "Вторая"), entry("3", "Третья")))
+        compose.onNodeWithText("Первая").performClick()
+        compose.onNodeWithText("Вторая").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        compose.onNode(isToggleable() and hasAnyAncestor(hasText("Третья"))).performClick()
+        assertEquals(listOf("1"), opened)
+        assertEquals(listOf("2"), moved)
+        assertEquals(listOf("3"), toggled)
+    }
+
+    @Test
+    fun completedTasksCanBeExpanded() {
+        val options = PlannerOptions()
+        show(listOf(entry("done1", "Полить цветы").copy(
+            status = TaskStatus.DONE.name, completedDay = today, completedAt = t0,
+        )), options)
+        compose.onNodeWithText("Всё сделано!").assertIsDisplayed()
+        compose.onAllNodesWithText("Полить цветы").assertCountEquals(0)
+        compose.onNodeWithText("Выполнено").performClick()
+        compose.onNodeWithText("Полить цветы").assertIsDisplayed()
+        assertTrue(!options.folded("done"))
+    }
 
     @Test
     fun todayOrderReviewAndRowMenu() {

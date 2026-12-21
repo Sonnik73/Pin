@@ -11,9 +11,6 @@ import android.content.pm.PackageManager
  * Лаунчер перерисовывает значок за пару секунд; сами данные и запуски приложения не затронуты.
  */
 object LauncherIcon {
-    /** Алиасы из манифеста: суффикс компонента. Имена не переименовывать — синхронно с манифестом. */
-    val ALL = listOf("Pin", "Steel", "Forest", "Sunset", "Amethyst", "Graphite", "Forge", "Garrison", "Cyber", "Crystal")
-
     /** Палитра → алиас; «Обои» перекрашивают интерфейс с обоев, значку достаётся «Сталь». */
     private val OF_PALETTE = mapOf(
         ThemePalette.PIN to "Pin",
@@ -26,8 +23,13 @@ object LauncherIcon {
         ThemePalette.GARRISON to "Garrison",
         ThemePalette.CYBER to "Cyber",
         ThemePalette.CRYSTAL to "Crystal",
+        ThemePalette.CYBERSEC to "CyberSec",
+        ThemePalette.TEMINAL to "Teminal",
         ThemePalette.DYNAMIC to "Steel",
     )
+
+    /** Алиасы из манифеста: суффикс компонента. Имена не переименовывать — синхронно с манифестом. */
+    val ALL = OF_PALETTE.values.distinct()
 
     private fun component(context: Context, alias: String) = ComponentName(context, "com.sonnik.pin.Launcher$alias")
 

@@ -13,6 +13,7 @@ import com.sonnik.pin.ui.validUiScale
 import com.sonnik.pin.ui.scaledForPin
 import com.sonnik.pin.ui.LocalSoftDepth
 import com.sonnik.pin.ui.withDepth
+import com.sonnik.pin.ui.forPalette
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -149,11 +150,12 @@ internal fun PinTheme(dark: Boolean = isDark(), palette: ThemePalette = Appearan
             staticColorScheme(palette, dark, Appearance.pureBlack).withDepth(soft)
         }
         CompositionLocalProvider(
+            com.sonnik.pin.ui.LocalPalette provides palette,
             LocalSoftDepth provides soft,
             com.sonnik.pin.ui.LocalPlanner provides Appearance.planner,
             LocalDensity provides LocalDensity.current.scaledForPin(Appearance.uiScale),
         ) {
-            MaterialTheme(colorScheme = colors, typography = desktopTypography) {
+            MaterialTheme(colorScheme = colors, typography = remember(palette) { desktopTypography.forPalette(palette) }) {
                 Surface(Modifier.fillMaxSize(), color = colors.background, content = content)
             }
         }

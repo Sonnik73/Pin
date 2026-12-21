@@ -70,6 +70,7 @@ internal object EnPhone2 {
         "Гарнизон" to "Garnizon",
         "Киберпанк" to "Cyberpunk",
         "Кристалл" to "Crystal",
+        "Кибербез" to "CyberSec",
         "Обои" to "Wallpaper",
         "Стиль" to "Style",
         "Масштаб интерфейса" to "Interface scale",
@@ -178,6 +179,9 @@ internal object EnPhone2 {
         "В описание: {0}" to "In the description: {0}",
         // Примеры синтаксиса: те же переводы, что в Windows (Today.kt), — разбор понимает эти английские формы.
         "Быстро: «завтра в 18 позвонить»" to "Quick: “tomorrow at 6 pm call”",
+        "Осталась {0} {1}" to "{0} {1} left",
+        "Осталось {0} {1}" to "{0} {1} left",
+        "Завтра в 18 позвонить маме" to "Call Mom tomorrow at 6 pm",
         "завтра в 9 тренировка" to "tomorrow at 9 workout",
         "в пятницу отчёт #работа" to "on friday report #work",
         "! срочно позвонить" to "! call urgently",

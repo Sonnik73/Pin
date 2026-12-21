@@ -163,11 +163,17 @@ fun PinTheme(content: @Composable () -> Unit) {
         UiLanguage {
             val colors = colorSchemeFor(palette, isDarkTheme(mode), pureBlack)
             CompositionLocalProvider(
+                LocalPalette provides palette,
                 LocalSoftDepth provides soft,
                 LocalPlanner provides settings.planner,
                 LocalDensity provides LocalDensity.current.scaledForPin(scale),
             ) {
-                MaterialTheme(colorScheme = remember(colors, soft) { colors.withDepth(soft) }, content = content)
+                val base = MaterialTheme.typography
+                MaterialTheme(
+                    colorScheme = remember(colors, soft) { colors.withDepth(soft) },
+                    typography = remember(base, palette) { base.forPalette(palette) },
+                    content = content,
+                )
             }
         }
     }

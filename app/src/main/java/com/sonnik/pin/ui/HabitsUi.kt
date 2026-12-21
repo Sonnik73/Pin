@@ -75,13 +75,14 @@ private val WEEK: List<Pair<DayOfWeek, String>>
 
 /** Строка привычки: кружок-отметка за сегодня, название, серия. */
 @Composable
-fun HabitRow(title: String, habit: HabitInfo, today: Long, onToggle: () -> Unit, onOpen: () -> Unit, card: Boolean = true) {
+internal fun HabitRow(title: String, habit: HabitInfo, today: Long, onToggle: () -> Unit, onOpen: () -> Unit, card: Boolean = true, part: TodayPart? = null) {
     val stats = remember(habit, today) { Habits.stats(habit, today) }
     val week = remember(habit, today) { Habits.week(habit, today) }
     val colors = MaterialTheme.colorScheme
     // Внутри другой карточки («Итоги») — без своей подложки.
     PinCard(
-        if (card) Modifier.padding(horizontal = 16.dp, vertical = 4.dp) else Modifier,
+        if (card) Modifier.padding(horizontal = 16.dp, vertical = if (part == null) 4.dp else 0.dp) else Modifier,
+        part = part,
         onClick = onOpen,
         color = if (card) colors.surfaceContainer else androidx.compose.ui.graphics.Color.Transparent,
     ) {

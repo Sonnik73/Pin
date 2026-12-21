@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.alpha
@@ -117,9 +118,8 @@ fun TodayScreen(
                 title = {
                     Column {
                         Text(
-                            tr("СЕГОДНЯ"),
-                            style = MaterialTheme.typography.labelMedium,
-                            letterSpacing = 1.sp,
+                            tr("Сегодня"),
+                            style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
@@ -218,7 +218,7 @@ fun TodayScreen(
         ) {
             if (board.progress.total > 0) {
                 item(key = "progress") {
-                    ProgressHeader(board.progress, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp))
+                    TodayProgress(board.progress, ProgressLayout.PHONE, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 }
             }
             if (quickOn) item(key = "quick") {
@@ -253,27 +253,27 @@ fun TodayScreen(
                 val fold: (String) -> Unit = { options.fold(id) }
                 when (id) {
                     "events" -> if (events.isNotEmpty()) {
-                        item(key = "events-header") { FoldHeading(id, tr("События")) }
+                        item(key = "events-header") { TodayHeading(tr("События"), events.size.toString(), folded, { options.fold(id) }, Modifier.padding(horizontal = 18.dp)) }
                         if (!folded) item(key = "events") { EventsStrip(events) }
                     }
                     "habits" -> {
                         val todayHabits = if (!habitsOn) emptyList() else ui.habits.filter { Habits.isScheduled(it, ui.today) || ui.today in it.doneDays }
                         if (todayHabits.isNotEmpty()) {
                             item(key = "habits-header") {
-                                FoldHeading(id, tr("Привычки") + " · ${todayHabits.count { ui.today in it.doneDays }}/${todayHabits.size}")
+                                TodayHeading(tr("Привычки"), "${todayHabits.count { ui.today in it.doneDays }}/${todayHabits.size}", folded, { options.fold(id) }, Modifier.padding(horizontal = 18.dp))
                             }
-                            if (!folded) items(todayHabits, key = { "habit-${it.id}" }) { h ->
-                                HabitRow(ui.entries[h.id]?.title ?: "", h, ui.today, onToggle = { onHabitToggle(h.id) }, onOpen = { onHabitOpen(h.id) })
+                            if (!folded) itemsIndexed(todayHabits, key = { _, h -> "habit-${h.id}" }) { index, h ->
+                                HabitRow(ui.entries[h.id]?.title ?: "", h, ui.today, onToggle = { onHabitToggle(h.id) }, onOpen = { onHabitOpen(h.id) }, part = TodayPart.at(index, todayHabits.size))
                             }
                         }
                     }
-                    "tasks" -> section(tr("На сегодня"), options.order(inList(board.today), id), shown, onOpen, onToggle, onBodyChange, expandedIds, onTomorrow = onTomorrow, onFail = fail, collapsible = true, collapsed = folded, onCollapse = fold, dragId = id)
+                    "tasks" -> section(tr("На сегодня"), options.order(inList(board.today), id), shown, onOpen, onToggle, onBodyChange, expandedIds, onTomorrow = onTomorrow, onFail = fail, onToday = true, collapsible = true, collapsed = folded, onCollapse = fold, dragId = id)
                     "rolled" -> section(
-                        tr("Перенесённые"), options.order(inList(board.rolledOver), id), shown, onOpen, onToggle, onBodyChange, expandedIds, accent = true, onTomorrow = onTomorrow, onFail = fail, collapsible = true, collapsed = folded, onCollapse = fold, dragId = id,
+                        tr("Перенесённые"), options.order(inList(board.rolledOver), id), shown, onOpen, onToggle, onBodyChange, expandedIds, accent = true, onTomorrow = onTomorrow, onFail = fail, onToday = true, collapsible = true, collapsed = folded, onCollapse = fold, dragId = id,
                         action = if (reviewOn) tr("Разобрать") + " →" to onReview else null,
                     )
                     "done" -> {
-                        section(tr("Выполнено"), inList(board.done), shown, onOpen, onToggle, onBodyChange, expandedIds, collapsible = true, collapsed = folded, onCollapse = fold)
+                        section(tr("Выполнено"), inList(board.done), shown, onOpen, onToggle, onBodyChange, expandedIds, onToday = true, collapsible = true, collapsed = folded, onCollapse = fold)
                         // Выполненное видно здесь до конца дня; с завтрашнего — в архиве.
                         item(key = "archive") {
                             if (com.sonnik.pin.engine.Feature.ARCHIVE.on()) TextButton(onClick = onArchive, modifier = Modifier.padding(start = 8.dp)) {
@@ -281,7 +281,7 @@ fun TodayScreen(
                             }
                         }
                     }
-                    "soon" -> if (upcomingOn) section(tr("Скоро"), inList(board.upcoming), shown, onOpen, onToggle, onBodyChange, expandedIds, showDay = true, collapsible = true, collapsed = folded, onCollapse = fold)
+                    "soon" -> if (upcomingOn) section(tr("Скоро"), inList(board.upcoming), shown, onOpen, onToggle, onBodyChange, expandedIds, showDay = true, onToday = true, collapsible = true, collapsed = folded, onCollapse = fold)
                 }
             }
         }
@@ -377,6 +377,7 @@ internal fun LazyListScope.section(
     /** Действие в конце заголовка (название и что делает) — у «Перенесённых» на «Сегодня» это разбор. */
     action: Pair<String, () -> Unit>? = null,
     dragId: String? = null,
+    onToday: Boolean = false,
 ) {
     if (tasks.isEmpty()) return
     val prefix = title ?: "rows"
@@ -384,7 +385,10 @@ internal fun LazyListScope.section(
     if (title != null) {
         stickyHeader(key = "header-$title") {
             Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
-                SectionHeader(title, tasks.size, accent, collapsible, collapsed, onToggle = { onCollapse(title) }, action = action)
+                if (onToday) {
+                    TodayHeading(title, tasks.size.toString(), collapsed, { onCollapse(title) },
+                        Modifier.padding(start = 18.dp, end = 16.dp, top = 6.dp), action)
+                } else SectionHeader(title, tasks.size, accent, collapsible, collapsed, onToggle = { onCollapse(title) }, action = action)
             }
         }
     }
@@ -394,9 +398,14 @@ internal fun LazyListScope.section(
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 22.dp, end = 22.dp, bottom = 2.dp))
         }
     }
-    items(tasks, key = { "$prefix-${it.id}" }) { task ->
+    itemsIndexed(tasks, key = { _, task -> "$prefix-${task.id}" }) { index, task ->
         val l = look(task)
-        TaskLine(task, ui, showDay, expandedIds, if (LocalPlanner.current.motion) Modifier.animateItem() else Modifier, onOpen, onToggle, onBodyChange, onTomorrow, onFail, notes = l.notes, canToggle = l.canToggle, trailing = if (dragId != null && LocalPlanner.current["drag"] == "1") ({ DragHandle(dragId, tasks, task) }) else l.trailing)
+        TaskLine(
+            task, ui, showDay, expandedIds, if (LocalPlanner.current.motion) Modifier.animateItem() else Modifier,
+            onOpen, onToggle, onBodyChange, onTomorrow, onFail, notes = l.notes, canToggle = l.canToggle,
+            part = if (onToday) TodayPart.at(index, tasks.size) else null,
+            trailing = if (dragId != null && LocalPlanner.current["drag"] == "1") ({ DragHandle(dragId, tasks, task) }) else l.trailing,
+        )
     }
 }
 
@@ -423,6 +432,7 @@ internal fun TaskLine(
     /** Дополнительные сведения в строке — когда список не разделён по дням (поиск: «выполнено вчера»). */
     notes: List<String> = emptyList(),
     canToggle: Boolean? = null,
+    part: TodayPart? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val entry = ui.entries[task.id] ?: return
@@ -470,6 +480,7 @@ internal fun TaskLine(
                 notes = notes,
                 trailing = trailing,
                 completing = completing,
+                part = part,
                 // Галочка и зачёркивание — сразу, в базу — тоже сразу (не по таймеру: строка могла уйти из композиции,
                 // и отметка терялась); список подержит прежние данные, чтобы строку с галочкой было видно.
                 // Второе нажатие, пока строка «уходится», не отправляется — «выполнено» и следом «снять» отменяли бы друг друга.
@@ -567,6 +578,7 @@ internal fun TaskRow(
     trailing: (@Composable () -> Unit)? = null,
     /** Отметка отправлена, ответ базы ещё не пришёл: строка выглядит выполненной и не отмечается второй раз (состояние — в [TaskLine]). */
     completing: Boolean = false,
+    part: TodayPart? = null,
     /** Что значит нажатие на галочку с желаемым состоянием; по умолчанию — отметить или вернуть ([onToggle]). */
     onCheck: (Boolean) -> Unit = onToggle,
 ) {
@@ -597,18 +609,21 @@ internal fun TaskRow(
         onFail?.let { add(tr("Не получилось выполнить") to it) }
         addAll(quick)
     }
-    // Карточка: кружок галочки — цвета списка, а без списка — важности.
+    // На «Сегодня» кружок отмечает важность, цвет списка остаётся рядом с его названием.
     val ring = when {
-        list != null -> list.color()
+        part == null && list != null -> list.color()
         task.priority == Priority.HIGH && !done -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.outline
     }
     Surface(
         color = if (done) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(18.dp),
-        // В классическом стиле карточку отделяет от фона обводка, в объёмном — тень.
-        border = if (LocalSoftDepth.current) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (LocalPlanner.current.compact) 1.dp else 4.dp).alpha(fade).softCard(18.dp),
+        shape = part?.shape(18.dp) ?: RoundedCornerShape(18.dp),
+        border = if (part != null || LocalSoftDepth.current) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = if (part == null) {
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (LocalPlanner.current.compact) 1.dp else 4.dp).alpha(fade).softCard(18.dp)
+        } else {
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).alpha(fade).todayFrame(part, 18.dp, 52.dp)
+        },
     ) {
     Column {
     Row(
@@ -617,7 +632,7 @@ internal fun TaskRow(
     ) {
         // Место галочки пустое: название стоит там же, где у остальных строк раздела.
         if (canToggle) RoundCheck(done, onCheck, ring) else Spacer(Modifier.size(48.dp))
-        Column(Modifier.weight(1f).padding(vertical = if (LocalPlanner.current.compact) 1.dp else 8.dp)) {
+        Column(Modifier.weight(1f).padding(vertical = if (LocalPlanner.current.compact) 1.dp else if (part != null) 6.dp else 8.dp)) {
             Text(
                 task.title,
                 style = MaterialTheme.typography.bodyLarge,
@@ -630,9 +645,11 @@ internal fun TaskRow(
             // Список и тег в строке ведут своими задачами строками «Сегодня»; остальное в строке сведений — только текст.
             val openList = LocalEntryLists.current
             val meta = buildList {
-                list?.let { add(Meta("● " + it.name, it.color()) { openList(EntryList(EntryList.Kind.LIST, it.id).code()) }) }
+                val listLabel = list?.let { Meta("● " + it.name, it.color()) { openList(EntryList(EntryList.Kind.LIST, it.id).code()) } }
+                if (part == null && listLabel != null) add(listLabel)
                 if (showDay) add(Meta(RuText.relativeDayWithDate(task.currentDay, today)))
                 task.timeMinutes?.let { add(Meta(RuText.time(it))) }
+                if (part != null && listLabel != null) add(listLabel)
                 doneLabel?.let { add(Meta(it)) }
                 if (task.priority == Priority.HIGH && !done) add(Meta(tr("важно"), MaterialTheme.colorScheme.primary))
                 if (task.rollovers > 0) add(Meta(RuText.rollovers(task.rollovers), MaterialTheme.colorScheme.tertiary))
@@ -648,7 +665,7 @@ internal fun TaskRow(
                     meta.forEach { m ->
                         Text(
                             m.text,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = if (part == null) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall,
                             color = if (m.color == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else m.color,
                             maxLines = 1,
                             modifier = m.open?.let { open -> Modifier.clickable(onClickLabel = tr("Открыть список задач"), onClick = open) } ?: Modifier,
@@ -681,7 +698,7 @@ internal fun TaskRow(
                     }
                 }
             }
-            ChecklistProgress(body)
+            if (part == null || expanded) ChecklistProgress(body)
         }
         trailing?.invoke()
         RowMenu(menu)

@@ -33,6 +33,13 @@ class CoreTextsEnglishTest {
     @After
     fun restore() = Strings.setLang(was)
 
+    @Test
+    fun remainingTasks() {
+        assertEquals("1 task left", DayProgress(3, 4).remainingTitle)
+        assertEquals("21 tasks left", DayProgress(1, 22).remainingTitle)
+        assertEquals(listOf("2 overdue", "1 important"), DayProgress(1, 6, 2, 1).remainingDetails)
+    }
+
     /** Вторник, 8 декабря 2026. */
     private val today = LocalDate.of(2026, 12, 8).toEpochDay()
     private val t0 = 1_780_000_000_000L

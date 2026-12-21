@@ -51,6 +51,22 @@ class ThemeSettingsTest {
         }
     }
 
+    @Test
+    fun `новые палитры восстанавливаются по имени и сохраняют стиль`() {
+        val settings = ThemeSettings(context)
+        val before = settings.palette.value
+        try {
+            for (palette in listOf(ThemePalette.CYBERSEC, ThemePalette.TEMINAL)) {
+                settings.setPalette(palette)
+                val restored = ThemeSettings(context)
+                assertEquals(palette, restored.palette.value)
+                assertEquals(settings.softDepth.value, restored.softDepth.value)
+            }
+        } finally {
+            settings.setPalette(before)
+        }
+    }
+
     private var saved: String? = null
     private lateinit var locale: Locale
 

@@ -79,6 +79,8 @@ class PaneLayoutTest {
     /** Цвета темы, снятые в композиции, — по ним ищут карточки и надписи на снимке. */
     private class Colors {
         var background = Color.Unspecified
+        var onSurface = Color.Unspecified
+        var progress = Color.Unspecified
         var primary = Color.Unspecified
         var secondaryContainer = Color.Unspecified
         var surfaceContainer = Color.Unspecified
@@ -91,6 +93,8 @@ class PaneLayoutTest {
     private fun Colors.capture() {
         val scheme = MaterialTheme.colorScheme
         background = scheme.background
+        onSurface = scheme.onSurface
+        progress = androidx.compose.ui.graphics.lerp(scheme.surfaceContainer, scheme.tertiary, 0.05f)
         primary = scheme.primary
         secondaryContainer = scheme.secondaryContainer
         surfaceContainer = scheme.surfaceContainer
@@ -115,26 +119,23 @@ class PaneLayoutTest {
         var right = -1
         var bottom = -1
         for (y in yFrom until image.height) {
-            var start = -1
+            var rowLeft = xTo
+            var rowRight = xFrom
             var run = 0
-            var bestStart = -1
             var best = 0
             for (x in xFrom until xTo) {
-                if (has(x, y, color)) {
-                    if (start < 0) start = x
-                    run++
-                    if (run > best) {
-                        best = run
-                        bestStart = start
-                    }
-                } else {
-                    start = -1
-                    run = 0
+                run = if (has(x, y, color)) run + 1 else 0
+                best = maxOf(best, run)
+                // Кольцо и текст разрывают строку. Учитываем заливку с обеих сторон,
+                // пропуская отдельные пиксели тени и сглаженных краёв.
+                if (run >= 8) {
+                    rowLeft = minOf(rowLeft, x + 1 - run)
+                    rowRight = x + 1
                 }
             }
             if (best < minRun) continue
-            left = minOf(left, bestStart)
-            right = maxOf(right, bestStart + best)
+            left = minOf(left, rowLeft)
+            right = maxOf(right, rowRight)
             if (top < 0) top = y
             bottom = y
         }
@@ -160,10 +161,6 @@ class PaneLayoutTest {
         }
         return if (right < 0) null else IntRect(left, top, right + 1, bottom + 1)
     }
-
-    /** Есть ли в строках от [yFrom] до [yTo] в полосе от [xFrom] до [xTo] что-то, кроме фона. */
-    private fun Scene.drawn(background: Color, xFrom: Int, xTo: Int, yFrom: Int, yTo: Int): Boolean =
-        (yFrom until yTo).any { y -> (xFrom until xTo).any { x -> !has(x, y, background) } }
 
     /** Край карточки: сглаженный край её скругления может сдвинуться на пиксель. */
     private fun assertEdge(what: String, expected: Int, actual: Int) =
@@ -194,7 +191,7 @@ class PaneLayoutTest {
         val data = fullDay()
         Today(1120, data).use { t ->
             // Правая колонка: 320 dp да 16 dp до неё, внутри отступ 20 — карточка прогресса занимает 800..1100.
-            val progress = requireNotNull(t.card(t.colors.surfaceContainer)) { "нет карточки прогресса" }
+            val progress = requireNotNull(t.card(t.colors.progress)) { "нет карточки прогресса" }
             assertEdge("левый край прогресса", 800, progress.left)
             assertEdge("правый край прогресса", 1100, progress.right)
             assertEdge("прогресс начинается вровень с шапкой", 20, progress.top)
@@ -207,22 +204,43 @@ class PaneLayoutTest {
             val card = requireNotNull(t.card(t.colors.surfaceContainerLow, xTo = 784)) { "нет карточек задач слева" }
             assertEdge("левый край карточек задач", 20, card.left)
             assertEdge("правый край карточек задач", 764, card.right)
-            assertNull("в левой колонке не осталось карточки прогресса", t.card(t.colors.surfaceContainer, xTo = 784))
+            assertNull("в левой колонке не осталось карточки прогресса", t.card(t.colors.progress, xTo = 784))
         }
         // Граница: ровно 1000 dp — ещё две колонки, на пиксель уже — одна.
-        Today(1000, data).use { t -> assertEdge("левый край прогресса на границе", 680, requireNotNull(t.card(t.colors.surfaceContainer)).left) }
+        Today(1000, data).use { t -> assertEdge("левый край прогресса на границе", 680, requireNotNull(t.card(t.colors.progress)).left) }
         Today(999, data).use { t ->
-            val progress = requireNotNull(t.card(t.colors.surfaceContainer)) { "нет карточки прогресса" }
+            val progress = requireNotNull(t.card(t.colors.progress)) { "нет карточки прогресса" }
             assertTrue("уже 1000 dp — одна колонка по центру: ${progress.left}", progress.left in 100..120)
         }
         Today(760, data).use { t ->
-            val progress = requireNotNull(t.card(t.colors.surfaceContainer)) { "нет карточки прогресса" }
+            val progress = requireNotNull(t.card(t.colors.progress)) { "нет карточки прогресса" }
             assertEdge("левый край прогресса в одной колонке", 20, progress.left)
             assertEdge("правый край прогресса в одной колонке", 740, progress.right)
-            assertTrue("в одной колонке прогресс под быстрым добавлением", progress.top > 150)
-            val events = requireNotNull(t.card(t.colors.tertiaryContainer)) { "нет событий" }
+            assertTrue("в одной колонке прогресс сразу под быстрым добавлением", progress.top in 136..170)
+            val events = requireNotNull(t.card(t.colors.surfaceContainer, xTo = 380)) { "нет сводки событий" }
+            val habits = requireNotNull(t.card(t.colors.surfaceContainer, xFrom = 380)) { "нет сводки привычек" }
+            assertEdge("сводки на одной линии", events.top, habits.top)
+            assertEdge("правый край привычек", 740, habits.right)
+            assertTrue("между сводками есть зазор", habits.left > events.right)
             assertEdge("события под прогрессом, от того же края", 20, events.left)
-            assertTrue(events.top >= progress.bottom + 10)
+            assertTrue("между прогрессом и сводками мало места: $progress, $events", events.top >= progress.bottom + 10)
+            val tasksTop = requireNotNull(t.card(t.colors.surfaceContainerLow)).top
+            // Перемещение строк LazyColumn начинается после переразметки. Сравниваем
+            // положение карточек до нажатия и после завершения анимации.
+            fun clickSummary(bounds: IntRect) {
+                t.scene.click(bounds)
+                t.scene.settle()
+            }
+            assertNull("карточка событий изначально свёрнута", t.card(t.colors.tertiaryContainer))
+            clickSummary(events)
+            assertTrue("по нажатию события раскрываются", requireNotNull(t.card(t.colors.tertiaryContainer)).top > events.bottom)
+            clickSummary(events)
+            assertNull("повторное нажатие сворачивает события", t.card(t.colors.tertiaryContainer))
+            assertEdge("после сворачивания событий задачи вернулись на место", tasksTop, requireNotNull(t.card(t.colors.surfaceContainerLow)).top)
+            clickSummary(habits)
+            assertTrue("привычки раскрываются перед задачами", requireNotNull(t.card(t.colors.surfaceContainerLow)).top < tasksTop)
+            clickSummary(habits)
+            assertEdge("после сворачивания задачи вернулись на место", tasksTop, requireNotNull(t.card(t.colors.surfaceContainerLow)).top)
         }
     }
 
@@ -236,18 +254,15 @@ class PaneLayoutTest {
                 val mid = width / 2
                 assertNull("ширина $width: отдельная плашка разбора на месте", t.card(t.colors.tertiaryContainer))
                 val card = requireNotNull(t.card(t.colors.surfaceContainerLow)) { "ширина $width: нет карточки перенесённой задачи" }
-                val title = requireNotNull(t.ink(t.colors.tertiary, xTo = mid, yTo = card.top)) { "ширина $width: нет заголовка «Перенесённые»" }
-                val action = requireNotNull(t.ink(t.colors.tertiary, xFrom = mid, yTo = card.top)) { "ширина $width: нет кнопки «Разобрать →» справа в строке заголовка" }
+                val title = requireNotNull(t.ink(t.colors.onSurface, xTo = mid, yFrom = card.top - 44, yTo = card.top)) { "ширина $width: нет заголовка «Перенесённые»" }
+                val action = requireNotNull(t.ink(t.colors.tertiary, xFrom = mid, yFrom = card.top - 44, yTo = card.top)) { "ширина $width: нет кнопки «Разобрать →» справа в строке заголовка" }
                 assertTrue(
                     "ширина $width: кнопка не в той же строке, что и заголовок (${title.top}..${title.bottom} и ${action.top}..${action.bottom})",
                     abs((title.top + title.bottom) - (action.top + action.bottom)) <= 6,
                 )
                 // Край текста — не край его клетки: у стрелки «→» правый вынос в несколько пикселей.
                 assertTrue("ширина $width: правый край кнопки (${action.right}) не вровень со строками (${card.right})", abs(action.right - card.right) <= 4)
-                assertTrue(
-                    "ширина $width: под заголовком раздела нет пояснения",
-                    t.scene.drawn(t.colors.background, card.left, card.left + 320, title.bottom, card.top),
-                )
+                assertTrue("ширина $width: первая задача сразу под заголовком", card.top - title.bottom in 1..24)
                 // Под разделами — ссылка в архив; её текст начинается от того же края, что и карточки.
                 val archive = requireNotNull(t.ink(t.colors.primary, yFrom = card.bottom)) { "ширина $width: нет ссылки «Архив выполненных →» под разделами" }
                 assertTrue("ширина $width: текст ссылки «Архив выполненных →» (${archive.left}) не от края карточек (${card.left})", abs(archive.left - card.left) <= 2)

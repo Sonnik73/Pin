@@ -71,6 +71,20 @@ data class DayProgress(val done: Int, val total: Int, val rolled: Int = 0, val i
     val fraction: Float get() = if (total == 0) 0f else done.toFloat() / total
     val allDone: Boolean get() = total > 0 && done == total
 
+    /** Для «Сегодня» доля уже в кольце. В заголовке оставляем только объём оставшейся работы. */
+    val remainingTitle: String get() {
+        val n = total - done
+        if (n <= 0) return title
+        val tasks = RuText.plural(n, "задача", "задачи", "задач")
+        return if (n % 10 == 1 && n % 100 != 11) tr("Осталась {0} {1}", n, tasks)
+        else tr("Осталось {0} {1}", n, tasks)
+    }
+
+    val remainingDetails: List<String> get() = buildList {
+        if (rolled > 0) add("$rolled " + RuText.plural(rolled, "перенесена", "перенесены", "перенесено"))
+        if (important > 0) add("$important " + RuText.plural(important, "важная", "важные", "важных"))
+    }
+
     /** «Сделано 3 из 7», «Всё сделано!», «Пока ничего не сделано из 5». */
     val title: String get() = when {
         total == 0 -> tr("На сегодня задач нет")
