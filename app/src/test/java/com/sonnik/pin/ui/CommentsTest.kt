@@ -33,6 +33,7 @@ import org.junit.rules.TestRule
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Комментарии к задаче (1.20) на настоящем приложении с настоящим хранилищем: чип «💬 N» в строке раскрывает описание
@@ -50,6 +51,7 @@ import org.robolectric.annotation.Config
  * добавляют тем же вызовом модели, каким его добавляет «Добавить» в диалоге, — с текстом пункта из описания.
  */
 @RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "ru-w400dp-h860dp-xxhdpi")
 class CommentsTest {
     private val onDemand = System.getenv("PIN_UI") == "1"
@@ -135,6 +137,9 @@ class CommentsTest {
         // Заметка к прошедшему повтору — как её добавит «Добавить» в диалоге из «Истории повторов»: с днём повтора.
         viewModel.addComment(daily, "дописал назавтра", of = today)
         await(compose, "заметки к прошедшему повтору") { viewModel.ui.value?.entries?.get(daily)?.pastComments(today + 1)?.get(today)?.size == 2 }
+        // Раздел выполненных по умолчанию свёрнут. Открываем его, как на телефоне.
+        compose.onAllNodesWithText("💬 2").assertCountEquals(0)
+        compose.onNodeWithText("Выполнено").performScrollTo().performClick()
         // Строка закрытого повтора осталась на «Сегодня» — с записями этого повтора (у «Отчёта» один комментарий, у «Зарядки» два).
         // Она внизу списка: прокручивают в экран — иначе щелчок по чипу попадает мимо экрана, — и так же записи под строкой.
         compose.waitUntil(15_000) { compose.onAllNodesWithText("💬 2").fetchSemanticsNodes().isNotEmpty() }

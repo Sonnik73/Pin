@@ -5,6 +5,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import android.os.Looper
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.rules.ActivityScenarioRule
@@ -34,6 +36,7 @@ import org.junit.rules.TestRule
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Тег и список в строке задачи открывают свои задачи строками «Сегодня» — стопкой над экраном ([ListStack], её собирает
@@ -46,6 +49,8 @@ import org.robolectric.annotation.Config
  * `PIN_UI=1 ./gradlew testReleaseUnitTest --tests "com.sonnik.pin.ui.EntryListTest"`.
  */
 @RunWith(AndroidJUnit4::class)
+// В первой строке группы разные радиусы углов. Для нажатия на тег нужен Android Path.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "ru-w400dp-h860dp-xxhdpi")
 class EntryListTest {
     private val onDemand = System.getenv("PIN_UI") == "1"
@@ -149,7 +154,9 @@ class EntryListTest {
         // Задача, открытая из списка полным редактором, закрывает стопку, а «назад» в редакторе возвращает к списку.
         labelIn(compose, "Отчёт", "#работа").performClick()
         compose.onNodeWithText("ТЕГ").assertIsDisplayed()
-        compose.onNodeWithText("Зарядка").performScrollTo().performClick()
+        // В верхней трети строки — название. В центре в зону касания может попасть тег.
+        compose.onNodeWithText("Зарядка").performScrollTo().assertIsDisplayed()
+            .performTouchInput { click(percentOffset(0.3f, 0.33f)) }
         // Редактор встаёт на место экрана под стопкой и не наследует его «закрытость»: его поля доступны спец. экранам
         // (сведённое дерево) и принимают фокус.
         compose.onNodeWithText("Что сделать").performClick().assertIsFocused()
