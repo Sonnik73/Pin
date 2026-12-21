@@ -1,5 +1,11 @@
 # Pin changelog
 
+## 1.27
+
+- On Android, Settings now includes a “Krepost courtyard” switch. It is off by default. To use the courtyard, install a version of Krepost (Garnizon) that supports it on the same device.
+- If you turn sharing on, Krepost can read the name, ID and counts of open and completed assignments for everyone in People, including people with no tasks. Task titles, descriptions, notes and contact details stay in Pin.
+- Turn the switch off to revoke access to this data. If you move to a new phone, you will need to enable sharing again.
+
 ## 1.26.1
 
 - On Android, new and saved plans now open in a full-screen editor, just like tasks. The title, tags and description fields are wider. With the keyboard open, you can scroll through the form while Save stays at the top.
