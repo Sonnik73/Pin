@@ -13,14 +13,17 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.File
 
 /**
- * Облачная копия Android: база, настройки и журнал копируются, а скачанный APK обновления и вложения — нет (квота копии
- * 25 МБ, после восстановления APK не нужен). Правила — до Android 12 и с неё; при переносе на новый телефон вложения едут.
+ * Согласие на обмен с Крепостью и скачанный APK исключены из облачной копии и переноса на новый телефон.
+ * Вложения исключены только из облачной копии из-за квоты в 25 МБ.
  * Правила читаются из собранных ресурсов, подключение — из манифеста (у [android.content.pm.ApplicationInfo] этих полей
  * в публичном SDK нет).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class BackupRulesTest {
+    private val deviceExclusions = listOf("sharedpref" to "courtyard.xml", "file" to "updates")
+    private val cloudExclusions = deviceExclusions + ("file" to "attachments")
+
     private class Tag(val name: String, val attrs: Map<String, String>, val children: MutableList<Tag> = mutableListOf()) {
         fun find(n: String): Tag? = if (name == n) this else children.firstNotNullOfOrNull { it.find(n) }
         fun excludes(): List<Pair<String?, String?>> = children.filter { it.name == "exclude" }.map { it.attrs["domain"] to it.attrs["path"] }
@@ -56,20 +59,20 @@ class BackupRulesTest {
     }
 
     @Test
-    fun `до Android 12 в копию не попадают APK обновления и вложения`() {
+    fun `до Android 12 в копию не попадают согласие на обмен, APK обновления и вложения`() {
         val full = tree(R.xml.backup_rules)
         assertEquals("full-backup-content", full.name)
-        assertEquals(listOf("file" to "updates", "file" to "attachments"), full.excludes())
-        // База, настройки и журнал в правила не входят — копируются как прежде.
+        assertEquals(cloudExclusions, full.excludes())
+        // База, журнал и остальные настройки копируются как прежде.
         assertTrue(full.children.all { it.name == "exclude" })
     }
 
     @Test
-    fun `с Android 12 в облако — то же, при переносе на телефон вложения едут`() {
+    fun `с Android 12 согласие на обмен не копируется, вложения переносятся только напрямую`() {
         val rules = tree(R.xml.data_extraction_rules)
         assertEquals("data-extraction-rules", rules.name)
-        assertEquals(listOf("file" to "updates", "file" to "attachments"), requireNotNull(rules.find("cloud-backup")).excludes())
-        assertEquals(listOf("file" to "updates"), requireNotNull(rules.find("device-transfer")).excludes())
+        assertEquals(cloudExclusions, requireNotNull(rules.find("cloud-backup")).excludes())
+        assertEquals(deviceExclusions, requireNotNull(rules.find("device-transfer")).excludes())
         assertNull("ничего, кроме исключений, не перечислено", rules.find("include"))
     }
 }
