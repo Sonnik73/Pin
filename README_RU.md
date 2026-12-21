@@ -8,6 +8,7 @@
 
 <p>
   <a href="https://github.com/Sonnik73/Pin/releases/latest"><strong>Скачать</strong></a> ·
+  <a href="https://sonnik73.github.io/Pin/ru/">Сайт и демо</a> ·
   <a href="docs/screenshots/README.md">Галерея</a> ·
   <a href="changelog/changelog_ru.md">Что нового</a> ·
   <a href="README.md">English</a>
