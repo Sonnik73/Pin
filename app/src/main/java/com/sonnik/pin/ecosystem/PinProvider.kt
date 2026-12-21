@@ -46,7 +46,9 @@ class PinProvider : ContentProvider() {
                     if (callingPackage != "com.sonnik.garnizon" || !courtEnabled(app)) {
                         throw SecurityException(tr("Доступ к жителям закрыт"))
                     }
+                    val nextBoundary = repo.logicalDay().nextBoundary()
                     val residents = repo.courtyard()
+                    val shareBirthdays = birthdaysEnabled(app)
                     rows(Tasks.Courtyard.COLUMNS, projection) {
                         residents.forEach { r ->
                             add(mapOf(
@@ -54,8 +56,15 @@ class PinProvider : ContentProvider() {
                                 Tasks.Courtyard.NAME to r.person.name,
                                 Tasks.Courtyard.OPEN to r.open,
                                 Tasks.Courtyard.DONE to r.done,
+                                Tasks.Courtyard.BIRTHDAY to when {
+                                    !shareBirthdays -> null
+                                    r.birthday -> 1
+                                    else -> 0
+                                },
                             ))
                         }
+                    }.apply {
+                        extras = android.os.Bundle().apply { putLong(Tasks.Courtyard.NEXT_BOUNDARY, nextBoundary) }
                     }
                 }
                 Tasks.DayStats.PATH -> {
@@ -153,8 +162,17 @@ class PinProvider : ContentProvider() {
 
         fun courtEnabled(context: Context) = preferences(context).getBoolean("enabled", false)
 
+        fun birthdaysEnabled(context: Context) = courtEnabled(context) && preferences(context).getBoolean("birthdays", false)
+
+        fun setBirthdaysEnabled(context: Context, enabled: Boolean) {
+            preferences(context).edit().putBoolean("birthdays", enabled && courtEnabled(context)).apply()
+            notifyChanged(context)
+        }
+
         fun setCourtEnabled(context: Context, enabled: Boolean) {
-            preferences(context).edit().putBoolean("enabled", enabled).apply()
+            val edit = preferences(context).edit().putBoolean("enabled", enabled)
+            if (!enabled) edit.remove("birthdays")
+            edit.apply()
             notifyChanged(context)
         }
 

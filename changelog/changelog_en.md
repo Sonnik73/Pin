@@ -1,5 +1,10 @@
 # Pin changelog
 
+## 1.28
+
+- Enable “Krepost courtyard” and then “Birthdays in Krepost” in Android settings within Pin. On a birthday, all residents gather for a feast in Krepost 0.20.
+- Birthday sharing is off by default. When enabled, it tells Krepost who has a birthday today. Dates of birth and ages stay in Pin.
+
 ## 1.27
 
 - On Android, Settings now includes a “Krepost courtyard” switch. It is off by default. To use the courtyard, install a version of Krepost (Garnizon) that supports it on the same device.

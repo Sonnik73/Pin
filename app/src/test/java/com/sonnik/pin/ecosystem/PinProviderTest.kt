@@ -84,7 +84,7 @@ class PinProviderTest {
             shadowOf(provider).setCallingPackage("com.example.other")
             denied()
             shadowOf(provider).setCallingPackage("com.sonnik.garnizon")
-            val expected = mapOf("person_id" to id, "name" to "Аня", "open_count" to "1", "done_count" to "0")
+            val expected = mapOf("person_id" to id, "name" to "Аня", "open_count" to "1", "done_count" to "0", "birthday_today" to null)
             assertEquals(expected, query(courtyard.URI).rows().single())
             repo.setDone(task, true)
             assertEquals(expected + mapOf("open_count" to "0", "done_count" to "1"), query(courtyard.URI).rows().single())
@@ -92,6 +92,33 @@ class PinProviderTest {
             PinProvider.setCourtEnabled(app, false)
         }
         denied()
+    }
+
+    @Test
+    fun birthdayRequiresSeparateConsent() = runBlocking {
+        val repo = app.repository
+        val day = java.time.LocalDate.ofEpochDay(repo.logicalDay().today())
+        val birthday = com.sonnik.pin.data.RecordEdits.Birthday(day.monthValue, day.dayOfMonth, 1996)
+        repo.savePerson(null, "Мира", "OTHER", "", birthday, emptyList())
+        shadowOf(provider).setCallingPackage("com.sonnik.garnizon")
+        PinProvider.setCourtEnabled(app, true)
+        try {
+            fun row() = query(Tasks.Courtyard.URI).rows().single()
+            assertEquals(null, row()["birthday_today"])
+            PinProvider.setBirthdaysEnabled(app, true)
+            val shared = row()
+            assertEquals("1", shared["birthday_today"])
+            assertEquals(setOf("person_id", "name", "open_count", "done_count", "birthday_today"), shared.keys)
+            query(Tasks.Courtyard.URI, arrayOf("name")).use {
+                assertEquals(listOf("name"), it.columnNames.toList())
+                assertTrue(it.extras.getLong(Tasks.Courtyard.NEXT_BOUNDARY) > 0L)
+            }
+            PinProvider.setCourtEnabled(app, false)
+            PinProvider.setCourtEnabled(app, true)
+            assertEquals(null, row()["birthday_today"])
+        } finally {
+            PinProvider.setCourtEnabled(app, false)
+        }
     }
 
     @Test(expected = IllegalArgumentException::class)
