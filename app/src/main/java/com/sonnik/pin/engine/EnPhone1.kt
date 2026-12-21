@@ -297,6 +297,9 @@ internal object EnPhone1 {
         "Выключить ненужное: привычки, планы, матрицу, фокус…" to "Turn off what you don't need: habits, plans, matrix, focus…",
         "Проекты для задач: «Дом», «Работа»…" to "Projects for tasks: “Home”, “Work”…",
         "{0} · цвет, название, удаление" to "{0} · color, name, deletion",
+        "Совместные дела в Крепости" to "Shared assignments in Krepost",
+        "Для дружбы жителей сообщать, кто с кем выполнил сколько общих дел. Без названий задач." to
+            "Let residents become friends by sharing who completed assignments together and how many. Task titles stay private.",
         "Дни рождения в Крепости" to "Birthdays in Krepost",
         "Сообщать, у кого сегодня день рождения. Дата и год рождения остаются в Pin." to
             "Share whose birthday it is today. Dates and years of birth stay in Pin.",

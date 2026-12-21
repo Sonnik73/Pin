@@ -84,7 +84,7 @@ class PinProviderTest {
             shadowOf(provider).setCallingPackage("com.example.other")
             denied()
             shadowOf(provider).setCallingPackage("com.sonnik.garnizon")
-            val expected = mapOf("person_id" to id, "name" to "Аня", "open_count" to "1", "done_count" to "0", "birthday_today" to null)
+            val expected = mapOf("person_id" to id, "name" to "Аня", "open_count" to "1", "done_count" to "0", "birthday_today" to null, "shared_done" to null)
             assertEquals(expected, query(courtyard.URI).rows().single())
             repo.setDone(task, true)
             assertEquals(expected + mapOf("open_count" to "0", "done_count" to "1"), query(courtyard.URI).rows().single())
@@ -92,6 +92,32 @@ class PinProviderTest {
             PinProvider.setCourtEnabled(app, false)
         }
         denied()
+    }
+
+    @Test
+    fun sharedWorkIsPrivateUntilEnabled() = runBlocking {
+        val repo = app.repository
+        val ids = listOf("Оля", "Мира").map { repo.savePerson(null, it, "OTHER", "", null, emptyList()) }
+        val id = repo.create(TaskDraft("Секрет", day = repo.logicalDay().today(), personIds = ids))
+        repo.setDone(id, true)
+        shadowOf(provider).setCallingPackage("com.sonnik.garnizon")
+        PinProvider.setCourtEnabled(app, true)
+        try {
+            fun work() = query(Tasks.Courtyard.URI).rows().associate { it["person_id"] to it["shared_done"] }
+            assertTrue(work().values.all { it == null })
+            PinProvider.setWorkEnabled(app, true)
+            val pairs = work()
+            ids.forEachIndexed { index, owner ->
+                val row = org.json.JSONObject(requireNotNull(pairs[owner]))
+                assertEquals(1, row.length())
+                assertEquals(1, row.getInt(ids[1 - index]))
+            }
+            PinProvider.setCourtEnabled(app, false)
+            PinProvider.setCourtEnabled(app, true)
+            assertTrue(work().values.all { it == null })
+        } finally {
+            PinProvider.setCourtEnabled(app, false)
+        }
     }
 
     @Test
@@ -108,7 +134,7 @@ class PinProviderTest {
             PinProvider.setBirthdaysEnabled(app, true)
             val shared = row()
             assertEquals("1", shared["birthday_today"])
-            assertEquals(setOf("person_id", "name", "open_count", "done_count", "birthday_today"), shared.keys)
+            assertEquals(setOf("person_id", "name", "open_count", "done_count", "birthday_today", "shared_done"), shared.keys)
             query(Tasks.Courtyard.URI, arrayOf("name")).use {
                 assertEquals(listOf("name"), it.columnNames.toList())
                 assertTrue(it.extras.getLong(Tasks.Courtyard.NEXT_BOUNDARY) > 0L)

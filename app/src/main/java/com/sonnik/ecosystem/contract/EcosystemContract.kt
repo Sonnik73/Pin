@@ -165,7 +165,9 @@ object EcosystemContract {
             // 1 — отмечает сегодня, 0 — нет, null — обмен праздниками отключён.
             const val BIRTHDAY = "birthday_today"
             const val NEXT_BOUNDARY = "next_boundary_ms" // extras курсора
-            @JvmField val COLUMNS = arrayOf(ID, NAME, OPEN, DONE, BIRTHDAY)
+            // JSON-объект {id второго исполнителя: число общих выполнений}, null без согласия.
+            const val SHARED = "shared_done"
+            @JvmField val COLUMNS = arrayOf(ID, NAME, OPEN, DONE, BIRTHDAY, SHARED)
         }
 
         object DayStats {

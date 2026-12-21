@@ -47,7 +47,8 @@ class PinProvider : ContentProvider() {
                         throw SecurityException(tr("Доступ к жителям закрыт"))
                     }
                     val nextBoundary = repo.logicalDay().nextBoundary()
-                    val residents = repo.courtyard()
+                    val shareWork = (projection == null || Tasks.Courtyard.SHARED in projection) && workEnabled(app)
+                    val residents = repo.courtyard(shareWork)
                     val shareBirthdays = birthdaysEnabled(app)
                     rows(Tasks.Courtyard.COLUMNS, projection) {
                         residents.forEach { r ->
@@ -56,6 +57,7 @@ class PinProvider : ContentProvider() {
                                 Tasks.Courtyard.NAME to r.person.name,
                                 Tasks.Courtyard.OPEN to r.open,
                                 Tasks.Courtyard.DONE to r.done,
+                                Tasks.Courtyard.SHARED to r.shared?.let { org.json.JSONObject(it).toString() },
                                 Tasks.Courtyard.BIRTHDAY to when {
                                     !shareBirthdays -> null
                                     r.birthday -> 1
@@ -162,6 +164,13 @@ class PinProvider : ContentProvider() {
 
         fun courtEnabled(context: Context) = preferences(context).getBoolean("enabled", false)
 
+        fun workEnabled(context: Context) = courtEnabled(context) && preferences(context).getBoolean("work", false)
+
+        fun setWorkEnabled(context: Context, enabled: Boolean) {
+            preferences(context).edit().putBoolean("work", enabled && courtEnabled(context)).apply()
+            notifyChanged(context)
+        }
+
         fun birthdaysEnabled(context: Context) = courtEnabled(context) && preferences(context).getBoolean("birthdays", false)
 
         fun setBirthdaysEnabled(context: Context, enabled: Boolean) {
@@ -171,7 +180,7 @@ class PinProvider : ContentProvider() {
 
         fun setCourtEnabled(context: Context, enabled: Boolean) {
             val edit = preferences(context).edit().putBoolean("enabled", enabled)
-            if (!enabled) edit.remove("birthdays")
+            if (!enabled) edit.remove("birthdays").remove("work")
             edit.apply()
             notifyChanged(context)
         }

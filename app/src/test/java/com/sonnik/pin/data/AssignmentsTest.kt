@@ -51,6 +51,22 @@ class AssignmentsTest {
         assertEquals(emptyList<String>(), guests("2028-02-29", birthday.copy(deleted = true)))
     }
 
+    @Test fun sharedWorkUsesUniquePairsAndCurrentOwners() {
+        val shared = task("1", "Дрова").copy(personIds = "a,b,c,a,d")
+        val missing = task("2", "Архив").copy(personIds = "a,b", deleted = true)
+        val pending = task("3", "Будущее").copy(personIds = "a,b")
+        val roster = people + person("c", "Вера") + person("d", "Лука").copy(deleted = true)
+        val entries = listOf(shared, missing, pending)
+        fun read(n: Int, allow: Boolean) = Assignments.courtyard(roster, entries, mapOf("1" to n, "2" to 4), today, allow)
+        assertTrue(read(2, false).all { it.shared == null })
+        assertTrue(read(0, true).all { it.shared!!.isEmpty() })
+        val friends = read(3, true)
+        assertEquals(3, friends.size)
+        assertEquals(mapOf("b" to 3, "c" to 3), friends[0].shared)
+        assertEquals(mapOf("a" to 3, "c" to 3), friends[1].shared)
+        assertEquals(mapOf("a" to 3, "b" to 3), friends[2].shared)
+    }
+
     @Test fun courtyardSharesWorkAndKeepsSleepers() {
         val shared = task("1", "Дрова").copy(personIds = "a,b")
         val own = task("2", "Склад", "- [x] [[Борис]]\n- [ ] [[Аня]]", personId = "a")
