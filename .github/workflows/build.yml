@@ -236,6 +236,11 @@ jobs:
           arch: x86_64
           target: default
           profile: pixel_5
+          # На Android 14 и 15 эмулятор с программным Vulkan терял соединение с adb ещё при установке тестовых данных.
+          emulator-options: >-
+            ${{ matrix.api >= 34 &&
+                '-no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -feature -Vulkan' ||
+                '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim' }}
           disable-animations: true
           script: bash .github/emulator/launch.sh
 

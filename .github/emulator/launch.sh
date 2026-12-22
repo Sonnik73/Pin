@@ -21,14 +21,6 @@ API=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 REL=$(adb shell getprop ro.build.version.release | tr -d '\r')
 echo "Эмулятор: Android $REL (API $API); проверяем $TO${FROM_APK:+ поверх $(basename "$FROM_APK" .apk | sed 's/^Pin-//')}"
 
-# На API 34 виртуальное устройство Pixel 5 иногда отключается от adb ещё при заполнении старой версии.
-# Уменьшаем нагрузку на программную графику, сохраняя пропорции экрана и его размер в dp.
-if [ "$API" = "34" ]; then
-  adb shell wm size 720x1560 || exit 1
-  adb shell wm density 294 || exit 1
-  sleep 3
-fi
-
 # После потери эмулятора бессмысленно ждать по минуте каждого следующего вызова adb.
 require_device() {
   if [ "$(command timeout 10 adb get-state 2>/dev/null)" != "device" ]; then
