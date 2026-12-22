@@ -192,8 +192,10 @@ async function showVisits() {
   const res = await fetch(goatCounter + '/counter/' + encodeURIComponent(visitPath) + '.json', {
     credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(6000)
   });
-  if (!res.ok) return;
+  // До первого визита GoatCounter отдаёт JSON с нулём и статусом 404.
+  if (!res.ok && res.status !== 404) return;
   const { count } = await res.json();
+  if (res.status === 404 && count !== '0') return;
   // GoatCounter возвращает строку с разделителями тысяч.
   const digits = String(count).replace(/[\s,.'’]/g, '');
   if (!/^\d+$/.test(digits)) return;
