@@ -21,11 +21,28 @@ API=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 REL=$(adb shell getprop ro.build.version.release | tr -d '\r')
 echo "Эмулятор: Android $REL (API $API); проверяем $TO${FROM_APK:+ поверх $(basename "$FROM_APK" .apk | sed 's/^Pin-//')}"
 
+# На API 34 виртуальное устройство Pixel 5 иногда отключается от adb ещё при заполнении старой версии.
+# Уменьшаем нагрузку на программную графику, сохраняя пропорции экрана и его размер в dp.
+if [ "$API" = "34" ]; then
+  adb shell wm size 720x1560 || exit 1
+  adb shell wm density 294 || exit 1
+  sleep 3
+fi
+
+# После потери эмулятора бессмысленно ждать по минуте каждого следующего вызова adb.
+require_device() {
+  if [ "$(command timeout 10 adb get-state 2>/dev/null)" != "device" ]; then
+    echo "::error::Эмулятор Android $REL отключился от adb на этапе «$1»"
+    exit 1
+  fi
+}
+
 launch() { adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$PKG/.LauncherPin" 2>&1 | tail -2; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 state() {  # $1 — подпись, $2 — имя снимка
   sleep 5
   echo "=== $1"
+  require_device "$1"
   echo "процесс: $(adb shell pidof "$PKG" | tr -d '\r')"
   echo "переднее окно: $(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | head -2 | tr -d '\r')"
   echo "падений за сессию: $(adb logcat -d -b crash | grep -c 'FATAL EXCEPTION')"
