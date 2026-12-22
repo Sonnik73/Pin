@@ -24,6 +24,8 @@ echo "Эмулятор: Android $REL (API $API); проверяем $TO${FROM_AP
 # После потери эмулятора бессмысленно ждать по минуте каждого следующего вызова adb.
 require_device() {
   if [ "$(command timeout 10 adb get-state 2>/dev/null)" != "device" ]; then
+    free -m
+    df -h "$HOME"
     echo "::error::Эмулятор Android $REL отключился от adb на этапе «$1»"
     exit 1
   fi
@@ -69,6 +71,8 @@ dismiss() {  # закрыть окно «Что нового», если оно 
   local i
   for i in 1 2 3 4 5; do
     tap_node 'text="OK"' && break
+    # Если доступна строка ввода «Сегодня», модального окна уже нет.
+    center 'class="android.widget.EditText"' >/dev/null && break
     sleep 2
   done
   sleep 2
@@ -76,6 +80,7 @@ dismiss() {  # закрыть окно «Что нового», если оно 
 add_tasks() {  # несколько задач строкой быстрого добавления — чтобы в базе были записи, сделанные прежней версией
   local text p
   for text in "Buy milk" "Call John at 5pm" "Read the report" "Plan the trip"; do
+    echo "Ввод тестовой задачи «$text»"
     dump || continue
     p=$(center 'class="android.widget.EditText"') || { echo "строки быстрого добавления нет"; break; }
     adb shell input tap $p

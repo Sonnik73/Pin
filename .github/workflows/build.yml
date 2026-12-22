@@ -192,7 +192,8 @@ jobs:
   launch:
     needs: build
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+    # На хостах Ubuntu 26.04 виртуальное устройство API 34 отключалось во время ввода задач даже на разных системных образах.
+    runs-on: ${{ matrix.api == 34 && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -234,14 +235,8 @@ jobs:
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
-          # На стандартном образе API 34 эмулятор терял соединение ещё во время ввода задач в Pin 1.27.
-          target: ${{ matrix.api == 34 && 'google_apis' || 'default' }}
+          target: default
           profile: pixel_5
-          # На Android 14 и 15 эмулятор с программным Vulkan терял соединение с adb ещё при установке тестовых данных.
-          emulator-options: >-
-            ${{ matrix.api >= 34 &&
-                '-no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -feature -Vulkan' ||
-                '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim' }}
           disable-animations: true
           script: bash .github/emulator/launch.sh
 
