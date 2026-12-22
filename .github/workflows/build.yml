@@ -236,8 +236,6 @@ jobs:
           arch: x86_64
           target: default
           profile: pixel_5
-          # Android Emulator 37.3.10 теряет устройство API 34 при вводе задач. На этом API используем 36.2.11.
-          emulator-build: ${{ matrix.api == 34 && '14212360' || '' }}
           disable-animations: true
           script: bash .github/emulator/launch.sh
 

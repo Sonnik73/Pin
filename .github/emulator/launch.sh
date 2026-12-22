@@ -78,18 +78,42 @@ dismiss() {  # закрыть окно «Что нового», если оно 
   sleep 2
 }
 add_tasks() {  # несколько задач строкой быстрого добавления — чтобы в базе были записи, сделанные прежней версией
-  local text p
+  local text p word space
+  local -a words
   for text in "Buy milk" "Call John at 5pm" "Read the report" "Plan the trip"; do
     echo "Ввод тестовой задачи «$text»"
-    dump || continue
+    dump || { require_device "поле ввода"; continue; }
     p=$(center 'class="android.widget.EditText"') || { echo "строки быстрого добавления нет"; break; }
-    adb shell input tap $p
+    # После Enter строка быстрого ввода остаётся в фокусе. Повторный клик может попасть в подсказки.
+    if ! grep -q '<node[^>]*class="android.widget.EditText"[^>]*focused="true"' "$OUT/ui.xml"; then
+      adb shell input tap $p || exit 1
+      sleep 1
+    fi
+    if [ "$API" = "34" ]; then
+      # Дать интерфейсу отрисовать подсказки между словами.
+      read -ra words <<< "$text"
+      space=""
+      for word in "${words[@]}"; do
+        adb shell input text "$space$word" || exit 1
+        space="%s"
+        sleep 0.3
+      done
+    else
+      adb shell input text "$(echo "$text" | sed 's/ /%s/g')" || exit 1
+    fi
     sleep 1
-    adb shell input text "$(echo "$text" | sed 's/ /%s/g')"
-    sleep 1
-    adb shell input keyevent 66
+    echo "Сохранение «$text»"
+    adb shell input keyevent 66 || exit 1
     sleep 2
   done
+  if [ "$API" = "34" ]; then
+    dump || exit 1
+    cp "$OUT/ui.xml" "$OUT/before-update.xml"
+    for text in "Buy milk" "Call John" "Read the report" "Plan the trip"; do
+      grep -Fq "text=\"$text\"" "$OUT/ui.xml" || { echo "::error::До обновления не найдена задача «$text»"; exit 1; }
+    done
+    echo "Все четыре задачи на экране до обновления"
+  fi
 }
 
 if [ -n "$FROM_APK" ]; then
