@@ -6,11 +6,13 @@ const ru = lang === 'ru';
 const t = (en, russian) => ru ? russian : en;
 
 // Прямые ссылки работают и без JavaScript. Выбор языка в шапке важнее языка браузера.
+let redirecting = false;
 try {
   if (ru || new URLSearchParams(location.search).get('lang') === 'en') {
     localStorage.setItem('pin-site-lang', lang);
   } else if ((localStorage.getItem('pin-site-lang') || navigator.language.split('-')[0]) === 'ru') {
     location.replace('ru/' + location.search + location.hash);
+    redirecting = true;
   }
 } catch { /* Хранилище может быть отключено. */ }
 
@@ -180,3 +182,66 @@ async function updateDownloads() {
   one('[data-version]').textContent = 'Pin ' + version;
 }
 updateDownloads().catch(() => {});
+
+// Один путь для обоих языков. Считаем визиты именно на эту страницу,
+// чтобы события скачивания не попадали в число внизу сайта.
+const goatCounter = 'https://pinplanner.goatcounter.com';
+const visitPath = '/Pin';
+
+async function showVisits() {
+  const res = await fetch(goatCounter + '/counter/' + encodeURIComponent(visitPath) + '.json', {
+    credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(6000)
+  });
+  if (!res.ok) return;
+  const { count } = await res.json();
+  // GoatCounter возвращает строку с разделителями тысяч.
+  const digits = String(count).replace(/[\s,.'’]/g, '');
+  if (!/^\d+$/.test(digits)) return;
+  const n = Number(digits);
+  if (!Number.isSafeInteger(n)) return;
+  const form = new Intl.PluralRules(lang).select(n);
+  const label = ru ? ({ one:'визит', few:'визита', many:'визитов' })[form] : n === 1 ? 'visit' : 'visits';
+  const counter = one('.visits');
+  counter.querySelector('strong').textContent = n.toLocaleString(lang);
+  counter.querySelector('span').textContent = label;
+  counter.hidden = false;
+}
+
+function startAnalytics() {
+  if (!goatCounter || redirecting || location.origin !== 'https://sonnik73.github.io' ||
+      window.top !== window.self || navigator.doNotTrack === '1' || navigator.globalPrivacyControl) return;
+  try { if (localStorage.getItem('skipgc') === 't') return; } catch {}
+
+  // API GoatCounter /count. Не даём стороннему скрипту доступ к полям демо.
+  // Из адреса источника берём только домен, без параметров и пути.
+  let source = '';
+  if (/^https?:\/\//i.test(document.referrer)) {
+    const url = new URL(document.referrer);
+    if (url.origin !== location.origin) source = url.origin;
+  }
+  function count(path, title, event = false) {
+    const query = new URLSearchParams({ p: path, t: title });
+    if (source) query.set('r', source);
+    if (event) {
+      query.set('e', '1');
+      query.set('ns', '1'); // Каждое нажатие, включая повторные.
+    }
+    if (navigator.webdriver) query.set('b', '153');
+    fetch(goatCounter + '/count?' + query, {
+      credentials: 'omit', referrerPolicy: 'origin', cache: 'no-store', keepalive: true
+    }).catch(() => {});
+  }
+  function trackDownload(ext, event, title) {
+    const record = () => count(event, title, true);
+    for (const link of all('.download[data-ext="' + ext + '"]')) {
+      link.addEventListener('click', record);
+      link.addEventListener('auxclick', e => { if (e.button === 1) record(); });
+    }
+  }
+  trackDownload('apk', 'download-android', 'Download Android APK');
+  trackDownload('msi', 'download-windows', 'Download Windows MSI');
+  count(visitPath, 'Pin');
+  showVisits().catch(() => {}); // При сбое или блокировке оставляем счётчик скрытым.
+}
+if (document.prerendering) document.addEventListener('prerenderingchange', startAnalytics, { once: true });
+else startAnalytics();

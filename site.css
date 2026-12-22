@@ -166,10 +166,13 @@ details a{color:var(--accent);text-decoration:underline}
 .community p{color:#e1ded2;font-size:16px;margin-top:11px}
 .support{background:#ffdf89;color:var(--ink);border-radius:16px;justify-content:center;padding:17px 23px;font-weight:800;gap:10px;flex-shrink:0}
 .support .star{fill:#fff0c6}
-footer{padding-block:54px;gap:clamp(20px,2.4vw,36px);font-weight:670;font-size:14px}
+footer{padding-block:54px;gap:clamp(20px,2.4vw,36px);font-weight:670;font-size:14px;flex-wrap:wrap}
 footer .brand{margin-right:auto;font-size:28px}
 footer .brand img{width:36px;height:auto}
 footer a{gap:7px}
+.visits:not([hidden]){display:inline-flex;align-items:center;gap:7px;color:var(--sub);font-variant-numeric:tabular-nums}
+.visits strong{color:var(--ink);font-weight:800}
+.visits .icon{color:var(--accent)}
 .back{margin-left:auto;background:#efebe2;border-radius:50%;padding:12px}
 
 
@@ -192,7 +195,7 @@ footer a{gap:7px}
   .grid{gap:24px}.faq,.split,.features{padding-block:70px}
   .split{grid-template-columns:43% 52%}.board{padding:21px}
   .community{padding:38px 28px}.support{font-size:14px}
-  footer{flex-wrap:wrap;gap:18px;font-size:13px}.back{margin:0}
+  footer{gap:18px;font-size:13px}.back{margin:0}
 }
 @media (max-width:840px){
   .menuBtn{display:grid;place-items:center;min-height:42px;width:34px}
@@ -226,6 +229,7 @@ footer a{gap:7px}
   .grid{margin-top:30px}.grid article{display:block}.art{margin:0 0 20px}
   .textLink{margin-left:0}.community{padding:32px 20px}.support{padding:15px 19px}
   footer{padding:34px 0;display:grid;grid-template-columns:1fr 1fr;gap:17px}footer .brand{grid-area:1/1}
+  .visits:not([hidden]){flex-wrap:wrap}
   .back{grid-area:1/2;justify-self:end}
 }
 @media (max-width:520px){
@@ -241,5 +245,9 @@ footer a{gap:7px}
   .download .icon{width:23px;height:23px}.download .android{width:28px;height:28px}
   .subline{font-size:11px;gap:8px}.palette{padding-inline:7px}
   .lead{font-size:15px}.board-top{gap:6px}
+}
+@media (max-width:359px){
+  footer{grid-template-columns:auto 1fr;column-gap:12px;font-size:12px}
+  .visits:not([hidden]){gap:4px}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important}}
