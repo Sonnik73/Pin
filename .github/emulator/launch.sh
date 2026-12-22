@@ -58,7 +58,6 @@ center() {  # $1 — regexp атрибутов узла (без учёта ре�
   echo $(( (x1 + x2) / 2 )) $(( (y1 + ${y2%]}) / 2 ))
 }
 tap_node() {  # $1 — regexp атрибута (например text="OK")
-  dump
   local p
   p=$(center "$1") || { echo "узла $1 на экране нет"; return 1; }
   adb shell input tap $p
@@ -67,12 +66,22 @@ grant() {  # Android 13+: разрешение на уведомления ср�
   [ "$API" -ge 33 ] && adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
   return 0
 }
-dismiss() {  # закрыть окно «Что нового», если оно на экране (до пяти попыток: снимок экрана бывает готов не сразу)
+dismiss() {  # закрыть «Что нового» и предложение обновиться до начала ввода
   local i
   for i in 1 2 3 4 5; do
-    tap_node 'text="OK"' && break
-    # Если доступна строка ввода «Сегодня», модального окна уже нет.
-    center 'class="android.widget.EditText"' >/dev/null && break
+    if dump; then
+      # При проверке после публикации прежний Pin уже предлагает скачать новый выпуск.
+      # Откладываем загрузку, чтобы обновление по-прежнему устанавливал сценарий через adb.
+      if grep -q 'text="New version of Pin"' "$OUT/ui.xml"; then
+        tap_node 'text="Later"'
+      elif grep -q 'text="Новая версия Pin"' "$OUT/ui.xml"; then
+        tap_node 'text="Позже"'
+      elif center 'class="android.widget.EditText"' >/dev/null; then
+        break
+      else
+        tap_node 'text="OK"'
+      fi
+    fi
     sleep 2
   done
   sleep 2
