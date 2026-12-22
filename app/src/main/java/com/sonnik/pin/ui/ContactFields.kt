@@ -1,24 +1,34 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.PopupProperties
 import com.sonnik.pin.data.ContactDraft
 import com.sonnik.pin.data.PersonEntity
@@ -54,28 +64,28 @@ internal fun ContactFields(
     val clipboard = LocalClipboardManager.current
     val browser = LocalUriHandler.current
     var notice by remember(draft) { mutableStateOf<String?>(null) }
-    var menu by remember { mutableStateOf(false) }
-    var all by remember { mutableStateOf(false) }
+    var menu by remember(selfId) { mutableStateOf(false) }
+    var searching by rememberSaveable(selfId) { mutableStateOf(false) }
     val candidates = remember(people, selfId) {
         people.filter { !it.deleted && it.id != selfId }.sortedBy { Search.normalize(it.name) }
     }
-    val shown = remember(candidates, all, draft.spouseName) {
-        if (all) candidates else candidates.filter { Search.matchesAll(draft.spouseName, listOf(it.name)) }
+    val shown = remember(candidates, menu, draft.spouseName) {
+        if (menu) candidates.filter { Search.matchesAll(draft.spouseName, listOf(it.name)) } else emptyList()
     }
     fun select(person: PersonEntity?) {
         onChange(draft.copy(spouseName = person?.name.orEmpty(), spouseId = person?.id, confirmedPreviousId = null))
         menu = false
+        searching = false
     }
 
     Box(Modifier.fillMaxWidth()) {
         OutlinedTextField(
             draft.spouseName, { text ->
                 onChange(draft.copy(spouseName = text, spouseId = null, confirmedPreviousId = null))
-                all = false
                 menu = text.isNotBlank()
             },
             label = { Text(tr("Супруг или супруга")) },
-            placeholder = { Text(tr("Введите имя или выберите из списка")) },
+            placeholder = { Text(tr("Введите имя или нажмите на лупу"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             isError = choice.problem != null && choice.previous == null,
             singleLine = true,
             textStyle = textStyle,
@@ -85,8 +95,8 @@ internal fun ContactFields(
                     if (draft.spouseName.isNotEmpty()) IconButton(onClick = { select(null) }) {
                         Icon(Icons.Default.Clear, tr("Убрать супруга"))
                     }
-                    IconButton(enabled = candidates.isNotEmpty(), onClick = { all = true; menu = true }) {
-                        Icon(Icons.Default.ArrowDropDown, tr("Выбрать супруга из списка"))
+                    IconButton(enabled = candidates.isNotEmpty(), onClick = { menu = false; searching = true }) {
+                        Icon(Icons.Default.Search, tr("Найти супруга"))
                     }
                 }
             },
@@ -98,20 +108,13 @@ internal fun ContactFields(
             modifier = Modifier.heightIn(max = 260.dp).widthIn(min = 240.dp, max = 340.dp),
         ) {
             shown.forEach { p ->
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(p.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                listOfNotNull(Relation.title(p.relation), p.phone, p.note.lineSequence().first().takeIf { it.isNotBlank() })
-                                    .joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                    onClick = { select(p) },
-                )
+                DropdownMenuItem(text = { SpouseRow(p) }, onClick = { select(p) })
             }
+        }
+    }
+    if (searching) {
+        Dialog(onDismissRequest = { searching = false }) {
+            SpouseSearch(candidates, textStyle, onClose = { searching = false }, onPick = ::select)
         }
     }
     when {
@@ -160,4 +163,80 @@ internal fun ContactFields(
         }
     }
     notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+}
+
+/** Номер ищем по цифрам независимо от оформления, имя — по всем словам в любом порядке. */
+internal fun findSpouses(candidates: List<PersonEntity>, query: String): List<PersonEntity> {
+    val q = Search.normalize(query)
+    if (q.isEmpty()) return candidates
+    val digits = q.filter(Char::isDigit)
+    val phone = digits.isNotEmpty() && q.all { it.isDigit() || it in "+-() " }
+    return candidates.filter { p ->
+        Search.matchesAll(q, listOf(p.name)) || (phone && digits in p.phone.orEmpty().filter(Char::isDigit))
+    }.sortedBy { !Search.normalize(it.name).startsWith(q) }
+}
+
+/** Поисковый запрос не меняет карточку и не создаёт нового человека при сохранении. */
+@Composable
+internal fun SpouseSearch(
+    candidates: List<PersonEntity>, textStyle: TextStyle, onClose: () -> Unit, onPick: (PersonEntity) -> Unit,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val found = remember(candidates, query) { findSpouses(candidates, query) }
+    val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Surface(
+        Modifier.widthIn(max = 480.dp).fillMaxWidth().heightIn(max = 460.dp),
+        shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(Modifier.padding(vertical = 12.dp)) {
+            Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Найти супруга"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                IconButton(onClick = onClose) { Icon(Icons.Default.Close, tr("Закрыть")) }
+            }
+            OutlinedTextField(
+                value = query, onValueChange = { query = it }, singleLine = true, textStyle = textStyle,
+                label = { Text(tr("Имя или телефон")) },
+                leadingIcon = { Icon(Icons.Default.Search, null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) IconButton(onClick = { query = ""; focus.requestFocus() }) {
+                        Icon(Icons.Default.Clear, tr("Очистить"))
+                    }
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    if (query.isNotBlank() && found.size == 1) onPick(found.single()) else focusManager.clearFocus()
+                }),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).focusRequester(focus),
+            )
+            // Новый запрос показывает результаты с начала. Строка ввода остаётся на месте и при пустом списке.
+            key(query) {
+                LazyColumn(Modifier.weight(1f)) {
+                    if (found.isEmpty()) item {
+                        Text(tr("Никого не нашлось"), Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    items(found, key = { it.id }) { person ->
+                        SpouseRow(
+                            person,
+                            Modifier.fillMaxWidth().clickable { onPick(person) }.padding(horizontal = 20.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpouseRow(person: PersonEntity, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(person.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            listOfNotNull(Relation.title(person.relation), person.phone, person.note.lineSequence().first().takeIf { it.isNotBlank() })
+                .joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
 }

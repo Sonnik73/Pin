@@ -25,6 +25,7 @@ import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sonnik.pin.PinApp
 import com.sonnik.pin.data.SettingsEntity
+import com.sonnik.pin.ecosystem.PinProvider
 import com.sonnik.pin.engine.ChangelogEntry
 import com.sonnik.pin.engine.Feature
 import org.junit.Assert.assertEquals
@@ -65,6 +66,30 @@ class SettingsGapsTest {
             onDayBoundary = {}, onChange = {}, onHolidays = {}, onExport = {}, onImport = {}, onDriveConnected = {},
             onDriveDisconnect = onDriveDisconnect, onSyncNow = {}, onMessage = {}, onChangelog = {}, onClose = {},
         )
+    }
+
+    @Test
+    fun courtyardFamiliesRequireSeparateConsentAfterReopening() {
+        show { settings()() }
+        val courtyard = compose.onNodeWithText("Внутренний двор Крепости")
+        val families = compose.onNodeWithText("Семьи в Крепости")
+        fun checkFamilies(expected: Boolean) {
+            compose.waitForIdle()
+            assertEquals(expected, PinProvider.familiesEnabled(app))
+        }
+        families.performScrollTo().assertIsNotEnabled()
+        courtyard.performScrollTo().performClick()
+        checkFamilies(false)
+        families.performScrollTo().performClick()
+        checkFamilies(true)
+        courtyard.performScrollTo().performClick()
+        families.performScrollTo().assertIsNotEnabled()
+        courtyard.performScrollTo().performClick()
+        checkFamilies(false)
+        families.performScrollTo().performClick()
+        checkFamilies(true)
+        families.performClick()
+        checkFamilies(false)
     }
 
     @Test

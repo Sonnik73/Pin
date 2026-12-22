@@ -4,6 +4,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -87,6 +89,26 @@ class PeoplePickerTest {
         keyboard()
         tight()
         single()
+        spouse()
+    }
+
+    private fun spouse() {
+        val twin = person("p11", "Аня").copy(phone = "+7 (901) 123-45-67")
+        var picked: String? = null
+        var closed = 0
+        show {
+            SpouseSearch(many + twin, MaterialTheme.typography.bodyLarge, onClose = { closed++ }, onPick = { picked = it.id })
+        }
+        val search = compose.onNodeWithText("Имя или телефон")
+        search.assertIsFocused().performTextInput("нет совпадений")
+        compose.onNodeWithText("Никого не нашлось").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Очистить").performClick()
+        search.performTextInput("901123")
+        compose.onNodeWithText("Борис").assertDoesNotExist()
+        compose.onNodeWithText("Аня").assertIsDisplayed().performClick()
+        assertEquals(twin.id, picked)
+        compose.onNodeWithContentDescription("Закрыть").performClick()
+        assertEquals(1, closed)
     }
 
     private fun marks() {

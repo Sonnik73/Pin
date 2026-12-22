@@ -1,7 +1,9 @@
 package com.sonnik.pin.ui
 
 import android.content.pm.PackageManager
+import android.content.pm.PermissionInfo
 import androidx.test.core.app.ApplicationProvider
+import com.sonnik.ecosystem.contract.EcosystemContract
 import com.sonnik.pin.BuildConfig
 import com.sonnik.pin.PinApp
 import com.sonnik.pin.engine.Feature
@@ -24,6 +26,11 @@ class DistributionTest {
         }
         val provider = app.packageManager.resolveContentProvider("com.sonnik.pin.ecosystem", 0)
         assertEquals(!BuildConfig.FDROID, provider != null)
+        if (provider != null) {
+            assertEquals(EcosystemContract.PERMISSION_READ, provider.readPermission)
+            val permission = app.packageManager.getPermissionInfo(provider.readPermission, 0)
+            assertEquals(PermissionInfo.PROTECTION_SIGNATURE, permission.protection)
+        }
         val hasGoogle = runCatching { Class.forName("com.google.android.gms.auth.api.identity.Identity", false, javaClass.classLoader) }.isSuccess
         assertEquals(!BuildConfig.FDROID, hasGoogle)
         if (BuildConfig.FDROID) {

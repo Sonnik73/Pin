@@ -3,8 +3,9 @@ package com.sonnik.pin.engine
 internal object EnContacts {
     val map = mapOf(
         "Супруг или супруга" to "Spouse",
-        "Введите имя или выберите из списка" to "Enter a name or choose from the list",
-        "Выбрать супруга из списка" to "Choose a spouse from the list",
+        "Введите имя или нажмите на лупу" to "Enter a name or tap the search icon",
+        "Найти супруга" to "Find a spouse",
+        "Имя или телефон" to "Name or phone number",
         "Убрать супруга" to "Unlink spouse",
         "Нельзя выбрать себя. Для тёзки выберите другую карточку из списка." to
             "You can’t select yourself. For someone with the same name, choose their card from the list.",

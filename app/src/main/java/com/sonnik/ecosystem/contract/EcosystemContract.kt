@@ -162,7 +162,9 @@ object EcosystemContract {
             const val NAME = "name"
             const val OPEN = "open_count"
             const val DONE = "done_count"
-            @JvmField val COLUMNS = arrayOf(ID, NAME, OPEN, DONE)
+            /** TEXT, NULL без отдельного согласия или взаимной связи двух действующих карточек. */
+            const val SPOUSE_ID = "spouse_id"
+            @JvmField val COLUMNS = arrayOf(ID, NAME, OPEN, DONE, SPOUSE_ID)
         }
 
         object DayStats {

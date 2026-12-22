@@ -368,7 +368,8 @@ class ScreenGuardsTest {
                     onDelete = {}, onSaveGift = { _, _ -> }, onGiftStatus = { _, _ -> }, onDeleteEntry = {}, onClose = {})
             }
         }
-        compose.onNodeWithContentDescription("Выбрать супруга из списка").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Найти супруга").performScrollTo().assertHasClickAction()
+        compose.onNodeWithText("Супруг или супруга").performTextInput("Бор")
         compose.onNodeWithText("Борис").performClick()
         compose.onNodeWithText("Номер телефона").performScrollTo().performTextInput("+7 901")
         compose.onNodeWithText("Ссылки на соцсети").performScrollTo().performTextInput("https://example.org")

@@ -1,5 +1,11 @@
 # Pin changelog
 
+## 1.28.1
+
+- On Android and Windows, select the search icon in the Spouse field to find someone by part of their name or phone number. Closing the search keeps your previous selection. You can still enter a new name manually.
+- Windows reminders now have a transparent background around the cards and higher contrast on the buttons. The window adjusts to the text and display scale so the buttons stay readable even on the last card.
+- Android now has a separate Families in Krepost switch. It is off by default. When enabled, Krepost can read spouse IDs for people who list each other as spouses, including people without tasks. Phone numbers, links and notes stay in Pin. Turning off the courtyard resets this permission.
+
 ## 1.28
 
 - In People, choose a spouse from the list or type a name. Pin links both profiles and creates a second profile when you save a new name. Clearing the spouse field removes the link from both profiles.

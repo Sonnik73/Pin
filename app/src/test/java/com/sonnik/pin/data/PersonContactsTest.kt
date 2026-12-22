@@ -3,6 +3,7 @@ package com.sonnik.pin.data
 import com.sonnik.pin.engine.MdDoc
 import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.Search
+import com.sonnik.pin.ui.findSpouses
 import com.sonnik.pin.ui.socialUrl
 import java.time.ZoneOffset
 import org.junit.Assert.*
@@ -27,6 +28,18 @@ class PersonContactsTest {
     }
 
     private fun List<PersonEntity>.at(id: String) = single { it.id == id }
+
+    @Test fun spouseSearchMatchesNamePartsAndFormattedPhoneWithoutLosingNamesakes() {
+        val first = b.copy(name = "Алёна Смирнова", phone = phone)
+        val twin = first.copy(id = "twin", phone = "555-11-22")
+        val people = listOf(a, c.copy(name = "Тётя Алёна"), first, twin)
+        assertEquals(people, findSpouses(people, "  "))
+        assertEquals(listOf(first, twin), findSpouses(people, " СМИР   аЛеН "))
+        assertEquals(listOf(first, twin, people[1]), findSpouses(people, "Алён"))
+        assertEquals(listOf(first), findSpouses(people, "901123"))
+        assertEquals(listOf(twin), findSpouses(people, "555 (11)"))
+        assertTrue(findSpouses(people, "Несуществующее имя").isEmpty())
+    }
 
     @Test fun changingOnlySpouseKeepsContactClockAndSharingOmitsNewFields() {
         val pair = save(listOf(a, b), "a", ContactDraft(spouseId = "b"))

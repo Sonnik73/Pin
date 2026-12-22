@@ -47,13 +47,20 @@ class PinProvider : ContentProvider() {
                         throw SecurityException(tr("Доступ к жителям закрыт"))
                     }
                     val residents = repo.courtyard()
+                    // Берём обе стороны из одного снимка живых людей, включая людей без задач.
+                    // Односторонние ссылки при чтении не восстанавливаем.
+                    val spouses = if (familiesEnabled(app) && (projection == null || Tasks.Courtyard.SPOUSE_ID in projection)) {
+                        residents.associate { it.person.id to it.person.spouseId }
+                    } else emptyMap()
                     rows(Tasks.Courtyard.COLUMNS, projection) {
                         residents.forEach { r ->
+                            val id = r.person.id
                             add(mapOf(
-                                Tasks.Courtyard.ID to r.person.id,
+                                Tasks.Courtyard.ID to id,
                                 Tasks.Courtyard.NAME to r.person.name,
                                 Tasks.Courtyard.OPEN to r.open,
                                 Tasks.Courtyard.DONE to r.done,
+                                Tasks.Courtyard.SPOUSE_ID to spouses[id]?.takeIf { it != id && spouses[it] == id },
                             ))
                         }
                     }
@@ -153,8 +160,18 @@ class PinProvider : ContentProvider() {
 
         fun courtEnabled(context: Context) = preferences(context).getBoolean("enabled", false)
 
+        fun familiesEnabled(context: Context) = courtEnabled(context) && preferences(context).getBoolean("families", false)
+
         fun setCourtEnabled(context: Context, enabled: Boolean) {
-            preferences(context).edit().putBoolean("enabled", enabled).apply()
+            val editor = preferences(context).edit().putBoolean("enabled", enabled)
+            if (!enabled) editor.remove("families")
+            editor.apply()
+            notifyChanged(context)
+        }
+
+        fun setFamiliesEnabled(context: Context, enabled: Boolean) {
+            if (!courtEnabled(context) || familiesEnabled(context) == enabled) return
+            preferences(context).edit().putBoolean("families", enabled).apply()
             notifyChanged(context)
         }
 

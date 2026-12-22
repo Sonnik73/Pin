@@ -300,6 +300,9 @@ internal object EnPhone1 {
         "Внутренний двор Крепости" to "Krepost courtyard",
         "Передавать Крепости имена и идентификаторы людей, число открытых и выполненных дел. Тексты задач остаются в Pin." to
             "Share each person's name, ID and counts of open and completed assignments with Krepost. Task text stays in Pin.",
+        "Семьи в Крепости" to "Families in Krepost",
+        "Передавать идентификатор супруга, только если оба человека указаны друг у друга. Телефоны, ссылки и заметки остаются в Pin." to
+            "Share a spouse’s ID only when both people list each other as spouses. Phone numbers, links and notes stay in Pin.",
         "Доступ к жителям закрыт" to "Access to courtyard residents is denied",
         "Календарь телефона" to "Phone calendar",
         "события видны во вкладке «Календарь» — только чтение" to "events are shown in the Calendar tab — read-only",

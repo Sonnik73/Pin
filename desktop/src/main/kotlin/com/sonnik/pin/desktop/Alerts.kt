@@ -1,25 +1,34 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
@@ -29,11 +38,13 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
 import com.sonnik.pin.engine.tr
+import com.sonnik.pin.ui.softDepth
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
 import java.nio.channels.OverlappingFileLockException
+import kotlin.math.ceil
 
 /**
  * Настойчивые напоминания: висят в углу экрана поверх всех программ, пока не нажмёшь «Готово», «Через 10 мин»
@@ -136,22 +147,33 @@ object Alerts {
     }
 }
 
+internal const val ALERT_WIDTH = 380
+
+// Две строки текста и кнопки у каждой карточки, промежутки, поля и, если нужно, строка «Ещё».
+private fun alertHeight(count: Int, more: Boolean) = 24 + count * 152 + if (more) 56 else 0
+
+internal fun visibleAlerts(total: Int, screenHeight: Int, scale: Float): Int {
+    var count = minOf(total, Alerts.SHOWN)
+    while (count > 1 && alertHeight(count, total > count) * scale + 12 > screenHeight) count--
+    return count
+}
+
 /** Окно напоминаний в правом нижнем углу (над панелью задач). Пустое — не показывается. */
 @Composable
 fun ApplicationScope.AlertsWindow(icon: Painter?) {
     if (Alerts.items.isEmpty()) return
-    val shown = Alerts.items.take(Alerts.SHOWN)
-    val more = Alerts.items.size - shown.size
-    val width = 380
-    val height = 24 + shown.size * 136 + if (more > 0) 44 else 0
     val bounds = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
-    val state = rememberWindowState(
-        position = WindowPosition((bounds.x + bounds.width - width - 12).dp, (bounds.y + bounds.height - height - 12).dp),
-        size = DpSize(width.dp, height.dp),
-    )
+    val scale = Appearance.uiScale / 100f
+    val shown = Alerts.items.take(visibleAlerts(Alerts.items.size, bounds.height, scale))
+    val more = Alerts.items.size - shown.size
+    // После первого кадра берём фактическую высоту, в том числе при смене масштаба и числа строк.
+    var height by remember { mutableStateOf((alertHeight(shown.size, more > 0) * scale).dp) }
+    val size = DpSize(ALERT_WIDTH.dp * scale, height)
+    val position = WindowPosition((bounds.x + bounds.width - 12).dp - size.width, (bounds.y + bounds.height - 12).dp - size.height)
+    val state = rememberWindowState(position = position, size = size)
     // Карточек стало больше или меньше — окно растёт вверх, нижний край на месте.
-    state.size = DpSize(width.dp, height.dp)
-    state.position = WindowPosition((bounds.x + bounds.width - width - 12).dp, (bounds.y + bounds.height - height - 12).dp)
+    state.size = size
+    state.position = position
     Window(
         onCloseRequest = { Alerts.items.clear() },
         state = state,
@@ -163,40 +185,74 @@ fun ApplicationScope.AlertsWindow(icon: Painter?) {
         alwaysOnTop = true,
         focusable = false,
     ) {
-        PinTheme {
-            Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom)) {
-                if (more > 0) {
-                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 4.dp) {
-                        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(tr("Ещё {0}", more), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { Alerts.items.clear() }) { Text(tr("Закрыть все")) }
-                        }
-                    }
-                }
-                shown.forEach { a -> AlertCard(a) }
-            }
+        // Размер окна задаётся в системных единицах. Масштаб Pin уже учтён при измерении содержимого.
+        val screenDensity = LocalDensity.current.density
+        PinTheme(transparent = true) {
+            AlertStack(shown, more) { height = ceil(it / screenDensity).dp }
         }
     }
 }
 
 @Composable
+internal fun AlertStack(shown: List<Alert>, more: Int, onHeight: (Int) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().wrapContentHeight(Alignment.Bottom, unbounded = true)
+            .onSizeChanged { onHeight(it.height) }.padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (more > 0) {
+            AlertSurface {
+                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Ещё {0}", more), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { Alerts.items.clear() }) {
+                        Text(tr("Закрыть все"), color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+        }
+        shown.forEach { a -> AlertCard(a) }
+    }
+}
+
+@Composable
+private fun AlertSurface(content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        modifier = Modifier.softDepth(shape),
+        shape = shape,
+        color = colors.surfaceContainerHigh,
+        contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+        content = content,
+    )
+}
+
+internal val ColorScheme.alertTitle get() = lerp(primary, onSurface, 0.16f)
+
+@Composable
 private fun AlertCard(a: Alert) {
     val colors = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(18.dp), color = colors.surfaceContainer, shadowElevation = 8.dp, tonalElevation = 2.dp) {
+    AlertSurface {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(a.title, style = MaterialTheme.typography.labelLarge, color = colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(a.title, style = MaterialTheme.typography.labelLarge, color = colors.alertTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(a.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val padding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 when (a.kind) {
                     Alert.Kind.TASK -> {
-                        Button(onClick = { Alerts.done(a) }) { Text(tr("Готово")) }
-                        OutlinedButton(onClick = { Alerts.snooze(a, System.currentTimeMillis()) }) { Text(tr("Через {0} мин", Alerts.SNOOZE_MINUTES)) }
+                        Button(onClick = { Alerts.done(a) }, contentPadding = padding) { Text(tr("Готово"), maxLines = 1) }
+                        OutlinedButton(onClick = { Alerts.snooze(a, System.currentTimeMillis()) }, contentPadding = padding) {
+                            Text(tr("Через {0} мин", Alerts.SNOOZE_MINUTES), color = colors.onSurface, maxLines = 1)
+                        }
                     }
-                    Alert.Kind.HABIT -> Button(onClick = { Alerts.done(a) }) { Text(tr("Отметить")) }
-                    Alert.Kind.INFO -> OutlinedButton(onClick = { Alerts.onOpen?.invoke(); Alerts.dismiss(a) }) { Text(tr("Открыть Pin")) }
+                    Alert.Kind.HABIT -> Button(onClick = { Alerts.done(a) }, contentPadding = padding) { Text(tr("Отметить"), maxLines = 1) }
+                    Alert.Kind.INFO -> OutlinedButton(onClick = { Alerts.onOpen?.invoke(); Alerts.dismiss(a) }, contentPadding = padding) {
+                        Text(tr("Открыть Pin"), color = colors.onSurface, maxLines = 1)
+                    }
                 }
-                Spacer(Modifier.weight(1f).width(0.dp))
-                TextButton(onClick = { Alerts.dismiss(a) }) { Text(tr("Закрыть")) }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { Alerts.dismiss(a) }) { Text(tr("Закрыть"), color = colors.onSurface, maxLines = 1) }
             }
         }
     }

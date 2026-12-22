@@ -20,6 +20,19 @@ class SoftDepthTest {
     }
 
     @Test
+    fun `в напоминании читаются заголовок, основной текст и все кнопки`() {
+        for (palette in ThemePalette.entries) for (dark in listOf(false, true)) {
+            for (black in listOf(false, true)) for (soft in listOf(false, true)) {
+                val c = staticColorScheme(palette, dark, black).withDepth(soft)
+                val name = "$palette dark=$dark black=$black soft=$soft"
+                assertTrue(name, contrast(c.alertTitle, c.surfaceContainerHigh) >= 4.5f)
+                assertTrue(name, contrast(c.onSurface, c.surfaceContainerHigh) >= 4.5f)
+                assertTrue(name, contrast(c.onPrimary, c.primary) >= 4.5f)
+            }
+        }
+    }
+
+    @Test
     fun `новые палитры сохраняют контраст текста и кнопок`() {
         for (p in listOf(ThemePalette.CYBERSEC, ThemePalette.TEMINAL)) {
             for (dark in listOf(false, true)) for (black in listOf(false, true)) for (soft in listOf(false, true)) {

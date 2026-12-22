@@ -170,7 +170,9 @@ Pin is one of a family of offline apps by the same author:
 - Крепость (*Garnizon*) — a game where real workouts and completed tasks help build a fortress.
   By default, Pin shares only numerical summaries. If you turn on **Krepost courtyard** in Pin settings on Android,
   Garnizon can read the name, ID and counts of open and completed assignments for everyone in People, including
-  people with no tasks. Task titles and descriptions stay in Pin.
+  people with no tasks. **Families in Krepost** separately allows sharing spouse IDs when both people list each
+  other as spouses. It is off by default and resets when you disable the courtyard. Task text, phone numbers,
+  links and notes stay in Pin.
 
 ## License
 

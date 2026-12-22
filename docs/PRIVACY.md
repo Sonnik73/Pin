@@ -27,4 +27,6 @@ Uninstalling the app does not erase exported files, shared copies or backups. De
 
 ### Optional courtyard in Garnizon
 
-On Android you can enable courtyard sharing in Pin settings. Only the locally installed Garnizon app signed with the same key can request each person's name, identifier and counts of open and completed assignments. This option is off by default. Turn it off to revoke access. Task text and contact details are excluded.
+On Android you can enable courtyard sharing in Pin settings. Only the locally installed Garnizon app signed with the same key can request each person's name, identifier and counts of open and completed assignments, including people without tasks.
+
+The separate **Families in Krepost** switch lets Garnizon see a spouse’s identifier when both people list each other as spouses. Both switches are off by default. Turning off family sharing hides the links between spouses. Turning off the courtyard revokes access and resets family sharing. Pin excludes task text, phone numbers, profile links and notes from these requests.

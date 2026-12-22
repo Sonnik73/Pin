@@ -5,10 +5,15 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.sonnik.ecosystem.contract.EcosystemContract.Tasks
 import com.sonnik.pin.PinApp
+import com.sonnik.pin.data.ContactDraft
+import com.sonnik.pin.data.PersonEntity
+import com.sonnik.pin.data.PinDatabase
+import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.engine.Priority
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,7 +89,7 @@ class PinProviderTest {
             shadowOf(provider).setCallingPackage("com.example.other")
             denied()
             shadowOf(provider).setCallingPackage("com.sonnik.garnizon")
-            val expected = mapOf("person_id" to id, "name" to "Аня", "open_count" to "1", "done_count" to "0")
+            val expected = mapOf("person_id" to id, "name" to "Аня", "open_count" to "1", "done_count" to "0", "spouse_id" to null)
             assertEquals(expected, query(courtyard.URI).rows().single())
             repo.setDone(task, true)
             assertEquals(expected + mapOf("open_count" to "0", "done_count" to "1"), query(courtyard.URI).rows().single())
@@ -92,6 +97,128 @@ class PinProviderTest {
             PinProvider.setCourtEnabled(app, false)
         }
         denied()
+    }
+
+    private fun spouses(): Map<String, String?> {
+        val columns = arrayOf("spouse_id", "person_id")
+        return query(Tasks.Courtyard.URI, columns).use { c ->
+            assertEquals(columns.toList(), c.columnNames.toList())
+            buildMap {
+                while (c.moveToNext()) {
+                    assertEquals(if (c.isNull(0)) Cursor.FIELD_TYPE_NULL else Cursor.FIELD_TYPE_STRING, c.getType(0))
+                    put(c.getString(1), c.getString(0))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `семьи требуют отдельного согласия, отзыв и отключение двора скрывают пары`() = runBlocking {
+        val repo = app.repository
+        val b = repo.savePerson(null, "Борис", "OTHER", "", null, emptyList())
+        val a = repo.savePerson(null, "Анна", "OTHER", "Личные записи", null, emptyList(),
+            ContactDraft(phone = "12345", socialLinks = "https://example.org", spouseId = b))
+        val hidden = mapOf(a to null, b to null)
+        shadowOf(provider).setCallingPackage("com.sonnik.garnizon")
+        PinProvider.setFamiliesEnabled(app, true) // Нельзя выдать разрешение заранее.
+        PinProvider.setCourtEnabled(app, true)
+        try {
+            assertFalse(PinProvider.familiesEnabled(app))
+            assertEquals(hidden, spouses())
+            val old = arrayOf("person_id", "name", "open_count", "done_count")
+            val columns = old.toList() + "spouse_id"
+            assertEquals(columns, Tasks.Courtyard.COLUMNS.toList())
+            val before = query(Tasks.Courtyard.URI, old).rows()
+            changed { PinProvider.setFamiliesEnabled(app, true) }
+            assertEquals(before, query(Tasks.Courtyard.URI, old).rows())
+            val rows = query(Tasks.Courtyard.URI).rows()
+            assertEquals(columns, rows.first().keys.toList())
+            assertEquals(mapOf(a to b, b to a), rows.associate { it["person_id"] to it["spouse_id"] })
+            assertTrue(rows.all { it["open_count"] == "0" && it["done_count"] == "0" })
+            for (privateColumn in listOf("phone", "social_links", "note")) {
+                val error = runCatching { query(Tasks.Courtyard.URI, arrayOf(privateColumn)).close() }.exceptionOrNull()
+                assertTrue(error is IllegalArgumentException)
+            }
+            shadowOf(provider).setCallingPackage("com.example.other")
+            assertTrue(runCatching { spouses() }.exceptionOrNull() is SecurityException)
+            shadowOf(provider).setCallingPackage("com.sonnik.garnizon")
+            changed { PinProvider.setFamiliesEnabled(app, false) }
+            assertEquals(hidden, spouses())
+            assertTrue(query(Tasks.Courtyard.URI).rows().all { it.getValue("spouse_id") == null })
+            changed { PinProvider.setFamiliesEnabled(app, true) }
+            changed { PinProvider.setCourtEnabled(app, false) }
+            assertTrue(runCatching { spouses() }.exceptionOrNull() is SecurityException)
+            PinProvider.setCourtEnabled(app, true)
+            assertEquals(hidden, spouses())
+        } finally {
+            PinProvider.setCourtEnabled(app, false)
+        }
+    }
+
+    private suspend fun changed(action: suspend () -> Unit) {
+        fun notifications() = shadowOf(app.contentResolver).notifiedUris.count { it.uri == Uri.parse(Tasks.BASE_URI) }
+        val before = notifications()
+        action()
+        assertTrue("Нет уведомления для ${Tasks.BASE_URI}", notifications() > before)
+    }
+
+    @Test
+    fun `создание, смена, разрыв и удаление пары сохраняют дни рождения и общие дела`() = runBlocking {
+        val repo = app.repository
+        val birthday = RecordEdits.Birthday(3, 5, 1990)
+        val a = repo.savePerson(null, "Анна", "OTHER", "", birthday, listOf(1))
+        val b = repo.savePerson(null, "Борис", "OTHER", "", null, emptyList())
+        val c = repo.savePerson(null, "Виктор", "OTHER", "", null, emptyList())
+        suspend fun link(id: String?) = changed {
+            repo.savePerson(a, "Анна", "OTHER", "", birthday, listOf(1), ContactDraft(spouseId = id))
+        }
+        val task = repo.create(TaskDraft("Общее дело", day = repo.logicalDay().today(), personIds = listOf(a, b)))
+        shadowOf(provider).setCallingPackage("com.sonnik.garnizon")
+        PinProvider.setCourtEnabled(app, true)
+        PinProvider.setFamiliesEnabled(app, true)
+        try {
+            link(b)
+            assertEquals(mapOf(a to b, b to a, c to null), spouses())
+            val open = query(Tasks.Courtyard.URI).rows().associate { it["person_id"] to it["open_count"] }
+            assertEquals(mapOf(a to "1", b to "1", c to "0"), open)
+            link(c)
+            assertEquals(mapOf(a to c, b to null, c to a), spouses())
+            repo.setDone(task, true)
+            val done = query(Tasks.Courtyard.URI).rows().associate { it["person_id"] to it["done_count"] }
+            assertEquals(mapOf(a to "1", b to "1", c to "0"), done)
+            link(null)
+            assertEquals(mapOf(a to null, b to null, c to null), spouses())
+            link(c)
+            changed { repo.deletePerson(c) }
+            assertEquals(mapOf(a to null, b to null), spouses())
+            assertTrue(repo.peopleBirthdays().getValue("Анна"))
+        } finally {
+            PinProvider.setCourtEnabled(app, false)
+        }
+    }
+
+    @Test
+    fun `двор не достраивает односторонние, удалённые и ошибочные связи`() = runBlocking {
+        // Записываем напрямую, минуя автоматическое связывание супругов в редакторе и при импорте.
+        val db = PinDatabase.create(app)
+        try {
+            suspend fun person(id: String, spouse: String?, deleted: Boolean = false) {
+                db.people().upsert(PersonEntity(id, id, "OTHER", createdAt = 1, updatedAt = 1, spouseId = spouse, deleted = deleted))
+            }
+            person("a", "b")
+            person("b", null)
+            person("c", "d")
+            person("d", "c", deleted = true)
+            person("e", "e")
+            person("f", "missing")
+            shadowOf(provider).setCallingPackage("com.sonnik.garnizon")
+            PinProvider.setCourtEnabled(app, true)
+            PinProvider.setFamiliesEnabled(app, true)
+            assertEquals(mapOf("a" to null, "b" to null, "c" to null, "e" to null, "f" to null), spouses())
+        } finally {
+            PinProvider.setCourtEnabled(app, false)
+            db.close()
+        }
     }
 
     @Test(expected = IllegalArgumentException::class)

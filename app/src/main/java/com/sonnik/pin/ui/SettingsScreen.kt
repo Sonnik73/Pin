@@ -154,6 +154,7 @@ fun SettingsScreen(
             )
 
             var courtyard by remember { mutableStateOf(PinProvider.courtEnabled(context)) }
+            var families by remember(courtyard) { mutableStateOf(PinProvider.familiesEnabled(context)) }
             SwitchRow(
                 title = tr("Внутренний двор Крепости"),
                 subtitle = tr("Передавать Крепости имена и идентификаторы людей, число открытых и выполненных дел. Тексты задач остаются в Pin."),
@@ -161,6 +162,16 @@ fun SettingsScreen(
                 onCheckedChange = {
                     courtyard = it
                     PinProvider.setCourtEnabled(context, it)
+                },
+            )
+            SwitchRow(
+                title = tr("Семьи в Крепости"),
+                subtitle = tr("Передавать идентификатор супруга, только если оба человека указаны друг у друга. Телефоны, ссылки и заметки остаются в Pin."),
+                checked = families,
+                enabled = courtyard,
+                onCheckedChange = {
+                    PinProvider.setFamiliesEnabled(context, it)
+                    families = PinProvider.familiesEnabled(context)
                 },
             )
 

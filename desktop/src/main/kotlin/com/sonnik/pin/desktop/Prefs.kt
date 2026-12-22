@@ -150,7 +150,13 @@ internal fun isDark(): Boolean = when (Appearance.mode) {
 }
 
 @Composable
-internal fun PinTheme(dark: Boolean = isDark(), palette: ThemePalette = Appearance.palette, soft: Boolean = Appearance.softDepth, content: @Composable () -> Unit) {
+internal fun PinTheme(
+    dark: Boolean = isDark(),
+    palette: ThemePalette = Appearance.palette,
+    soft: Boolean = Appearance.softDepth,
+    transparent: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     // Смена языка пересобирает всё содержимое окна: строки переведены в момент показа, и иначе окно осталось бы на старом языке.
     key(Appearance.language) {
         val colors = remember(palette, dark, Appearance.pureBlack, soft) {
@@ -163,7 +169,8 @@ internal fun PinTheme(dark: Boolean = isDark(), palette: ThemePalette = Appearan
             LocalDensity provides LocalDensity.current.scaledForPin(Appearance.uiScale),
         ) {
             MaterialTheme(colorScheme = colors, typography = remember(palette) { desktopTypography.forPalette(palette) }) {
-                Surface(Modifier.fillMaxSize(), color = colors.background, content = content)
+                if (transparent) content()
+                else Surface(Modifier.fillMaxSize(), color = colors.background, content = content)
             }
         }
     }
