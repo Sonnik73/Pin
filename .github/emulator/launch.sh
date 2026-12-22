@@ -35,7 +35,10 @@ state() {  # $1 — подпись, $2 — имя снимка
   sleep 5
   echo "=== $1"
   require_device "$1"
-  echo "процесс: $(adb shell pidof "$PKG" | tr -d '\r')"
+  local pid
+  pid=$(adb shell pidof "$PKG" | tr -d '\r')
+  if [ -z "$pid" ]; then require_device "$1"; fi
+  echo "процесс: $pid"
   echo "переднее окно: $(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | head -2 | tr -d '\r')"
   echo "падений за сессию: $(adb logcat -d -b crash | grep -c 'FATAL EXCEPTION')"
   shot "$2"
@@ -87,7 +90,7 @@ add_tasks() {  # несколько задач строкой быстрого �
 if [ -n "$FROM_APK" ]; then
   FROM=$(basename "$FROM_APK" .apk | sed 's/^Pin-//')
   echo "### Ставим $FROM"
-  adb install -r "$FROM_APK" | tail -1
+  adb install -r "$FROM_APK" || exit 1
   grant
   launch
   state "после установки $FROM" "1-from-first"
@@ -97,12 +100,12 @@ if [ -n "$FROM_APK" ]; then
   adb shell input keyevent 3
   sleep 2
   echo "### Обновляем до $TO поверх"
-  adb install -r "$TO_APK" | tail -1
+  adb install -r "$TO_APK" || exit 1
 else
   echo "### Предыдущего выпуска нет — только свежая установка"
   adb uninstall "$PKG" >/dev/null 2>&1
   echo "### Ставим $TO"
-  adb install "$TO_APK" | tail -1
+  adb install "$TO_APK" || exit 1
 fi
 grant
 # С этого момента считаются падения: прежний выпуск мог падать сам (1.17 и 1.18 не открывались) — проверяется новый.
@@ -127,7 +130,7 @@ state "$TO — запуск, как с рабочего стола" "6-to-monkey
 if [ -n "$FROM_APK" ]; then
   echo "### Ставим $TO начисто (язык системы — английский)"
   adb uninstall "$PKG" >/dev/null 2>&1
-  adb install "$TO_APK" | tail -1
+  adb install "$TO_APK" || exit 1
   grant
   launch
   sleep 2

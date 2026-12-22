@@ -234,7 +234,8 @@ jobs:
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
-          target: default
+          # На стандартном образе API 34 эмулятор терял соединение ещё во время ввода задач в Pin 1.27.
+          target: ${{ matrix.api == 34 && 'google_apis' || 'default' }}
           profile: pixel_5
           # На Android 14 и 15 эмулятор с программным Vulkan терял соединение с adb ещё при установке тестовых данных.
           emulator-options: >-
