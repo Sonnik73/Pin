@@ -30,6 +30,7 @@ import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.data.TaskDraft
+import com.sonnik.pin.data.TaskMerge
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.TodayBoard
 import com.sonnik.pin.engine.tr
@@ -81,6 +82,7 @@ data class PinUi(
     val lists: List<ListEntity> = emptyList(),
 ) {
     val listsById: Map<String, ListEntity> by lazy { lists.associateBy { it.id } }
+    val syncConflicts by lazy { entries.values.flatMap(TaskMerge::conflicts) }
 
     val dayBoundaryMinutes: Int get() = settings.dayBoundaryMinutes
 
@@ -789,8 +791,17 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun savePerson(id: String?, name: String, relation: String, note: String, birthday: RecordEdits.Birthday?, remindDays: List<Int>) {
-        viewModelScope.launch { repo.savePerson(id, name, relation, note, birthday, remindDays) }
+    fun savePerson(
+        id: String?, name: String, relation: String, note: String, birthday: RecordEdits.Birthday?, remindDays: List<Int>,
+        contacts: com.sonnik.pin.data.ContactDraft? = null,
+    ) {
+        viewModelScope.launch {
+            try {
+                repo.savePerson(id, name, relation, note, birthday, remindDays, contacts)
+            } catch (e: IllegalArgumentException) {
+                message.value = e.message
+            }
+        }
     }
 
     fun deletePerson(id: String) {
@@ -882,6 +893,12 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repo.updateSettings { it.copy(syncEnabled = false, lastSyncError = null) }
             SyncWorker.cancel(getApplication())
+        }
+    }
+
+    fun resolveConflict(conflict: TaskMerge.Conflict, index: Int) {
+        viewModelScope.launch {
+            if (!repo.resolveConflict(conflict, index)) message.value = tr("Версии задачи изменились. Сравните их ещё раз.")
         }
     }
 

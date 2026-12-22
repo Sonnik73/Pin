@@ -82,6 +82,7 @@ internal fun TabScreens(
             when (activeTab) {
                 Tab.TODAY -> TodayScreen(
                     ui = state,
+                    onResolve = viewModel::resolveConflict,
                     onOpen = open,
                     onAdd = { onAdd(state.today) },
                     onToggle = viewModel::setDone,

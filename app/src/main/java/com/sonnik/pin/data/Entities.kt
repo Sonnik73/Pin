@@ -425,6 +425,14 @@ data class PersonEntity(
     val deleted: Boolean = false,
     /** Неизвестные поля из .md-файла (JSON), чтобы записать их обратно без потерь — как у записи ([EntryEntity.extra]). */
     val extra: String? = null,
+    /** Телефон хранится текстом, с международным префиксом и форматированием. */
+    val phone: String? = null,
+    /** Одна ссылка на строку. */
+    val socialLinks: String? = null,
+    /** Ссылка на вторую карточку. Категория relation описывает отношение человека к владельцу Pin. */
+    val spouseId: String? = null,
+    /** Момент установки или снятия связи, независимый от правок самой карточки. */
+    val spouseUpdatedAt: Long? = null,
 )
 
 /** Список (проект) записей с цветом. */

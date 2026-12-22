@@ -422,8 +422,8 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                                 PersonScreen(
                                     ui = state,
                                     personId = personId,
-                                    onSave = { name, relation, note, birthday, remind ->
-                                        viewModel.savePerson(personId, name, relation, note, birthday, remind)
+                                    onSave = { name, relation, note, birthday, remind, contacts ->
+                                        viewModel.savePerson(personId, name, relation, note, birthday, remind, contacts)
                                     },
                                     onDelete = { personId?.let(viewModel::deletePerson) },
                                     onSaveGift = viewModel::saveGift,
@@ -476,6 +476,7 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                     id != null -> taskEditor(id)
                     current == SCREEN_SETTINGS -> SettingsScreen(
                         settings = state.settings,
+                        syncConflicts = { SyncConflicts(state.syncConflicts, state.people, state.lists, viewModel::resolveConflict) },
                         onDayBoundary = viewModel::setDayBoundary,
                         onChange = viewModel::updateSettings,
                         onHolidays = { screen = SCREEN_HOLIDAYS },

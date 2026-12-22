@@ -1,5 +1,10 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.data.ContactDraft
+import com.sonnik.pin.data.contactSearchFields
+import com.sonnik.pin.ui.ContactFields
+import com.sonnik.pin.ui.rememberContacts
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -121,7 +126,10 @@ internal fun PeoplePane(
             onOpened()
         }
     }
-    val shown = remember(rows, query) { rows.filter { query.isBlank() || it.person.name.contains(query.trim(), ignoreCase = true) } }
+    val shown = remember(rows, query) {
+        val byId = rows.associate { it.person.id to it.person }
+        if (query.isBlank()) rows else rows.filter { com.sonnik.pin.engine.Search.matchesAll(query, it.person.contactSearchFields(byId)) }
+    }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
             PaneHeader(tr("Люди"), tr("Дни рождения — ближайшие сверху"), tr("Человек")) { creating = true }
@@ -154,7 +162,7 @@ internal fun PeoplePane(
                 if (rows.isNotEmpty()) OutlinedButton(onClick = { sharing = true }) { Text(tr("Поделиться…")) }
             }
             notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(bottom = 8.dp)) }
-            OutlinedTextField(query, { query = it }, placeholder = { Text(tr("Поиск по имени")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(query, { query = it }, placeholder = { Text(tr("Имя, телефон, супруг, заметка")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(12.dp))
         }
         LazyColumn(Modifier.widthIn(max = 820.dp).fillMaxWidth().weight(1f).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -230,9 +238,9 @@ internal fun PeoplePane(
         EditDialog(if (id == null) tr("Новый человек") else tr("Человек"), 720, onClose = { creating = false; editing = null }) {
             PersonContent(
                 data, id, today,
-                onSave = { name, relation, note, birthday, remind ->
+                onSave = { name, relation, note, birthday, remind, contacts ->
                     // Записи уже нет (удалили на другом устройстве) — окно не закрывают: набранное ещё можно забрать.
-                    if (store.commitEditOrNotice(id) { Edits.savePerson(it, id, name, relation, note, birthday, remind, today, System.currentTimeMillis()).first }) {
+                    if (store.commitPerson(id) { Edits.savePerson(it, id, name, relation, note, birthday, remind, today, System.currentTimeMillis(), contacts).first }) {
                         creating = false
                         editing = null
                     }
@@ -322,7 +330,7 @@ internal fun PersonContent(
     data: PinData,
     id: String?,
     today: Long,
-    onSave: (String, String, String, RecordEdits.Birthday?, List<Int>) -> Unit,
+    onSave: (String, String, String, RecordEdits.Birthday?, List<Int>, ContactDraft) -> Unit,
     onDelete: (String) -> Unit,
     onClose: () -> Unit,
     onSaveGift: (String?, RecordEdits.GiftDraft) -> Unit = { _, _ -> },
@@ -345,6 +353,8 @@ internal fun PersonContent(
     var name by remember(id) { mutableStateOf(person?.name ?: "") }
     var relation by remember(id) { mutableStateOf(person?.relation ?: Relation.FRIEND.name) }
     var note by remember(id) { mutableStateOf(person?.note ?: "") }
+    var contacts by rememberContacts(person, data.people)
+    val spouse = contacts.match(data.people, id, name)
     var date by remember(id) { mutableStateOf(birthday?.let { b -> "${b.day}.%02d".format(b.month) + (b.year?.let { ".$it" } ?: "") } ?: "") }
     var remind by remember(id) { mutableStateOf(Occasions.parseRemindDays(remindOld ?: "7,1").joinToString(", ")) }
     var error by remember(id) { mutableStateOf<String?>(null) }
@@ -355,7 +365,8 @@ internal fun PersonContent(
     // «Сохранить» недоступен, пока ничего не менялось: пустое сохранение переписывало человека, его день рождения и весь файл.
     // Дни напоминания сверяются, только когда день рождения есть: без него они никуда не записываются.
     val unchanged = person != null && person.name == name.trim() && person.relation == Relation.key(relation) && person.note == note &&
-        birthday == parsed && (parsed == null || remindOld == Occasions.formatRemindDays(remindDays))
+        birthday == parsed && (parsed == null || remindOld == Occasions.formatRemindDays(remindDays)) &&
+        contacts == ContactDraft.of(person, data.people)
     // Удаление человека — в два шага: уходят его день рождения и все подарки, отмены в Windows-версии нет.
     val askDelete = rememberAsk(id) { person?.let { onDelete(it.id) } }
     // «Выход» спрашивает о набранном: окно отмечает себя, пока «Сохранить» есть чем нажать.
@@ -370,9 +381,9 @@ internal fun PersonContent(
             OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
             // Ошибка проверки показывается по нажатию — строкой над кнопками, всегда на виду (раньше она была в конце полей,
             // за нижней кромкой окна).
-            Button(enabled = !unchanged, onClick = {
+            Button(enabled = !unchanged && spouse.problem == null, onClick = {
                 val problem = personProblem(name, date, parsed, remind, year)
-                if (problem != null) error = problem else onSave(name, relation, note, parsed, remindDays)
+                if (problem != null) error = problem else onSave(name, relation, note, parsed, remindDays, contacts)
             }) { Text(tr("Сохранить")) }
         },
         error = error,
@@ -433,6 +444,7 @@ internal fun PersonContent(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
         OutlinedTextField(note, { note = it }, label = { Text(tr("Заметка: что любит, размеры…")) }, minLines = 3, modifier = Modifier.fillMaxWidth())
+        ContactFields(data.people, id, contacts, spouse, textStyle = fieldTextStyle) { contacts = it }
         if (person != null) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {

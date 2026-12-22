@@ -161,6 +161,7 @@ class ScreenGuardsTest {
         matrixCheckboxOnce()
         habitBeforeStart()
         personNameAndDate()
+        personContacts()
         archiveReset()
         attachmentRemovalAsks()
         historyStaysExpanded()
@@ -357,13 +358,37 @@ class ScreenGuardsTest {
     }
 
     /** secondary №8, №9 и имя: ошибка у дописанной даты, будущий год — ошибка; имя со знаками [ ] | не сохраняется; тёзка — с предупреждением; чип подарка не идёт по кругу. */
+    private fun personContacts() {
+        step("человек: контакты и выбор супруга")
+        val people = listOf(person("a", "Аня"), person("b", "Борис"))
+        var saved: com.sonnik.pin.data.ContactDraft? = null
+        show {
+            Surface(Modifier.fillMaxSize()) {
+                PersonScreen(ui(emptyList(), people), "a", onSave = { _, _, _, _, _, c -> saved = c },
+                    onDelete = {}, onSaveGift = { _, _ -> }, onGiftStatus = { _, _ -> }, onDeleteEntry = {}, onClose = {})
+            }
+        }
+        compose.onNodeWithContentDescription("Выбрать супруга из списка").performScrollTo().performClick()
+        compose.onNodeWithText("Борис").performClick()
+        compose.onNodeWithText("Номер телефона").performScrollTo().performTextInput("+7 901")
+        compose.onNodeWithText("Ссылки на соцсети").performScrollTo().performTextInput("https://example.org")
+        compose.onNodeWithText("Сохранить").performClick()
+        assertEquals("b", saved?.spouseId)
+        assertEquals("+7 901", saved?.phone)
+        assertEquals("https://example.org", saved?.socialLinks)
+        compose.onNodeWithContentDescription("Убрать супруга").performScrollTo().performClick()
+        compose.onNodeWithText("Супруг или супруга").performScrollTo().performTextInput("Николай")
+        compose.onNodeWithText("Сохранить").performClick()
+        assertEquals("Николай", saved?.spouseName)
+    }
+
     private fun personNameAndDate() {
         step("человек: имя и дата")
         val anya = person("p1", "Аня")
         val savedNames = mutableListOf<String>()
         show {
             Surface(Modifier.fillMaxSize()) {
-                PersonScreen(ui(emptyList(), listOf(anya)), null, onSave = { name, _, _, _, _ -> savedNames += name }, onDelete = {}, onSaveGift = { _, _ -> }, onGiftStatus = { _, _ -> }, onDeleteEntry = {}, onClose = {})
+                PersonScreen(ui(emptyList(), listOf(anya)), null, onSave = { name, _, _, _, _, _ -> savedNames += name }, onDelete = {}, onSaveGift = { _, _ -> }, onGiftStatus = { _, _ -> }, onDeleteEntry = {}, onClose = {})
             }
         }
         fun nameField() = compose.onAllNodes(hasSetTextAction())[0]
@@ -410,7 +435,7 @@ class ScreenGuardsTest {
         val statuses = mutableListOf<Pair<String, GiftStatus>>()
         show {
             Surface(Modifier.fillMaxSize()) {
-                PersonScreen(ui(gifts, listOf(anya)), "p1", onSave = { _, _, _, _, _ -> }, onDelete = {}, onSaveGift = { _, _ -> }, onGiftStatus = { id, s -> statuses += id to s }, onDeleteEntry = {}, onClose = {})
+                PersonScreen(ui(gifts, listOf(anya)), "p1", onSave = { _, _, _, _, _, _ -> }, onDelete = {}, onSaveGift = { _, _ -> }, onGiftStatus = { id, s -> statuses += id to s }, onDeleteEntry = {}, onClose = {})
             }
         }
         compose.onNodeWithText("подарен").performScrollTo().performClick()
@@ -522,7 +547,7 @@ class ScreenGuardsTest {
                         card = { onOpenTasks ->
                             PersonScreen(
                                 state, "a",
-                                onSave = { _, _, _, _, _ -> }, onDelete = {}, onSaveGift = { _, _ -> }, onGiftStatus = { _, _ -> },
+                                onSave = { _, _, _, _, _, _ -> }, onDelete = {}, onSaveGift = { _, _ -> }, onGiftStatus = { _, _ -> },
                                 onDeleteEntry = {}, onClose = { closed++ }, onOpenTasks = onOpenTasks,
                             )
                         },

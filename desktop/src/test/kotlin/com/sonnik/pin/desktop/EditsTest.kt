@@ -3,6 +3,7 @@ package com.sonnik.pin.desktop
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.RecordEdits
+import com.sonnik.pin.data.TaskMerge
 import com.sonnik.pin.data.bodyFor
 import com.sonnik.pin.data.JournalEvent
 import com.sonnik.pin.engine.Attachments
@@ -26,6 +27,47 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EditsTest {
+    @Test
+    fun spouseChangeMergesWithLaterPhoneEdit() {
+        fun save(data: PinData, id: String?, name: String, time: Long, draft: com.sonnik.pin.data.ContactDraft? = null) =
+            Edits.savePerson(data, id, name, "FRIEND", "", null, emptyList(), today, time, draft)
+        val (one, a) = save(PinData.EMPTY, null, "Аня", t0)
+        val (both, b) = save(one, null, "Борис", t0)
+        val pc = save(both, a, "Аня", t0 + 5000, com.sonnik.pin.data.ContactDraft(spouseId = b)).first
+        val phone = save(both, b, "Борис", t0 + 6000, com.sonnik.pin.data.ContactDraft("01234")).first
+        for (result in listOf(Edits.merge(pc, phone), Edits.merge(phone, pc), Edits.reconcile(pc, phone), Edits.reconcile(phone, pc))) {
+            val people = roundTrip(result).people.associateBy { it.id }
+            assertEquals(b, people.getValue(a).spouseId)
+            assertEquals(a, people.getValue(b).spouseId)
+            assertEquals("01234", people.getValue(b).phone)
+        }
+    }
+
+    @Test
+    fun windowsMergesPhoneFieldsAndPersistsChosenVersion() {
+        val (original, id) = Edits.create(data(), Draft("Start", day = today), t0)
+        val task = original.byId.getValue(id)
+        val pc = Edits.update(original, id, Draft("Windows", day = today, timeMinutes = 90), today, t0 + 5000)
+        val a = TaskMerge.edited(task, task.copy(title = "Android", body = "offline", updatedAt = t0 + 1000), "a-test")
+        val phone = roundTrip(data(a))
+        val both = roundTrip(Edits.merge(pc, phone))
+        val merged = both.byId.getValue(id)
+        assertEquals("offline", merged.body)
+        assertEquals(90, merged.timeMinutes)
+        assertEquals(merged, roundTrip(Edits.reconcile(phone, pc)).byId.getValue(id))
+        val conflict = TaskMerge.conflicts(merged).single()
+        assertEquals(listOf("Windows", "Android"), conflict.options.map { it.entry.title })
+        assertEquals(both.entries, Edits.reconcile(original, both).entries)
+        val chosen = roundTrip(Edits.resolveConflict(both, conflict, 1, t0 + 6000))
+        assertEquals("Android", chosen.byId.getValue(id).title)
+        assertEquals(90, chosen.byId.getValue(id).timeMinutes)
+        assertEquals(chosen.entries, Edits.merge(both, chosen).entries)
+        assertEquals(chosen.entries, Edits.reconcile(original, chosen).entries)
+        val done = Edits.setDone(chosen, id, true, today, t0 + 8000)
+        assertEquals(done.journal, Edits.reconcile(original, done).journal)
+        assertTrue(TaskMerge.conflicts(chosen.byId.getValue(id)).isEmpty())
+    }
+
     @Test
     fun tomorrowScopePersistsInArchive() {
         val weekly = RepeatRule.Weekly(setOf(java.time.DayOfWeek.WEDNESDAY))

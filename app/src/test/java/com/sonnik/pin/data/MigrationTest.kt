@@ -41,7 +41,7 @@ class MigrationTest {
     )
 
     @Test
-    fun `миграция 1 → 20`() = runBlocking {
+    fun `миграция 1 → 21`() = runBlocking {
         val name = "migration-test.db"
         context.deleteDatabase(name)
         SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name).apply { parentFile?.mkdirs() }, null).use { db ->
@@ -99,7 +99,7 @@ class MigrationTest {
 
     /** 1.20: у записи появляется поле комментариев; строки, бывшие до обновления, остаются на месте. */
     @Test
-    fun `миграция 19 → 20 — записи с новой колонкой comments`() = runBlocking {
+    fun `миграция 19 → 21 — записи с новой колонкой comments`() = runBlocking {
         val name = "migration-test-19.db"
         context.deleteDatabase(name)
         // База версии 19 без Room: схема 0.1 и те же миграции по одной, до 19-й включительно.
@@ -141,7 +141,7 @@ class MigrationTest {
 
     /** 1.17: у людей и списков появляется extra для неизвестных полей файла; строки, бывшие до обновления, остаются на месте. */
     @Test
-    fun `миграция 18 → 19 — люди и списки с новыми колонками extra`() = runBlocking {
+    fun `миграция 18 → 21 — люди, контакты и списки`() = runBlocking {
         val name = "migration-test-18.db"
         context.deleteDatabase(name)
         // База версии 18 без Room: схема 0.1 и те же миграции по одной, до 18-й включительно.
@@ -170,6 +170,13 @@ class MigrationTest {
             val person = room.people().get("p1")!!
             assertEquals("Аня", person.name)
             assertEquals("любит кофе", person.note)
+            assertNull(person.spouseId)
+            assertNull(person.spouseUpdatedAt)
+            assertNull(person.phone)
+            assertNull(person.socialLinks)
+            val updated = person.copy(phone = "+7 123", socialLinks = "https://example.org", spouseId = "p2", spouseUpdatedAt = 1234)
+            room.people().upsert(updated)
+            assertEquals(updated, room.people().get("p1"))
             assertNull(person.extra)
             val list = room.lists().get("l1")!!
             assertEquals("Дом", list.name)

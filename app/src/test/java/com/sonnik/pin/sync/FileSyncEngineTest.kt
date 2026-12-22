@@ -3,14 +3,17 @@ package com.sonnik.pin.sync
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.sonnik.pin.data.Archive
+import com.sonnik.pin.data.ContactDraft
 import com.sonnik.pin.data.PinDatabase
 import com.sonnik.pin.data.PinRepository
 import com.sonnik.pin.data.TaskDraft
+import com.sonnik.pin.data.TaskMerge
 import com.sonnik.pin.engine.TaskStatus
 import java.time.Clock
 import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -26,6 +29,43 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class FileSyncEngineTest {
+    @Test fun spouseAndContactDetailsSurviveSyncRenameAndDeletion() = runBlocking {
+        val first = device()
+        val second = device()
+        val a = first.savePerson(null, "Иван", "FRIEND", "", null, emptyList())
+        val b = first.savePerson(null, "Анна", "FAMILY", "", null, emptyList())
+        sync(first)
+        sync(second)
+        now = now.plusSeconds(5)
+        val links = "https://example.org/a\nhttps://t.me/ivan"
+        first.savePerson(a, "Иван", "FRIEND", "", null, emptyList(), ContactDraft("+7 123", links, spouseId = b))
+        now = now.plusSeconds(5)
+        second.savePerson(b, "Анна П.", "FAMILY", "Заметка", null, emptyList(), ContactDraft("01234"))
+        sync(first)
+        sync(second)
+        sync(first)
+        val fresh = device()
+        sync(fresh)
+        for (repo in listOf(first, second, fresh)) {
+            val people = repo.people.first()
+            val ivan = people.single { it.id == a }
+            val anna = people.single { it.id == b }
+            assertEquals("+7 123", ivan.phone)
+            assertEquals(links, ivan.socialLinks)
+            assertEquals("Анна П.", ContactDraft.of(ivan, people).spouseName)
+            assertEquals(a, anna.spouseId)
+            assertEquals("01234", anna.phone)
+            assertEquals("Заметка", anna.note)
+        }
+        now = now.plusSeconds(5)
+        first.deletePerson(a)
+        sync(first)
+        sync(second)
+        assertNull(second.people.first().single().spouseId)
+        assertEquals("01234", second.people.first().single().phone)
+        assertFalse(sync(second).written)
+    }
+
     private val zone = ZoneId.of("Europe/Moscow")
     private var now = LocalDateTime.of(2026, 11, 2, 12, 0)
     private val dbs = ArrayList<PinDatabase>()
@@ -56,6 +96,56 @@ class FileSyncEngineTest {
     /** Оборванный архив перечитывается без паузы — проверкам ждать нечего. */
     private suspend fun sync(repo: PinRepository) =
         FileSyncEngine.sync(repo, { file }, { file = it; writes++ }, repairDelayMs = 0, brokenDir = broken)
+
+    @Test
+    fun offlineFieldEditsAndResolutionRoundTrip() = runBlocking {
+        val phone = device()
+        val pc = device()
+        val day = phone.logicalDay().today()
+        val id = phone.create(TaskDraft("Отчёт", day = day))
+        sync(phone)
+        sync(pc)
+        now = now.plusSeconds(5)
+        phone.update(id, TaskDraft("Новый отчёт", day = day))
+        now = now.plusSeconds(5)
+        pc.reschedule(id, day + 1)
+        sync(phone)
+        sync(pc)
+        sync(phone)
+        for (repo in listOf(phone, pc)) {
+            val task = repo.get(id)!!
+            assertEquals("Новый отчёт", task.title)
+            assertEquals(day + 1, task.dueDay)
+            assertTrue(TaskMerge.conflicts(task).isEmpty())
+        }
+
+        now = now.plusSeconds(1)
+        phone.update(id, TaskDraft("Телефон", day = day + 1, tags = listOf("important")))
+        pc.update(id, TaskDraft("ПК", day = day + 1, body = "Описание"))
+        sync(pc)
+        sync(phone)
+        val stale = file!!
+        val fresh = device()
+        sync(fresh)
+        val conflict = TaskMerge.conflicts(fresh.get(id)!!).single()
+        assertEquals(setOf("Телефон", "ПК"), conflict.options.map { it.entry.title }.toSet())
+        now = now.plusSeconds(5)
+        assertTrue(fresh.resolveConflict(conflict, conflict.options.indexOfFirst { it.entry.title == "Телефон" }))
+        assertFalse(fresh.resolveConflict(conflict, 0))
+        sync(fresh)
+        sync(phone)
+        sync(pc)
+        file = stale
+        assertTrue(sync(pc).written)
+        for (repo in listOf(phone, pc, fresh)) {
+            assertFalse(sync(repo).written)
+            val task = repo.get(id)!!
+            assertEquals("Телефон", task.title)
+            assertEquals("Описание", task.body)
+            assertEquals("important", task.tags)
+            assertTrue(TaskMerge.conflicts(task).isEmpty())
+        }
+    }
 
     /** Архив [zip], оборванный в [into] байтах от начала данных записи [entry]: сама запись испорчена, всё за ней не читается. */
     private fun cut(zip: ByteArray, entry: String, into: Int = 10): ByteArray {

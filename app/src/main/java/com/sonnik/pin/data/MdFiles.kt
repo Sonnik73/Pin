@@ -42,7 +42,9 @@ object MdFiles {
     const val UNKNOWN_TYPE = "_type"
 
     /** Поля, которые Pin понимает у человека и списка; остальные — в extra и записываются обратно. */
-    private val PERSON_KEYS = setOf("id", "type", "name", "relation", "deleted", "created", "updated")
+    private val PERSON_KEYS = setOf(
+        "id", "type", "name", "relation", "deleted", "created", "updated", "phone", "social_links", "spouse_id", "spouse_updated",
+    )
     private val LIST_KEYS = setOf("id", "type", "name", "color", "order", "deleted", "created", "updated")
     fun folderOf(type: EntryType): String = when (type) {
         EntryType.ONE_TIME, EntryType.RECURRING -> "tasks"
@@ -269,6 +271,10 @@ object MdFiles {
         f["name"] = p.name
         // Встроенная категория — именем enum маленькими буквами, своя — как есть.
         f["relation"] = Relation.known(p.relation)?.name?.lowercase() ?: p.relation
+        p.phone?.let { f["phone"] = it }
+        p.socialLinks?.let { f["social_links"] = it.lines() }
+        p.spouseId?.let { f["spouse_id"] = it }
+        p.spouseUpdatedAt?.let { f["spouse_updated"] = it }
         if (p.deleted) f["deleted"] = "true"
         f["created"] = MdDoc.formatInstant(p.createdAt)
         f["updated"] = MdDoc.formatInstant(p.updatedAt)
@@ -285,8 +291,19 @@ object MdFiles {
             createdAt = doc.instant("created", zone) ?: now,
             updatedAt = now,
         )
+        // Полная карточка передаёт и очистку поля, в кратком файле отсутствующие поля не трогаем.
+        val full = isComplete(doc)
+        fun keep(key: String) = !full && key !in doc.fields
+        val links = when (val value = doc.fields["social_links"]) {
+            is List<*> -> value.joinToString("\n")
+            else -> doc.string("social_links").orEmpty()
+        }
         return base.copy(
             name = name,
+            phone = if (keep("phone")) base.phone else doc.string("phone")?.trim()?.ifBlank { null },
+            socialLinks = if (keep("social_links")) base.socialLinks else ContactDraft.cleanLinks(links),
+            spouseId = if (keep("spouse_id")) base.spouseId else doc.string("spouse_id"),
+            spouseUpdatedAt = if (keep("spouse_updated")) base.spouseUpdatedAt else doc.long("spouse_updated"),
             relation = doc.string("relation")?.let(Relation::key) ?: base.relation,
             note = doc.body.trimEnd('\n'),
             // Файл Pin пишет «deleted» только у удалённых: нет поля в полном файле — не удалён.

@@ -24,7 +24,11 @@ import kotlinx.coroutines.launch
 
 class PinApp : Application() {
     val repository: PinRepository by lazy {
-        PinRepository(PinDatabase.create(this), attachmentsDir = java.io.File(filesDir, "attachments"))
+        // Локальный идентификатор не переносится резервной копией на другой телефон.
+        val file = java.io.File(noBackupFilesDir, "sync-writer")
+        val id = runCatching { file.readText().trim().takeIf { it.isNotEmpty() } }.getOrNull()
+            ?: java.util.UUID.randomUUID().toString().also { runCatching { file.writeText(it) } }
+        PinRepository(PinDatabase.create(this), attachmentsDir = java.io.File(filesDir, "attachments"), writer = "a-$id")
     }
 
     /** Хранение одним файлом (например, на Google Диске через его приложение). */

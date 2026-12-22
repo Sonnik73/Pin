@@ -189,7 +189,7 @@ class ScreenshotTest {
             } + e("n", "Прочитать «Мастер и Маргариту»", null).copy(personId = "p1"),
             data.people, data.lists, data.journal, data.blobs,
         )
-        shot("person", width = 560, height = 720) { PersonContent(anyas, "p1", today, { _, _, _, _, _ -> }, {}, {}) }
+        shot("person", width = 560, height = 720) { PersonContent(anyas, "p1", today, { _, _, _, _, _, _ -> }, {}, {}) }
         // Люди — настоящие: иначе «[[Аня]]» в пункте не узнаёт человека и остаётся как набрано.
         shot("person_tasks", width = 620, height = 1000) {
             androidx.compose.runtime.CompositionLocalProvider(LocalActions provides Actions(people = { anyas.people })) {

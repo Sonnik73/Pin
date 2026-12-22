@@ -1,5 +1,15 @@
 # Pin changelog
 
+## 1.28
+
+- In People, choose a spouse from the list or type a name. Pin links both profiles and creates a second profile when you save a new name. Clearing the spouse field removes the link from both profiles.
+- Add a phone number and social links to a person's profile. Open the dialer on Android or copy the number on Windows. Search by phone number, social link or spouse's name.
+- Fixed saving edits to existing profiles on Windows.
+
+- Android and Windows now merge independent edits to the same task. Change the title on your phone and reschedule the task on your PC while offline, and both changes will be there after sync.
+- If you changed the same field in two different ways, open Compare task versions in Today or Settings. See the values, devices and edit times, then choose which value to keep for each field or decide later. Your choices sync the next time you connect.
+- Before going offline, update and sync Pin on all devices. For older records without edit history, Pin still uses the last modification time.
+
 ## 1.27
 
 - On Android, Settings now includes a “Krepost courtyard” switch. It is off by default. To use the courtyard, install a version of Krepost (Garnizon) that supports it on the same device.

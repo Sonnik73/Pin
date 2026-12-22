@@ -156,7 +156,11 @@ internal fun EditorWindow(
  */
 internal fun changedOutside(opened: EntryEntity?, current: EntryEntity?): Boolean {
     if (opened == null || current == null) return false
-    val same = { e: EntryEntity -> e.copy(updatedAt = 0, attachments = null, comments = null) }
+    val same = { e: EntryEntity ->
+        // Служебные версии меняются и при добавлении комментария в этом же окне.
+        val extra = com.sonnik.pin.data.MdFiles.decodeExtra(e.extra) - com.sonnik.pin.data.TaskMerge.KEY
+        e.copy(updatedAt = 0, attachments = null, comments = null, extra = com.sonnik.pin.data.MdFiles.encodeExtra(extra))
+    }
     return same(opened) != same(current)
 }
 

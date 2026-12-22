@@ -7,6 +7,8 @@ import android.graphics.Canvas
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sonnik.pin.MainActivity
 import com.sonnik.pin.data.EntryEntity
@@ -401,7 +403,7 @@ class ScreenshotTest {
         big("moments_group") {
             MomentsScreen(ui(moments), { _, _, _, _, _, _, _, _, _ -> }, {}, {}, initialGroup = "Отпуска")
         }
-        big("person") { PersonScreen(anyas, "p1", { _, _, _, _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, {}) }
+        big("person") { PersonScreen(anyas, "p1", { _, _, _, _, _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, {}) }
         // Люди настоящие: иначе «[[Аня]]» в пункте не узнаёт человека и остаётся как набрано.
         val known = PeopleLookup(people) {}
         val personTasks: @Composable () -> Unit = {
@@ -439,7 +441,7 @@ class ScreenshotTest {
         shot("21_all_entries") { AllEntriesScreen(full, {}, {}) }
         shot("8_today_events") { TodayScreen(full, {}, {}, { _, _ -> }, {}) }
         shot("9_people") { PeopleScreen(full, {}, {}, {}) }
-        shot("10_person") { PersonScreen(anyas, "p1", { _, _, _, _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, {}) }
+        shot("10_person") { PersonScreen(anyas, "p1", { _, _, _, _, _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, {}) }
         shot("34_person_tasks") { personTasks() }
         // Поле матрицы «Сделать быстро» и день календаря — списки без разделов «Сегодня»: строки считает то же правило,
         // что матрицу и панель дня; у каждой строки поля — звёздочка важности.
@@ -619,11 +621,25 @@ class ScreenshotTest {
         ) { content() }
     }
 
-    private fun shot(name: String, content: @Composable () -> Unit) {
+    @Test
+    fun personContacts() {
+        val people = listOf(
+            PersonEntity("a", "Анна Смирнова", Relation.FRIEND.name, note = "Увлекается фотографией",
+                createdAt = 0, updatedAt = 0, spouseId = "b", phone = "+7 000 123-45-67", socialLinks = "https://example.org/anna"),
+            PersonEntity("b", "Иван Смирнов", Relation.FAMILY.name, createdAt = 0, updatedAt = 0, spouseId = "a"),
+        )
+        val data = ui(emptyList()).copy(people = people)
+        shot("person_contacts", scrollTo = "Идей пока нет.") {
+            PersonScreen(data, "a", { _, _, _, _, _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, {})
+        }
+    }
+
+    private fun shot(name: String, scrollTo: String? = null, content: @Composable () -> Unit) {
         compose.runOnUiThread {
             // Сегодняшний день — примерных данных, а не часов машины: «сегодня» и «вчера» на снимках всегда относятся к ним.
             compose.activity.setContent { PinTheme { androidx.compose.runtime.CompositionLocalProvider(LocalToday provides today) { content() } } }
         }
+        if (scrollTo != null) compose.onNodeWithText(scrollTo).performScrollTo()
         compose.waitForIdle()
         compose.runOnUiThread {
             val view = compose.activity.window.decorView

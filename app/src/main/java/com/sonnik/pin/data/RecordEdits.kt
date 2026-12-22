@@ -63,9 +63,11 @@ object RecordEdits {
     fun savePerson(
         book: PeopleBook, id: String?, name: String, relation: String, note: String, birthday: Birthday?, remindDays: List<Int>,
         today: Long, now: Long, newId: () -> String, entries: List<EntryEntity> = emptyList(),
+        contacts: ContactDraft? = null,
     ): Pair<Change, String> {
         val c = Change()
         val personId = personInto(c, book, id, name, relation, note, birthday, remindDays, today, now, newId)
+        if (contacts != null) Spouses.save(c, book, personId, contacts, now, newId)
         val was = book.person(personId)?.name
         if (was != null && !Markdown.sameName(was, name)) renameMentionsInto(c, entries, was, name.trim())
         return c to personId
@@ -137,8 +139,9 @@ object RecordEdits {
      * С записей человека снимает без нового времени правки: у устройства, отставшего от синхронизации, записи старые
      * (ещё «открытые», когда на другом их уже выполнили), и с новым временем они перебивали бы настоящие правки.
      */
-    fun deletePerson(person: PersonEntity, own: List<EntryEntity>, now: Long): Change {
+    fun deletePerson(person: PersonEntity, own: List<EntryEntity>, now: Long, people: List<PersonEntity> = emptyList()): Change {
         val c = Change().put(person.copy(deleted = true, updatedAt = now))
+        Spouses.unlink(c, person, people, now)
         for (e in own) {
             if (e.deleted) continue
             val ownRecord = e.entryType == EntryType.BIRTHDAY || e.entryType == EntryType.GIFT

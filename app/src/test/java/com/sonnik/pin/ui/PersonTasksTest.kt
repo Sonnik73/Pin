@@ -143,7 +143,7 @@ class PersonTasksTest {
                             card = { onOpenTasks ->
                                 PersonScreen(
                                     ui, "a",
-                                    onSave = { _, _, _, _, _ -> }, onDelete = {}, onSaveGift = { _, _ -> }, onGiftStatus = { _, _ -> },
+                                    onSave = { _, _, _, _, _, _ -> }, onDelete = {}, onSaveGift = { _, _ -> }, onGiftStatus = { _, _ -> },
                                     onDeleteEntry = {}, onClose = { closed++ }, onOpenTasks = onOpenTasks,
                                 )
                             },

@@ -85,7 +85,9 @@ Choose **Soft depth** or **Classic** under **Settings → Appearance → Style**
 - Habits with streaks and a month heatmap.
 - Focus timer (Pomodoro) started from a task.
 - The Eisenhower matrix.
-- Calendar; people with birthdays and gift ideas; holidays; long-term plans; important dates with "days since" counters.
+- Save phone numbers, social links, birthdays and gift ideas in People. Pick a spouse from the list or type a name.
+  Pin links both profiles automatically.
+- Calendar, holidays, long-term plans and important dates with "days since" counters.
 - Statistics: done against planned by day, week and month, the share done on time, streaks of days without debts.
 
 </details>
@@ -126,12 +128,18 @@ You can use Pin on one device without an account. To share data, choose a folder
 
 1. **Google Drive, as a single file.** On the phone: *Settings → Google Drive — as a file* → create the file on
    Drive. Install *Google Drive for desktop* on the PC, then in Pin for Windows choose *Open Pin.zip…* and
-   point to that file. If both sides changed something, the later edit wins for that record.
+   point to that file.
 2. **A shared folder in the local network.** Put `Pin.zip` in a shared folder and open it on every computer. The
    file is locked while saving, so edits do not overwrite each other; when the share is unreachable, work continues
    on the local copy and the changes reach the file when it is back.
 3. **Google Drive, as a folder of `.md` files** (phone only). Needs Google Play services and a one-time setup of a
    Google Cloud project — see [docs/DRIVE.md](docs/DRIVE.md) (in Russian).
+
+**Editing the same task offline on two devices.** Starting with 1.28, Pin combines independent edits, such
+as a new title on your phone and a new due date on your PC. If you enter different values for the same field,
+open **Compare task versions** in Today or Settings. Choose which value to keep for each disputed field or
+tap Later. Both pending versions and your choice sync with the task. Before working offline, update and sync
+both devices.
 
 ## Build from source
 

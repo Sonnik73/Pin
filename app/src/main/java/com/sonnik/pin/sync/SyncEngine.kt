@@ -63,9 +63,9 @@ class SyncEngine(private val repo: PinRepository, private val store: DriveStore,
         val localBefore = repo.exportFiles(includeDeleted = true).associateBy { it.key }
         val changedRemote = remote.values.filter { r -> localBefore[r.key]?.let { md5Hex(it.text) != r.md5 } ?: true }
         val downloaded = changedRemote.map { r -> r to store.download(r) }
-        if (downloaded.isNotEmpty()) {
-            repo.importFiles(downloaded.map { (r, text) -> "${r.folder}/${r.name}" to text })
-        }
+        val mergedKeys = if (downloaded.isNotEmpty()) {
+            repo.importFiles(downloaded.map { (r, text) -> "${r.folder}/${r.name}" to text }).mergedKeys
+        } else emptySet()
         // Состояние после импорта: нужно конфликтам и разбору переименований — выгружается один раз.
         var after: List<MdFiles.File>? = null
         suspend fun localAfter() = after ?: repo.exportFiles(includeDeleted = true).also { after = it }
@@ -76,7 +76,7 @@ class SyncEngine(private val repo: PinRepository, private val store: DriveStore,
             val localAfterByKey = localAfter().associateBy { it.key }
             for ((r, remoteText) in downloaded) {
                 val key = r.key ?: continue
-                if (key.startsWith("j:")) continue
+                if (key.startsWith("j:") || key in mergedKeys) continue
                 val before = localBefore[key] ?: continue
                 // Только по состоянию до импорта: после него запись уже несёт время версии с Диска.
                 val localChanged = updatedOf(before.text) > lastSync

@@ -33,6 +33,13 @@ import java.util.prefs.Preferences
 object DesktopPrefs {
     private val prefs = Preferences.userRoot().node("com/sonnik/pin")
 
+    internal val syncWriter: String by lazy {
+        prefs.get("syncWriter", null) ?: ("w-" + java.util.UUID.randomUUID()).also {
+            prefs.put("syncWriter", it)
+            runCatching { prefs.flush() }
+        }
+    }
+
     var path: String?
         get() = prefs.get("zip", null)
         set(value) {

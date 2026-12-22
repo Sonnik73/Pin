@@ -165,6 +165,51 @@ class PinStoreTest {
     }
 
     @Test
+    fun existingPersonCanBeEditedWithoutTaskWithSameId() = runBlocking {
+        start()
+        val (original, id) = Edits.savePerson(PinData.EMPTY, null, "Аня", "FRIEND", "Заметка", null, emptyList(), today, 1000)
+        writeFile(Edits.toBytes(original, zone))
+        val s = store()
+        s.tick()
+        waitUntil("данные прочитаны") { s.loaded?.data?.people?.size == 1 }
+        val draft = com.sonnik.pin.data.ContactDraft("+7 123", "https://example.org", "Иван")
+        assertTrue(s.commitPerson(id) {
+            Edits.savePerson(it, id, "Анна", "FRIEND", "Заметка", null, emptyList(), today, 2000, draft).first
+        })
+        waitUntil("пара сохранена") { !s.unsaved && onDisk().people.size == 2 }
+        val people = onDisk().people
+        val anna = people.single { it.id == id }
+        val ivan = people.single { it.id != id }
+        assertEquals("Анна", anna.name)
+        assertEquals("+7 123", anna.phone)
+        assertEquals("https://example.org", anna.socialLinks)
+        assertEquals(ivan.id, anna.spouseId)
+        assertEquals(id, ivan.spouseId)
+        assertTrue(s.commitPerson(id) { Edits.deletePerson(it, id, 3000) })
+        waitUntil("связь снята") { !s.unsaved && onDisk().people.single { it.id == ivan.id }.spouseId == null }
+        assertFalse(s.commitPerson(id) { error("удалённая карточка") })
+    }
+
+    @Test
+    fun cloudReplacementAfterFlushKeepsBothEdits() = runBlocking {
+        start()
+        val initial = task("Start")
+        val e = initial.entries.single()
+        writeFile(Edits.toBytes(initial, zone))
+        val s = store()
+        s.tick()
+        waitUntil("файл прочитан") { s.loaded?.data != null }
+        s.commit { Edits.reschedule(it, e.id, today + 2, 3000L) }
+        waitUntil("срок записан") { !s.unsaved && onDisk().entries.single().dueDay == today + 2 }
+        val phone = com.sonnik.pin.data.TaskMerge.edited(e, e.copy(title = "Phone", updatedAt = 2000L), "a-test")
+        writeFile(Edits.toBytes(PinData(listOf(phone), emptyList(), emptyList(), emptyList(), emptyMap()), zone))
+        s.tick()
+        waitUntil("правки объединены") { !s.unsaved && s.loaded?.data?.entries?.single()?.title == "Phone" }
+        assertEquals(today + 2, onDisk().entries.single().dueDay)
+        assertEquals("Phone", onDisk().entries.single().title)
+    }
+
+    @Test
     fun `правка ложится в файл`() = runBlocking {
         start()
         val s = store()

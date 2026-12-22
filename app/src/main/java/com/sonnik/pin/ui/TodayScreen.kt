@@ -107,6 +107,7 @@ fun TodayScreen(
     onBodyChange: (String, String) -> Unit = { _, _ -> },
     /** Какие задачи раскрыты сразу (для скриншотов). */
     expandedIds: Set<String> = emptySet(),
+    onResolve: (com.sonnik.pin.data.TaskMerge.Conflict, Int) -> Unit = { _, _ -> },
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val fail = failWithConfirm(onFail)
@@ -216,6 +217,9 @@ fun TodayScreen(
             // Список проходит под кнопкой, а в конце прокрутки последняя строка видна целиком.
             contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 8.dp),
         ) {
+            if (ui.syncConflicts.isNotEmpty()) item(key = "conflicts") {
+                SyncConflicts(ui.syncConflicts, ui.people, ui.lists, onResolve)
+            }
             if (board.progress.total > 0) {
                 item(key = "progress") {
                     TodayProgress(board.progress, ProgressLayout.PHONE, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))

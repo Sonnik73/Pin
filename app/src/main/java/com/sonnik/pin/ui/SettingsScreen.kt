@@ -89,6 +89,7 @@ fun SettingsScreen(
     onCheckUpdates: () -> Unit = {},
     onWidgetsChanged: () -> Unit = {},
     listsCount: Int = 0,
+    syncConflicts: @Composable () -> Unit = {},
 ) {
     val login = rememberDriveLogin(onDriveConnected, onMessage)
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -128,6 +129,7 @@ fun SettingsScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+            syncConflicts()
             Section(tr("Оформление"))
             AppearanceSection()
 
@@ -345,7 +347,7 @@ fun SettingsScreen(
             )
             SettingRow(
                 title = tr("Импорт из zip"),
-                subtitle = tr("Слияние с текущими данными: новее — побеждает"),
+                subtitle = tr("Объединить записи из архива с текущими данными"),
                 onClick = { importLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
             )
 

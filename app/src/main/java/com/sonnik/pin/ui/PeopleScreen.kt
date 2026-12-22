@@ -64,6 +64,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.Assignments
+import com.sonnik.pin.data.ContactDraft
+import com.sonnik.pin.data.contactSearchFields
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.data.RecordEdits
@@ -163,7 +165,8 @@ fun PeopleScreen(
     val taskCounts = remember(index) { index.assignments.counts() }
     // Ищем по имени, кем приходится, заметке и подаркам.
     val people = remember(all, index, query) {
-        all.filter { p -> Search.matchesAll(query, listOf(p.name, Relation.title(p.relation), p.note) + index.giftsOf(p.id).map { it.title }) }
+        val byId = all.associateBy { it.id }
+        if (query.isBlank()) all else all.filter { p -> Search.matchesAll(query, p.contactSearchFields(byId) + index.giftsOf(p.id).map { it.title }) }
     }
     if (sharing) {
         SharePeopleDialog(ui.shareRows(), onShare = { ids -> sharing = false; onShare(ids) }, onDismiss = { sharing = false })
@@ -216,7 +219,7 @@ fun PeopleScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(tr("Имя, кто это, заметка, подарок"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    placeholder = { Text(tr("Имя, телефон, супруг, заметка"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = { Icon(Icons.Filled.Search, null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, tr("Очистить")) }
@@ -280,7 +283,7 @@ fun PeopleScreen(
 fun PersonScreen(
     ui: PinUi,
     personId: String?,
-    onSave: (name: String, relation: String, note: String, birthday: RecordEdits.Birthday?, remindDays: List<Int>) -> Unit,
+    onSave: (name: String, relation: String, note: String, birthday: RecordEdits.Birthday?, remindDays: List<Int>, contacts: ContactDraft) -> Unit,
     onDelete: () -> Unit,
     onSaveGift: (String?, RecordEdits.GiftDraft) -> Unit,
     onGiftStatus: (String, GiftStatus) -> Unit,
@@ -300,6 +303,9 @@ fun PersonScreen(
     var customRelation by rememberSaveable { mutableStateOf(false) }
     var customText by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf(person?.note ?: "") }
+    var contacts by rememberContacts(person, ui.people)
+    val spouse = contacts.match(ui.people, personId, name)
+    val context = androidx.compose.ui.platform.LocalContext.current
     var date by rememberSaveable { mutableStateOf(initialDate) }
     var remind by rememberSaveable { mutableStateOf(Occasions.formatRemindDays(Occasions.parseRemindDays(birthday?.remindDays))) }
     var giftEditor by rememberSaveable { mutableStateOf<String?>(null) }
@@ -314,7 +320,7 @@ fun PersonScreen(
     val nameOk = Markdown.nameProblem(name) == null
     val nameProblem = Markdown.nameProblem(name)?.takeIf { name.isNotBlank() }
     // Своя степень родства должна быть названа: пустая строка сохранилась бы как «знакомый».
-    val canSave = nameOk && dateError == null && (!customRelation || customText.isNotBlank())
+    val canSave = nameOk && dateError == null && (!customRelation || customText.isNotBlank()) && spouse.problem == null
 
     fun write() {
         onSave(
@@ -323,6 +329,7 @@ fun PersonScreen(
             note,
             parsedDate?.let { RecordEdits.Birthday(it.month, it.day, it.year) },
             Occasions.parseRemindDays(remind),
+            contacts,
         )
         onClose()
     }
@@ -436,6 +443,9 @@ fun PersonScreen(
                 HorizontalDivider()
             }
             OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text(tr("Заметка")) }, minLines = 2, modifier = Modifier.fillMaxWidth(), keyboardOptions = SENTENCES)
+            ContactFields(ui.people, personId, contacts, spouse, dial = { number ->
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", number, null)))
+            }) { contacts = it }
 
             if (person != null) {
                 HorizontalDivider()

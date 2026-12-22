@@ -369,7 +369,7 @@ internal object EnPhone1 {
         "Экспорт в zip" to "Export to zip",
         "Все записи — папка .md-файлов, которую открывает Obsidian" to "All entries — a folder of .md files that Obsidian opens",
         "Импорт из zip" to "Import from zip",
-        "Слияние с текущими данными: новее — побеждает" to "Merged with the current data: the newer one wins",
+        "Объединить записи из архива с текущими данными" to "Merge entries from the archive with your current data",
         "О приложении" to "About",
         "Таск-трекер экосистемы Крепости. Работает без интернета." to "Task tracker of the Krepost ecosystem. Works offline.",
         "Проверять обновления" to "Check for updates",

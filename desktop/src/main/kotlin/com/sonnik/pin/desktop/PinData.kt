@@ -251,9 +251,12 @@ class PinData(
                 }
                 if (path.startsWith(".pin/")) continue
                 val e = MdFiles.docToEntry(doc, null, people.values.toList(), zone, now, lists.values.toList()) ?: continue
-                if ((entries[e.id]?.updatedAt ?: Long.MIN_VALUE) < e.updatedAt) entries[e.id] = e
+                val old = entries[e.id]
+                entries[e.id] = if (old == null) e else com.sonnik.pin.data.TaskMerge.merge(old, e)
+                    ?: if (old.updatedAt < e.updatedAt) e else old
             }
-            return PinData(entries.values.toList(), people.values.toList(), lists.values.toList(), MdFiles.purgeRemoved(journal), blobs.toMap())
+            val linked = com.sonnik.pin.data.Spouses.reconcile(people.values.toList())
+            return PinData(entries.values.toList(), linked, lists.values.toList(), MdFiles.purgeRemoved(journal), blobs.toMap())
         }
     }
 }

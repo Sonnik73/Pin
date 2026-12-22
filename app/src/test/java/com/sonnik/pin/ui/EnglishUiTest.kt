@@ -4,6 +4,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
@@ -16,6 +19,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.sonnik.pin.MainActivity
 import com.sonnik.pin.PinApp
+import com.sonnik.pin.data.MdFiles
+import com.sonnik.pin.data.TaskDraft
+import com.sonnik.pin.data.TaskMerge
 import com.sonnik.pin.engine.Lang
 import com.sonnik.pin.engine.Strings
 import kotlinx.coroutines.flow.first
@@ -73,6 +79,35 @@ class EnglishUiTest {
     private val tab = SemanticsMatcher("вкладка") { it.config.contains(SemanticsProperties.Selected) }
     private val spoken = SemanticsMatcher("текст или описание") {
         it.config.contains(SemanticsProperties.Text) || it.config.contains(SemanticsProperties.ContentDescription)
+    }
+
+    @Test
+    fun compareTaskVersionsDeferThenChooseFromToday() {
+        assumeTrue(onDemand)
+        val compose = requireNotNull(screen)
+        val repo = (compose.activity.application as PinApp).repository
+        val id = runBlocking {
+            val day = repo.logicalDay().today()
+            val task = repo.create(TaskDraft("Original", day = day))
+            val base = repo.get(task)!!
+            repo.update(task, TaskDraft("Phone revision", day = day))
+            val pc = TaskMerge.edited(base, base.copy(title = "PC revision", body = "Also keep", updatedAt = repo.now() + 5000), "w-test")
+            val text = MdFiles.entryToDoc(pc, emptyMap(), java.time.ZoneOffset.UTC).render()
+            repo.importFiles(listOf("tasks/task.md" to text))
+            task
+        }
+        val compare = hasText("Compare task versions (1)")
+        compose.waitUntil(20_000) { compose.onAllNodes(compare).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(compare).performClick()
+        compose.onNode(hasText("Save") and hasClickAction()).assertIsNotEnabled()
+        compose.onNode(hasText("Later")).performClick()
+        compose.onNode(compare).performClick()
+        compose.onNode(hasText("Phone revision") and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasText("Save") and hasClickAction()).performClick()
+        compose.waitUntil(20_000) { compose.onAllNodes(compare).fetchSemanticsNodes().isEmpty() }
+        val chosen = runBlocking { repo.get(id)!! }
+        assertTrue(chosen.title == "Phone revision" && chosen.body == "Also keep")
+        assertTrue(TaskMerge.conflicts(chosen).isEmpty())
     }
 
     @Test

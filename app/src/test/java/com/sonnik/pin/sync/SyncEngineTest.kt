@@ -126,7 +126,30 @@ class SyncEngineTest {
     }
 
     @Test
-    fun `конфликт — побеждает более новая правка, копия проигравшей на Диске`() = runBlocking {
+    fun independentEditsNeedNoDriveConflictCopy() = runBlocking {
+        val drive = FakeDrive(::millis)
+        val a = device()
+        val b = device()
+        val day = a.logicalDay().today()
+        val id = a.create(TaskDraft("Task", day = day))
+        SyncEngine(a, drive, zone).sync()
+        tick()
+        SyncEngine(b, drive, zone).sync()
+        tick()
+        a.update(id, TaskDraft("New", day = day))
+        tick()
+        b.reschedule(id, day + 1)
+        tick()
+        SyncEngine(b, drive, zone).sync()
+        tick()
+        assertEquals(0, SyncEngine(a, drive, zone).sync().conflicts)
+        assertEquals("New", a.get(id)!!.title)
+        assertEquals(day + 1, a.get(id)!!.dueDay)
+        assertTrue(drive.files.values.none { it.first.conflict })
+    }
+
+    @Test
+    fun `конфликт — доступны оба варианта, дополнительная копия на Диске`() = runBlocking {
         val drive = FakeDrive(::millis)
         val a = device()
         val b = device()
@@ -146,6 +169,7 @@ class SyncEngineTest {
         val report = SyncEngine(a, drive, zone).sync()
         assertEquals(1, report.conflicts)
         assertEquals("Отчёт (версия B)", a.get(id)!!.title)
+        assertEquals(2, com.sonnik.pin.data.TaskMerge.conflicts(a.get(id)!!).single().options.size)
         val copy = drive.files.values.single { it.first.conflict }
         assertEquals("conflicts", copy.first.folder)
         assertTrue(copy.second.contains("Отчёт (версия A)"))

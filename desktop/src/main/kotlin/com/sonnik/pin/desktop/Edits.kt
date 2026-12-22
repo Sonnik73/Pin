@@ -4,6 +4,8 @@ import com.sonnik.pin.data.removeEvent
 import com.sonnik.pin.data.put
 import com.sonnik.pin.data.Archive
 import com.sonnik.pin.data.Change
+import com.sonnik.pin.data.ContactDraft
+import com.sonnik.pin.data.Spouses
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.JournalEntity
 import com.sonnik.pin.data.JournalEvent
@@ -12,6 +14,7 @@ import com.sonnik.pin.data.MdFiles
 import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.data.TaskEdits
+import com.sonnik.pin.data.TaskMerge
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.data.settledToday
 import com.sonnik.pin.engine.Attachment
@@ -48,7 +51,7 @@ object Edits {
      * Применить общее правило: записи, люди и списки, снятые события журнала с «надгробиями», новые события.
      * Пустое изменение — те же данные: время записи не двигается, файл не переписывается, «не сохранено» не загорается.
      */
-    private fun PinData.withChange(c: Change): PinData {
+    private fun PinData.withChange(c: Change, settled: EntryEntity? = null): PinData {
         if (c.isEmpty) return this
         // Новое встаёт на место прежнего с тем же id или в конец; нетронутое не копируется.
         fun <T> List<T>.replaced(fresh: Map<String, T>, id: (T) -> String): List<T> {
@@ -70,8 +73,13 @@ object Edits {
                 c.removed.filter { MdFiles.journalKey(it.entryId, it.event, it.day, it.at) !in buried }.map { it.copy(event = JournalEvent.removed(it.event), onTime = false) } +
                 c.added
         }
+        val saved = live.mapValues { (id, e) ->
+            // Досчёт на сегодня сам по себе не является правкой поля «Срок».
+            val before = settled?.takeIf { it.id == id } ?: byId[id]
+            TaskMerge.edited(before, e, DesktopPrefs.syncWriter)
+        }
         return with(
-            entries = entries.replaced(live) { it.id },
+            entries = entries.replaced(saved) { it.id },
             people = people.replaced(c.people) { it.id },
             lists = lists.replaced(c.lists) { it.id },
             journal = journal,
@@ -106,8 +114,8 @@ object Edits {
 
     /** Правка — поверх записи на сегодня: смена даты или правила повтора — новый план (исходный день и счётчик переносов сбрасываются). */
     fun update(data: PinData, id: String, draft: Draft, today: Long, now: Long): PinData {
-        val old = data.byId[id] ?: return data
-        return data.withChange(TaskEdits.update(rolled(old, today), draft, today, now))
+        val old = rolled(data.byId[id] ?: return data, today)
+        return data.withChange(TaskEdits.update(old, draft, today, now), old)
     }
 
     /**
@@ -125,7 +133,7 @@ object Edits {
         val deleted = data.withChange(TaskEdits.delete(old, now))
         // Вложения удалённой записи больше никому не нужны: в архив они всё равно не попадают, а в памяти держали бы
         // десятки мегабайт и съедали лимит.
-        val gone = Attachments.parse(old.attachments).map { it.path }.filter { it in data.blobs }
+        val gone = TaskMerge.attachments(old).map { it.path }.filter { it in data.blobs }
         return if (gone.isEmpty()) deleted else deleted.with(blobs = deleted.blobs - gone)
     }
 
@@ -146,7 +154,7 @@ object Edits {
         val c = TaskEdits.setDone(old, done, today, now, last) ?: return data
         // Повтор, который уже закрыт следующим, остаётся в прошлом: телефон, приняв запись, закроет его
         // пропуском в журнале и досчитает перенос — как после снятия отметки у себя.
-        return data.withChange(c)
+        return data.withChange(c, old)
     }
 
     /** Перенести на [day] (как «на завтра» и «на дату» в разборе): у одноразовой — новый исходный день. */
@@ -171,7 +179,7 @@ object Edits {
     /** Пропустить текущий повтор периодической: в журнал — пропуск, задача — на следующий повтор. */
     fun skipOccurrence(data: PinData, id: String, today: Long, now: Long): PinData {
         val old = rolled(data.byId[id] ?: return data, today)
-        return data.withChange(TaskEdits.skipOccurrence(old, today, now) ?: return data)
+        return data.withChange(TaskEdits.skipOccurrence(old, today, now) ?: return data, old)
     }
 
     /**
@@ -180,13 +188,13 @@ object Edits {
      */
     fun fail(data: PinData, id: String, today: Long, now: Long): PinData {
         val old = rolled(data.byId[id] ?: return data, today)
-        return data.withChange(TaskEdits.fail(old, today, now) ?: return data)
+        return data.withChange(TaskEdits.fail(old, today, now) ?: return data, old)
     }
 
     /** Новое описание (пункты списка отмечаются прямо в строке задачи) — как всякая правка, поверх записи на сегодня. */
     fun setBody(data: PinData, id: String, body: String, today: Long, now: Long): PinData {
         val old = rolled(data.byId[id] ?: return data, today)
-        return data.withChange(TaskEdits.setBody(old, body, now) ?: return data)
+        return data.withChange(TaskEdits.setBody(old, body, now) ?: return data, old)
     }
 
     /** Сменить важность (матрица Эйзенхауэра). */
@@ -202,7 +210,7 @@ object Edits {
      */
     fun addComment(data: PinData, id: String, text: String, item: String?, now: Long, today: Long, of: Long? = null): PinData {
         val old = rolled(data.byId[id] ?: return data, today)
-        return data.withChange(TaskEdits.addComment(old, text, item, now, of ?: old.commentOccurrence) ?: return data)
+        return data.withChange(TaskEdits.addComment(old, text, item, now, of ?: old.commentOccurrence) ?: return data, old)
     }
 
     /** Удалить комментарий [gone] задачи — какой именно, знает экран (у каждого повтора свои). */
@@ -238,7 +246,8 @@ object Edits {
         val old = data.byId[id] ?: return data
         val (c, gone) = RecordEdits.removeAttachment(old, attachmentId, now)
         if (gone == null) return data
-        return data.withChange(c).with(blobs = data.blobs - gone.path)
+        val next = data.withChange(c)
+        return if (gone in TaskMerge.attachments(next.byId.getValue(id))) next else next.with(blobs = data.blobs - gone.path)
     }
 
     // ---------- Люди и дни рождения ----------
@@ -248,17 +257,18 @@ object Edits {
     /** Сохранить человека и его день рождения (null — без дня рождения). */
     fun savePerson(
         data: PinData, id: String?, name: String, relation: String, note: String, birthday: RecordEdits.Birthday?, remindDays: List<Int>, today: Long, now: Long,
+        contacts: ContactDraft? = null,
     ): Pair<PinData, String> {
         // Записи — чтобы при смене имени переписать «[[Имя]]» в порученных пунктах.
         val (c, personId) =
-            RecordEdits.savePerson(peopleBook(data), id, name, relation, note, birthday, remindDays, today, now, { UUID.randomUUID().toString() }, data.entries)
+            RecordEdits.savePerson(peopleBook(data), id, name, relation, note, birthday, remindDays, today, now, { UUID.randomUUID().toString() }, data.entries, contacts)
         return data.withChange(c) to personId
     }
 
     /** Удалить человека: день рождения и подарки удаляются (пометкой), задачи остаются — он снимается с ответственных, другие остаются. */
     fun deletePerson(data: PinData, id: String, now: Long): PinData {
         val person = data.people.firstOrNull { it.id == id } ?: return data
-        return data.withChange(RecordEdits.deletePerson(person, data.entries.filter { id in it.personIdList }, now))
+        return data.withChange(RecordEdits.deletePerson(person, data.entries.filter { id in it.personIdList }, now, data.people))
     }
 
     private fun peopleBook(data: PinData) = RecordEdits.PeopleBook(data.people, data.entries)
@@ -386,8 +396,48 @@ object Edits {
         return data.withChange(RecordEdits.toggleHabit(habit, day, today, existing, now) ?: return data)
     }
 
+    fun resolveConflict(data: PinData, conflict: TaskMerge.Conflict, index: Int, now: Long): PinData {
+        val current = data.byId[conflict.id] ?: return data
+        val resolved = TaskMerge.resolve(current, conflict, index, DesktopPrefs.syncWriter, now) ?: return data
+        return data.with(entries = data.entries.map { if (it.id == current.id) resolved else it })
+    }
+
     /**
-     * Слияние с тем, что сейчас лежит в файле (телефон мог успеть записать своё): запись, человек и список —
+     * Диск может заменить файл после успешной записи на ПК. Возвращаем пропущенные правки тех же задач и пар,
+     * не добавляя отсутствующие в новом файле записи из старой копии.
+     */
+    fun reconcile(file: PinData, previous: PinData): PinData {
+        val changed = mutableSetOf<String>()
+        val entries = file.entries.map { e ->
+            val local = previous.byId[e.id] ?: return@map e
+            if (local.extra == e.extra) return@map e
+            // Диск может прислать и исходную задачу до первой правки. У неё ещё нет версий полей.
+            val baseline = TaskMerge.eligible(local) && TaskMerge.eligible(e) && local.updatedAt >= e.updatedAt &&
+                local.extra?.contains(TaskMerge.KEY) == true && e.extra?.contains(TaskMerge.KEY) != true
+            val merged = if (baseline) local else TaskMerge.merge(e, local) ?: return@map e
+            if (merged.extra == e.extra) return@map e
+            changed += e.id
+            merged
+        }
+        val oldPeople = previous.people.associateBy { it.id }
+        val people = Spouses.reconcile(file.people.map { person ->
+            val old = oldPeople[person.id] ?: return@map person
+            if (old.spouseUpdatedAt == person.spouseUpdatedAt && old.spouseId == person.spouseId) return@map person
+            if (old.updatedAt > person.updatedAt) Spouses.merge(old, person) else Spouses.merge(person, old)
+        })
+        if (changed.isEmpty()) return if (people == file.people) file else file.with(people = people)
+        val wanted = wantedAttachments(entries).mapTo(HashSet()) { it.path }
+        val events = previous.journal.filter { it.entryId in changed }
+        return file.with(
+            entries = entries,
+            people = people,
+            journal = onePerOccurrence(MdFiles.purgeRemoved(file.journal + events)),
+            blobs = (previous.blobs + file.blobs).filterKeys { it in wanted },
+        )
+    }
+
+    /**
+     * Слияние с тем, что сейчас лежит в файле: задачи по полям, остальные записи, люди и списки —
      * у кого `updated` новее; журнал — без дублей и с одним выполнением на повтор; вложения — все нужные живым записям.
      */
     fun merge(local: PinData, file: PinData): PinData {
@@ -399,12 +449,25 @@ object Edits {
             }
             return result.values.toList()
         }
-        val entries = pick(local.entries, file.entries, { it.id }, { it.updatedAt })
+        val entries = pick(local.entries, file.entries, { it.id }, { it.updatedAt }).map { e ->
+            val a = local.byId[e.id] ?: return@map e
+            val b = file.byId[e.id] ?: return@map e
+            TaskMerge.merge(a, b) ?: e
+        }
         // Вложения удалённых записей в архиве не лежат — здесь они тоже не держатся (до перезапуска они съедали лимит).
         val wanted = wantedAttachments(entries).mapTo(HashSet()) { it.path }
+        val people = local.people.associateByTo(linkedMapOf()) { it.id }
+        for (incoming in file.people) {
+            val old = people[incoming.id]
+            people[incoming.id] = when {
+                old == null -> incoming
+                incoming.updatedAt > old.updatedAt -> Spouses.merge(incoming, old)
+                else -> Spouses.merge(old, incoming)
+            }
+        }
         return PinData(
             entries = entries,
-            people = pick(local.people, file.people, { it.id }, { it.updatedAt }),
+            people = Spouses.reconcile(people.values.toList()),
             lists = pick(local.lists, file.lists, { it.id }, { it.updatedAt }),
             journal = onePerOccurrence(MdFiles.purgeRemoved(local.journal + file.journal)),
             blobs = (file.blobs + local.blobs).filterKeys { it in wanted },
@@ -413,7 +476,7 @@ object Edits {
 
     /** Вложения неудалённых записей — то, что попадает в архив ([toBytes]) и занимает его лимит. */
     private fun wantedAttachments(entries: List<EntryEntity>): List<Attachment> =
-        entries.filter { !it.deleted }.flatMap { Attachments.parse(it.attachments) }.distinctBy { it.path }
+        entries.filter { !it.deleted }.flatMap(TaskMerge::attachments).distinctBy { it.path }
 
     /**
      * Одно выполнение (и одно «не получилось») на запись и повтор: одно и то же с двух устройств до синхронизации

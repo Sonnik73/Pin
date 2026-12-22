@@ -48,6 +48,7 @@ class PinRepository(
     private val db: PinDatabase,
     /** Папка вложений (на телефоне — files/attachments); null — вложения не хранятся (тесты без файлов). */
     private val attachmentsDir: java.io.File? = null,
+    private val writer: String = "a-" + UUID.randomUUID(),
     private val clock: () -> Clock = { Clock.systemDefaultZone() },
 ) {
     private val entries = db.entries()
@@ -185,12 +186,33 @@ class PinRepository(
         journal.observeHistory(entryId).map { list -> History.build(list.map { it.toStatEvent() }) }
 
     /** Применить общее правило в транзакции: записи, люди, списки, снятые события журнала, новые события. */
-    private suspend fun apply(c: Change) {
-        if (c.entries.isNotEmpty()) entries.upsertAll(c.entries.values.toList())
+    private suspend fun apply(c: Change): Map<String, EntryEntity> {
+        val ids = c.entries.values.filter(TaskMerge::eligible).map { it.id }
+        val previous = ids.chunked(500).flatMap { entries.byIds(it) }.associateBy { it.id }
+        val saved = c.entries.mapValues { (id, e) -> TaskMerge.edited(previous[id], e, writer) }
+        if (saved.isNotEmpty()) entries.upsertAll(saved.values.toList())
         for (p in c.people.values) peopleDao.upsert(p)
         for (l in c.lists.values) listDao.upsert(l)
         for (e in c.removed) journal.deleteById(e.id)
         if (c.added.isNotEmpty()) journal.insertAll(c.added)
+        return saved
+    }
+
+    suspend fun resolveConflict(conflict: TaskMerge.Conflict, index: Int): Boolean {
+        val saved = db.withTransaction {
+            val current = entries.get(conflict.id) ?: return@withTransaction false
+            val at = now()
+            val resolved = TaskMerge.resolve(current, conflict, index, writer, at) ?: return@withTransaction false
+            entries.upsert(resolved)
+            // Выбор в ту же миллисекунду тоже меняет отпечаток архива.
+            touch(maxOf(at, settings().lastChangedAt + 1))
+            true
+        }
+        if (saved) {
+            rollover()
+            onChanged?.invoke()
+        }
+        return saved
     }
 
     suspend fun create(draft: TaskDraft): String {
@@ -226,14 +248,14 @@ class PinRepository(
             val old = entries.get(id) ?: return@withTransaction
             val at = now()
             val c = TaskEdits.update(old, draft, today, at)
-            c.entries[id]?.let { next ->
+            val saved = apply(c)
+            saved[id]?.let { next ->
                 if (old.dueDay != next.dueDay && next.entryStatus == TaskStatus.OPEN && next.dueDay != null && next.dueDay >= today) {
                     move = TaskEdits.beforeDateEdit(old, next) to next
                 }
             }
             // Сохранение без изменений: ни записи, ни отметки времени, ни пересборки экрана и файла.
             if (!c.isEmpty) {
-                apply(c)
                 touch(at)
                 changed = true
             }
@@ -431,13 +453,17 @@ class PinRepository(
     }
 
     /** Сохранить человека и его день рождения (null — без дня рождения). Возвращает id человека. [relation] — имя встроенной категории ([Relation]) или своя текстом. */
-    suspend fun savePerson(id: String?, name: String, relation: String, note: String, birthday: RecordEdits.Birthday?, remindDays: List<Int>): String {
+    suspend fun savePerson(
+        id: String?, name: String, relation: String, note: String, birthday: RecordEdits.Birthday?, remindDays: List<Int>,
+        contacts: ContactDraft? = null,
+    ): String {
         val at = now()
         val today = logicalDay().today()
         val personId = db.withTransaction {
             // Записи — чтобы при смене имени переписать «[[Имя]]» в порученных пунктах.
             val (c, personId) = RecordEdits.savePerson(
-                peopleBook(), id, name, relation, note, birthday, remindDays, today, at, { UUID.randomUUID().toString() }, entries = entries.all(),
+                peopleBook(), id, name, relation, note, birthday, remindDays, today, at, { UUID.randomUUID().toString() },
+                entries = entries.all(), contacts = contacts,
             )
             apply(c)
             touch(at)
@@ -452,7 +478,7 @@ class PinRepository(
         val at = now()
         db.withTransaction {
             val person = peopleDao.get(id) ?: return@withTransaction
-            apply(RecordEdits.deletePerson(person, entries.forPerson(id), at))
+            apply(RecordEdits.deletePerson(person, entries.forPerson(id), at, peopleDao.allWithDeleted()))
             touch(at)
         }
         onChanged?.invoke()
@@ -645,7 +671,9 @@ class PinRepository(
                     }
                 }
                 val g = gone ?: return@withLock
-                attachmentFile(g)?.parentFile?.deleteRecursively()
+                if (entries.get(entryId)?.let { TaskMerge.attachments(it).contains(g) } != true) {
+                    attachmentFile(g)?.parentFile?.deleteRecursively()
+                }
                 onChanged?.invoke()
             }
         }
@@ -657,7 +685,7 @@ class PinRepository(
     /** Вложения неудалённых записей для архива: путь и файл (читаются потоком при записи архива). */
     suspend fun blobFiles(): List<Pair<String, java.io.File>> {
         if (attachmentsDir == null) return emptyList()
-        return entries.all().flatMap { com.sonnik.pin.engine.Attachments.parse(it.attachments) }
+        return entries.all().flatMap(TaskMerge::attachments)
             .mapNotNull { a -> attachmentFile(a)?.takeIf { it.isFile }?.let { a.path to it } }
     }
 
@@ -687,7 +715,7 @@ class PinRepository(
     suspend fun pruneAttachments(): Int = withContext(Dispatchers.IO) {
         attachmentMutex.withLock {
             val dir = attachmentsDir ?: return@withLock 0
-            val wanted = entries.all().flatMap { com.sonnik.pin.engine.Attachments.parse(it.attachments) }.mapTo(HashSet()) { it.id }
+            val wanted = entries.all().flatMap(TaskMerge::attachments).mapTo(HashSet()) { it.id }
             // Папка, где ещё пишется файл (остался «.part»), не трогается: записи о вложении пока нет — оно в пути.
             val stale = dir.listFiles()?.filter { it.isDirectory && it.name !in wanted && it.listFiles()?.none { f -> f.name.endsWith(".part") } != false }.orEmpty()
             stale.forEach { it.deleteRecursively() }
@@ -962,9 +990,8 @@ class PinRepository(
             val old = entries.get(id) ?: return@withTransaction
             val at = now()
             val c = TaskEdits.reschedule(old, day, at, minute)
-            c.entries[id]?.let { moved = old to it }
             if (!c.isEmpty) {
-                apply(c)
+                apply(c)[id]?.let { moved = old to it }
                 touch(at)
                 changed = true
             }
@@ -1090,6 +1117,8 @@ class PinRepository(
         val added: Int, val updated: Int, val unchanged: Int, val journal: Int, val skipped: List<String>,
         /** Записи, которые в файле те же, что в базе, только с другим временем изменения (та же секунда иначе записана): приняты из файла без счёта. */
         val sameContent: Int = 0,
+        /** Задачи, для которых синхронизация по полям уже сохранила все изменения без спора. */
+        val mergedKeys: Set<String> = emptySet(),
     ) {
         fun describe(): String = buildString {
             append(tr("Новых записей: {0}, обновлено: {1}, без изменений: {2}", added, updated, unchanged))
@@ -1146,7 +1175,7 @@ class PinRepository(
         }
 
     /**
-     * Слияние файлов с базой: запись побеждает, если её `updated` новее; события журнала добавляются без дублей.
+     * Задачи с версиями сливаются по полям, прочие записи — по updated. События журнала добавляются без дублей.
      * Люди читаются первыми, чтобы ссылки `person: [[Имя]]` нашлись.
      *
      * Время в файле — с точностью до секунды, и одна секунда считается «одновременно»: правки с разных устройств
@@ -1163,6 +1192,7 @@ class PinRepository(
         var same = 0
         var journalAdded = 0
         var detached = 0
+        val mergedKeys = mutableSetOf<String>()
         val skipped = ArrayList<String>()
         fun sec(ms: Long) = ms / 1000
         db.withTransaction {
@@ -1173,13 +1203,24 @@ class PinRepository(
                 val existing = doc.string("id")?.let { people[it] }
                 val incoming = MdFiles.docToPerson(doc, existing, zone, at)
                 if (incoming == null) { skipped += path; continue }
+                val merged = when {
+                    existing == null -> incoming
+                    sec(incoming.updatedAt) >= sec(existing.updatedAt) -> Spouses.merge(incoming, existing)
+                    else -> Spouses.merge(existing, incoming)
+                }
                 when {
-                    existing == null -> { peopleDao.upsert(incoming); added++ }
-                    sec(incoming.updatedAt) > sec(existing.updatedAt) -> { peopleDao.upsert(incoming); updated++ }
-                    sec(incoming.updatedAt) == sec(existing.updatedAt) && incoming != existing -> { peopleDao.upsert(incoming); updated++ }
+                    existing == null -> { peopleDao.upsert(merged); added++ }
+                    merged != existing -> { peopleDao.upsert(merged); updated++ }
                     else -> unchanged++
                 }
-                people[incoming.id] = incoming
+                people[merged.id] = merged
+            }
+            for (p in Spouses.reconcile(people.values.toList())) {
+                if (people[p.id] != p) {
+                    peopleDao.upsert(p)
+                    people[p.id] = p
+                    updated++
+                }
             }
             val lists = listDao.allWithDeleted().associateBy { it.id }.toMutableMap()
             for ((path, _, doc) in docs) {
@@ -1214,14 +1255,23 @@ class PinRepository(
                 if (MdFiles.isJournal(path, doc)) continue
                 if (path.startsWith(".pin/")) continue
                 val existing = doc.string("id")?.let { byId[it] }
-                // Файл старше записи — разбирать его целиком незачем (так и было бы «без изменений»).
+                // Даже в старом файле может быть поле, которого это устройство ещё не видело.
                 val fileUpdated = if (existing != null) doc.instant("updated", zone) else null
-                if (existing != null && fileUpdated != null && sec(fileUpdated) < sec(existing.updatedAt)) { unchanged++; continue }
+                val tracked = existing?.extra?.contains(TaskMerge.KEY) == true && TaskMerge.KEY in doc.fields
+                if (!tracked && existing != null && fileUpdated != null && sec(fileUpdated) < sec(existing.updatedAt)) { unchanged++; continue }
                 val tie = existing != null && fileUpdated != null && sec(fileUpdated) == sec(existing.updatedAt)
                 val incoming = MdFiles.docToEntry(doc, existing, peopleList, zone, at, listList)
                 if (incoming == null) { skipped += path; continue }
+                val merged = if (tracked) TaskMerge.merge(existing, incoming) else null
                 when {
                     existing == null -> { entries.upsert(incoming); byId[incoming.id] = incoming; added++ }
+                    merged != null -> {
+                        if (TaskMerge.conflicts(merged).isEmpty()) mergedKeys += MdFiles.entryKey(merged.id)
+                        if (sameContent(existing, merged) && sec(merged.updatedAt) == sec(existing.updatedAt)) same++
+                        else { entries.upsert(merged); byId[merged.id] = merged; updated++ }
+                    }
+                    tie && TaskMerge.KEY !in doc.fields && existing.extra?.contains(TaskMerge.KEY) == true &&
+                        TaskMerge.eligible(existing) && TaskMerge.eligible(incoming) -> unchanged++
                     tie && sameContent(incoming, existing) -> same++
                     incoming.updatedAt > existing.updatedAt || tie -> { entries.upsert(incoming); byId[incoming.id] = incoming; updated++ }
                     else -> unchanged++
@@ -1248,7 +1298,7 @@ class PinRepository(
             rollover()
             onChanged?.invoke()
         }
-        return ImportReport(added, updated, unchanged, journalAdded, skipped, same)
+        return ImportReport(added, updated, unchanged, journalAdded, skipped, same, mergedKeys)
     }
 
     /** Одна и та же запись из файла и из базы: поля, которые хранит файл, равны (время создания и правки — не в счёт: в файле оно с точностью до секунды). */
