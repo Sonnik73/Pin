@@ -80,7 +80,7 @@ dismiss() {  # закрыть окно «Что нового», если оно 
 add_tasks() {  # несколько задач строкой быстрого добавления — чтобы в базе были записи, сделанные прежней версией
   local text p word space
   local -a words
-  for text in "Buy milk" "Call John at 5pm" "Read the report" "Plan the trip"; do
+  for text in "Plan the trip" "Read the report" "Call John at 5pm" "Buy milk"; do
     echo "Ввод тестовой задачи «$text»"
     dump || { require_device "поле ввода"; continue; }
     p=$(center 'class="android.widget.EditText"') || { echo "строки быстрого добавления нет"; break; }
@@ -94,6 +94,7 @@ add_tasks() {  # несколько задач строкой быстрого �
       read -ra words <<< "$text"
       space=""
       for word in "${words[@]}"; do
+        echo "Ввод слова «$word»"
         adb shell input text "$space$word" || exit 1
         space="%s"
         sleep 0.3

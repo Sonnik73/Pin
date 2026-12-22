@@ -236,6 +236,11 @@ jobs:
           arch: x86_64
           target: default
           profile: pixel_5
+          # На API 34 при вводе задач в старой версии Pin соединение с эмулятором SwiftShader обрывалось.
+          emulator-options: >-
+            ${{ matrix.api == 34 &&
+                '-no-window -gpu lavapipe -no-snapshot -noaudio -no-boot-anim' ||
+                '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim' }}
           disable-animations: true
           script: bash .github/emulator/launch.sh
 
