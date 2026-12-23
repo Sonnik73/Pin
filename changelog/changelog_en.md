@@ -1,5 +1,9 @@
 # Pin changelog
 
+## 1.28.2
+
+- Fixed a problem with launching Pin from shortcuts after a Windows app update. Pin and its desktop and Start menu shortcuts now share a stable app ID. If a pinned shortcut had already stopped working before this update, re-pin the app from the Start menu.
+
 ## 1.28.1
 
 - On Android and Windows, select the search icon in the Spouse field to find someone by part of their name or phone number. Closing the search keeps your previous selection. You can still enter a new name manually.

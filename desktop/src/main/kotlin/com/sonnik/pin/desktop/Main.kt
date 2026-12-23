@@ -90,6 +90,8 @@ internal const val ANSWER_WAIT_MS = 5_000L
 internal const val QUIT_WAIT_MS = 10_000L
 
 fun main(args: Array<String>) {
+    // Установленный Pin должен представиться Windows до создания первого окна или значка в трее.
+    if (!System.getProperty("jpackage.app-path").isNullOrBlank()) setWindowsAppId()
     // Язык — самым первым: меню в трее, окна и сообщения пишутся уже на нём.
     Appearance.applyLanguage()
     // Момент запуска: просьбы, пришедшие раньше, — устаревший файл от прошлого запуска, их не читают.

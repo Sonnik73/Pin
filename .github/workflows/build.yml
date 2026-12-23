@@ -271,6 +271,19 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
 
+      # При переходе на AppUserModelID проверяем настоящий старый ярлык. Дальше проверяем
+      # сохранение самого идентификатора на двух сборках с разными ProductCode.
+      - name: Prepare earlier MSI for shortcut test
+        run: |
+          BEFORE="$(cygpath -u "$RUNNER_TEMP")/Pin-before.msi"
+          if grep -q '^appVersion=1\.28\.2\s*$' gradle.properties; then
+            curl -fsSL --retry 3 https://github.com/Sonnik73/Pin/releases/download/v1.28.1/Pin-1.28.1.msi -o "$BEFORE"
+            echo "51c4015ff37a744e1895dc7358a1da875d22cb0b7bd313100729c80b1361847a  $BEFORE" | sha256sum -c -
+          else
+            ./gradlew --no-daemon -PdesktopOnly=true -PappVersionCode=1 :desktop:packageMsi
+            mv desktop/build/compose/binaries/main/msi/*.msi "$BEFORE"
+          fi
+
       - name: Build MSI
         run: |
           set -o pipefail
@@ -279,6 +292,12 @@ jobs:
           mkdir -p dist
           cp desktop/build/compose/binaries/main/msi/*.msi "dist/Pin-$VERSION.msi"
           echo "::notice::Установщик для Windows: Pin-$VERSION.msi ($(stat -c %s dist/*.msi) байт)"
+
+      - name: Verify Pin shortcuts across an MSI upgrade
+        shell: powershell
+        timeout-minutes: 5
+        run: |
+          & '.\desktop\windows\Test-ShortcutUpgrade.ps1' -Before "$env:RUNNER_TEMP\Pin-before.msi" -After (Get-Item dist/*.msi).FullName
 
       # Установщик подписывается сертификатом для подписи кода (PKCS#12), когда заданы секреты MSI_CERT_BASE64 и MSI_CERT_PASSWORD.
       # Без них шаг проходит с предупреждением: неподписанной программе SmartScreen показывает лишнее предупреждение. Подпись

@@ -1,5 +1,6 @@
 import org.gradle.api.tasks.JavaExec
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -10,6 +11,8 @@ plugins {
 
 val appVersion = providers.gradleProperty("appVersion").get()
 val appVersionCode = providers.gradleProperty("appVersionCode").get().toInt()
+// Один AppUserModelID у процесса и обоих ярлыков MSI. Не менять между выпусками.
+val windowsAppId = "Sonnik.Pin"
 
 // Тёмная системная планка окна (TitleBar.kt) вызывает dwmapi и user32 механизмом самой JDK 21 — без библиотек. Безымянному
 // модулю программы нужно разрешение вызывать из него в систему (`--enable-native-access`): без ключа JDK 21 печатает
@@ -51,11 +54,15 @@ val versionSource = tasks.register("versionSource") {
     val out = layout.buildDirectory.dir("version")
     inputs.property("version", appVersion)
     inputs.property("versionCode", appVersionCode)
+    inputs.property("windowsAppId", windowsAppId)
     outputs.dir(out)
     doLast {
         val f = out.get().file("com/sonnik/pin/desktop/Version.kt").asFile
         f.parentFile.mkdirs()
-        f.writeText("package com.sonnik.pin.desktop\n\nconst val APP_VERSION = \"$appVersion\"\nconst val APP_VERSION_CODE = $appVersionCode\n")
+        f.writeText(
+            "package com.sonnik.pin.desktop\n\nconst val APP_VERSION = \"$appVersion\"\n" +
+                "const val APP_VERSION_CODE = $appVersionCode\ninternal const val WINDOWS_APP_ID = \"$windowsAppId\"\n",
+        )
     }
 }
 
@@ -115,6 +122,25 @@ compose.desktop {
                 dirChooser = false
                 iconFile.set(project.file("icons/pin.ico"))
             }
+        }
+    }
+}
+
+// jpackage не задаёт свойства ярлыков. Добавляем их в пакет при сборке, до подписания и вычисления SHA-256.
+val shortcutScript = layout.projectDirectory.file("windows/Set-ShortcutIdentity.ps1").asFile
+tasks.withType<AbstractJPackageTask>().configureEach {
+    if (targetFormat == TargetFormat.Msi) {
+        inputs.file(shortcutScript)
+        inputs.property("windowsAppId", windowsAppId)
+        doLast {
+            val msi = destinationDir.get().asFile.listFiles().orEmpty().single { it.extension.equals("msi", true) }
+            val powershell = File(System.getenv("SystemRoot"), "System32/WindowsPowerShell/v1.0/powershell.exe")
+            val result = ProcessBuilder(
+                powershell.path, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned",
+                "-File", shortcutScript.path, "-Msi", msi.absolutePath, "-AppId", windowsAppId,
+            ).redirectErrorStream(true).start()
+            val output = result.inputStream.bufferedReader().use { it.readText() }
+            check(result.waitFor() == 0) { "MSI shortcut properties: $output" }
         }
     }
 }
