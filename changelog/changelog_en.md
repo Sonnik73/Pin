@@ -1,5 +1,14 @@
 # Pin changelog
 
+## 1.29
+
+- The calendar on Android and Windows now shows tasks on visible dates from adjacent months. Select one of those dates to open that month and see everything planned for the day.
+- On Android, both month and week views show the first open task under each date, ordered by priority and time. Compact Windows calendars also show a task title, with “+N” for additional entries.
+- On Windows, drag a task title from the calendar grid or a card from the day panel onto today or a future date. The target day lights up. The time stays the same, and only the current occurrence of a recurring task moves. You can undo the move right away.
+- In task descriptions on Android and Windows, use “☐ item” for a checklist or “• list” for bullets. Format an existing line or continue a list. On Android, both buttons are also available in Preview. Tap either to add a line at the end and start typing.
+
+- Thanks to YuyW for suggesting task titles in adjacent months and drag-and-drop rescheduling in the calendar!
+
 ## 1.28.2
 
 - Fixed a problem with launching Pin from shortcuts after a Windows app update. Pin and its desktop and Start menu shortcuts now share a stable app ID. If a pinned shortcut had already stopped working before this update, re-pin the app from the Start menu.

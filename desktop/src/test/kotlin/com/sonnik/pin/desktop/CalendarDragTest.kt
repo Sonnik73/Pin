@@ -1,0 +1,109 @@
+package com.sonnik.pin.desktop
+
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.scene.ComposeScenePointer
+import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.engine.EntryType
+import com.sonnik.pin.engine.MarkKind
+import com.sonnik.pin.engine.RepeatRule
+import java.time.DayOfWeek
+import java.time.LocalDate
+import org.junit.Assert.*
+import org.junit.Test
+
+@OptIn(ExperimentalComposeUiApi::class)
+class CalendarDragTest {
+    private val today = LocalDate.of(2026, 12, 30).toEpochDay()
+    private val now = today * 86_400_000
+    private fun task(id: String, day: Long = today) = EntryEntity(
+        id = id, type = "ONE_TIME", title = "Отчёт", dueDay = day, originalDay = day,
+        createdAt = now, updatedAt = now,
+    )
+
+    @Test
+    fun `переносить можно только открытую задачу с показанного дня`() {
+        val e = task("a")
+        assertTrue(movableTask(e, today, today))
+        assertTrue(movableTask(task("b", today - 1), today, today))
+        assertFalse(movableTask(e.copy(status = "DONE"), today, today))
+        assertFalse(movableTask(e.copy(deleted = true), today, today))
+        assertFalse(movableTask(e.copy(disabled = true), today, today))
+        for (type in EntryType.entries - EntryType.ONE_TIME - EntryType.RECURRING) {
+            assertFalse(movableTask(e.copy(type = type.name), today, today))
+        }
+        val daily = e.copy(type = "RECURRING", repeatRule = "daily", repeatAnchor = today)
+        assertFalse(movableTask(daily, today + 1, today))
+    }
+
+    @Test
+    fun `после ночи переносится текущий повтор с его временем, расписание сохраняется, действие отменяется`() {
+        val weekly = RepeatRule.Weekly(setOf(DayOfWeek.WEDNESDAY))
+        val (original, id) = Edits.create(PinData.EMPTY, Draft("Отчёт", day = today - 7, timeMinutes = 600, repeat = weekly), now)
+        val before = original.byId.getValue(id)
+        val moved = Edits.reschedule(original, id, today + 3, now + 1, today = today)
+        val after = moved.byId.getValue(id)
+        assertEquals(600, after.timeMinutes)
+        assertEquals(today, after.originalDay)
+        assertEquals(before.repeatAnchor, after.repeatAnchor)
+        assertEquals(before.repeatRule, after.repeatRule)
+        assertEquals(listOf(today + 3 to MarkKind.OPEN, today + 7 to MarkKind.PROJECTED),
+            moved.dayItemsBetween(today, today + 8, today).map { it.day to it.kind })
+        val restored = Edits.undoTask(moved, before, after, emptyList(), now + 2)
+        assertEquals(today, restored.dayItemsBetween(today, today + 4, today).single().day)
+    }
+
+    private fun Scene.drag(x: Int, y: Int, toX: Int, toY: Int) {
+        fun send(kind: PointerEventType, px: Int, py: Int, pressed: Boolean) {
+            val p = ComposeScenePointer(PointerId(0), Offset(px.toFloat(), py.toFloat()), pressed, PointerType.Mouse)
+            scene.sendPointerEvent(kind, listOf(p), buttons = PointerButtons(isPrimaryPressed = pressed))
+        }
+        send(PointerEventType.Move, x, y, false)
+        send(PointerEventType.Press, x, y, true)
+        send(PointerEventType.Move, x + 12, y - 6, true)
+        send(PointerEventType.Move, toX, toY, true)
+        render()
+        send(PointerEventType.Release, toX, toY, false)
+        render()
+    }
+
+    @Test
+    fun `мышь переносит заголовок и карточку между годами, обычный щелчок открывает и не переносит`() {
+        val a = task("a").copy(timeMinutes = 600)
+        val b = task("b")
+        val data = mutableStateOf(PinData(listOf(a, b), emptyList(), emptyList(), emptyList(), emptyMap()))
+        val moves = mutableListOf<Pair<String, Long>>()
+        val opened = mutableListOf<String>()
+        val actions = Actions(open = { opened += it.id }, reschedule = { e, day ->
+            moves += e.id to day
+            data.value = Edits.reschedule(data.value, e.id, day, now + moves.size, today = today)
+        })
+        Scene(1260, 900, 1f) {
+            PinTheme(dark = true) {
+                Surface { CompositionLocalProvider(LocalActions provides actions) { CalendarPane(data.value, today) } }
+            }
+        }.use { s ->
+            s.click(984, 167)
+            assertEquals(listOf("a"), opened)
+            s.drag(984, 167, 1120, 480) // мимо сетки
+            s.drag(984, 167, 178, 680) // вчера
+            s.drag(984, 167, 305, 680) // тот же день
+            assertTrue(moves.isEmpty())
+            // Из двух одинаковых названий берём второе. 30 декабря → 2 января.
+            s.drag(304, 682, 650, 690)
+            assertEquals(listOf("b" to today + 3), moves)
+            // Панель переключилась на 2 января. Возвращаем его карточку на 31 декабря в первой неделе.
+            s.drag(984, 167, 426, 175)
+            assertEquals(listOf("b" to today + 3, "b" to today + 1), moves)
+            assertEquals(listOf("a"), opened)
+            assertEquals(today, data.value.byId.getValue("a").dueDay)
+        }
+    }
+}

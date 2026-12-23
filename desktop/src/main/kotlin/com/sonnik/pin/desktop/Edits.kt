@@ -27,6 +27,7 @@ import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.QuickDraft
 import com.sonnik.pin.engine.RepeatRule
+import com.sonnik.pin.engine.TaskStatus
 import java.time.ZoneId
 import java.util.UUID
 
@@ -157,7 +158,6 @@ object Edits {
         return data.withChange(c, old)
     }
 
-    /** Перенести на [day] (как «на завтра» и «на дату» в разборе): у одноразовой — новый исходный день. */
     fun undoTask(data: PinData, before: EntryEntity, after: EntryEntity, added: List<JournalEntity>, now: Long): PinData {
         if (data.byId[after.id] != after || !data.journal.containsAll(added)) return data
         val change = Change().put(before.copy(updatedAt = now))
@@ -165,9 +165,12 @@ object Edits {
         return data.withChange(change)
     }
 
-    fun reschedule(data: PinData, id: String, day: Long, now: Long, minute: Int? = null): PinData {
-        val old = data.byId[id] ?: return data
-        return data.withChange(TaskEdits.reschedule(old, day, now, minute))
+    /** Переносим показанный в календаре повтор, даже если телефон ещё не досчитал ночь. */
+    fun reschedule(data: PinData, id: String, day: Long, now: Long, minute: Int? = null, today: Long? = null): PinData {
+        val raw = data.byId[id] ?: return data
+        val old = if (today != null) rolled(raw, today) else raw
+        if (old.deleted || old.disabled || old.entryStatus != TaskStatus.OPEN) return data
+        return data.withChange(TaskEdits.reschedule(old, day, now, minute), old)
     }
 
     /** Задача уходит в планы «когда-нибудь». */

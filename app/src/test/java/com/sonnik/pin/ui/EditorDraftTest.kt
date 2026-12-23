@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -81,6 +83,25 @@ class EditorDraftTest {
     }
 
     private fun title() = compose.onNode(hasSetTextAction() and hasText("Что сделать"))
+
+    @Test fun listButtonsOpenDescriptionFromPreviewAndKeepTypingInTheItem() {
+        var saved: TaskDraft? = null
+        show {
+            EditorScreen(
+                entry().copy(body = "К ужину"), today,
+                onSave = { saved = it }, onDelete = {}, onClose = {},
+            )
+        }
+        fun tap(label: String) = compose.onNodeWithText(label).performScrollTo().performClick()
+        tap("☐ пункт")
+        compose.onNode(hasSetTextAction() and hasText("К ужину\n- [ ] ")).assertIsFocused().performTextInput("Хлеб")
+        tap("• список")
+        compose.onNode(hasSetTextAction() and hasText("К ужину\n- [ ] Хлеб\n- ")).assertIsFocused().performTextInput("Чай")
+        tap("Просмотр")
+        compose.onNodeWithText("Хлеб").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Сохранить").performClick()
+        assertEquals("К ужину\n- [ ] Хлеб\n- Чай", saved?.body)
+    }
 
     @Test fun completedQuickEditOffersReopen() {
         var saved: TaskDraft? = null

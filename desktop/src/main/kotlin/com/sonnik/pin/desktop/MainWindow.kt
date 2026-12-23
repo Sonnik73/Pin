@@ -237,7 +237,7 @@ internal fun PinMainWindow(
         Actions(
             quick = com.sonnik.pin.ui.QuickActions(
                 { draft -> store.commit { Edits.create(it, draft, System.currentTimeMillis()).first } },
-                { e, day, minute -> reversible(e.id) { Edits.reschedule(it, e.id, day, System.currentTimeMillis(), minute) } },
+                { e, day, minute -> reversible(e.id) { Edits.reschedule(it, e.id, day, System.currentTimeMillis(), minute, currentDay()) } },
             ),
             toggle = { e, done ->
                 if (done) reversible(e.id) { Edits.setDone(it, e.id, true, currentDay(), System.currentTimeMillis()) }
@@ -256,7 +256,7 @@ internal fun PinMainWindow(
             },
             add = { day -> openEditor(EditTarget(null, day)) },
             quickAdd = { draft -> store.commit { Edits.quickAdd(it, draft, System.currentTimeMillis()).first } },
-            reschedule = { e, day -> reversible(e.id) { Edits.reschedule(it, e.id, day, System.currentTimeMillis()) } },
+            reschedule = { e, day -> reversible(e.id) { Edits.reschedule(it, e.id, day, System.currentTimeMillis(), today = currentDay()) } },
             toPlans = { e -> store.commit { Edits.moveToPlans(it, e.id, System.currentTimeMillis()) } },
             skip = { e -> store.commit { Edits.skipOccurrence(it, e.id, currentDay(), System.currentTimeMillis()) } },
             fail = { e -> reversible(e.id) { Edits.fail(it, e.id, currentDay(), System.currentTimeMillis()) } },

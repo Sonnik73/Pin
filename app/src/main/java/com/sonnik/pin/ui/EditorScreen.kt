@@ -324,7 +324,7 @@ fun EditorScreen(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        MarkdownField(body = body, onChange = { body = it }, people = who)
+        MarkdownField(body = body, onChange = { body = it }, people = who, listButtonsInPreview = true)
 
         // Комментарии — задача и её подпункты; у плана и прочих записей их нет.
         if (entry == null || entry.entryType == EntryType.ONE_TIME || entry.entryType == EntryType.RECURRING) {

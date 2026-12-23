@@ -4,6 +4,7 @@ import com.sonnik.pin.ui.softCard
 import com.sonnik.pin.ui.softDepth
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
@@ -43,7 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.key
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,7 +86,21 @@ internal fun CalendarPane(data: PinData, today: Long, jump: androidx.compose.run
     val marks = remember(visible, today, first) { visible.monthMarks(gridStart, gridEnd, today) }
     val events = remember(visible, first) { visible.monthEvents(gridStart, gridEnd).groupBy { it.day } }
     // Названия открытых задач — в клетках месяца; одним запросом на весь месяц.
-    val openTasks = remember(data, first, today) { monthOpenTasks(data.dayItemsBetween(gridStart, gridEnd, today)) }
+    val openTasks = remember(visible, first, today) { monthOpenTasks(visible.dayItemsBetween(gridStart, gridEnd, today)) }
+
+    fun selectDay(day: Long) {
+        selected = day
+        month = LocalDate.ofEpochDay(day).withDayOfMonth(1)
+    }
+
+    val actions = LocalActions.current
+    // Новые данные из синхронизации, смена дня или месяца отменяют незавершённый жест.
+    val drag = remember(visible, today, first, actions) {
+        CalendarDrag(today) { task, day ->
+            actions.reschedule(task, day)
+            selectDay(day)
+        }
+    }
 
     @Composable
     fun MonthGrid(modifier: Modifier, compact: Boolean, narrow: Boolean = false) {
@@ -131,11 +146,9 @@ internal fun CalendarPane(data: PinData, today: Long, jump: androidx.compose.run
                             marks = marks[day],
                             events = events[day].orEmpty(),
                             tasks = openTasks[day].orEmpty(),
-                            onClick = {
-                                selected = day
-                                if (date.month != first.month) month = date.withDayOfMonth(1)
-                            },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            onClick = { selectDay(day) },
+                            modifier = Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { drag.cells[day] = it },
+                            drag = drag,
                         )
                     }
                 }
@@ -143,29 +156,31 @@ internal fun CalendarPane(data: PinData, today: Long, jump: androidx.compose.run
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { drag.pane = it }) {
         val details = events[selected].orEmpty()
+        val minGrid = with(LocalDensity.current) { 336.dp + MaterialTheme.typography.labelSmall.lineHeight.toDp() * 6 }
         if (maxWidth >= 860.dp) {
             val availableHeight = maxHeight - 40.dp
             Row(Modifier.fillMaxSize().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 MonthGrid(
                     Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
-                        .height(availableHeight.coerceAtLeast(420.dp)),
-                    compact = availableHeight < 500.dp,
+                        .height(availableHeight.coerceAtLeast(minGrid)),
+                    compact = availableHeight < minGrid + 110.dp,
                 )
-                DayDetails(data, selected, today, details, Modifier.width(380.dp).fillMaxHeight())
+                DayDetails(visible, selected, today, details, Modifier.width(380.dp).fillMaxHeight(), drag)
             }
         } else {
             // Сетка и список дня друг под другом. В низком окне можно прокрутить их вместе.
             val narrow = maxWidth < 420.dp
-            val gridHeight = if (narrow) 380.dp else 352.dp
+            val gridHeight = if (narrow) minGrid + 32.dp else minGrid
             val dayHeight = (maxHeight - gridHeight - 36.dp).coerceAtLeast(220.dp)
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
                 MonthGrid(Modifier.fillMaxWidth().height(gridHeight), compact = true, narrow = narrow)
                 Spacer(Modifier.height(12.dp))
-                DayDetails(data, selected, today, details, Modifier.fillMaxWidth().height(dayHeight))
+                DayDetails(visible, selected, today, details, Modifier.fillMaxWidth().height(dayHeight), drag)
             }
         }
+        CalendarDragPreview(drag)
     }
 }
 
@@ -179,7 +194,7 @@ internal const val MONTH_CELL_LINES = 3
  */
 internal fun monthOpenTasks(items: List<PinData.DayItem>): Map<Long, List<EntryEntity>> =
     items
-        .filter { it.kind == MarkKind.OPEN && it.entry.entryType != EntryType.BIRTHDAY && it.entry.entryType != EntryType.HOLIDAY }
+        .filter { it.kind == MarkKind.OPEN && (it.entry.entryType == EntryType.ONE_TIME || it.entry.entryType == EntryType.RECURRING) }
         .groupBy({ it.day }, { it.entry })
         .mapValues { (_, entries) -> entries.sortedWith(compareByDescending<EntryEntity> { it.priority }.thenBy { it.timeMinutes ?: Int.MAX_VALUE }) }
 
@@ -187,7 +202,7 @@ internal fun monthOpenTasks(items: List<PinData.DayItem>): Map<Long, List<EntryE
  * Строки текста клетки месяца: сначала события ([events], до двух), затем задачи ([tasks]) — всего не больше [room], столько
  * строк влезает в клетку. Что не влезло — строкой «+N» на месте последней строки: то, что стояло бы на ней, тоже не влезло.
  */
-internal fun monthCellLines(events: List<String>, tasks: List<String>, room: Int): List<String> {
+internal fun <T> monthCellLines(events: List<T>, tasks: List<T>, room: Int, overflow: (Int) -> T): List<T> {
     val shownEvents = events.take(minOf(2, room))
     var hidden = events.size - shownEvents.size
     val shownTasks = tasks.take((room - shownEvents.size).coerceAtLeast(0))
@@ -198,10 +213,12 @@ internal fun monthCellLines(events: List<String>, tasks: List<String>, room: Int
             lines.removeAt(lines.size - 1)
             hidden++
         }
-        lines += "+$hidden"
+        lines += overflow(hidden)
     }
     return lines
 }
+
+private data class MonthLine(val text: String, val task: EntryEntity? = null)
 
 /** Клетка месяца: число, до трёх строк текста (события и открытые задачи дня), точки — что ещё стоит на день. */
 @Composable
@@ -216,24 +233,37 @@ internal fun DayCell(
     tasks: List<EntryEntity>,
     onClick: () -> Unit,
     modifier: Modifier,
+    drag: CalendarDrag,
     compact: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val day = date.toEpochDay()
+    val target = drag.target == day
     val weekend = date.dayOfWeek.value >= 6
     BoxWithConstraints(
         modifier
             .padding(2.dp)
+            .then(if (target) Modifier.border(2.dp, scheme.primary, RoundedCornerShape(12.dp)) else Modifier)
             .then(if (isSelected) Modifier.softCard(12.dp) else Modifier)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (isSelected) scheme.primaryContainer.copy(alpha = 0.6f) else scheme.surfaceContainerLow.copy(alpha = if (inMonth) 1f else 0.4f))
+            .background(when {
+                target -> scheme.primaryContainer
+                isSelected -> scheme.primaryContainer.copy(alpha = 0.6f)
+                else -> scheme.surfaceContainerLow.copy(alpha = if (inMonth) 1f else 0.4f)
+            })
             .clickable(onClick = onClick)
             .padding(if (compact) 1.dp else 6.dp),
     ) {
-        // Между числом и точками показываем только целые строки. В компактной сетке названия есть в панели дня.
-        // В невысоком окне (ноутбук 1366×768) это две строки или одна — точки не выдавливаются из клетки.
+        // Между числом и точками оставляем хотя бы одну строку даже в компактной сетке.
         val lineHeight = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.lineHeight.toDp() }
-        val room = if (compact) 0 else ((maxHeight - 40.dp) / lineHeight).toInt().coerceIn(0, MONTH_CELL_LINES)
-        val lines = if (inMonth && room > 0) monthCellLines(events.map { ev -> (if (ev.birthday) "🎂 " else ev.emoji + " ") + ev.name }, tasks.map { it.title }, room) else emptyList()
+        val room = ((maxHeight - (if (compact) 32.dp else 36.dp)) / lineHeight).toInt().coerceIn(1, MONTH_CELL_LINES)
+        val lines = monthCellLines(
+            events.map { ev -> MonthLine((if (ev.birthday) "🎂 " else ev.emoji + " ") + ev.name) },
+            tasks.map { MonthLine(it.title, it) }, room,
+        ) { MonthLine("+$it") }
+        // Если события и счётчик заняли всё место, оставляем название первой задачи для перетаскивания.
+        val short = tasks.isNotEmpty() && lines.none { it.task != null }
+        val shown = if (short) lines.dropLast(1) + MonthLine(tasks.first().title, tasks.first()) else lines
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -245,7 +275,8 @@ internal fun DayCell(
                         style = MaterialTheme.typography.labelLarge,
                         color = when {
                             isToday -> scheme.onPrimary
-                            !inMonth -> scheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            target -> scheme.onPrimaryContainer
+                            !inMonth -> scheme.onSurfaceVariant.copy(alpha = 0.7f)
                             marks?.holiday == true || weekend -> scheme.primary
                             else -> scheme.onSurface
                         },
@@ -253,13 +284,15 @@ internal fun DayCell(
                 }
                 Spacer(Modifier.weight(1f))
                 if (marks?.important == true) Text("!", color = scheme.primary, style = MaterialTheme.typography.labelLarge)
-                if (marks?.birthday == true && (lines.isEmpty() || !inMonth)) Text("🎂", style = MaterialTheme.typography.labelMedium)
+                if (marks?.birthday == true && room == 1 && (short || events.size > 1)) Text("🎂", style = MaterialTheme.typography.labelMedium)
+                if (short) Text("+${events.size + tasks.size - shown.size}", style = MaterialTheme.typography.labelSmall, maxLines = 1)
             }
-            lines.forEach {
+            shown.forEach { line ->
                 Text(
-                    it,
+                    line.text,
+                    modifier = if (line.task == null) Modifier else Modifier.fillMaxWidth().dragCalendarTask(drag, line.task, day),
                     style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onSurfaceVariant,
+                    color = if (target) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -286,7 +319,7 @@ internal fun DayCell(
 }
 
 @Composable
-internal fun DayDetails(data: PinData, day: Long, today: Long, events: List<CalendarEvent>, modifier: Modifier) {
+internal fun DayDetails(data: PinData, day: Long, today: Long, events: List<CalendarEvent>, modifier: Modifier, drag: CalendarDrag) {
     val items = remember(data, day, today) {
         data.dayItemsBetween(day, day, today)
             .filter { it.entry.entryType != EntryType.HOLIDAY && it.entry.entryType != EntryType.BIRTHDAY }
@@ -326,7 +359,7 @@ internal fun DayDetails(data: PinData, day: Long, today: Long, events: List<Cale
                     status = if (item.kind == MarkKind.DONE) TaskStatus.DONE else TaskStatus.OPEN,
                     rollovers = if (item.kind == MarkKind.OPEN) item.entry.rollovers else 0,
                 ) ?: return@items
-                Column {
+                Column(if (item.kind == MarkKind.OPEN) Modifier.dragCalendarTask(drag, item.entry, day) else Modifier) {
                     if (item.kind == MarkKind.PROJECTED) {
                         Text(tr("повтор"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp))
                     }

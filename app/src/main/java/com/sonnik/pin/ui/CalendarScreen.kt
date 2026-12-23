@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -67,6 +66,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,6 +76,7 @@ import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.data.JournalEntity
 import com.sonnik.pin.data.openByDay
 import com.sonnik.pin.engine.EntryType
+import com.sonnik.pin.engine.Heat
 import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
@@ -115,6 +116,13 @@ private val WEEKDAYS: List<String>
  */
 internal fun monthShift(selected: Long, shown: LocalDate): Long =
     shown.withDayOfMonth(minOf(LocalDate.ofEpochDay(selected).dayOfMonth, shown.lengthOfMonth())).toEpochDay()
+
+/** Полные недели от понедельника до воскресенья, включая оба края месяца. */
+internal fun calendarDays(month: LocalDate): LongRange {
+    val first = month.withDayOfMonth(1)
+    val last = month.withDayOfMonth(month.lengthOfMonth())
+    return Heat.weekOf(first.toEpochDay()).first..Heat.weekOf(last.toEpochDay()).last
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -167,7 +175,7 @@ fun CalendarScreen(
         value = PhoneEvents.byDay(phoneEvents(rangeFrom, rangeTo), zone, rangeFrom, rangeTo)
     }
 
-    val week = com.sonnik.pin.engine.Heat.weekOf(selected)
+    val week = Heat.weekOf(selected)
     fun go(step: Int) {
         val picked = LocalDate.ofEpochDay(selected)
         if (weekMode) {
@@ -369,10 +377,7 @@ private fun MonthGrid(
     week: LongRange? = null,
     onSelect: (Long) -> Unit,
 ) {
-    val first = month.withDayOfMonth(1)
-    val offset = first.dayOfWeek.value - 1
-    val days = month.lengthOfMonth()
-    val weeks = (offset + days + 6) / 7
+    val days = week ?: calendarDays(month)
     Column(Modifier.padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth()) {
             WEEKDAYS.forEachIndexed { i, name ->
@@ -385,25 +390,14 @@ private fun MonthGrid(
                 )
             }
         }
-        // Неделя — одна строка выбранной недели (дни соседнего месяца тоже видны).
-        val rows: List<List<Long?>> = if (week != null) {
-            listOf(week.toList())
-        } else {
-            (0 until weeks).map { w ->
-                (0 until 7).map { c ->
-                    val dom = w * 7 + c - offset + 1
-                    if (dom in 1..days) first.withDayOfMonth(dom).toEpochDay() else null
-                }
-            }
-        }
-        for (row in rows) {
+        for (start in days step 7) {
             Row(Modifier.fillMaxWidth()) {
-                for (day in row) {
-                    Box(Modifier.weight(1f).aspectRatio(if (week != null) 0.8f else 1f), contentAlignment = Alignment.Center) {
-                        if (day != null) {
-                            DayCell(LocalDate.ofEpochDay(day).dayOfMonth, day == today, day == selected, items[day].orEmpty(), phone[day].orEmpty().isNotEmpty()) { onSelect(day) }
-                        }
-                    }
+                for (day in start..start + 6) {
+                    val date = LocalDate.ofEpochDay(day)
+                    DayCell(
+                        date.dayOfMonth, date.month == month.month, day == today, day == selected,
+                        items[day].orEmpty(), !phone[day].isNullOrEmpty(), Modifier.weight(1f),
+                    ) { onSelect(day) }
                 }
             }
         }
@@ -411,15 +405,17 @@ private fun MonthGrid(
 }
 
 @Composable
-private fun DayCell(dom: Int, isToday: Boolean, isSelected: Boolean, items: List<DayItem>, hasPhone: Boolean, onClick: () -> Unit) {
+private fun DayCell(
+    dom: Int, inMonth: Boolean, isToday: Boolean, isSelected: Boolean,
+    items: List<DayItem>, hasPhone: Boolean, modifier: Modifier, onClick: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     // Тепловая карта: чем больше дел в день, тем заметнее подкраска клетки.
     // Будущие повторы не считаем: ежедневная зарядка иначе красит весь месяц одинаково.
-    val load = items.count {
-        it is DayItem.Open && it.entry.entryType != EntryType.HABIT &&
-            it.entry.entryType != EntryType.BIRTHDAY && it.entry.entryType != EntryType.HOLIDAY
+    val open = items.filter {
+        it is DayItem.Open && (it.entry.entryType == EntryType.ONE_TIME || it.entry.entryType == EntryType.RECURRING)
     }
-    val heat = com.sonnik.pin.engine.Heat.alpha(com.sonnik.pin.engine.Heat.level(load))
+    val heat = Heat.alpha(Heat.level(open.size))
     val background = if (isSelected) colors.primary else colors.primary.copy(alpha = heat)
     // Праздник — красное число, как в бумажном календаре.
     // Красное число — только у выходных (и своих праздников); памятные и военные даты видны в списке дня.
@@ -430,66 +426,82 @@ private fun DayCell(dom: Int, isToday: Boolean, isSelected: Boolean, items: List
     val textColor = when {
         isSelected -> colors.onPrimary
         holiday -> HolidayRed
+        !inMonth && !isToday -> colors.onSurfaceVariant.copy(alpha = 0.65f)
         else -> colors.onSurface
     }
+    val diameter = with(androidx.compose.ui.platform.LocalDensity.current) {
+        (MaterialTheme.typography.bodyMedium.lineHeight.toDp() + 14.dp).coerceAtLeast(36.dp)
+    }
     Column(
-        Modifier
-            .padding(3.dp)
-            .fillMaxSize()
-            .then(if (isSelected) Modifier.softDepth(CircleShape, 3.dp) else Modifier)
-            .background(background, CircleShape)
-            .then(if (isToday && !isSelected) Modifier.border(1.5.dp, colors.primary, CircleShape) else Modifier)
-            .clickable(onClick = onClick),
+        modifier.clickable(onClick = onClick).padding(horizontal = 1.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
     ) {
-        Text(
-            dom.toString(),
-            color = textColor,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (isToday || holiday) FontWeight.Bold else null,
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.height(12.dp),
+        Column(
+            Modifier
+                .size(diameter)
+                .then(if (isSelected) Modifier.softDepth(CircleShape, 3.dp) else Modifier)
+                .background(background, CircleShape)
+                .then(if (isToday && !isSelected) Modifier.border(1.5.dp, colors.primary, CircleShape) else Modifier),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            // День рождения — тортик, он заметен на любом фоне; остальное — точки (не больше трёх).
-            if (items.any { it.entry.entryType == EntryType.BIRTHDAY }) {
-                Text("🎂", fontSize = 10.sp, lineHeight = 11.sp)
-            } else if (items.any { it is DayItem.Moment }) {
-                Text("📍", fontSize = 9.sp, lineHeight = 11.sp)
-            }
-            // Важная невыполненная задача — красный «!» перед точками.
-            val tasks = items.filter { it.entry.entryType != EntryType.HABIT && it !is DayItem.Moment }
-            // День рождения — не «важная задача»: у него свой значок 🎂.
-            val important = tasks.any {
-                it !is DayItem.Done && it.entry.entryPriority == Priority.HIGH &&
-                    it.entry.entryType != EntryType.HOLIDAY && it.entry.entryType != EntryType.BIRTHDAY
-            }
-            if (important) {
-                Text(
-                    "!",
-                    fontSize = 11.sp,
-                    lineHeight = 11.sp,
-                    fontWeight = FontWeight.Black,
-                    color = if (isSelected) colors.onPrimary else ImportantColor,
-                )
-            }
-            val dots = tasks.filter { it.entry.entryType != EntryType.BIRTHDAY && it.entry.entryType != EntryType.HOLIDAY }.take(if (important) 2 else 3).map {
-                when (it) {
-                    is DayItem.Open -> if (isSelected) colors.onPrimary else colors.primary
-                    is DayItem.Projected -> if (isSelected) colors.onPrimary.copy(alpha = 0.6f) else colors.tertiary
-                    is DayItem.Done -> if (isSelected) colors.onPrimary.copy(alpha = 0.6f) else colors.outline
-                    is DayItem.Moment -> colors.tertiary
+            Text(
+                dom.toString(),
+                color = textColor,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (isToday || holiday) FontWeight.Bold else null,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.height(12.dp),
+            ) {
+                // День рождения — тортик, он заметен на любом фоне; остальное — точки (не больше трёх).
+                if (items.any { it.entry.entryType == EntryType.BIRTHDAY }) {
+                    Text("🎂", fontSize = 10.sp, lineHeight = 11.sp)
+                } else if (items.any { it is DayItem.Moment }) {
+                    Text("📍", fontSize = 9.sp, lineHeight = 11.sp)
+                }
+                // Важная невыполненная задача — красный «!» перед точками.
+                val tasks = items.filter { it.entry.entryType != EntryType.HABIT && it !is DayItem.Moment }
+                // День рождения — не «важная задача»: у него свой значок 🎂.
+                val important = tasks.any {
+                    it !is DayItem.Done && it.entry.entryPriority == Priority.HIGH &&
+                        it.entry.entryType != EntryType.HOLIDAY && it.entry.entryType != EntryType.BIRTHDAY
+                }
+                if (important) {
+                    Text(
+                        "!",
+                        fontSize = 11.sp,
+                        lineHeight = 11.sp,
+                        fontWeight = FontWeight.Black,
+                        color = if (isSelected) colors.onPrimary else ImportantColor,
+                    )
+                }
+                val dots = tasks.filter { it.entry.entryType != EntryType.BIRTHDAY && it.entry.entryType != EntryType.HOLIDAY }.take(if (important) 2 else 3).map {
+                    when (it) {
+                        is DayItem.Open -> if (isSelected) colors.onPrimary else colors.primary
+                        is DayItem.Projected -> if (isSelected) colors.onPrimary.copy(alpha = 0.6f) else colors.tertiary
+                        is DayItem.Done -> if (isSelected) colors.onPrimary.copy(alpha = 0.6f) else colors.outline
+                        is DayItem.Moment -> colors.tertiary
+                    }
+                }
+                dots.forEach { Box(Modifier.size(6.dp).background(it, CircleShape)) }
+                // Событие календаря телефона — квадратик, чтобы не путать с задачами.
+                if (hasPhone) {
+                    Box(Modifier.size(6.dp).background(if (isSelected) colors.onPrimary else PhoneColor, RoundedCornerShape(1.dp)))
                 }
             }
-            dots.forEach { Box(Modifier.size(6.dp).background(it, CircleShape)) }
-            // Событие календаря телефона — квадратик, чтобы не путать с задачами.
-            if (hasPhone) {
-                Box(Modifier.size(6.dp).background(if (isSelected) colors.onPrimary else PhoneColor, RoundedCornerShape(1.dp)))
-            }
         }
+        // Первая открытая задача в порядке панели дня. Одинаковая высота и у пустых дней.
+        Text(
+            open.firstOrNull()?.entry?.title.orEmpty(),
+            style = MaterialTheme.typography.labelSmall,
+            lineHeight = 14.sp,
+            color = if (isSelected) colors.primary else colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

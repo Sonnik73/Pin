@@ -287,6 +287,7 @@ internal object EnDesktop2 {
         // Календарь: панель дня (Calendar.kt).
         "+ Задача на сегодня" to "+ Task for today",
         "+ Задача на этот день" to "+ Task for this day",
+        "Перетащите на сегодня или будущий день" to "Drag to today or a later date",
         "Ничего не запланировано" to "Nothing scheduled",
 
         // Окно напоминаний (Alerts.kt).

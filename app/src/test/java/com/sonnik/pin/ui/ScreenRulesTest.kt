@@ -20,6 +20,15 @@ class ScreenRulesTest {
 
     private fun day(year: Int, month: Int, day: Int): Long = LocalDate.of(year, month, day).toEpochDay()
 
+    @Test
+    fun `сетка месяца включает только полные недели с днями на стыках года и високосного февраля`() {
+        assertEquals(day(2026, 11, 30)..day(2027, 1, 3), calendarDays(LocalDate.of(2026, 12, 14)))
+        assertEquals(day(2026, 12, 28)..day(2027, 1, 31), calendarDays(LocalDate.of(2027, 1, 1)))
+        assertEquals(day(2028, 1, 31)..day(2028, 3, 5), calendarDays(LocalDate.of(2028, 2, 1)))
+        assertEquals(day(2027, 2, 1)..day(2027, 2, 28), calendarDays(LocalDate.of(2027, 2, 1)))
+        assertEquals(day(2026, 10, 26)..day(2026, 12, 6), calendarDays(LocalDate.of(2026, 11, 1)))
+    }
+
     private fun task(type: EntryType = EntryType.ONE_TIME, status: TaskStatus = TaskStatus.OPEN, day: Long = today) =
         TaskSnapshot(id = "t", type = type, status = status, originalDay = day, currentDay = day)
 

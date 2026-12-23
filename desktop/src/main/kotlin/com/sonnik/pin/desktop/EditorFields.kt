@@ -272,9 +272,10 @@ internal fun RepeatFields(day: Long, repeat: RepeatRule?, onRepeat: (RepeatRule?
 }
 
 /**
- * «Описание»: в заголовке — «кому» (вставить «[[Имя]]» под курсором), под полем — предпросмотр; правый щелчок по строке
+ * «Описание»: в заголовке — кнопки списков и «кому» (вставить «[[Имя]]» под курсором), под полем — предпросмотр; правый щелчок по строке
  * чекбокса — кому она поручена. Людей много — меню было бы длинным: «Поручить…» открывает выбор с поиском ([onPickLine]).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BodyField(
     /** Текст описания: читают заново в момент события — нажатия клавиш приходят пачкой до перерисовки. */
@@ -291,12 +292,21 @@ internal fun BodyField(
     onComment: ((Int) -> Unit)? = null,
 ) {
     val shown = body()
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Label(tr("Описание (markdown: «- [ ] пункт», **жирный**, ссылки)"))
-        Spacer(Modifier.weight(1f))
-        if (who.isNotEmpty()) {
-            // Строка под курсором: не чекбокс — станет им; в текст пишется «[[Имя]]».
-            PeopleChoice(tr("👤 кому"), who, onPick = { onAssignAtCursor(it.name) })
+    val focus = remember { FocusRequester() }
+    fun insertItem(checkbox: Boolean) {
+        val current = body()
+        val (text, cursor) = Markdown.insertListItem(current.text, current.selection.min, checkbox)
+        onBody(TextFieldValue(text, TextRange(cursor)))
+        focus.requestFocus()
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Label(tr("Описание"))
+        FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            OutlinedButton(onClick = { insertItem(checkbox = true) }) { Text(tr("☐ пункт")) }
+            OutlinedButton(onClick = { insertItem(checkbox = false) }) { Text(tr("• список")) }
+            if (who.isNotEmpty()) {
+                PeopleChoice(tr("👤 кому"), who, onPick = { onAssignAtCursor(it.name) })
+            }
         }
     }
     OutlinedTextField(
@@ -306,7 +316,7 @@ internal fun BodyField(
             onBody(if (cont != null) TextFieldValue(cont.first, TextRange(cont.second)) else new)
         },
         minLines = 6,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().focusRequester(focus),
     )
     if (shown.text.isNotBlank()) {
         Box(Modifier.padding(start = 4.dp)) {

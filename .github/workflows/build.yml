@@ -271,14 +271,14 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
 
-      # При переходе на AppUserModelID проверяем настоящий старый ярлык. Дальше проверяем
-      # сохранение самого идентификатора на двух сборках с разными ProductCode.
+      # Для 1.29 проверяем обновление с опубликованной 1.28.2 и её сохранённый ярлык.
+      # Дальше проверяем сохранение идентификатора на двух сборках с разными ProductCode.
       - name: Prepare earlier MSI for shortcut test
         run: |
           BEFORE="$(cygpath -u "$RUNNER_TEMP")/Pin-before.msi"
-          if grep -q '^appVersion=1\.28\.2\s*$' gradle.properties; then
-            curl -fsSL --retry 3 https://github.com/Sonnik73/Pin/releases/download/v1.28.1/Pin-1.28.1.msi -o "$BEFORE"
-            echo "51c4015ff37a744e1895dc7358a1da875d22cb0b7bd313100729c80b1361847a  $BEFORE" | sha256sum -c -
+          if grep -q '^appVersion=1\.29\s*$' gradle.properties; then
+            curl -fsSL --retry 3 https://github.com/Sonnik73/Pin/releases/download/v1.28.2/Pin-1.28.2.msi -o "$BEFORE"
+            echo "fbe884ebf769295735a643bbe99668c4d8ad9c36607e38f76418d3cd4774168b  $BEFORE" | sha256sum -c -
           else
             ./gradlew --no-daemon -PdesktopOnly=true -PappVersionCode=1 :desktop:packageMsi
             mv desktop/build/compose/binaries/main/msi/*.msi "$BEFORE"
@@ -425,8 +425,14 @@ jobs:
           if [ -z "$VERSION" ] || [ ! -f dist/release-notes.md ]; then echo "::error::Нет APK или release-notes.md"; exit 1; fi
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
 
-          echo >> dist/release-notes.md
-          echo '[Code signing policy](https://github.com/Sonnik73/Pin/blob/dev/docs/CODE_SIGNING.md) · [Privacy policy](https://github.com/Sonnik73/Pin/blob/dev/docs/PRIVACY.md)' >> dist/release-notes.md
+          # Благодарности из журнала оставляем в самом конце описания выпуска.
+          links='[Code signing policy](https://github.com/Sonnik73/Pin/blob/dev/docs/CODE_SIGNING.md) · [Privacy policy](https://github.com/Sonnik73/Pin/blob/dev/docs/PRIVACY.md)'
+          awk -v links="$links" '
+            /^- Спасибо / { thanks = thanks "\n" substr($0, 3) "\n"; next }
+            { print }
+            END { print "\n" links; printf "%s", thanks }
+          ' dist/release-notes.md > notes.md
+          mv notes.md dist/release-notes.md
 
       - name: Publish release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2

@@ -232,18 +232,22 @@ class ScreenGuardsTest {
     private fun calendarFollowsMonth() {
         step("календарь: листание месяцев")
         val january14 = LocalDate.of(2027, 1, 14).toEpochDay()
-        val state = ui(listOf(entry("1", "Сегодняшняя"), entry("2", "Январская", day = january14)))
+        val january1 = LocalDate.of(2027, 1, 1).toEpochDay()
+        val state = ui(listOf(
+            entry("1", "Сегодняшняя"), entry("2", "Январская", day = january14),
+            entry("3", "Салют", day = january1), entry("4", "Ёлка", day = january1 - 1),
+        ))
         val toggled = mutableListOf<Pair<String, Boolean>>()
         show { CalendarScreen(state, { _, _ -> flowOf(emptyList()) }, {}, {}, { id, done -> toggled += id to done }, {}) }
         compose.onNodeWithText(RuText.headline(today)).assertExists()
-        compose.onNodeWithText("Сегодняшняя").assertExists()
+        compose.onAllNodesWithText("Сегодняшняя").assertCountEquals(2) // сетка и панель дня
         compose.onAllNodesWithText("Сегодня").assertCountEquals(0)
 
         compose.onNodeWithContentDescription("Следующий месяц").performClick()
         compose.onNodeWithText("Январь 2027").assertExists()
         // Панель — о дне из показанного месяца, и данные в ней его же (раньше заголовок оставался «14 декабря» с пустой панелью).
         compose.onNodeWithText(RuText.headline(january14)).assertExists()
-        compose.onNodeWithText("Январская").assertExists()
+        compose.onAllNodesWithText("Январская").assertCountEquals(2) // сетка и панель дня
         compose.onAllNodesWithText("Сегодняшняя").assertCountEquals(0)
         compose.onNodeWithText("Сегодня").assertExists()
 
@@ -257,9 +261,19 @@ class ScreenGuardsTest {
         compose.onNodeWithContentDescription("Предыдущий месяц").performClick()
         compose.onNodeWithText("Декабрь 2026").assertExists()
         compose.onNodeWithText(RuText.headline(today)).assertExists()
-        compose.onNodeWithText("Сегодняшняя").assertExists()
+        compose.onAllNodesWithText("Сегодняшняя").assertCountEquals(2) // сетка и панель дня
         compose.onAllNodesWithText("Январская").assertCountEquals(0)
         compose.onAllNodesWithText("Сегодня").assertCountEquals(0)
+
+        // Видны задачи по обе стороны границы года. Нажатие по подписи меняет месяц и день панели.
+        compose.onNodeWithText("Салют").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Январь 2027").assertExists()
+        compose.onNodeWithText(RuText.headline(january1)).assertExists()
+        compose.onNodeWithText("Ёлка").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Декабрь 2026").assertExists()
+        compose.onNodeWithText(RuText.headline(january1 - 1)).assertExists()
+        compose.onNodeWithText("Неделя").performClick()
+        compose.onNodeWithText("Салют").assertIsDisplayed()
     }
 
     /** lists №4 и №11: двойное нажатие в разборе не действует на следующую задачу; задачу, которую уже не нужно разбирать, пропускают. */

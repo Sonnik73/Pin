@@ -513,6 +513,51 @@ object Markdown {
         else -> null
     }
 
+    /** Начало текста после маркера списка, включая нумерованные строки и отступы. */
+    private fun listContentStart(line: String): Int? =
+        BULLET.matchEntire(line)?.groups?.get(2)?.range?.first
+            ?: ORDERED.matchEntire(line)?.groups?.get(3)?.range?.first
+
+    /**
+     * Кнопки «☐ пункт» и «• список». В тексте оформляем текущую строку, из просмотра
+     * (курсор отсутствует) дописываем в конец. У готового пункта продолжаем список ниже.
+     * Возвращаем текст и место для ввода, не трогая галочки, отметки времени и поручения.
+     */
+    fun insertListItem(text: String, cursor: Int?, checkbox: Boolean): Pair<String, Int> {
+        val at = (cursor ?: text.length).coerceIn(0, text.length)
+        val start = text.lastIndexOf('\n', at - 1) + 1
+        val end = text.indexOf('\n', at).let { if (it < 0) text.length else it }
+        val line = text.substring(start, end).removeSuffix("\r")
+        val indent = line.takeWhile { it == ' ' || it == '\t' }
+        val content = listContentStart(line)
+        val task = TASK.matchEntire(line)
+        val box = if (checkbox) "[ ] " else ""
+
+        fun insert(pos: Int, prefix: String, caret: Int = pos) =
+            text.replaceRange(pos, pos, prefix) to (caret + prefix.length)
+
+        val lineEnd = start + line.length
+        val newline = if ("\r\n" in text) "\r\n" else "\n"
+        if (content == null) {
+            if (cursor == null && line.isNotBlank()) return insert(lineEnd, newline + "- " + box)
+            val pos = start + indent.length
+            return insert(pos, "- " + box, maxOf(pos, at))
+        }
+
+        val pos = start + content
+        val empty = if (task == null) line.substring(content).isBlank()
+            else task.groupValues[3] == " " && task.groupValues[4].isBlank()
+        // Пустой пункт можно переоформить, но не вкладывать второй маркер в первый.
+        if (empty) return text.replaceRange(pos, lineEnd, box) to (pos + box.length)
+        if (cursor != null && checkbox && task == null) {
+            // Сохраняем маркер, например «2) хлеб» → «2) [ ] хлеб».
+            return insert(pos, box, maxOf(pos, at))
+        }
+        val bullet = line.substring(indent.length, content).trimEnd()
+        val next = if (bullet.first().isDigit()) "${bullet.dropLast(1).toInt() + 1}${bullet.last()}" else bullet
+        return insert(lineEnd, newline + indent + next + " " + box)
+    }
+
     /**
      * Поставить человека на строку с курсором [cursor]: строка становится (или остаётся) пунктом «- [ ]» или «1. [ ]»,
      * «[[Имя]]» встаёт в её конец вместо прежнего. Возвращает новый текст и курсор сразу после имени; null — в имени
@@ -524,13 +569,11 @@ object Markdown {
         val start = if (at == 0) 0 else text.lastIndexOf('\n', at - 1) + 1
         val end = text.indexOf('\n', at).let { if (it < 0) text.length else it }
         val raw = text.substring(start, end).removeSuffix("\r")
-        val bullet = BULLET.matchEntire(raw)
-        val ordered = ORDERED.matchEntire(raw)
+        val content = listContentStart(raw)
         val line = when {
             TASK.matches(raw) -> raw
             // Пункт списка «- текст» или «1. текст» становится чекбоксом: отступ и маркер остаются.
-            bullet != null -> raw.replaceRange(bullet.groups[2]!!.range.first, bullet.groups[2]!!.range.first, "[ ] ")
-            ordered != null -> raw.replaceRange(ordered.groups[3]!!.range.first, ordered.groups[3]!!.range.first, "[ ] ")
+            content != null -> raw.replaceRange(content, content, "[ ] ")
             // Пустая строка или просто текст — новый пункт «- [ ]».
             else -> if (raw.isBlank()) "- [ ]" else "- [ ] " + raw.trim()
         }

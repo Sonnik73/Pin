@@ -303,6 +303,8 @@ class PaneLayoutTest {
     /** Строки клетки: события, затем задачи, всего не больше влезающего; что не влезло — строкой «+N» на месте последней. */
     @Test
     fun `строки клетки месяца — события, задачи и «+N» за не влезшим`() {
+        fun monthCellLines(events: List<String>, tasks: List<String>, room: Int) =
+            monthCellLines(events, tasks, room) { "+$it" }
         val events = listOf("🎉 Первое", "🎉 Второе", "🎉 Третье", "🎉 Четвёртое")
         val tasks = listOf("Задача 1", "Задача 2", "Задача 3", "Задача 4")
         assertEquals(emptyList<String>(), monthCellLines(emptyList(), emptyList(), 3))
