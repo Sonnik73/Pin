@@ -1,0 +1,44 @@
+name: Check WinGet manifest for Pin 1.28.2
+on:
+  push:
+    branches: [check-winget-1.28.2]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Validate, install and check Windows registration
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires a disposable runner.' }
+          $dir = 'manifests/s/Sonnik/Pin/1.28.2'
+          $exe = Join-Path $env:LOCALAPPDATA 'Pin\Pin.exe'
+          if (Test-Path $exe) { throw 'Pin is already installed.' }
+          if (!(Get-Command winget.exe -ErrorAction SilentlyContinue) -or ((winget.exe --version) -replace '^v' -as [version]) -lt [version]'1.28') {
+            Install-Module -Name Microsoft.WinGet.Client -Repository PSGallery -Scope CurrentUser -Force
+            Repair-WinGetPackageManager -Latest -Force
+          }
+          function Run-WinGet {
+            winget.exe @args
+            if ($LASTEXITCODE -ne 0) { throw "winget $args failed ($LASTEXITCODE)" }
+          }
+          Run-WinGet --version
+          Run-WinGet validate --manifest $dir
+          Run-WinGet settings --enable LocalManifestFiles
+          try {
+            Run-WinGet install --manifest $dir --silent --disable-interactivity --accept-source-agreements
+            if (!(Test-Path $exe)) { throw "Missing $exe" }
+            $arp = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{77AAEDBE-0060-3308-9F09-E2D490DB03E8}'
+            $arp | Select-Object DisplayName, Publisher, DisplayVersion, PSChildName | Format-List
+            if ($arp.DisplayName -cne 'Pin' -or $arp.Publisher -cne 'Sonnik' -or $arp.DisplayVersion -ne '1.0.137') { throw 'Unexpected ARP registration' }
+            Run-WinGet uninstall --manifest $dir --silent --disable-interactivity
+            if (Test-Path $exe) { throw 'Uninstall left the launcher behind' }
+          } finally {
+            Run-WinGet settings --disable LocalManifestFiles
+          }
