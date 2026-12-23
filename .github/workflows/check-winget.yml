@@ -34,9 +34,20 @@ jobs:
           try {
             Run-WinGet install --manifest $dir --silent --disable-interactivity --accept-source-agreements
             if (!(Test-Path $exe)) { throw "Missing $exe" }
-            $arp = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{77AAEDBE-0060-3308-9F09-E2D490DB03E8}'
-            $arp | Select-Object DisplayName, Publisher, DisplayVersion, PSChildName | Format-List
-            if ($arp.DisplayName -cne 'Pin' -or $arp.Publisher -cne 'Sonnik' -or $arp.DisplayVersion -ne '1.0.137') { throw 'Unexpected ARP registration' }
+            $code = '{77AAEDBE-0060-3308-9F09-E2D490DB03E8}'
+            $msi = New-Object -ComObject WindowsInstaller.Installer
+            $properties = @{}
+            foreach ($key in @('InstalledProductName','Publisher','VersionString','AssignmentType')) {
+              $properties[$key] = $msi.GetType().InvokeMember('ProductInfo','GetProperty',$null,$msi,@($code,$key))
+              Write-Host "$key = $($properties[$key])"
+            }
+            foreach ($registry in @('HKCU:\Software', 'HKLM:\Software', 'HKLM:\Software\WOW6432Node', 'HKCU:\Software\WOW6432Node')) {
+              Get-ItemProperty "$registry\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
+                Where-Object { $_.PSChildName -eq $code -or $_.DisplayName -eq 'Pin' } |
+                Select-Object DisplayName, Publisher, DisplayVersion, PSPath | Format-List
+            }
+            winget.exe list --name Pin --exact --accept-source-agreements --disable-interactivity
+            if ($properties.InstalledProductName -cne 'Pin' -or $properties.Publisher -cne 'Sonnik' -or $properties.VersionString -ne '1.0.137') { throw 'Unexpected MSI registration' }
             Run-WinGet uninstall --manifest $dir --silent --disable-interactivity
             if (Test-Path $exe) { throw 'Uninstall left the launcher behind' }
           } finally {
