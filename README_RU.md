@@ -19,10 +19,13 @@
   <a href="https://t.me/PinPlannerChat">Обсуждение и поддержка</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/cover-ru-dark.png">
-  <img src="docs/readme/cover-ru-light.png" alt="Экран «Сегодня» в Pin на Windows и Android" width="100%">
-</picture>
+<a href="docs/readme/crystal/cover-ru.png"><img src="docs/readme/crystal/cover-ru.png" alt="Экран «Сегодня» на Windows и Android с неоновым котом, тема «Хакер» и тёмная схема «Кристалл»" width="100%"></a>
+
+<p>
+  Тема «Хакер» · Тёмная схема «Кристалл» ·
+  <a href="docs/readme/crystal/ru-android.png">Android</a> ·
+  <a href="docs/readme/crystal/ru-windows.png">Windows</a>
+</p>
 
 <p>
   <a href="https://github.com/Sonnik73/Pin/releases/latest"><img alt="Версия" src="https://img.shields.io/github/v/release/Sonnik73/Pin?label=Pin&amp;color=c8423a"></a>
@@ -52,14 +55,14 @@
 В календаре видно, чем занят день. Матрица помогает выбрать срочные и важные дела, а таймер запускается прямо из задачи.
 
 <p align="center">
-  <a href="docs/screenshots/3_calendar.png"><img src="docs/screenshots/3_calendar.png" width="31%" alt="Календарь"></a>
-  <a href="docs/screenshots/29_matrix.png"><img src="docs/screenshots/29_matrix.png" width="31%" alt="Матрица приоритетов"></a>
-  <a href="docs/screenshots/25_focus.png"><img src="docs/screenshots/25_focus.png" width="31%" alt="Таймер фокуса"></a>
+  <a href="docs/readme/crystal/ru-calendar.png"><img src="docs/readme/crystal/ru-calendar.png" width="31%" alt="Календарь"></a>
+  <a href="docs/readme/crystal/ru-matrix.png"><img src="docs/readme/crystal/ru-matrix.png" width="31%" alt="Матрица приоритетов"></a>
+  <a href="docs/readme/crystal/ru-focus.png"><img src="docs/readme/crystal/ru-focus.png" width="31%" alt="Таймер фокуса"></a>
 </p>
 
 Откройте **Настройки → Оформление**. На вкладке **«Темы»** выберите «Эмаль», «Север», «Блокнот», «Хакер», «Мягкий объём» или «Классический». На вкладке **«Цветовые схемы»** попробуйте «Фантом» с мятным и фиолетовым акцентами или «Форсаж» с коралловым и песочным. Обе схемы работают со всеми темами. Тема и палитра сохраняются независимо. Режим экрана и масштаб можно изменить на любой вкладке.
 
-[**Открыть галерею**](docs/screenshots/README.md) · [Android · Светлая](docs/screenshots/soft_PIN_LIGHT.png) · [Android · Тёмная](docs/screenshots/soft_PIN_DARK.png) · [Windows · Светлая](docs/screenshots/desktop_calendar_1120_820.png) · [Windows · Тёмная](docs/screenshots/desktop_calendar_dark.png)
+[**Открыть галерею**](docs/screenshots/README.md) · [Android · Светлая](docs/screenshots/soft_PIN_LIGHT.png) · [Android · Тёмная](docs/readme/crystal/ru-android.png) · [Windows · Светлая](docs/screenshots/desktop_calendar_1120_820.png) · [Windows · Тёмная](docs/readme/crystal/ru-windows.png)
 
 ## Возможности
 

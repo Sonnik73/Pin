@@ -19,10 +19,13 @@
   <a href="https://t.me/PinPlannerChat">Discussion and support</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/cover-en-dark.png">
-  <img src="docs/readme/cover-en-light.png" alt="Today in Pin on Windows and Android" width="100%">
-</picture>
+<a href="docs/readme/crystal/cover-en.png"><img src="docs/readme/crystal/cover-en.png" alt="Today on Windows and Android with the neon cat, Hacker theme and Crystal in dark mode" width="100%"></a>
+
+<p>
+  Hacker theme · Crystal in dark mode ·
+  <a href="docs/readme/crystal/en-android.png">Android</a> ·
+  <a href="docs/readme/crystal/en-windows.png">Windows</a>
+</p>
 
 <p>
   <a href="https://github.com/Sonnik73/Pin/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Sonnik73/Pin?label=Pin&amp;color=c8423a"></a>
@@ -52,14 +55,14 @@ Type `tomorrow at 5pm call mom` or `next monday report #work`. Pin picks up the 
 Check your calendar, sort tasks by urgency and importance, then start a focus timer directly from a task.
 
 <p align="center">
-  <a href="docs/screenshots/en_calendar.png"><img src="docs/screenshots/en_calendar.png" width="31%" alt="Calendar"></a>
-  <a href="docs/screenshots/en_matrix.png"><img src="docs/screenshots/en_matrix.png" width="31%" alt="Priority matrix"></a>
-  <a href="docs/screenshots/en_focus.png"><img src="docs/screenshots/en_focus.png" width="31%" alt="Focus timer"></a>
+  <a href="docs/readme/crystal/en-calendar.png"><img src="docs/readme/crystal/en-calendar.png" width="31%" alt="Calendar"></a>
+  <a href="docs/readme/crystal/en-matrix.png"><img src="docs/readme/crystal/en-matrix.png" width="31%" alt="Priority matrix"></a>
+  <a href="docs/readme/crystal/en-focus.png"><img src="docs/readme/crystal/en-focus.png" width="31%" alt="Focus timer"></a>
 </p>
 
 Open **Settings → Appearance**. Use **Themes** to choose Enamel, North, Notebook, Hacker, Soft depth or Classic. Under **Color schemes**, try Phantom for mint and violet accents or Overdrive for coral and warm sand. Both work with every theme. Pin remembers the two choices independently. Display mode and interface scale are available on both tabs.
 
-[**Browse the gallery**](docs/screenshots/README.md) · [Android · Light](docs/screenshots/en_today_LIGHT.png) · [Android · Dark](docs/screenshots/en_today_DARK.png) · [Windows · Light](docs/screenshots/desktop_en_CALENDAR_LIGHT.png) · [Windows · Dark](docs/screenshots/desktop_en_CALENDAR_DARK.png)
+[**Browse the gallery**](docs/screenshots/README.md) · [Android · Light](docs/screenshots/en_today_LIGHT.png) · [Android · Dark](docs/readme/crystal/en-android.png) · [Windows · Light](docs/screenshots/desktop_en_CALENDAR_LIGHT.png) · [Windows · Dark](docs/readme/crystal/en-windows.png)
 
 ## Features
 

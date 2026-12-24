@@ -6,6 +6,15 @@ Screens from the Android and Windows interfaces with sample data. Open any image
 
 Экраны Android и Windows с демонстрационными данными. Нажмите на изображение, чтобы рассмотреть детали.
 
+## Hacker · Crystal / Хакер · Кристалл
+
+[![Today in Pin with the Hacker theme and Crystal in dark mode](../readme/crystal/cover-en.png)](../readme/crystal/cover-en.png)
+
+| | Android | Windows |
+| --- | --- | --- |
+| English | [Today](../readme/crystal/en-android.png) · [Calendar](../readme/crystal/en-calendar.png) · [Matrix](../readme/crystal/en-matrix.png) · [Focus](../readme/crystal/en-focus.png) | [Today](../readme/crystal/en-windows.png) |
+| Русский | [Сегодня](../readme/crystal/ru-android.png) · [Календарь](../readme/crystal/ru-calendar.png) · [Матрица](../readme/crystal/ru-matrix.png) · [Фокус](../readme/crystal/ru-focus.png) | [Сегодня](../readme/crystal/ru-windows.png) |
+
 ## Today / Сегодня
 
 <p align="center">
