@@ -40,21 +40,24 @@ openInstall();
 // Загружаем только выбранную пару снимков.
 const mode = one('.mode');
 const themes = all('[data-theme]');
-let chosen = themes[0];
-let dark = false;
+let chosen = one('[data-theme][aria-pressed=true]');
+let dark = mode.getAttribute('aria-pressed') === 'true';
+const media = new URL('.', one('.screen').src);
 function updateTheme() {
   const name = chosen.dataset.theme;
   const night = name === 'teminal' || dark;
   themes.forEach(button => button.setAttribute('aria-pressed', button === chosen));
   mode.disabled = name === 'teminal';
   mode.setAttribute('aria-pressed', night);
-  mode.title = night ? t('Light mode','Светлый режим') : t('Dark mode','Тёмный режим');
+  mode.title = mode.disabled ? t('Teminal is always dark','У Teminal всегда тёмный фон')
+    : night ? t('Light mode','Светлый режим') : t('Dark mode','Тёмный режим');
   one('.stage').classList.toggle('night', night);
   for (const frame of all('.frame')) {
-    const path = (ru ? '../' : '') + 'media/' + lang + '/';
-    frame.querySelector('.screen').src = path + name + (night ? '-dark-' : '-light-') + frame.dataset.device + '.webp';
+    const file = name + (night ? '-dark-' : '-light-') + frame.dataset.device + '.webp?v=130';
+    frame.querySelector('.screen').src = new URL(file, media).href;
   }
-  one('#chosen').textContent = chosen.title + ', ' + (night ? t('Dark', 'Тёмная') : t('Light', 'Светлая'));
+  one('#chosen').textContent = chosen.title;
+  one('#shade').textContent = night ? t(', dark', ', тёмная') : t(', light', ', светлая');
 }
 for (const button of themes) {
   button.onclick = () => { chosen = button; updateTheme(); };
@@ -111,7 +114,12 @@ function parseEntry(raw) {
 }
 
 function countTasks() {
-  one('#score').textContent = rows.querySelectorAll('[aria-pressed=true]').length + ' / ' + rows.childElementCount;
+  const done = rows.querySelectorAll('[aria-pressed=true]').length;
+  const total = rows.childElementCount;
+  one('#score').textContent = done + ' / ' + total;
+  one('.progress').classList.toggle('complete', done === total);
+  one('.meter').style.setProperty('--done', 100 * done / total + '%');
+  one('.meter').style.setProperty('--count', total);
 }
 function addTask({title, subtitle}, done = false) {
   const task = document.createElement('button');

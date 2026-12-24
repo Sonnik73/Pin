@@ -3,30 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#fcfaf5">
+  <meta name="theme-color" content="#070d16">
   <title>Pin — Offline planner for Android and Windows</title>
-  <meta name="description" content="Plan tasks, track habits and keep a calendar on your phone and PC. Free and open source, with Markdown export and no account required.">
+  <meta name="description" content="Plan tasks, track habits and keep a calendar on your phone and PC. Free · Open source, with Markdown export and no account required.">
   <link rel="canonical" href="https://sonnik73.github.io/Pin/">
   <link rel="alternate" hreflang="en" href="https://sonnik73.github.io/Pin/">
   <link rel="alternate" hreflang="ru" href="https://sonnik73.github.io/Pin/ru/">
   <link rel="alternate" hreflang="x-default" href="https://sonnik73.github.io/Pin/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Pin — Offline planner for Android and Windows">
-  <meta property="og:description" content="Plan tasks, track habits and keep a calendar on your phone and PC. Free and open source, with Markdown export and no account required.">
+  <meta property="og:description" content="Plan tasks, track habits and keep a calendar on your phone and PC. Free · Open source, with Markdown export and no account required.">
   <meta property="og:url" content="https://sonnik73.github.io/Pin/">
-  <meta property="og:image" content="https://sonnik73.github.io/Pin/media/en/share.jpg">
+  <meta property="og:image" content="https://sonnik73.github.io/Pin/media/en/share.jpg?v=crystal">
+  <meta property="og:image:alt" content="Pin on Windows and Android in the Hacker theme with the dark Crystal color scheme">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="media/pin.png">
   <link rel="preload" href="fonts/manrope.woff" as="font" type="font/woff" crossorigin>
-  <link rel="preload" href="fonts/lora.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="site.css">
-  <script src="site.js" defer></script>
+  <link rel="stylesheet" href="site.css?v=crystal">
+  <script src="site.js?v=crystal" defer></script>
 </head>
 <body id="top">
+<noscript><style>.picker,.try,.menuBtn,.head nav a[href="#demo"]{display:none!important}.frame{pointer-events:none}</style></noscript>
 <a class="skip" href="#download">Skip to downloads</a>
 <header class="wrap head">
   <a class="brand" href="#top" aria-label="Pin"><img width="44" height="44" src="media/pin.png" alt="">Pin</a>
   <nav id="nav" aria-label="Main">
+    <a href="#themes">Themes</a>
     <a href="#demo">Try Pin</a>
     <a href="#features">Features</a>
     <a href="#faq">FAQ</a>
@@ -34,60 +38,48 @@
   </nav>
   <div class="actions">
     <a class="lang" href="ru/" hreflang="ru" aria-label="На русском"><svg class="icon globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.4"/><ellipse cx="12" cy="12" rx="4" ry="9.4"/><path d="M3 12h18"/></svg>RU</a>
-    <a class="gh" href="https://github.com/Sonnik73/Pin" aria-label="Star on GitHub"><svg class="icon github" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .7a11.5 11.5 0 0 0-3.63 22.42c.58.1.79-.25.79-.56v-2.14c-3.21.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.74-1.55-2.56-.3-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.3 11.3 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.43-2.7 5.4-5.27 5.69.42.36.79 1.07.79 2.15v3.16c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg><span>Star on GitHub</span><svg class="icon star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2.5 3 6.1 6.8 1-4.9 4.8 1.1 6.7-6-3.2-6 3.2 1.1-6.7-4.9-4.8 6.8-1Z"/></svg></a>
+    <a class="gh" href="https://github.com/Sonnik73/Pin" aria-label="Star on GitHub"><svg class="icon github" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .7a11.5 11.5 0 0 0-3.63 22.42c.58.1.79-.25.79-.56v-2.14c-3.21.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.30 3.37.96.1-.75.4-1.30.74-1.55-2.56-.3-5.25-1.28-5.25-5.7 0-1.30.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.3 11.3 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.43-2.7 5.4-5.27 5.69.42.36.79 1.07.79 2.15v3.16c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg><span>GitHub</span><svg class="icon star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2.5 3 6.1 6.8 1-4.9 4.8 1.1 6.7-6-3.2-6 3.2 1.1-6.7-4.9-4.8 6.8-1Z"/></svg></a>
     <button class="menuBtn" aria-controls="nav" aria-expanded="false" aria-label="Menu"><svg class="icon menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg><svg class="icon close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
   </div>
 </header>
 <main>
 <section class="hero wrap" id="download" aria-labelledby="heading">
  <div class="intro">
-  <a class="edition" href="https://github.com/Sonnik73/Pin/releases/latest"><span></span><b data-version>Pin 1.26</b><em>·</em>Free & open source<svg class="icon out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
-  <h1 id="heading">Your day,<br><em>in one place.<svg aria-hidden="true" viewBox="0 0 368 23" preserveAspectRatio="none"><path d="M4 20Q127 -3 359 9Q308 4 293 9" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg></em></h1>
-  <p class="lead">A planner for tasks, habits and reminders on Android and Windows. Works offline, with no ads or sign-up.</p>
+  <a class="edition" href="https://github.com/Sonnik73/Pin/releases/latest"><span aria-hidden="true" class="slashes"></span><b data-version>Pin 1.30</b><em>·</em>Free · Open source<svg class="icon out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
+  <h1 id="heading">Your day,<br><em>in one place.</em></h1>
+  <p class="lead">Plan tasks, track habits and set reminders on Android and Windows. Works offline, with no ads or sign-up.</p>
   <div class="downloads">
-  <a class="download apk" data-ext="apk" href="https://github.com/Sonnik73/Pin/releases/download/v1.26/Pin-1.26.apk"><svg class="icon android" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9 4.4 4.5M17 9l2.6-4.5"/><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M.6 18.5a11.4 11.4 0 0 1 22.8 0H.6ZM6.8 14.8a1.05 1.05 0 1 0 0-2.1 1.05 1.05 0 0 0 0 2.1Zm10.4 0a1.05 1.05 0 1 0 0-2.1 1.05 1.05 0 0 0 0 2.1Z"/></svg><span><small>Download for</small>Android</span><svg class="icon down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></a>
-  <a class="download msi" data-ext="msi" href="https://github.com/Sonnik73/Pin/releases/download/v1.26/Pin-1.26.msi"><svg class="icon windows" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M2 4.8 10.1 3.7v7.5H2Zm9.3-1.3L22 2v9.2H11.3ZM2 12.5h8.1v7.6L2 19Zm9.3 0H22V22l-10.7-1.7Z"/></svg><span><small>Download for</small>Windows</span><svg class="icon down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></a>
+  <a class="download apk" data-ext="apk" href="https://github.com/Sonnik73/Pin/releases/download/v1.30/Pin-1.30.apk"><svg class="icon android" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9 4.4 4.5M17 9l2.6-4.5"/><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M.6 18.5a11.4 11.4 0 0 1 22.8 0H.6ZM6.8 14.8a1.05 1.05 0 1 0 0-2.1 1.05 1.05 0 0 0 0 2.1Zm10.4 0a1.05 1.05 0 1 0 0-2.1 1.05 1.05 0 0 0 0 2.1Z"/></svg><span><small>Download for</small>Android</span><svg class="icon down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></a>
+  <a class="download msi" data-ext="msi" href="https://github.com/Sonnik73/Pin/releases/download/v1.30/Pin-1.30.msi"><svg class="icon windows" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M2 4.8 10.1 3.7v7.5H2Zm9.3-1.3L22 2v9.2H11.3ZM2 12.5h8.1v7.6L2 19Zm9.3 0H22V22l-10.7-1.7Z"/></svg><span><small>Download for</small>Windows</span><svg class="icon down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></a>
   </div>
   <div class="subline"><span>Android 8+ · Windows 10/11 x64</span><a href="#install">How to install<svg class="icon arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></div>
  </div>
- <div class="showcase" id="themes" aria-label="Explore Pin themes">
-  <div class="stage">
-   <div class="splash"></div>
-   <div class="dots"></div>
-   <button class="pc frame" data-device="pc" aria-label="Enlarge Windows screenshot">
+ <div class="showcase" role="group" id="themes" aria-label="Explore Pin themes">
+  <div class="stage night">
+   <div class="aura" aria-hidden="true"></div>
+   <img class="mascot" src="media/panther.webp" alt="" width="880" height="624" fetchpriority="high">
+   <button class="pc frame" data-device="pc" aria-label="Enlarge Today in Pin for Windows">
     <span class="titlebar" aria-hidden="true"><img src="media/pin.png" alt="">Pin<span>−　 □　 ×</span></span>
-    <img class="screen" src="media/en/pin-light-pc.webp" width="1260" height="820" alt="Windows screenshot" fetchpriority="high">
+    <img class="screen" src="media/en/crystal-dark-pc.webp?v=130" width="2260" height="1568" alt="Today in Pin for Windows" fetchpriority="high">
    </button>
-   <svg class="tack" viewBox="0 0 122 135" aria-hidden="true">
-<defs>
- <linearGradient id="metal"><stop stop-color="#565657"/><stop offset=".54" stop-color="#e3e3da"/><stop offset="1" stop-color="#6f7073"/></linearGradient>
- <linearGradient id="cap" x1="0" x2="0.85" y1="0" y2="0.5"><stop stop-color="#ff8973"/><stop offset=".47" stop-color="#f33c27"/><stop offset="1" stop-color="#b41511"/></linearGradient>
- <linearGradient id="body"><stop stop-color="#af180b"/><stop offset=".18" stop-color="#fa3a21"/><stop offset=".4" stop-color="#ff6951"/><stop offset=".62" stop-color="#ef2515"/><stop offset="1" stop-color="#970a05"/></linearGradient>
-</defs>
-<g transform="rotate(32 62 68)">
- <path d="M58 70h7l-1 48-3 15-2-15Z" fill="url(#metal)"/>
- <rect x="21" y="63" width="80" height="19" rx="9" fill="url(#body)"/>
- <path fill="url(#cap)" d="M21 72q0-9 10-13 30-10 60 0 10 4 10 13c-5 12-75 12-80 0"/>
- <path fill="url(#body)" d="M40 23h43l-1 22q0 11 11 17c0 11-63 11-63 0 12-8 12-11 12-17Z"/>
- <path d="M27 21v10c1 15 68 15 68 0V21" fill="url(#body)"/>
- <ellipse cx="61" cy="20" rx="34" ry="13" fill="url(#cap)"/>
- <path stroke="#ffb5a2" d="M32 17Q43 7 70 11M29 70q6 4 23 5" stroke-width="2.7" fill="none" stroke-linecap="round"/>
-</g></svg>
-   <button class="phone frame" data-device="phone" aria-label="Enlarge Android screenshot"><img class="screen" src="media/en/pin-light-phone.webp" width="640" height="1376" alt="Android screenshot" fetchpriority="high"></button>
+   <button class="phone frame" data-device="phone" aria-label="Enlarge Today in Pin for Android"><img class="screen" src="media/en/crystal-dark-phone.webp?v=130" width="666" height="1434" alt="Today in Pin for Android" fetchpriority="high"></button>
   </div>
   <div class="picker">
-    <span class="note">Try a theme<svg aria-hidden="true" viewBox="0 0 55 38" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9Q18 40 51 9m-15 2 16-3-7 15"/></svg></span>
-    <div class="palette" role="group" aria-label="Color theme">
-    <button data-theme="pin" style="--swatch:#db4136" title="Pin" aria-label="Pin" aria-pressed="true"></button>
-    <button data-theme="forest" style="--swatch:#307758" title="Forest" aria-label="Forest" aria-pressed="false"></button>
-    <button data-theme="crystal" style="--swatch:#2874db" title="Crystal" aria-label="Crystal" aria-pressed="false"></button>
-    <button data-theme="amethyst" style="--swatch:#8963c6" title="Amethyst" aria-label="Amethyst" aria-pressed="false"></button>
-    <button data-theme="cybersec" style="--swatch:linear-gradient(135deg,#da304e 50%,#1d56bb 50%)" title="Cybersecurity" aria-label="Cybersecurity" aria-pressed="false"></button>
-    <button data-theme="teminal" style="--swatch:#202321" title="Teminal" aria-label="Teminal" aria-pressed="false"><b>›_</b></button>
-    <button class="mode" title="Dark mode" aria-label="Dark mode" aria-pressed="false"><svg class="icon moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg><svg class="icon sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.1"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
+   <div class="palette" role="group" aria-label="Color scheme">
+    <button data-theme="crystal" style="--swatch:#00e0f0" title="Crystal" aria-label="Crystal" aria-pressed="true"></button>
+    <button data-theme="phantom" style="--swatch:linear-gradient(135deg,#37ffcb 50%,#b49aff 50%)" title="Phantom" aria-label="Phantom" aria-pressed="false"></button>
+    <button data-theme="overdrive" style="--swatch:#ff624f" title="Overdrive" aria-label="Overdrive" aria-pressed="false"></button>
+    <button data-theme="pin" style="--swatch:#ff9e86" title="Pin" aria-label="Pin" aria-pressed="false"></button>
+    <button data-theme="forest" style="--swatch:#94d3a2" title="Forest" aria-label="Forest" aria-pressed="false"></button>
+    <button data-theme="amethyst" style="--swatch:#c0a2ff" title="Amethyst" aria-label="Amethyst" aria-pressed="false"></button>
+    <button data-theme="cybersec" style="--swatch:linear-gradient(135deg,#ff657a 50%,#5ba9ff 50%)" title="CyberSec" aria-label="CyberSec" aria-pressed="false"></button>
+    <button data-theme="teminal" style="--swatch:#121b14" title="Teminal" aria-label="Teminal" aria-pressed="false"><b aria-hidden="true">›_</b></button>
+   </div>
+   <div class="tools">
+    <button class="mode" title="Light mode" aria-label="Dark mode" aria-pressed="true"><svg class="icon moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg><svg class="icon sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.1"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
     <button class="zoom" aria-label="Enlarge screenshot"><svg class="icon expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 4H4v4.5M15.5 4H20v4.5M8.5 20H4v-4.5M15.5 20H20v-4.5"/></svg></button>
-    </div>
-    <span class="sr" role="status" id="chosen"></span>
+   </div>
+   <span class="caption" role="status">Hacker <span aria-hidden="true">/</span> <b id="chosen">Crystal</b><span class="sr" id="shade">, dark</span></span>
   </div>
  </div>
 </section>
@@ -96,11 +88,16 @@
   <div>
    <p class="kicker">Try it here</p>
    <h2>One line. <em>Task added.</em></h2>
-   <p>Type a task the way you’d say it. Pin picks out dates, times and tags. Try a phrase below, then check off a task.</p>
+   <p>Type a task or pick an example. Pin recognizes dates, times and tags. Check off the last task and watch the panther.</p>
    <div class="examples"><button><svg class="icon plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg><span>Tomorrow at 6 pm yoga</span></button><button><svg class="icon plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg><span>Friday send the report #work</span></button><button><svg class="icon plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg><span>Today at 15:30 call Sam</span></button></div>
   </div>
   <div class="board">
    <div class="board-top"><strong>My tasks</strong><span id="score" aria-live="polite"></span><button id="reset" title="Reset demo" aria-label="Reset demo"><svg class="icon reset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6"/></svg></button></div>
+   <div class="progress" aria-hidden="true">
+    <div class="meter"></div>
+    <img src="media/panther.webp" alt="" loading="lazy" width="880" height="624">
+    <img src="media/panther-done.webp" alt="" loading="lazy" width="440" height="312">
+   </div>
    <form id="quick"><input type="text" aria-label="New task" maxlength="100" required placeholder="Tomorrow at 6 pm yoga" autocomplete="off"><button type="submit" aria-label="Add task"><svg class="icon send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4 22 12 3 20l2-8zm2 8h17"/></svg></button></form>
    <div id="rows"></div>
    <small id="status" role="status">A simplified demo. Tasks stay on this page until you reload.</small>
@@ -134,6 +131,7 @@
   <div><p class="kicker">FAQ</p><h2>Good to <em>know.</em></h2></div>
   <div class="questions">
   <details id="install"><summary>How do I install Pin?<svg class="icon plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg></summary><p>On Android 8 or later, download and open the APK. On 64-bit Windows 10 or 11, run the MSI. Java is included. Windows may show a SmartScreen warning for the unsigned installer. Check the source and file hash before running it. <a href="https://github.com/Sonnik73/Pin/blob/dev/docs/CODE_SIGNING.md">Verification guide</a></p></details>
+  <details id="appearance"><summary>How do I get the neon cat?<svg class="icon plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg></summary><p>In Pin, open Settings → Appearance. On the Themes tab, select Hacker. Under Color schemes, choose Crystal and set the display mode to Dark. The panther appears on the Today screen.</p></details>
   <details id="free"><summary>Do I need a subscription?<svg class="icon plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg></summary><p>Pin is free, ad-free and open source under GPLv3. You can plan your day offline without a Pin account.</p></details>
   <details id="sync"><summary>How do I use Pin on two devices?<svg class="icon plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg></summary><p>Create a Pin.zip in Google Drive on Android. On Windows, use Google Drive for desktop and open the same file in Pin. Let it sync before editing on another device. Starting with version 1.28, Pin merges edits to different fields of the same task. If the same field was changed differently, you can compare versions and choose which value to keep. Before working offline, update and sync Pin on all devices. Older entries without edit history still use the modification time to resolve changes.</p></details>
   <details id="import"><summary>Can I move my tasks from another app?<svg class="icon plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg></summary><p>Import CSV files from Todoist or TickTick, or an ICS calendar file. Preview what will be imported before saving.</p></details>
@@ -150,7 +148,7 @@
 </main>
 <footer class="wrap">
  <a class="brand" href="#top" aria-label="Pin"><img width="44" height="44" src="media/pin.png" alt="">Pin</a>
- <a href="https://github.com/Sonnik73/Pin"><svg class="icon github" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .7a11.5 11.5 0 0 0-3.63 22.42c.58.1.79-.25.79-.56v-2.14c-3.21.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.74-1.55-2.56-.3-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.3 11.3 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.43-2.7 5.4-5.27 5.69.42.36.79 1.07.79 2.15v3.16c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg>GitHub</a>
+ <a href="https://github.com/Sonnik73/Pin"><svg class="icon github" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .7a11.5 11.5 0 0 0-3.63 22.42c.58.1.79-.25.79-.56v-2.14c-3.21.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.30 3.37.96.1-.75.4-1.30.74-1.55-2.56-.3-5.25-1.28-5.25-5.7 0-1.30.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.3 11.3 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.43-2.7 5.4-5.27 5.69.42.36.79 1.07.79 2.15v3.16c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg>GitHub</a>
  <a href="https://t.me/PinPlannerApp"><svg class="icon telegram" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 11 20-8-4 18-8-6 7-7-10 5Z" fill="currentColor" stroke-linejoin="round"/></svg>Telegram channel</a>
  <a href="https://t.me/PinPlannerChat">Community chat</a>
  <a href="mailto:pin.support.app@gmail.com">Contact</a>
