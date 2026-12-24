@@ -236,9 +236,9 @@ jobs:
           arch: x86_64
           target: default
           profile: pixel_5
-          # На API 34 при вводе задач в старой версии Pin соединение с эмулятором SwiftShader обрывалось.
+          # На API 34 и 35 эмулятор со SwiftShader терял соединение с adb при вводе задач и обновлении.
           emulator-options: >-
-            ${{ matrix.api == 34 &&
+            ${{ (matrix.api == 34 || matrix.api == 35) &&
                 '-no-window -gpu lavapipe -no-snapshot -noaudio -no-boot-anim' ||
                 '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim' }}
           disable-animations: true
