@@ -21,6 +21,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.rules.ActivityScenarioRule
@@ -68,6 +70,37 @@ class SettingsGapsTest {
             onDayBoundary = {}, onChange = {}, onHolidays = {}, onExport = {}, onImport = {}, onDriveConnected = {},
             onDriveDisconnect = onDriveDisconnect, onSyncNow = {}, onMessage = {}, onChangelog = {}, onClose = {},
         )
+    }
+
+    @Test
+    fun wallpaperChangesAreSavedAndSharedByTheTwoAppearanceTabs() {
+        val settings = app.themeSettings
+        val style = settings.style.value
+        val key = "wallpaper.${style.name}"
+        val original = settings.planner[key]
+        val enabled = settings.planner["wallpaper"]
+        try {
+            show { settings()() }
+            openAppearance()
+            val slider = compose.onNodeWithContentDescription("Интенсивность фона")
+            slider.performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(37f) }
+            compose.onNodeWithText("37%").assertIsDisplayed()
+            assertEquals(37, ThemeSettings(app).planner.wallpaperLevel(style))
+            compose.onNodeWithText("Цветовые схемы").performClick()
+            val toggle = compose.onNodeWithText("Фоновый рисунок")
+            toggle.performScrollTo().performClick()
+            slider.assertDoesNotExist()
+            assertEquals(false, ThemeSettings(app).planner.wallpaperEnabled)
+            toggle.performScrollTo().performClick()
+            compose.onNodeWithText("37%").performScrollTo().assertIsDisplayed()
+            assertEquals(true, ThemeSettings(app).planner.wallpaperEnabled)
+            slider.performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+            compose.waitForIdle()
+            assertEquals(0, ThemeSettings(app).planner.wallpaperLevel(style))
+        } finally {
+            settings.planner[key] = original
+            settings.planner["wallpaper"] = enabled
+        }
     }
 
     @Test

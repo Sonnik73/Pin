@@ -13,6 +13,8 @@ internal object EnPhone2 {
         "Анимации Pin" to "Pin animations",
         "Перетаскивание задач" to "Drag to reorder tasks",
         "Прятать кнопку при прокрутке" to "Hide the add button while scrolling",
+        "Фоновый рисунок" to "Background image",
+        "Интенсивность фона" to "Background intensity",
         "Глубина теней" to "Shadow depth",
         "Порядок на сегодня" to "Today section order",
         "Порядок вкладок" to "Tab order",

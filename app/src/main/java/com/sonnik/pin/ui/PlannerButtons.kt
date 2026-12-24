@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -14,34 +15,53 @@ import com.sonnik.pin.engine.PinStyle
 // Material 3 задаёт круглые торцы кнопок напрямую, независимо от MaterialTheme.shapes.
 // Передаём контур самой кнопке, чтобы граница, заливка и отклик на нажатие совпадали.
 @Composable
-internal fun buttonShape(default: Shape = ButtonDefaults.shape): Shape =
-    if (LocalStyle.current == PinStyle.HACKER) PinStyle.HACKER.actionShape() else default
+internal fun buttonShape() = LocalStyle.current.actionShape()
 
-// У коротких меток внутри текста отступы меньше, чем у полноразмерных кнопок.
+// Фильтры и метки меньше кнопок действий, поэтому у них свои радиусы и срезы.
 private val hackerChipShape = CutCornerShape(topEnd = 6.dp, bottomStart = 6.dp)
 
 @Composable
-internal fun chipShape(default: Shape = CircleShape): Shape =
-    if (LocalStyle.current == PinStyle.HACKER) hackerChipShape else default
+internal fun chipShape() = when (LocalStyle.current) {
+    PinStyle.ENAMEL, PinStyle.NORTH -> RoundedCornerShape(10.dp)
+    PinStyle.NOTEBOOK -> RoundedCornerShape(4.dp)
+    PinStyle.HACKER -> hackerChipShape
+    PinStyle.SOFT -> CircleShape
+    PinStyle.CLASSIC -> RoundedCornerShape(8.dp)
+}
 
 @Composable
 internal fun segmentShape(index: Int, count: Int): Shape =
-    SegmentedButtonDefaults.itemShape(
-        index, count,
-        if (LocalStyle.current == PinStyle.HACKER) PinStyle.HACKER.actionShape() else SegmentedButtonDefaults.baseShape,
+    SegmentedButtonDefaults.itemShape(index, count, buttonShape())
+
+// Тень рисует сама кнопка по контуру заливки. Внешняя область нажатия может быть выше.
+@Composable
+internal fun PinAddButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    colors: ButtonColors = ButtonDefaults.buttonColors(),
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val style = LocalStyle.current
+    val elevation = if (style.raised) {
+        ButtonDefaults.buttonElevation(defaultElevation = 4.dp * (style.lift * LocalPlanner.current.depth / 100f))
+    } else ButtonDefaults.filledTonalButtonElevation()
+    FilledTonalButton(
+        onClick, modifier, shape = style.actionShape(), colors = colors, elevation = elevation,
+        contentPadding = contentPadding, content = content,
     )
+}
 
 @Composable
 internal fun PinButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = buttonShape(),
     colors: ButtonColors = ButtonDefaults.buttonColors(),
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) = Button(
-    onClick, modifier, enabled, shape = shape, colors = colors,
+    onClick, modifier, enabled, shape = buttonShape(), colors = colors,
     contentPadding = contentPadding, content = content,
 )
 
@@ -53,7 +73,7 @@ internal fun PinOutlinedButton(
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) = OutlinedButton(
-    onClick, modifier, enabled, shape = buttonShape(ButtonDefaults.outlinedShape),
+    onClick, modifier, enabled, shape = buttonShape(),
     contentPadding = contentPadding, content = content,
 )
 
@@ -65,7 +85,7 @@ internal fun PinTextButton(
     contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) = TextButton(
-    onClick, modifier, enabled, shape = buttonShape(ButtonDefaults.textShape),
+    onClick, modifier, enabled, shape = buttonShape(),
     contentPadding = contentPadding, content = content,
 )
 
@@ -76,7 +96,7 @@ internal fun PinTonalButton(
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) = FilledTonalButton(
-    onClick, modifier, shape = buttonShape(ButtonDefaults.filledTonalShape),
+    onClick, modifier, shape = buttonShape(),
     contentPadding = contentPadding, content = content,
 )
 
@@ -89,12 +109,12 @@ internal fun PinFilterChip(
     leadingIcon: (@Composable () -> Unit)? = null,
 ) = FilterChip(
     selected, onClick, label, modifier, leadingIcon = leadingIcon,
-    shape = chipShape(FilterChipDefaults.shape),
+    shape = chipShape(),
 )
 
 @Composable
 internal fun PinAssistChip(onClick: () -> Unit, label: @Composable () -> Unit) =
-    AssistChip(onClick, label, shape = chipShape(AssistChipDefaults.shape))
+    AssistChip(onClick, label, shape = chipShape())
 
 @Composable
 internal fun PinInputChip(
@@ -103,5 +123,5 @@ internal fun PinInputChip(
     label: @Composable () -> Unit,
     trailingIcon: (@Composable () -> Unit)? = null,
 ) = InputChip(
-    selected, onClick, label, trailingIcon = trailingIcon, shape = chipShape(InputChipDefaults.shape),
+    selected, onClick, label, trailingIcon = trailingIcon, shape = chipShape(),
 )

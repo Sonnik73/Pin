@@ -1,5 +1,12 @@
 # Pin changelog
 
+## 1.33
+
+- Five new backgrounds are available on Android and Windows. Find the cat on a rooftop in Enamel, on a pier in North, watching a paper plane in Notebook, riding a hot air balloon in Soft depth or resting among gentle waves in Classic.
+- Each new scene has day and night versions and follows your color scheme. The artwork is most visible on Today and more subtle in the calendar and other tabs to keep the text easy to read.
+- Go to Settings → Appearance to preview a background and adjust its intensity from 0 to 100% for each theme, including Hacker. Turn off Background image to hide all backgrounds while keeping your choices on this device.
+- Add buttons across tabs now match the shape of the “+ Task” button on Today. Action buttons, filters and segmented controls also follow the selected theme.
+
 ## 1.32
 
 - Important tasks are easier to spot on Android and Windows. Set a task’s priority to High to give its card an outline in your accent color. You’ll see it on Today, in lists, in search results and on the selected day in the calendar. The outline disappears when you complete the task.

@@ -386,7 +386,7 @@ fun HabitsTabScreen(
     onSettings: () -> Unit,
 ) {
     Scaffold(
-        modifier = Modifier.cityBackdrop(),
+        modifier = Modifier.wallpaper(),
         containerColor = tabCanvasColor(),
         topBar = {
             TopAppBar(

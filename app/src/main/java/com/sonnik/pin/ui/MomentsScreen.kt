@@ -86,7 +86,7 @@ fun MomentsScreen(
             .sortedWith(compareByDescending<EntryEntity> { it.momentDay }.thenByDescending { it.createdAt })
     }
     Scaffold(
-        modifier = Modifier.cityBackdrop(),
+        modifier = Modifier.wallpaper(),
         containerColor = tabCanvasColor(),
         topBar = {
             TopAppBar(

@@ -66,7 +66,7 @@ fun PlansScreen(
         .groupBy { PlanScope.parse(it.planScope) }
         .toSortedMap(compareBy { PlanScope.sortKey(it) })
     Scaffold(
-        modifier = Modifier.cityBackdrop(),
+        modifier = Modifier.wallpaper(),
         containerColor = tabCanvasColor(),
         topBar = {
             TopAppBar(

@@ -1,8 +1,6 @@
 package com.sonnik.pin.desktop
 
 import androidx.compose.material3.ButtonDefaults
-import com.sonnik.pin.engine.PinStyle
-import com.sonnik.pin.ui.LocalStyle
 import com.sonnik.pin.ui.PinTextButton
 import com.sonnik.pin.ui.softCard
 import com.sonnik.pin.ui.softDepth
@@ -16,6 +14,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -321,6 +321,7 @@ internal fun DayCell(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DayDetails(data: PinData, day: Long, today: Long, events: List<CalendarEvent>, modifier: Modifier, drag: CalendarDrag) {
     val items = remember(data, day, today) {
@@ -340,21 +341,14 @@ internal fun DayDetails(data: PinData, day: Long, today: Long, events: List<Cale
                 val tasks = remember(data, day, today) {
                     EntryList(EntryList.Kind.DAY, day.toString()).rows(data.entries, today) { Edits.rolled(it, today) }.size
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val add = { actions.add(maxOf(day, today)) }
+                // В узком окне ссылка на список дня может перейти на следующую строку.
+                FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     val label = if (day < today) tr("+ Задача на сегодня") else tr("+ Задача на этот день")
-                    val addModifier = Modifier.padding(top = 4.dp)
-                    if (LocalStyle.current == PinStyle.HACKER) {
-                        PaneAddButton(
-                            label.removePrefix("+ "), addModifier,
-                            contentPadding = ButtonDefaults.TextButtonContentPadding, onClick = add,
-                        )
-                    } else {
-                        PinTextButton(add, addModifier) { Text(label) }
+                    PaneAddButton(label.removePrefix("+ "), contentPadding = ButtonDefaults.TextButtonContentPadding) {
+                        actions.add(maxOf(day, today))
                     }
-                    Spacer(Modifier.weight(1f))
                     if (tasks > 0) {
-                        PinTextButton(onClick = { actions.openEntryList(EntryList(EntryList.Kind.DAY, day.toString())) }, modifier = Modifier.padding(top = 4.dp)) {
+                        PinTextButton(onClick = { actions.openEntryList(EntryList(EntryList.Kind.DAY, day.toString())) }) {
                             Text(tr("Задачи · {0} →", tasks))
                         }
                     }

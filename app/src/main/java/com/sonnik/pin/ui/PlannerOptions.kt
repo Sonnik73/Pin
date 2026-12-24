@@ -41,6 +41,18 @@ internal class PlannerOptions(
         values[key] = value
         save(key, value)
     }
+
+    var wallpaperEnabled: Boolean
+        get() = this["wallpaper"] != "0"
+        set(value) { this["wallpaper"] = if (value) "1" else "0" }
+
+    fun wallpaperLevel(style: PinStyle) = this["wallpaper.${style.name}"].toIntOrNull()?.coerceIn(0, 100)
+        ?: style.panorama?.level ?: 100
+
+    fun setWallpaperLevel(style: PinStyle, percent: Int) {
+        this["wallpaper.${style.name}"] = percent.coerceIn(0, 100).toString()
+    }
+
     val compact get() = this["compact"] == "1"
     val motion get() = this["motion"] != "0"
     val depth get() = this["depth"].toIntOrNull()?.coerceIn(50,150) ?: 100

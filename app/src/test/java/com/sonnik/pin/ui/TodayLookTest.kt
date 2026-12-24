@@ -14,7 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -31,6 +33,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sonnik.pin.data.EntryEntity
@@ -151,7 +154,8 @@ class TodayLookTest {
     }
 
     @Test
-    fun hackerAddButtonsUseTodayCornersAcrossTabs() {
+    fun addButtonsUseTodayStyleAcrossTabs() {
+        val style = mutableStateOf(PinStyle.ENAMEL)
         val tab = mutableStateOf(Tab.TODAY)
         val state = ui(emptyList())
         val colors = staticColorScheme(ThemePalette.CRYSTAL, dark = true)
@@ -160,7 +164,7 @@ class TodayLookTest {
         compose.runOnUiThread {
             compose.activity.setContent {
                 androidx.compose.material3.MaterialTheme(colorScheme = colors) {
-                    androidx.compose.runtime.CompositionLocalProvider(LocalStyle provides PinStyle.HACKER) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalStyle provides style.value) {
                         when (tab.value) {
                             Tab.TODAY -> TodayScreen(state, {}, add, { _, _ -> }, {})
                             Tab.CALENDAR -> CalendarScreen(state, { _, _ -> flowOf(emptyList()) }, {}, { add() }, { _, _ -> }, {})
@@ -175,40 +179,78 @@ class TodayLookTest {
         }
         val labels = mapOf(Tab.TODAY to "Задача", Tab.CALENDAR to "Задача", Tab.PEOPLE to "Человек",
             Tab.PLANS to "План", Tab.HABITS to "Привычка")
-        for ((target, label) in labels) {
-            compose.runOnIdle { tab.value = target }
-            val button = compose.onNodeWithText(" $label").assertIsDisplayed()
-            val bounds = button.fetchSemanticsNode().boundsInWindow
-            compose.runOnUiThread {
-                val view = compose.activity.window.decorView
-                val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-                try {
-                    view.draw(Canvas(bitmap))
-                    val dp = view.resources.displayMetrics.density
-                    val dx = 3 * dp
-                    // Высота заливки 40 dp, зона нажатия может быть выше.
-                    val top = bounds.center.y - 17 * dp
-                    val bottom = bounds.center.y + 17 * dp
-                    fun filled(x: Float, y: Float) = bitmap.getPixel(x.toInt(), y.toInt()) == colors.primary.toArgb()
-                    assertEquals(label, listOf(true, false, false, true), listOf(
-                        filled(bounds.left + dx, top), filled(bounds.right - dx, top),
-                        filled(bounds.left + dx, bottom), filled(bounds.right - dx, bottom),
-                    ))
-                } finally {
-                    bitmap.recycle()
-                }
+        for (theme in PinStyle.entries) {
+            val fill = if (theme == PinStyle.CLASSIC) colors.secondaryContainer else colors.primary
+            val corners = when (theme) {
+                PinStyle.HACKER -> listOf(true, false, false, true)
+                PinStyle.NOTEBOOK -> List(4) { true }
+                else -> List(4) { false }
             }
-            button.performClick()
+            for ((target, label) in labels) {
+                compose.runOnIdle {
+                    style.value = theme
+                    tab.value = target
+                }
+                val button = compose.onNodeWithText(label).assertIsDisplayed()
+                val bounds = button.fetchSemanticsNode().boundsInWindow
+                compose.runOnUiThread {
+                    val view = compose.activity.window.decorView
+                    val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                    try {
+                        view.draw(Canvas(bitmap))
+                        val dp = view.resources.displayMetrics.density
+                        // Высота заливки 40 dp, зона нажатия может быть выше.
+                        val dx = 3 * dp
+                        val top = bounds.center.y - 17 * dp
+                        val bottom = bounds.center.y + 17 * dp
+                        fun filled(x: Float, y: Float) = bitmap.getPixel(x.toInt(), y.toInt()) == fill.toArgb()
+                        assertTrue("$theme / $target", filled(bounds.left + 8 * dp, bounds.center.y))
+                        assertEquals("$theme / $target", corners, listOf(
+                            filled(bounds.left + dx, top), filled(bounds.right - dx, top),
+                            filled(bounds.left + dx, bottom), filled(bounds.right - dx, bottom),
+                        ))
+                        // На 5 dp от угла у «Севера» уже заливка, у овальной кнопки ещё фон.
+                        assertEquals("$theme / $target", theme in listOf(PinStyle.NORTH, PinStyle.NOTEBOOK, PinStyle.HACKER),
+                            filled(bounds.left + 5 * dp, bounds.center.y - 15 * dp))
+                    } finally {
+                        bitmap.recycle()
+                    }
+                }
+                button.performClick()
+            }
+            assertEquals(theme.name, labels.keys.toList(), clicked)
+            clicked.clear()
         }
-        assertEquals(labels.keys.toList(), clicked)
     }
 
     @Test
-    fun hackerRecolorsSkylineWithoutMovingAddButton() {
+    fun iconOnlyAddButtonKeepsLabelAndTargetWhenStyleChanges() {
+        val style = mutableStateOf(PinStyle.ENAMEL)
+        var clicks = 0
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                androidx.compose.runtime.CompositionLocalProvider(LocalStyle provides style.value) {
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                        AddEntryButton("Новый список", iconOnly = true) { clicks++ }
+                    }
+                }
+            }
+        }
+        for (theme in PinStyle.entries) {
+            compose.runOnIdle { style.value = theme }
+            compose.onNode(hasContentDescription("Новый список")).assertIsDisplayed()
+                .assertWidthIsEqualTo(56.dp).assertHeightIsEqualTo(56.dp).performClick()
+        }
+        assertEquals(PinStyle.entries.size, clicks)
+    }
+
+    @Test
+    fun wallpapersFollowStyleAndPaletteWithoutMovingAddButton() {
         val theme = (compose.activity.application as PinApp).themeSettings
         val style = theme.style.value
         val palette = theme.palette.value
         val mode = theme.mode.value
+        val enabled = theme.planner["wallpaper"]
         // Фрагмент горизонта над кнопкой, без текста и карточек.
         fun lights(): List<Int> {
             compose.waitForIdle()
@@ -228,11 +270,12 @@ class TodayLookTest {
             }
         }
         try {
+            theme.planner.wallpaperEnabled = true
             theme.setMode(ThemeMode.DARK)
             theme.setPalette(ThemePalette.CRYSTAL)
             theme.setStyle(PinStyle.HACKER)
             show(listOf(entry("1", "Покормить кота")))
-            val add = compose.onNodeWithText(" Задача")
+            val add = compose.onNodeWithText("Задача")
             val pos = add.fetchSemanticsNode().boundsInRoot
             assertTrue(lights().count { Color.blue(it) - Color.red(it) > 80 } > 100)
             theme.setPalette(ThemePalette.OVERDRIVE)
@@ -240,9 +283,23 @@ class TodayLookTest {
             assertEquals(pos, add.fetchSemanticsNode().boundsInRoot)
             add.performClick()
             assertEquals(1, adds)
-            theme.setStyle(PinStyle.CLASSIC)
+            val seen = mutableSetOf<Int>()
+            for (current in PinStyle.entries) {
+                theme.setStyle(current)
+                val pixels = lights()
+                assertTrue(current.name, pixels.distinct().size > 20)
+                assertTrue(current.name, seen.add(pixels.hashCode()))
+            }
+            theme.setStyle(PinStyle.NORTH)
+            theme.setPalette(ThemePalette.DYNAMIC)
+            val colors = lights()
+            assertTrue(colors.distinct().size > 20)
+            theme.planner.wallpaperEnabled = false
             assertEquals(1, lights().distinct().size)
+            theme.planner.wallpaperEnabled = true
+            assertEquals(colors, lights())
         } finally {
+            theme.planner["wallpaper"] = enabled
             theme.setStyle(style)
             theme.setPalette(palette)
             theme.setMode(mode)
@@ -253,7 +310,7 @@ class TodayLookTest {
     fun listExtendsBehindAddButtonAndScrollsLastItemAboveIt() {
         show((1..25).map { entry(it.toString(), "Дело $it") })
         val list = compose.onNode(hasScrollToIndexAction())
-        val add = compose.onNodeWithText(" Задача")
+        val add = compose.onNodeWithText("Задача")
         val button = add.fetchSemanticsNode().boundsInRoot
         assertTrue(list.fetchSemanticsNode().boundsInRoot.bottom >= button.bottom)
 

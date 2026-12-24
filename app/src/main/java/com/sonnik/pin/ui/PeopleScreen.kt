@@ -168,7 +168,7 @@ fun PeopleScreen(
         SharePeopleDialog(ui.shareRows(), onShare = { ids -> sharing = false; onShare(ids) }, onDismiss = { sharing = false })
     }
     Scaffold(
-        modifier = Modifier.cityBackdrop(),
+        modifier = Modifier.wallpaper(),
         containerColor = tabCanvasColor(),
         topBar = {
             TopAppBar(

@@ -1,10 +1,8 @@
 package com.sonnik.pin.desktop
 
-import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinAddButton
 import com.sonnik.pin.ui.PinTextButton
-import com.sonnik.pin.ui.buttonShape
 import com.sonnik.pin.ui.softCard
-import com.sonnik.pin.ui.softDepth
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -54,11 +51,10 @@ import kotlin.math.abs
 internal fun PaneAddButton(
     label: String,
     modifier: Modifier = Modifier,
-    shape: Shape = buttonShape(),
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     onClick: () -> Unit,
 ) {
-    PinButton(onClick, modifier.softDepth(shape), shape = shape, contentPadding = contentPadding) {
+    PinAddButton(onClick, modifier, contentPadding = contentPadding) {
         Icon(Icons.Default.Add, null, Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         Text(label)

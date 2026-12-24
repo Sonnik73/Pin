@@ -23,11 +23,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.Lang
 import com.sonnik.pin.engine.PinStyle
 import com.sonnik.pin.engine.tr
+import kotlin.math.roundToInt
 
 @Composable
 internal fun AppearanceEntry(mode: ThemeMode, onOpen: () -> Unit) {
@@ -100,6 +103,8 @@ internal fun AppearanceFields(
                 StyleChoices(style, baseColors(palette), onStyle)
             }
             HorizontalDivider()
+            WallpaperFields()
+            HorizontalDivider()
             Text(tr("Режим отображения"), style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (m in ThemeMode.entries) {
@@ -116,6 +121,64 @@ internal fun AppearanceFields(
             Text(tr("Масштаб интерфейса"), style = MaterialTheme.typography.titleSmall)
             ScaleChoices(scale, onScale)
             extra()
+        }
+    }
+}
+
+/** Выключатель общий, а интенсивность своя у каждой иллюстрации. Пишем на диск в конце жеста. */
+@Composable
+internal fun WallpaperFields() {
+    val planner = LocalPlanner.current
+    val enabled = planner.wallpaperEnabled
+    val style = LocalStyle.current
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .toggleable(enabled, role = Role.Switch, onValueChange = { planner.wallpaperEnabled = it }),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(tr("Фоновый рисунок"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Switch(checked = enabled, onCheckedChange = null)
+        }
+        if (enabled) {
+            val saved = planner.wallpaperLevel(style)
+            var level by remember(style, saved) { mutableIntStateOf(saved) }
+            val label = tr("Интенсивность фона")
+            val shape = RoundedCornerShape(style.cardRadius(12))
+            @Composable fun preview(modifier: Modifier) {
+                Box(
+                    modifier.padding(vertical = 8.dp).aspectRatio(if (style == PinStyle.HACKER) 2.6f else 4f)
+                        .clip(shape).background(colors.background).border(1.dp, colors.outlineVariant, shape)
+                        .wallpaper(previewLevel = level),
+                )
+            }
+            @Composable fun intensity(modifier: Modifier) {
+                Column(modifier) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("$level%", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                    }
+                    Slider(
+                        value = level.toFloat(),
+                        onValueChange = { level = it.roundToInt() },
+                        onValueChangeFinished = { planner.setWallpaperLevel(style, level) },
+                        valueRange = 0f..100f,
+                        modifier = Modifier.semantics { contentDescription = label },
+                    )
+                }
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth >= 560.dp) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                        preview(Modifier.weight(1f))
+                        intensity(Modifier.weight(1f))
+                    }
+                } else Column {
+                    preview(Modifier.fillMaxWidth())
+                    intensity(Modifier.fillMaxWidth())
+                }
+            }
         }
     }
 }

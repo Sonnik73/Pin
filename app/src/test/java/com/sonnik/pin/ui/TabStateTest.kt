@@ -63,7 +63,7 @@ class TabStateTest {
         val compose = requireNotNull(screen)
         compose.waitUntil(15_000) { compose.onAllNodes(hasText("Планы") and selectable).fetchSemanticsNodes().isNotEmpty() }
 
-        compose.onNodeWithText(" Задача").performClick()
+        compose.onNodeWithText("Задача").performClick()
         val title = compose.onNodeWithText("Что сделать")
         val taskWidth = title.fetchSemanticsNode().size.width
         compose.onNodeWithContentDescription("Закрыть").performClick()

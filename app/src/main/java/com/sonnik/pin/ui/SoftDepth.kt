@@ -34,6 +34,14 @@ internal fun ColorScheme.withDepth(soft: Boolean): ColorScheme {
     )
 }
 
+internal val PinStyle.lift: Float
+    get() = when (this) {
+        PinStyle.NORTH -> .42f
+        PinStyle.ENAMEL -> .72f
+        PinStyle.SOFT -> 1f
+        else -> 0f
+    }
+
 /** Свет сверху и тень снизу. Эффект не меняет размеры и область нажатия. */
 @Composable
 internal fun Modifier.softDepth(shape: Shape, elevation: Dp = 4.dp, first: Boolean = true, last: Boolean = true): Modifier {
@@ -41,11 +49,7 @@ internal fun Modifier.softDepth(shape: Shape, elevation: Dp = 4.dp, first: Boole
     if (!style.raised) return this
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val strength = LocalPlanner.current.depth / 100f
-    val lift = when (style) {
-        PinStyle.NORTH -> .42f
-        PinStyle.ENAMEL -> .72f
-        else -> 1f
-    }
+    val lift = style.lift
     return shadow(elevation * (strength * lift), shape, clip = false).drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
         val light = if (!first) Color.Transparent else Color.White.copy(alpha = strength * lift * (if (dark) 0.09f else 0.26f))

@@ -169,7 +169,7 @@ internal fun ListChip(
 ) {
     val style = LocalStyle.current
     if (!style.illustrated) {
-        FilterChip(selected, onClick, label, leadingIcon = leadingIcon)
+        PinFilterChip(selected, onClick, label, leadingIcon = leadingIcon)
         return
     }
     val c = MaterialTheme.colorScheme
@@ -177,12 +177,7 @@ internal fun ListChip(
     FilterChip(
         selected, onClick, label, leadingIcon = leadingIcon,
         modifier = Modifier.marker(selected),
-        shape = when (style) {
-            PinStyle.NOTEBOOK -> RoundedCornerShape(4.dp)
-            PinStyle.HACKER -> chipShape()
-            PinStyle.NORTH -> CircleShape
-            else -> RoundedCornerShape(10.dp)
-        },
+        shape = chipShape(),
         colors = FilterChipDefaults.filterChipColors(
             containerColor = if (paper) Color.Transparent else c.surfaceContainer,
             selectedContainerColor = when (style) {

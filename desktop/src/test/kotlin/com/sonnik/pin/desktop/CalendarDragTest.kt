@@ -32,27 +32,30 @@ class CalendarDragTest {
     )
 
     @Test
-    fun `кнопка Хакера в календаре открывает задачу на выбранный день или сегодня`() {
+    fun `кнопка в календаре каждой темы открывает задачу на выбранный день или сегодня`() {
         val added = mutableListOf<Long>()
         val actions = Actions(add = { added += it })
         val data = PinData(emptyList(), emptyList(), emptyList(), emptyList(), emptyMap())
         val drag = CalendarDrag(today) { _, _ -> }
         val palette = ThemePalette.CRYSTAL
-        for (day in listOf(today - 1, today + 1)) {
+        for (style in PinStyle.entries) for (day in listOf(today - 1, today + 1)) {
             Scene(340, 210, 1f) {
-                PinTheme(true, palette, PinStyle.HACKER) {
+                PinTheme(true, palette, style) {
                     CompositionLocalProvider(LocalActions provides actions) {
                         DayDetails(data, day, today, emptyList(), Modifier, drag)
                     }
                 }
             }.use { window ->
                 val button = checkNotNull(window.box(palette.darkPrimary))
-                assertTrue(window.has(button.left + 2, button.top + 2, palette.darkPrimary))
-                assertFalse(window.has(button.right - 3, button.top + 2, palette.darkPrimary))
+                assertTrue(style.name, button.width > window.dp(100f))
+                if (style == PinStyle.HACKER) {
+                    assertTrue(window.has(button.left + 2, button.top + 2, palette.darkPrimary))
+                    assertFalse(window.has(button.right - 3, button.top + 2, palette.darkPrimary))
+                }
                 window.click(button)
             }
         }
-        assertEquals(listOf(today, today + 1), added)
+        assertEquals(PinStyle.entries.flatMap { listOf(today, today + 1) }, added)
     }
 
     @Test

@@ -1,7 +1,7 @@
 package com.sonnik.pin.desktop
 
 import androidx.compose.ui.graphics.toComposeImageBitmap
-import com.sonnik.pin.ui.LocalCity
+import com.sonnik.pin.ui.LocalWallpaper
 import org.jetbrains.skia.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
@@ -180,7 +180,7 @@ internal fun PinTheme(
         CompositionLocalProvider(
             com.sonnik.pin.ui.LocalPalette provides palette,
             LocalStyle provides style,
-            LocalCity provides if (style == PinStyle.HACKER) cityImage else null,
+            LocalWallpaper provides if (Appearance.planner.wallpaperEnabled) remember(style) { loadWallpaper(style) } else null,
             com.sonnik.pin.ui.LocalPlanner provides Appearance.planner,
             LocalDensity provides LocalDensity.current.scaledForPin(Appearance.uiScale),
         ) {
@@ -198,8 +198,9 @@ internal fun PinTheme(
     }
 }
 
-// Общий для окон исходник. Смена палитры меняет только цветовой фильтр.
-private val cityImage by lazy {
-    val bytes = checkNotNull(Appearance::class.java.getResourceAsStream("/hacker_city.png")).use { it.readBytes() }
-    Image.makeFromEncoded(bytes).toComposeImageBitmap()
+// Дневная и ночная панорамы лежат в одном файле, смена палитры не требует декодирования.
+private fun loadWallpaper(style: PinStyle): androidx.compose.ui.graphics.ImageBitmap {
+    val file = if (style == PinStyle.HACKER) "hacker_city.png" else "panorama_${style.name.lowercase()}.webp"
+    val bytes = checkNotNull(Appearance::class.java.getResourceAsStream("/$file")) { file }.use { it.readBytes() }
+    return Image.makeFromEncoded(bytes).toComposeImageBitmap()
 }

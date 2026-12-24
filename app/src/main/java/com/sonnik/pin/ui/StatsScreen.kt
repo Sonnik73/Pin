@@ -102,7 +102,7 @@ fun StatsScreen(
         .take(Stats.STUCK_SHOWN)
 
     androidx.compose.material3.Scaffold(
-        modifier = Modifier.cityBackdrop(),
+        modifier = Modifier.wallpaper(),
         containerColor = tabCanvasColor(),
         topBar = {
             TopAppBar(

@@ -136,18 +136,8 @@ private fun polygon(vararg points: Float) = Path().apply {
     close()
 }
 
-/** В Windows фон рисуется только под последней карточкой в правой колонке. */
-@Composable
-internal fun NorthShore(modifier: Modifier) {
-    val background = MaterialTheme.colorScheme.background
-    val night = background.luminance() < .5f
-    Canvas(modifier) {
-        if (size.width > 0 && size.height >= 80.dp.toPx()) landscape(night, background, fadeTop = true)
-    }
-}
-
-private fun DrawScope.landscape(night: Boolean, background: Color, fadeTop: Boolean = false) {
-    val scale = min(size.width / (if (fadeTop) 156f else 104f), size.height / 96f)
+private fun DrawScope.landscape(night: Boolean, background: Color) {
+    val scale = min(size.width / 104f, size.height / 96f)
     val width = size.width / scale
     fun tone(day: Long, dark: Long) = Color(if (night) dark else day)
     clipRect {
@@ -191,7 +181,7 @@ private fun DrawScope.landscape(night: Boolean, background: Color, fadeTop: Bool
                 }
             }
             drawRect(Brush.horizontalGradient(listOf(background, background.copy(alpha = 0f)), 0f, width*.47f), size = Size(width, 96f))
-            drawRect(Brush.verticalGradient(listOf(background, background.copy(alpha = 0f)), 0f, if (fadeTop) 40f else 10f), size = Size(width, 96f))
+            drawRect(Brush.verticalGradient(listOf(background, background.copy(alpha = 0f)), 0f, 10f), size = Size(width, 96f))
         }
     }
 }

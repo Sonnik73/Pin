@@ -2,13 +2,10 @@ package com.sonnik.pin.desktop
 
 import com.sonnik.pin.ui.PinTextButton
 import com.sonnik.pin.ui.chipShape
-import com.sonnik.pin.ui.CityToday
-import com.sonnik.pin.ui.cityShadow
+import com.sonnik.pin.ui.TodayWallpaper
+import com.sonnik.pin.ui.wallpaperShadow
 import com.sonnik.pin.engine.PinStyle
-import com.sonnik.pin.ui.NorthShore
-import androidx.compose.foundation.layout.heightIn
 import com.sonnik.pin.ui.LocalStyle
-import com.sonnik.pin.ui.actionShape
 import com.sonnik.pin.ui.cardRadius
 import com.sonnik.pin.ui.showPriority
 import com.sonnik.pin.ui.ListChip
@@ -115,7 +112,7 @@ internal val TODAY_TWO_COLUMNS_AT = 1000.dp
 internal val TODAY_SIDE_WIDTH = 320.dp
 
 @Composable
-internal fun TodayPane(data: PinData, today: Long) = CityToday { backdrop ->
+internal fun TodayPane(data: PinData, today: Long) = TodayWallpaper { backdrop ->
     val actions = LocalActions.current
     val board = remember(data, today) { data.board(today) }
     val events = remember(data, today, DesktopFeatures.disabled) { data.calendarView(DesktopFeatures.disabled).upcomingEvents(today, 7) }
@@ -158,8 +155,6 @@ internal fun TodayPane(data: PinData, today: Long) = CityToday { backdrop ->
     // раскладки и при смене числа колонок не теряется.
     BoxWithConstraints(Modifier.fillMaxSize().then(backdrop)) {
         if (maxWidth >= TODAY_TWO_COLUMNS_AT) {
-            val shore = LocalStyle.current == PinStyle.NORTH && MaterialTheme.colorScheme.background != Color.Black
-            val windowHeight = maxHeight
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 LazyColumn(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                     todayHead(today, quickText, { quickText = it }, data.rankedTags, progress = null, filter = if (showFilter) TodayFilter(lists, active) { listFilter = it } else null)
@@ -170,7 +165,6 @@ internal fun TodayPane(data: PinData, today: Long) = CityToday { backdrop ->
                 Column(
                     // Правый отступ — как у левой колонки: карточки не упираются в край окна.
                     Modifier.width(TODAY_SIDE_WIDTH).fillMaxHeight().verticalScroll(rememberScrollState())
-                        .then(if (shore) Modifier.heightIn(min = windowHeight) else Modifier)
                         .padding(top = 20.dp, end = 20.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -191,7 +185,6 @@ internal fun TodayPane(data: PinData, today: Long) = CityToday { backdrop ->
                             }
                         }
                     }
-                    if (shore) NorthShore(Modifier.weight(1f).fillMaxWidth())
                 }
             }
         } else {
@@ -294,7 +287,7 @@ private fun LazyListScope.todayHead(today: Long, quickText: String, onQuickText:
                         Text(longDate(today), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                PaneAddButton(tr("Задача"), Modifier.cityShadow(), shape = LocalStyle.current.actionShape()) {
+                PaneAddButton(tr("Задача"), Modifier.wallpaperShadow()) {
                     actions.add(today)
                 }
             }
@@ -343,7 +336,7 @@ private fun LazyListScope.todayTasks(
         if (id == "done" && Feature.ARCHIVE.on()) item(key = "archive") {
             // 8 dp — с внутренней отбивкой кнопки (12) её текст стоит вровень с заголовками разделов и краем карточек.
             Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 8.dp)) {
-                PinTextButton(onClick = onArchive, modifier = Modifier.cityShadow()) { Text(tr("Архив выполненных →")) }
+                PinTextButton(onClick = onArchive, modifier = Modifier.wallpaperShadow()) { Text(tr("Архив выполненных →")) }
             }
         }
         if (id == "soon" && Feature.UPCOMING.on()) {

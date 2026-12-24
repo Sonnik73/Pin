@@ -47,7 +47,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -109,7 +108,7 @@ fun TodayScreen(
     /** Какие задачи раскрыты сразу (для скриншотов). */
     expandedIds: Set<String> = emptySet(),
     onResolve: (com.sonnik.pin.data.TaskMerge.Conflict, Int) -> Unit = { _, _ -> },
-) = CityToday { backdrop ->
+) = TodayWallpaper { backdrop ->
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val fail = failWithConfirm(onFail)
     val options = LocalPlanner.current
@@ -163,17 +162,7 @@ fun TodayScreen(
                     layout(button.width, button.height) { if (!hidden) button.place(0, 0) }
                 }
             ), contentAlignment = Alignment.CenterEnd) {
-                FilledTonalButton(
-                    modifier = Modifier.cityShadow(),
-                    onClick = onAdd,
-                    shape = LocalStyle.current.actionShape(),
-                    colors = if (LocalStyle.current != PinStyle.CLASSIC) androidx.compose.material3.ButtonDefaults.buttonColors()
-                        else androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(),
-                    elevation = if (LocalStyle.current.raised) androidx.compose.material3.ButtonDefaults.buttonElevation(defaultElevation = 4.dp * (options.depth / 100f))
-                        else androidx.compose.material3.ButtonDefaults.filledTonalButtonElevation(),
-                ) {
-                    AddLabel(tr("Задача"))
-                }
+                AddEntryButton(tr("Задача"), Modifier.wallpaperShadow(), onClick = onAdd)
             }
         },
     ) { padding ->
@@ -290,7 +279,7 @@ fun TodayScreen(
                         section(tr("Выполнено"), inList(board.done), shown, onOpen, onToggle, onBodyChange, expandedIds, onToday = true, collapsible = true, collapsed = folded, onCollapse = fold)
                         // Выполненное видно здесь до конца дня; с завтрашнего — в архиве.
                         item(key = "archive") {
-                            if (com.sonnik.pin.engine.Feature.ARCHIVE.on()) PinTextButton(onClick = onArchive, modifier = Modifier.padding(start = 8.dp).cityShadow()) {
+                            if (com.sonnik.pin.engine.Feature.ARCHIVE.on()) PinTextButton(onClick = onArchive, modifier = Modifier.padding(start = 8.dp).wallpaperShadow()) {
                                 Text(tr("Архив выполненных") + " →")
                             }
                         }
@@ -400,7 +389,7 @@ internal fun LazyListScope.section(
         stickyHeader(key = "header-$title") {
             // Только закреплённый заголовок должен закрывать проходящие под ним строки.
             val cover = MaterialTheme.colorScheme.background
-            val header = if (onToday && LocalCity.current != null) {
+            val header = if (onToday && hasWallpaper()) {
                 var pinned by remember { mutableStateOf(false) }
                 Modifier.onGloballyPositioned { pinned = it.positionInParent().y <= 0f }
                     .background(if (pinned) cover else Color.Transparent)

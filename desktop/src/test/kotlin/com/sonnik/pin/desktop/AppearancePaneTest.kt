@@ -21,7 +21,7 @@ import org.junit.Test
 
 class AppearancePaneTest {
     @Test
-    fun `кнопка в шапке вкладки меняет срезы вместе с темой и остаётся доступной`() {
+    fun `кнопка в шапке вкладки меняет форму вместе с темой и остаётся доступной`() {
         val style = mutableStateOf(PinStyle.HACKER)
         val palette = ThemePalette.CRYSTAL
         var adds = 0
@@ -31,24 +31,27 @@ class AppearancePaneTest {
             }
         }.use { window ->
             val fill = palette.darkPrimary
-            // В «Классическом» другой шрифт, ширина той же надписи немного меняется.
-            fun corners(): List<Boolean> {
+            for (theme in PinStyle.entries + PinStyle.HACKER) {
+                style.value = theme
+                repeat(2) { window.render() }
                 val button = checkNotNull(window.box(fill))
                 val d = window.dp(3f)
-                return listOf(
+                val corners = listOf(
                     window.has(button.left + d, button.top + d, fill),
                     window.has(button.right - d, button.top + d, fill),
                     window.has(button.left + d, button.bottom - d, fill),
                     window.has(button.right - d, button.bottom - d, fill),
                 )
+                val expected = when (theme) {
+                    PinStyle.HACKER -> listOf(true, false, false, true)
+                    PinStyle.NOTEBOOK -> List(4) { true }
+                    else -> List(4) { false }
+                }
+                assertEquals(theme.name, expected, corners)
+                val inset = window.dp(5f)
+                assertEquals(theme.name, theme in listOf(PinStyle.NORTH, PinStyle.NOTEBOOK, PinStyle.HACKER),
+                    window.has(button.left + inset, button.top + inset, fill))
             }
-            assertEquals(listOf(true, false, false, true), corners())
-            style.value = PinStyle.CLASSIC
-            repeat(2) { window.render() }
-            assertEquals(listOf(false, false, false, false), corners())
-            style.value = PinStyle.HACKER
-            repeat(2) { window.render() }
-            assertEquals(listOf(true, false, false, true), corners())
             window.click(checkNotNull(window.box(fill)))
             assertEquals(1, adds)
         }

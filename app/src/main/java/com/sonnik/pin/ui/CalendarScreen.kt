@@ -244,7 +244,7 @@ fun CalendarScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(RuText.headline(selected), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                AddEntryButton(tr("Задача"), floating = false) { onAdd(maxOf(selected, ui.today)) }
+                AddEntryButton(tr("Задача")) { onAdd(maxOf(selected, ui.today)) }
             }
             // Задачи дня — списком строк «Сегодня» ([ListStack]): панель показывает день одним взглядом — события телефона,
             // праздники и выполненное вперемешку, — а список даёт задачи дня с галочкой, свайпами и «Не получилось». Вход стоит
@@ -288,7 +288,7 @@ fun CalendarScreen(
                 .then(if (fits) Modifier else Modifier.verticalScroll(rememberScrollState())),
         ) {
           // Горизонт у нижнего края сетки, иначе его полностью закроет выдвижная панель дня.
-          Column(Modifier.fillMaxWidth().onSizeChanged { gridPx = it.height }.cityBackdrop()) {
+          Column(Modifier.fillMaxWidth().onSizeChanged { gridPx = it.height }.wallpaper()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
                     listOf(false to tr("Месяц"), true to tr("Неделя")).forEachIndexed { i, (w, label) ->

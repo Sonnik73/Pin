@@ -60,7 +60,7 @@ fun HolidaysScreen(
             )
         },
         floatingActionButton = {
-            AddIconButton(tr("Свой праздник")) { editing = "" }
+            AddEntryButton(tr("Свой праздник"), iconOnly = true) { editing = "" }
         },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 96.dp)) {

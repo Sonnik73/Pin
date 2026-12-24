@@ -182,7 +182,14 @@ fun PinTheme(content: @Composable () -> Unit) {
             val colors = colorSchemeFor(palette, isDarkTheme(mode), pureBlack)
             CompositionLocalProvider(
                 LocalPalette provides palette,
-                LocalCity provides if (style == PinStyle.HACKER) ImageBitmap.imageResource(R.drawable.hacker_city) else null,
+                LocalWallpaper provides if (settings.planner.wallpaperEnabled) ImageBitmap.imageResource(when (style) {
+                    PinStyle.ENAMEL -> R.drawable.panorama_enamel
+                    PinStyle.NORTH -> R.drawable.panorama_north
+                    PinStyle.NOTEBOOK -> R.drawable.panorama_notebook
+                    PinStyle.SOFT -> R.drawable.panorama_soft
+                    PinStyle.CLASSIC -> R.drawable.panorama_classic
+                    PinStyle.HACKER -> R.drawable.hacker_city
+                }) else null,
                 LocalStyle provides style,
                 LocalPlanner provides settings.planner,
                 LocalDensity provides LocalDensity.current.scaledForPin(scale),
@@ -236,4 +243,4 @@ fun UiLanguage(content: @Composable () -> Unit) {
 
 /** Фон рисуется под Scaffold. Карточки, редакторы и диалоги сохраняют свою заливку. */
 @Composable
-internal fun tabCanvasColor() = if (LocalCity.current == null) MaterialTheme.colorScheme.background else Color.Transparent
+internal fun tabCanvasColor() = if (hasWallpaper()) Color.Transparent else MaterialTheme.colorScheme.background

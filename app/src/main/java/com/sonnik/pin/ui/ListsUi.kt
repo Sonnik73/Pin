@@ -134,7 +134,7 @@ fun ListsScreen(
             )
         },
         floatingActionButton = {
-            AddIconButton(tr("Новый список")) { creating = true }
+            AddEntryButton(tr("Новый список"), iconOnly = true) { creating = true }
         },
     ) { padding ->
         LazyColumn(

@@ -111,7 +111,7 @@ internal fun HackerProgress(progress: DayProgress, layout: ProgressLayout, modif
     val done = progress.allDone
     val scale = LocalDensity.current.fontScale
     val details = progress.remainingDetails
-    val city = LocalCity.current != null
+    val city = hasWallpaper()
     BoxWithConstraints(
         modifier.fillMaxWidth().clip(PinStyle.HACKER.actionShape()).background(ground)
             .cityBanner(details.isNotEmpty())
