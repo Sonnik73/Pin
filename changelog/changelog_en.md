@@ -1,5 +1,11 @@
 # Pin changelog
 
+## 1.31
+
+- The Hacker theme on Android and Windows now features a neon skyline. The lights on the towers and their reflections in the water follow your color scheme. The city also appears behind the panther in your daily summary.
+- Soft gradients behind buttons and headings on Today keep text readable over the city lights. They darken the background in dark mode and lighten it in light mode. The skyline is more subtle on the other main tabs.
+- To see the city, go to Settings → Appearance → Themes and select Hacker. Use the Color schemes tab to change the lights.
+
 ## 1.30
 
 - Four new themes are available on Android and Windows. Enamel matches the pushpin and progress rings to your palette. North adds a mountain landscape, Notebook uses ruled lines and serif headings, and Hacker pairs a neon panther with a segmented bar that fills as you finish tasks.

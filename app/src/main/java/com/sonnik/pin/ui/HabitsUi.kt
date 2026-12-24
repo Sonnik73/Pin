@@ -389,6 +389,8 @@ fun HabitsTabScreen(
     onSettings: () -> Unit,
 ) {
     Scaffold(
+        modifier = Modifier.cityBackdrop(),
+        containerColor = tabCanvasColor(),
         topBar = {
             TopAppBar(
                 title = { Text(tr("Привычки"), fontWeight = FontWeight.SemiBold) },

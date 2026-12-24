@@ -292,7 +292,8 @@ fun CalendarScreen(
                 .onGloballyPositioned { bodyTop = it.boundsInWindow().top }
                 .then(if (fits) Modifier else Modifier.verticalScroll(rememberScrollState())),
         ) {
-          Column(Modifier.fillMaxWidth().onSizeChanged { gridPx = it.height }) {
+          // Горизонт у нижнего края сетки, иначе его полностью закроет выдвижная панель дня.
+          Column(Modifier.fillMaxWidth().onSizeChanged { gridPx = it.height }.cityBackdrop()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
                     listOf(false to tr("Месяц"), true to tr("Неделя")).forEachIndexed { i, (w, label) ->

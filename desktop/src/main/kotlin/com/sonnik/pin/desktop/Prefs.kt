@@ -1,5 +1,8 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.sonnik.pin.ui.LocalCity
+import org.jetbrains.skia.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.platform.LocalDensity
@@ -177,6 +180,7 @@ internal fun PinTheme(
         CompositionLocalProvider(
             com.sonnik.pin.ui.LocalPalette provides palette,
             LocalStyle provides style,
+            LocalCity provides if (style == PinStyle.HACKER) cityImage else null,
             com.sonnik.pin.ui.LocalPlanner provides Appearance.planner,
             LocalDensity provides LocalDensity.current.scaledForPin(Appearance.uiScale),
         ) {
@@ -190,4 +194,10 @@ internal fun PinTheme(
             }
         }
     }
+}
+
+// Общий для окон исходник. Смена палитры меняет только цветовой фильтр.
+private val cityImage by lazy {
+    val bytes = checkNotNull(Appearance::class.java.getResourceAsStream("/hacker_city.png")).use { it.readBytes() }
+    Image.makeFromEncoded(bytes).toComposeImageBitmap()
 }

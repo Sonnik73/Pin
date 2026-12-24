@@ -200,7 +200,7 @@ internal fun TodayHeading(
             Modifier.weight(1f).clickable(onClick = onFold).heightIn(min = 44.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
+            Text(title, Modifier.weight(1f, fill = false).cityShadow(heading = true), style = MaterialTheme.typography.titleMedium,
                 color = colors.onSurface, fontWeight = if (LocalStyle.current.illustrated) FontWeight.Bold else FontWeight.SemiBold)
             if (count.isNotEmpty()) {
                 val badge = LocalStyle.current == PinStyle.ENAMEL
@@ -215,7 +215,7 @@ internal fun TodayHeading(
             Text(if (folded) "▸" else "▾", color = colors.onSurfaceVariant)
         }
         action?.let { (label, run) ->
-            Text(label, Modifier.clickable(role = Role.Button, onClick = run).padding(start = 4.dp, top = 10.dp, bottom = 10.dp),
+            Text(label, Modifier.cityShadow().clickable(role = Role.Button, onClick = run).padding(start = 4.dp, top = 10.dp, bottom = 10.dp),
                 color = colors.tertiary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         }
     }

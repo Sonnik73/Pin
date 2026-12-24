@@ -103,6 +103,8 @@ fun StatsScreen(
         .take(Stats.STUCK_SHOWN)
 
     androidx.compose.material3.Scaffold(
+        modifier = Modifier.cityBackdrop(),
+        containerColor = tabCanvasColor(),
         topBar = {
             TopAppBar(
                 title = { Text(tr("Статистика"), fontWeight = FontWeight.SemiBold) },

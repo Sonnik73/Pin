@@ -1,5 +1,7 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import com.sonnik.pin.engine.PinStyle
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.layout.layout
@@ -109,12 +111,14 @@ fun TodayScreen(
     /** Какие задачи раскрыты сразу (для скриншотов). */
     expandedIds: Set<String> = emptySet(),
     onResolve: (com.sonnik.pin.data.TaskMerge.Conflict, Int) -> Unit = { _, _ -> },
-) {
+) = CityToday { backdrop ->
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val fail = failWithConfirm(onFail)
     val options = LocalPlanner.current
     val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
     Scaffold(
+        modifier = backdrop,
+        containerColor = tabCanvasColor(),
         topBar = {
             TopAppBar(
                 title = {
@@ -162,6 +166,7 @@ fun TodayScreen(
                 }
             ), contentAlignment = Alignment.CenterEnd) {
                 FilledTonalButton(
+                    modifier = Modifier.cityShadow(),
                     onClick = onAdd,
                     shape = LocalStyle.current.actionShape(),
                     colors = if (LocalStyle.current != PinStyle.CLASSIC) androidx.compose.material3.ButtonDefaults.buttonColors()
@@ -288,7 +293,7 @@ fun TodayScreen(
                         section(tr("Выполнено"), inList(board.done), shown, onOpen, onToggle, onBodyChange, expandedIds, onToday = true, collapsible = true, collapsed = folded, onCollapse = fold)
                         // Выполненное видно здесь до конца дня; с завтрашнего — в архиве.
                         item(key = "archive") {
-                            if (com.sonnik.pin.engine.Feature.ARCHIVE.on()) TextButton(onClick = onArchive, modifier = Modifier.padding(start = 8.dp)) {
+                            if (com.sonnik.pin.engine.Feature.ARCHIVE.on()) TextButton(onClick = onArchive, modifier = Modifier.padding(start = 8.dp).cityShadow()) {
                                 Text(tr("Архив выполненных") + " →")
                             }
                         }
@@ -396,7 +401,14 @@ internal fun LazyListScope.section(
     // Заголовок прилипает к верху, пока листаешь его раздел.
     if (title != null) {
         stickyHeader(key = "header-$title") {
-            Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+            // Только закреплённый заголовок должен закрывать проходящие под ним строки.
+            val cover = MaterialTheme.colorScheme.background
+            val header = if (onToday && LocalCity.current != null) {
+                var pinned by remember { mutableStateOf(false) }
+                Modifier.onGloballyPositioned { pinned = it.positionInParent().y <= 0f }
+                    .background(if (pinned) cover else Color.Transparent)
+            } else Modifier.background(cover)
+            Box(Modifier.fillMaxWidth().then(header)) {
                 if (onToday) {
                     TodayHeading(title, tasks.size.toString(), collapsed, { onCollapse(title) },
                         Modifier.padding(start = 18.dp, end = 16.dp, top = 6.dp), action)

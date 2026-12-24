@@ -90,6 +90,8 @@ fun MomentsScreen(
             .sortedWith(compareByDescending<EntryEntity> { it.momentDay }.thenByDescending { it.createdAt })
     }
     Scaffold(
+        modifier = Modifier.cityBackdrop(),
+        containerColor = tabCanvasColor(),
         topBar = {
             TopAppBar(
                 title = { switcher?.invoke() ?: Text(tr("Важные даты"), fontWeight = FontWeight.SemiBold) },

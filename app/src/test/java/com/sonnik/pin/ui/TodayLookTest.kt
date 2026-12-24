@@ -1,6 +1,11 @@
 package com.sonnik.pin.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import androidx.activity.compose.setContent
+import com.sonnik.pin.PinApp
+import com.sonnik.pin.engine.PinStyle
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
@@ -89,6 +94,52 @@ class TodayLookTest {
     private val failed = mutableListOf<String>()
     private var reviewed = 0
     private var adds = 0
+
+    @Test
+    fun hackerRecolorsSkylineWithoutMovingAddButton() {
+        val theme = (compose.activity.application as PinApp).themeSettings
+        val style = theme.style.value
+        val palette = theme.palette.value
+        val mode = theme.mode.value
+        // Фрагмент горизонта над кнопкой, без текста и карточек.
+        fun lights(): List<Int> {
+            compose.waitForIdle()
+            return compose.runOnUiThread {
+                val view = compose.activity.window.decorView
+                val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                view.draw(Canvas(bitmap))
+                val pixels = buildList {
+                    for (y in view.height * 82 / 100 until view.height * 90 / 100 step 3) {
+                        for (x in view.width * 63 / 100 until view.width * 97 / 100 step 3) {
+                            add(bitmap.getPixel(x, y))
+                        }
+                    }
+                }
+                bitmap.recycle()
+                pixels
+            }
+        }
+        try {
+            theme.setMode(ThemeMode.DARK)
+            theme.setPalette(ThemePalette.CRYSTAL)
+            theme.setStyle(PinStyle.HACKER)
+            show(listOf(entry("1", "Покормить кота")))
+            val add = compose.onNodeWithText(" Задача")
+            val pos = add.fetchSemanticsNode().boundsInRoot
+            assertTrue(lights().count { Color.blue(it) - Color.red(it) > 80 } > 100)
+            theme.setPalette(ThemePalette.OVERDRIVE)
+            assertTrue(lights().count { Color.red(it) - Color.blue(it) > 60 } > 100)
+            assertEquals(pos, add.fetchSemanticsNode().boundsInRoot)
+            add.performClick()
+            assertEquals(1, adds)
+            theme.setStyle(PinStyle.CLASSIC)
+            assertEquals(1, lights().distinct().size)
+        } finally {
+            theme.setStyle(style)
+            theme.setPalette(palette)
+            theme.setMode(mode)
+        }
+    }
 
     @Test
     fun listExtendsBehindAddButtonAndScrollsLastItemAboveIt() {

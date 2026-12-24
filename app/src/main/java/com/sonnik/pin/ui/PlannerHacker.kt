@@ -109,14 +109,16 @@ internal fun HackerProgress(progress: DayProgress, layout: ProgressLayout, modif
     val done = progress.allDone
     val scale = LocalDensity.current.fontScale
     val details = progress.remainingDetails
+    val city = LocalCity.current != null
     BoxWithConstraints(
         modifier.fillMaxWidth().clip(PinStyle.HACKER.actionShape()).background(ground)
+            .cityBanner(details.isNotEmpty())
             .drawWithCache {
                 val step = 6.dp.toPx()
                 val stripe = primary.copy(alpha = .065f)
                 onDrawWithContent {
                     var x = size.width * .42f
-                    while (x < size.width + size.height * .55f) {
+                    while (!city && x < size.width + size.height * .55f) {
                         drawLine(stripe, Offset(x, 0f), Offset(x - size.height * .55f, size.height), 1.dp.toPx())
                         x += step
                     }

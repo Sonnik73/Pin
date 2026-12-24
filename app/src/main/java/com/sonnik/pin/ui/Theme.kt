@@ -1,5 +1,7 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.res.imageResource
 import com.sonnik.pin.engine.PinStyle
 import com.sonnik.pin.R
 import androidx.compose.ui.text.font.Font
@@ -180,6 +182,7 @@ fun PinTheme(content: @Composable () -> Unit) {
             val colors = colorSchemeFor(palette, isDarkTheme(mode), pureBlack)
             CompositionLocalProvider(
                 LocalPalette provides palette,
+                LocalCity provides if (style == PinStyle.HACKER) ImageBitmap.imageResource(R.drawable.hacker_city) else null,
                 LocalStyle provides style,
                 LocalPlanner provides settings.planner,
                 LocalDensity provides LocalDensity.current.scaledForPin(scale),
@@ -231,3 +234,7 @@ fun UiLanguage(content: @Composable () -> Unit) {
         content = content,
     )
 }
+
+/** Фон рисуется под Scaffold. Карточки, редакторы и диалоги сохраняют свою заливку. */
+@Composable
+internal fun tabCanvasColor() = if (LocalCity.current == null) MaterialTheme.colorScheme.background else Color.Transparent

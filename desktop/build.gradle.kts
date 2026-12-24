@@ -70,6 +70,7 @@ val versionSource = tasks.register("versionSource") {
 tasks.named<ProcessResources>("processResources") {
     from("$rootDir/app/src/main/res") { include("font/manrope_*.ttf") }
     from("$rootDir/app/src/main/assets/Manrope-OFL.txt")
+    from("$rootDir/app/src/main/res/drawable-nodpi/hacker_city.png")
     from("$rootDir/changelog/changelog_ru.md")
     from("$rootDir/changelog/changelog_en.md")
 }

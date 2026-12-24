@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.cityBackdrop
 import com.sonnik.pin.ui.illustration
 import com.sonnik.pin.ui.pushPin
 import androidx.compose.foundation.Canvas
@@ -549,7 +550,7 @@ private fun MainWindowPane(
             val selected = if (tab == Tab.SEARCH && archive) Pane.ARCHIVE else Pane.of(tab)
             if (selected == null) {
                 // «Фокус» своего состояния не держит: таймер перерисовывается каждые полсекунды.
-                if (tab == Tab.FOCUS) FocusPane(shown, today, focusTimer)
+                if (tab == Tab.FOCUS) Box(Modifier.fillMaxSize().cityBackdrop()) { FocusPane(shown, today, focusTimer) }
             } else {
                 // Другой файл — вкладки с чистого листа: запрос и месяц прежнего файла новому ни к чему.
                 key(store.path) {
@@ -559,7 +560,12 @@ private fun MainWindowPane(
                             PaneInputs(shown, today, searchKey, assignments, personToOpen, actions, onPersonOpened, onOpenTasks) { onTab(Tab.FOCUS) }
                         } ?: return@forEach
                         key(pane) {
-                            Box(if (pane == selected) Modifier.fillMaxSize() else UNPLACED) { PaneBody(pane, inputs, store, calendarJump) }
+                            val panel = when {
+                                pane != selected -> UNPLACED
+                                pane == Pane.TODAY -> Modifier.fillMaxSize()
+                                else -> Modifier.fillMaxSize().cityBackdrop()
+                            }
+                            Box(panel) { PaneBody(pane, inputs, store, calendarJump) }
                         }
                     }
                 }

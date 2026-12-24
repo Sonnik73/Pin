@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.CityToday
+import com.sonnik.pin.ui.cityShadow
 import com.sonnik.pin.engine.PinStyle
 import com.sonnik.pin.ui.NorthShore
 import androidx.compose.foundation.layout.heightIn
@@ -115,7 +117,7 @@ internal val TODAY_TWO_COLUMNS_AT = 1000.dp
 internal val TODAY_SIDE_WIDTH = 320.dp
 
 @Composable
-internal fun TodayPane(data: PinData, today: Long) {
+internal fun TodayPane(data: PinData, today: Long) = CityToday { backdrop ->
     val actions = LocalActions.current
     val board = remember(data, today) { data.board(today) }
     val events = remember(data, today, DesktopFeatures.disabled) { data.calendarView(DesktopFeatures.disabled).upcomingEvents(today, 7) }
@@ -156,7 +158,7 @@ internal fun TodayPane(data: PinData, today: Long) {
     // Панель от 1000 dp — две колонки: задачи («На сегодня» первыми) слева, прогресс, события и привычки справа, у каждой
     // колонки своя прокрутка; уже — одна колонка, как раньше. Состояние (набранная строка, свёрнутость, фильтр) живёт выше
     // раскладки и при смене числа колонок не теряется.
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().then(backdrop)) {
         if (maxWidth >= TODAY_TWO_COLUMNS_AT) {
             val shore = LocalStyle.current == PinStyle.NORTH && MaterialTheme.colorScheme.background != Color.Black
             val windowHeight = maxHeight
@@ -295,7 +297,7 @@ private fun LazyListScope.todayHead(today: Long, quickText: String, onQuickText:
                     }
                 }
                 val shape = LocalStyle.current.actionShape()
-                Button(onClick = { actions.add(today) }, shape = shape, modifier = Modifier.softDepth(shape)) {
+                Button(onClick = { actions.add(today) }, shape = shape, modifier = Modifier.cityShadow().softDepth(shape)) {
                     Icon(Icons.Default.Add, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(tr("Задача"))
@@ -346,7 +348,7 @@ private fun LazyListScope.todayTasks(
         if (id == "done" && Feature.ARCHIVE.on()) item(key = "archive") {
             // 8 dp — с внутренней отбивкой кнопки (12) её текст стоит вровень с заголовками разделов и краем карточек.
             Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 8.dp)) {
-                TextButton(onClick = onArchive) { Text(tr("Архив выполненных →")) }
+                TextButton(onClick = onArchive, modifier = Modifier.cityShadow()) { Text(tr("Архив выполненных →")) }
             }
         }
         if (id == "soon" && Feature.UPCOMING.on()) {
