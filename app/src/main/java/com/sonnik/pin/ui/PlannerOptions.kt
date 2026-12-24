@@ -61,7 +61,7 @@ internal val LocalPlanner = staticCompositionLocalOf { PlannerOptions() }
 internal fun PlannerControls(tabs: Map<String, String>, phone: Boolean) {
     val p = LocalPlanner.current
     var open by remember { mutableStateOf(false) }
-    TextButton(onClick = { open = !open }) { Text(tr("Карточки и порядок разделов") + if (open) " ▴" else " ▾") }
+    PinTextButton(onClick = { open = !open }) { Text(tr("Карточки и порядок разделов") + if (open) " ▴" else " ▾") }
     if (!open) return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         @Composable fun flag(key: String, title: String, default: Boolean = false) {
@@ -78,7 +78,7 @@ internal fun PlannerControls(tabs: Map<String, String>, phone: Boolean) {
         if (LocalStyle.current.raised) {
             Text(tr("Глубина теней"))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (level in listOf(50,100,150)) FilterChip(p.depth == level, { p["depth"] = level.toString() }, { Text("$level%") })
+                for (level in listOf(50,100,150)) PinFilterChip(p.depth == level, { p["depth"] = level.toString() }, { Text("$level%") })
             }
         }
         for ((key, labels) in listOf("blocks" to blockTitles, "tabs" to tabs)) {
@@ -93,7 +93,7 @@ internal fun PlannerControls(tabs: Map<String, String>, phone: Boolean) {
                 }
             }
         }
-        TextButton(onClick = {
+        PinTextButton(onClick = {
             for (key in listOf("blocks","tabs","order.tasks","order.rolled")) p[key] = ""
             blockTitles.keys.forEach { p["fold.$it"] = "" }
         }) { Text(tr("Сбросить порядок")) }

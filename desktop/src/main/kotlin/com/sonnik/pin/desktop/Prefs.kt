@@ -189,8 +189,10 @@ internal fun PinTheme(
                 typography = remember(palette, style) { desktopTypography.forStyle(style, palette, desktopFont) },
                 shapes = style.shapes(),
             ) {
-                if (transparent) content()
-                else Surface(Modifier.fillMaxSize(), color = colors.background, content = content)
+                com.sonnik.pin.ui.TaskPulseHost {
+                    if (transparent) content()
+                    else Surface(Modifier.fillMaxSize(), color = colors.background, content = content)
+                }
             }
         }
     }

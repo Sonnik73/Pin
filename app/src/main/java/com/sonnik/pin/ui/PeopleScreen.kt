@@ -35,10 +35,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,7 +44,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -200,7 +196,7 @@ fun PeopleScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = onAdd, icon = { Icon(Icons.Filled.Add, null) }, text = { Text(tr("Человек")) })
+            AddEntryButton(tr("Человек"), onClick = onAdd)
         },
     ) { padding ->
         if (all.isEmpty()) {
@@ -350,7 +346,7 @@ fun PersonScreen(
                 navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
                 actions = {
                     if (person != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, tr("Удалить")) }
-                    TextButton(onClick = ::save, enabled = canSave) { Text(tr("Сохранить")) }
+                    PinTextButton(onClick = ::save, enabled = canSave) { Text(tr("Сохранить")) }
                 },
             )
         },
@@ -373,7 +369,7 @@ fun PersonScreen(
             Text(tr("Кто это"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Relation.entries.forEach { r ->
-                    FilterChip(
+                    PinFilterChip(
                         selected = !customRelation && Relation.known(relation) == r,
                         onClick = { relation = r.name; customRelation = false },
                         label = { Text(r.title) },
@@ -383,13 +379,13 @@ fun PersonScreen(
                 (Relation.customOf(ui.people.map { it.relation }) + listOfNotNull(relation.takeIf { Relation.known(it) == null }))
                     .distinct()
                     .forEach { c ->
-                        FilterChip(
+                        PinFilterChip(
                             selected = !customRelation && relation == c,
                             onClick = { relation = c; customRelation = false },
                             label = { Text(c) },
                         )
                     }
-                FilterChip(
+                PinFilterChip(
                     selected = customRelation,
                     onClick = { customRelation = true },
                     label = { Text(tr("+ Своя…")) },
@@ -453,7 +449,7 @@ fun PersonScreen(
                 HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Подарки"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { giftEditor = "" }) { Text(tr("+ Идея")) }
+                    PinTextButton(onClick = { giftEditor = "" }) { Text(tr("+ Идея")) }
                 }
                 val gifts = index.giftsOf(person.id)
                 if (gifts.isEmpty()) {
@@ -481,8 +477,8 @@ fun PersonScreen(
             onDismissRequest = { confirmDelete = false },
             title = { Text(tr("Удалить «{0}»?", person?.name)) },
             text = { Text(tr("Вместе с днём рождения и подарками. Задачи останутся — только без этого человека.")) },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete(); onClose() }) { Text(tr("Удалить")) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
+            confirmButton = { PinTextButton(onClick = { confirmDelete = false; onDelete(); onClose() }) { Text(tr("Удалить")) } },
+            dismissButton = { PinTextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
         )
     }
     // Тёзка: с двумя людьми одного имени упоминание «[[Имя]]» в описаниях не находит ни того, ни другого — все такие
@@ -493,8 +489,8 @@ fun PersonScreen(
             onDismissRequest = { confirmTwin = false },
             title = { Text(tr("Уже есть человек с таким именем")) },
             text = { Text(tr("«{0}» теперь у двоих. Упоминание «[[{1}]]» в описаниях задач перестанет обозначать человека — поручения по имени не найдут ни одного из них.", typed, typed)) },
-            confirmButton = { TextButton(onClick = { confirmTwin = false; write() }) { Text(tr("Всё равно сохранить")) } },
-            dismissButton = { TextButton(onClick = { confirmTwin = false }) { Text(tr("Отмена")) } },
+            confirmButton = { PinTextButton(onClick = { confirmTwin = false; write() }) { Text(tr("Всё равно сохранить")) } },
+            dismissButton = { PinTextButton(onClick = { confirmTwin = false }) { Text(tr("Отмена")) } },
         )
     }
 }
@@ -528,7 +524,7 @@ private fun GiftRow(gift: EntryEntity, ui: PinUi, onClick: () -> Unit, onStatus:
         }
         // Нажатие двигает статус дальше: идея → куплен → подарен — и не по кругу. Случайное нажатие на «подарен» возвращало
         // подарок в «идею», и напоминание «купить подарок» срабатывало заново. Вернуть статус можно в окне подарка.
-        AssistChip(
+        PinAssistChip(
             onClick = { GiftStatus.entries.getOrNull(status.ordinal + 1)?.let(onStatus) },
             label = { Text(status.title) },
         )
@@ -578,22 +574,22 @@ private fun GiftDialog(
                 )
                 Text(tr("Повод"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = occasion == null, onClick = { occasion = null }, label = { Text(tr("Без повода")) })
+                    PinFilterChip(selected = occasion == null, onClick = { occasion = null }, label = { Text(tr("Без повода")) })
                     occasions.forEach { (id, label) ->
-                        FilterChip(selected = occasion == id, onClick = { occasion = id }, label = { Text(label) })
+                        PinFilterChip(selected = occasion == id, onClick = { occasion = id }, label = { Text(label) })
                     }
                 }
                 Text(tr("Статус"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     GiftStatus.entries.forEach { s ->
-                        FilterChip(selected = s.name == statusName, onClick = { statusName = s.name }, label = { Text(s.title) })
+                        PinFilterChip(selected = s.name == statusName, onClick = { statusName = s.name }, label = { Text(s.title) })
                     }
                 }
-                if (gift != null) TextButton(onClick = { confirmDelete = true }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) }
+                if (gift != null) PinTextButton(onClick = { confirmDelete = true }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
-            TextButton(
+            PinTextButton(
                 enabled = title.isNotBlank(),
                 onClick = {
                     onSave(
@@ -610,7 +606,7 @@ private fun GiftDialog(
                 },
             ) { Text(tr("Сохранить")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
+        dismissButton = { PinTextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
     )
 
     // Удаление — с вопросом, как у момента, списка и человека: отмены у него нет.
@@ -619,8 +615,8 @@ private fun GiftDialog(
             onDismissRequest = { confirmDelete = false },
             // В вопросе — название подарка как оно сохранено, а не то, что успели набрать в поле.
             title = { Text(tr("Удалить подарок «{0}»?", gift?.title.orEmpty())) },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
+            confirmButton = { PinTextButton(onClick = { confirmDelete = false; onDelete() }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { PinTextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
         )
     }
 }

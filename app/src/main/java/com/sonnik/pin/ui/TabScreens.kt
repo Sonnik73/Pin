@@ -72,7 +72,7 @@ internal fun TabScreens(
     }
     if (activeTab == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
-            androidx.compose.material3.Button(onClick = onSettings) { Text(tr("Настройки")) }
+            PinButton(onClick = onSettings) { Text(tr("Настройки")) }
         }
         return
     }
@@ -237,12 +237,12 @@ internal enum class PlansSection { PLANS, MOMENTS }
 @Composable
 internal fun PlansSwitcher(section: PlansSection, onSelect: (PlansSection) -> Unit) {
     androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
-        androidx.compose.material3.FilterChip(
+        PinFilterChip(
             selected = section == PlansSection.PLANS,
             onClick = { onSelect(PlansSection.PLANS) },
             label = { Text(tr("Планы")) },
         )
-        androidx.compose.material3.FilterChip(
+        PinFilterChip(
             selected = section == PlansSection.MOMENTS,
             onClick = { onSelect(PlansSection.MOMENTS) },
             label = { Text(tr("Важные даты")) },

@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinOutlinedButton
+import com.sonnik.pin.ui.PinTextButton
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.focusGroup
@@ -18,11 +20,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -532,7 +532,7 @@ internal fun Label(text: String) {
 internal fun Choice(current: String, options: List<Pair<String, () -> Unit>>, enabled: Boolean = true) {
     var open by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { open = true }, enabled = enabled) { Text("$current  ▾") }
+        PinOutlinedButton(onClick = { open = true }, enabled = enabled) { Text("$current  ▾") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { (label, pick) ->
                 DropdownMenuItem(text = { Text(label) }, onClick = { pick(); open = false })
@@ -555,7 +555,7 @@ internal fun EditorTags(tags: String, rankedTags: List<String>, changeTags: (Str
 private fun TagPickerButton(tags: String, rankedTags: List<String>, changeTags: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { open = true }) { Text(tr("Выбрать теги")) }
+        PinTextButton(onClick = { open = true }) { Text(tr("Выбрать теги")) }
         if (open) {
             // DropdownMenu запрашивает высоту всех строк заранее. LazyColumn в TagChoices измеряет только видимые.
             Popup(

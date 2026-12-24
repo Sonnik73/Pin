@@ -36,7 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
@@ -108,7 +107,7 @@ private data class QuickOverrides(val day: Long? = null, val time: Int? = null, 
 @Composable
 private fun ExampleChip(label: String, onClick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = chipShape(),
         shadowElevation = if (LocalStyle.current.raised) 1.dp else 0.dp,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         onClick = onClick,
@@ -121,7 +120,7 @@ private fun ExampleChip(label: String, onClick: () -> Unit) {
 @Composable
 private fun AttrChip(label: String, active: Boolean = false, onClick: (() -> Unit)? = null) {
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = chipShape(),
         shadowElevation = if (LocalStyle.current.raised) 1.dp else 0.dp,
         color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         onClick = onClick ?: {},
@@ -256,12 +255,12 @@ fun QuickAddField(
         DatePickerDialog(
             onDismissRequest = { pickDate = false },
             confirmButton = {
-                TextButton(onClick = {
+                PinTextButton(onClick = {
                     state.selectedDateMillis?.let { overrides = overrides.copy(day = Math.floorDiv(it, DAY_MILLIS)) }
                     pickDate = false
                 }) { Text(tr("Готово")) }
             },
-            dismissButton = { TextButton(onClick = { pickDate = false }) { Text(tr("Отмена")) } },
+            dismissButton = { PinTextButton(onClick = { pickDate = false }) { Text(tr("Отмена")) } },
         ) {
             // Окно диалога даёт пикеру локаль системы — внутри нужна локаль интерфейса.
             UiLanguage { DatePicker(state = state, showModeToggle = false) }
@@ -275,10 +274,10 @@ fun QuickAddField(
             title = { Text(tr("Время")) },
             text = { UiLanguage { TimePicker(state = state) } },
             confirmButton = {
-                TextButton(onClick = { overrides = overrides.copy(time = state.hour * 60 + state.minute, hasTime = true); pickTime = false }) { Text(tr("Готово")) }
+                PinTextButton(onClick = { overrides = overrides.copy(time = state.hour * 60 + state.minute, hasTime = true); pickTime = false }) { Text(tr("Готово")) }
             },
             dismissButton = {
-                TextButton(onClick = { overrides = overrides.copy(time = null, hasTime = true); pickTime = false }) { Text(tr("Без времени")) }
+                PinTextButton(onClick = { overrides = overrides.copy(time = null, hasTime = true); pickTime = false }) { Text(tr("Без времени")) }
             },
         )
     }

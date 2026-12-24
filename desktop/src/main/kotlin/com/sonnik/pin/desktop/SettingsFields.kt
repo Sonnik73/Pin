@@ -1,5 +1,8 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinFilterChip
+import com.sonnik.pin.ui.PinOutlinedButton
+import com.sonnik.pin.ui.PinTextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,13 +16,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,8 +68,8 @@ internal fun FileCard(path: String?, modified: Long?, offlineSince: Long?, onCho
                 }
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick = onChoose) { Text(tr("Открыть…")) }
-                TextButton(onClick = onCreate) { Text(tr("Новый файл…")) }
+                PinOutlinedButton(onClick = onChoose) { Text(tr("Открыть…")) }
+                PinTextButton(onClick = onCreate) { Text(tr("Новый файл…")) }
             }
         }
     }
@@ -100,13 +100,13 @@ internal fun ListsFields(
                     Text(tr("открытых: {0}", count), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            TextButton(onClick = { onEditList("") }) { Text(tr("+ Список")) }
+            PinTextButton(onClick = { onEditList("") }) { Text(tr("+ Список")) }
         }
     }
     FieldLabel(tr("Праздники и журнал изменений"))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onHolidays) { Text(tr("Праздники…")) }
-        OutlinedButton(onClick = onChangelog) { Text(tr("Что нового…")) }
+        PinOutlinedButton(onClick = onHolidays) { Text(tr("Праздники…")) }
+        PinOutlinedButton(onClick = onChangelog) { Text(tr("Что нового…")) }
     }
 }
 
@@ -116,7 +116,7 @@ internal fun DayBoundaryFields() {
     FieldLabel(tr("Новый день начинается в"))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(0, 1, 2, 3, 4, 5, 6).forEach { h ->
-            FilterChip(
+            PinFilterChip(
                 selected = DesktopPrefs.boundaryMinutes == h * 60,
                 onClick = { DesktopPrefs.setBoundary(h * 60) },
                 label = { Text("%d:00".format(h)) },
@@ -210,7 +210,7 @@ internal fun UpdateSettings(store: PinStore?) {
             var checking by remember { mutableStateOf<String?>(null) }
             val scope = androidx.compose.runtime.rememberCoroutineScope()
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = {
+                PinOutlinedButton(onClick = {
                     checking = tr("Проверяю…")
                     scope.launch {
                         val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { UpdateCheck.check(force = true) }
@@ -251,7 +251,7 @@ internal fun UpdateSettings(store: PinStore?) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = { folderEditing = true }) { Text(tr("Сменить…")) }
+                        PinTextButton(onClick = { folderEditing = true }) { Text(tr("Сменить…")) }
                     }
                 }
                 if (folderEditing) {

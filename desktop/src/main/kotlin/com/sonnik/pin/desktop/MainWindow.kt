@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinTextButton
 import com.sonnik.pin.ui.cityBackdrop
 import com.sonnik.pin.ui.illustration
 import com.sonnik.pin.ui.pushPin
@@ -33,7 +35,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -41,7 +42,6 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import com.sonnik.pin.ui.LocalStyle
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -311,7 +311,7 @@ internal fun PinMainWindow(
         Column(Modifier.weight(1f).fillMaxHeight()) {
             undo?.let { action ->
                 val day = moveDay
-                if (day == null) androidx.compose.material3.TextButton(onClick = action) { Text("↶ " + tr("Отменить")) }
+                if (day == null) PinTextButton(onClick = action) { Text("↶ " + tr("Отменить")) }
                 else com.sonnik.pin.ui.MoveNotice(day, Feature.CALENDAR.on(), onCalendar = {
                     calendarJump.value = day
                     select(Tab.CALENDAR)
@@ -701,8 +701,8 @@ private fun MainWindowWindows(
         EditDialog(tr("Записи больше нет"), 230, onClose = { onGone(null) }) {
             DialogBody(
                 buttons = {
-                    TextButton(onClick = { onGone(null) }) { Text(tr("Оставить окно")) }
-                    Button(onClick = { closeEditors(listOfNotNull(goneKey)); onGone(null) }) { Text(tr("Закрыть окно")) }
+                    PinTextButton(onClick = { onGone(null) }) { Text(tr("Оставить окно")) }
+                    PinButton(onClick = { closeEditors(listOfNotNull(goneKey)); onGone(null) }) { Text(tr("Закрыть окно")) }
                 },
             ) {
                 Hint(tr("Этой записи нет в файле — её удалили на другом устройстве или она из прежнего файла. Изменения не сохранены. Скопируйте нужный текст, прежде чем закрыть окно."))

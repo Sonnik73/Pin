@@ -1,5 +1,8 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinFilterChip
+import com.sonnik.pin.ui.PinOutlinedButton
 import com.sonnik.pin.data.habitDesign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,13 +24,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -183,9 +182,9 @@ internal fun HabitContent(
         buttons = {
             if (habit != null) TwoStepButton(askDelete, tr("Удалить"), tr("Удалить привычку?"))
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
+            PinOutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
             // Ошибка проверки показывается по нажатию — строкой над кнопками, всегда на виду.
-            Button(enabled = !unchanged, onClick = {
+            PinButton(enabled = !unchanged, onClick = {
                 when {
                     title.isBlank() -> error = tr("Напишите привычку")
                     picked?.isEmpty() == true -> error = tr("Выберите хотя бы один день")
@@ -203,7 +202,7 @@ internal fun HabitContent(
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DayOfWeek.entries.forEach { dow ->
-                FilterChip(
+                PinFilterChip(
                     selected = dow in days,
                     onClick = { picked = if (dow in days) days - dow else days + dow },
                     label = { Text(dow.getDisplayName(TextStyle.SHORT_STANDALONE, Strings.locale())) },

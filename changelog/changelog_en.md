@@ -1,5 +1,11 @@
 # Pin changelog
 
+## 1.32
+
+- Important tasks are easier to spot on Android and Windows. Set a task’s priority to High to give its card an outline in your accent color. You’ll see it on Today, in lists, in search results and on the selected day in the calendar. The outline disappears when you complete the task.
+- The outlines brighten and dim together in a gentle 4.8-second cycle. They stay still when you turn off Pin animations or switch to another window.
+- In the Hacker theme, the add buttons on every tab now have the same cut corners as “+ Task” on Today. Action buttons, filters and segmented controls share the same style.
+
 ## 1.31
 
 - The Hacker theme on Android and Windows now features a neon skyline. The lights on the towers and their reflections in the water follow your color scheme. The city also appears behind the panther in your daily summary.

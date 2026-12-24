@@ -23,7 +23,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -98,8 +97,8 @@ private fun CommentDialog(item: String?, of: Long?, today: Long, onSend: (String
         properties = KeyboardAwareDialog,
         modifier = Modifier.keyboardAware(),
         text = { CommentDialogContent(item, text, { text = it }) },
-        confirmButton = { TextButton(onClick = { onSend(text) }, enabled = text.isNotBlank()) { Text(tr("Добавить")) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
+        confirmButton = { PinTextButton(onClick = { onSend(text) }, enabled = text.isNotBlank()) { Text(tr("Добавить")) } },
+        dismissButton = { PinTextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
     )
 }
 
@@ -182,7 +181,7 @@ internal fun CommentsBlock(
             }
         }
         if (onAdd != null) {
-            TextButton(onClick = onAdd) { Text(tr("💬 Добавить комментарий")) }
+            PinTextButton(onClick = onAdd) { Text(tr("💬 Добавить комментарий")) }
         }
     }
 
@@ -192,9 +191,9 @@ internal fun CommentsBlock(
             title = { Text(tr("Удалить комментарий?")) },
             text = { Text(tr("Комментарий удаляется. Отмены нет.")) },
             confirmButton = {
-                TextButton(onClick = { removing = null; actions?.delete(entry, gone) }) { Text(tr("Да, удалить")) }
+                PinTextButton(onClick = { removing = null; actions?.delete(entry, gone) }) { Text(tr("Да, удалить")) }
             },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text(tr("Отмена")) } },
+            dismissButton = { PinTextButton(onClick = { removing = null }) { Text(tr("Отмена")) } },
         )
     }
 }

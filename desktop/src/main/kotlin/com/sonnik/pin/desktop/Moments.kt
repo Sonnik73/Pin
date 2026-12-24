@@ -1,5 +1,9 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinAssistChip
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinFilterChip
+import com.sonnik.pin.ui.PinOutlinedButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,13 +16,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,9 +69,9 @@ internal fun MomentsPane(data: PinData, today: Long, store: PinStore?, initialGr
             }
             if (groups.isNotEmpty()) {
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.FilterChip(selected = group == null, onClick = { group = null }, label = { Text(tr("Все")) })
+                    PinFilterChip(selected = group == null, onClick = { group = null }, label = { Text(tr("Все")) })
                     groups.forEach { g ->
-                        androidx.compose.material3.FilterChip(
+                        PinFilterChip(
                             selected = Moments.sameGroup(group, g),
                             onClick = { group = if (Moments.sameGroup(group, g)) null else g },
                             label = { Text(g) },
@@ -201,10 +202,10 @@ internal fun MomentContent(
         buttons = {
             if (m != null) TwoStepButton(askDelete, tr("Удалить"), tr("Удалить важную дату?"))
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
+            PinOutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
             // Ошибка проверки показывается по нажатию — строкой над кнопками, всегда на виду (раньше она была в конце полей,
             // за нижней кромкой окна, и «Сохранить» с пустым названием будто ничего не делал).
-            Button(
+            PinButton(
                 enabled = !unchanged,
                 onClick = {
                     val problem = momentProblem(title, day, isPeriod, ongoing, days, endText, today)
@@ -298,7 +299,7 @@ internal fun MomentContent(
                 Text(tr("Напоминать каждый…"))
                 remind?.let { r ->
                     listOf(Moments.Every.WEEK to tr("неделю"), Moments.Every.MONTH to tr("месяц"), Moments.Every.YEAR to tr("год")).forEach { (every, label) ->
-                        androidx.compose.material3.FilterChip(selected = r.every == every, onClick = { remind = r.copy(every = every) }, label = { Text(label) })
+                        PinFilterChip(selected = r.every == every, onClick = { remind = r.copy(every = every) }, label = { Text(label) })
                     }
                 }
             }
@@ -306,7 +307,7 @@ internal fun MomentContent(
                 if (r.every == Moments.Every.WEEK) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 48.dp)) {
                         Moments.WEEKDAYS_SHORT.forEachIndexed { i, name ->
-                            androidx.compose.material3.FilterChip(selected = r.weekday == i + 1, onClick = { remind = r.copy(weekday = i + 1) }, label = { Text(name) })
+                            PinFilterChip(selected = r.weekday == i + 1, onClick = { remind = r.copy(weekday = i + 1) }, label = { Text(name) })
                         }
                     }
                 }
@@ -322,7 +323,7 @@ internal fun MomentContent(
         val others = groups.filterNot { Moments.sameGroup(it, group) }
         if (others.isNotEmpty()) {
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                others.forEach { g -> androidx.compose.material3.AssistChip(onClick = { group = g }, label = { Text(g) }) }
+                others.forEach { g -> PinAssistChip(onClick = { group = g }, label = { Text(g) }) }
             }
         }
         OutlinedTextField(tags, { tags = it }, label = { Text(tr("Теги через запятую")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())

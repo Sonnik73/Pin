@@ -174,8 +174,13 @@ class SearchFiltersTest {
             return solid.indices.filter { solid[it] && (it == 0 || !solid[it - 1]) }
         }
 
-        /** Верх первой карточки; карточки нет — проверка падает здесь, а не на координатах снимка. */
-        fun cardsTop(what: String): Int = cards().firstOrNull().also { assertTrue("$what — в окне нет карточки задачи", it != null) }!!
+        /** Сравниваем внешний край карточек: у важной перед началом заливки теперь цветная рамка. */
+        fun cardsTop(what: String): Int {
+            var top = cards().firstOrNull() ?: error("$what — в окне нет карточки задачи")
+            val x = shot.image.width / 2
+            while (top > 0 && !shot.same(shot.image.getRGB(x, top - 1), background)) top--
+            return top
+        }
     }
 
     private fun frame(data: PinData, density: Float, state: SearchState = SearchState.ALL): Frame {

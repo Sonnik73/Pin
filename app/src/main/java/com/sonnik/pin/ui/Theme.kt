@@ -192,8 +192,7 @@ fun PinTheme(content: @Composable () -> Unit) {
                     colorScheme = remember(colors, style, palette) { colors.forStyle(style, palette) },
                     typography = remember(base, palette, style) { base.forStyle(style, palette, phoneFont) },
                     shapes = style.shapes(),
-                    content = content,
-                )
+                ) { TaskPulseHost(content) }
             }
         }
     }

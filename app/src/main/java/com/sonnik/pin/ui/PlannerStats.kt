@@ -59,14 +59,14 @@ internal fun Trends(events: List<StatEvent>, today: Long, days: List<DayStat>, h
             var expanded by remember { mutableStateOf(false) }
             val reasons = listOf(tr("Не указано"), tr("Не хватило времени"), tr("Самочувствие"), tr("Смена планов"), tr("Жду ответа"), tr("Другое"))
             fun reason(k: String) = reasons.getOrNull(p[k].toIntOrNull() ?: 0) ?: reasons.first()
-            TextButton(onClick = { expanded = !expanded }) { Text(tr("Причины невыполнения") + if (expanded) " ▴" else " ▾") }
+            PinTextButton(onClick = { expanded = !expanded }) { Text(tr("Причины невыполнения") + if (expanded) " ▴" else " ▾") }
             Text(failures.keys.groupingBy { reason(it) }.eachCount().entries.joinToString(" · ") { it.key + " " + it.value })
             if (expanded) {
                 Text(tr("Причины сохраняются на этом устройстве"), style = MaterialTheme.typography.bodySmall)
                 for ((key, event) in failures) {
                     var menu by remember(key) { mutableStateOf(false) }
                     Box {
-                        TextButton(onClick = { menu = true }) {
+                        PinTextButton(onClick = { menu = true }) {
                             Text("${LocalDate.ofEpochDay(event.day)} · ${entries[event.entryId]?.title ?: "—"} · ${reason(key)}")
                         }
                         DropdownMenu(menu, { menu = false }) {

@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -619,7 +618,7 @@ private fun AppDialogs(viewModel: PinViewModel, state: PinUi, showChangelog: () 
         AlertDialog(
             onDismissRequest = { viewModel.message.value = null },
             text = { Text(text) },
-            confirmButton = { TextButton(onClick = { viewModel.message.value = null }) { Text("OK") } },
+            confirmButton = { PinTextButton(onClick = { viewModel.message.value = null }) { Text("OK") } },
         )
     }
 

@@ -21,6 +21,40 @@ import org.junit.Test
 
 class AppearancePaneTest {
     @Test
+    fun `кнопка в шапке вкладки меняет срезы вместе с темой и остаётся доступной`() {
+        val style = mutableStateOf(PinStyle.HACKER)
+        val palette = ThemePalette.CRYSTAL
+        var adds = 0
+        Scene(380, 90, 2f) {
+            PinTheme(dark = true, palette = palette, style = style.value) {
+                PaneHeader("Планы", null, "План") { adds++ }
+            }
+        }.use { window ->
+            val fill = palette.darkPrimary
+            // В «Классическом» другой шрифт, ширина той же надписи немного меняется.
+            fun corners(): List<Boolean> {
+                val button = checkNotNull(window.box(fill))
+                val d = window.dp(3f)
+                return listOf(
+                    window.has(button.left + d, button.top + d, fill),
+                    window.has(button.right - d, button.top + d, fill),
+                    window.has(button.left + d, button.bottom - d, fill),
+                    window.has(button.right - d, button.bottom - d, fill),
+                )
+            }
+            assertEquals(listOf(true, false, false, true), corners())
+            style.value = PinStyle.CLASSIC
+            repeat(2) { window.render() }
+            assertEquals(listOf(false, false, false, false), corners())
+            style.value = PinStyle.HACKER
+            repeat(2) { window.render() }
+            assertEquals(listOf(true, false, false, true), corners())
+            window.click(checkNotNull(window.box(fill)))
+            assertEquals(1, adds)
+        }
+    }
+
+    @Test
     fun `шкала Хакера показывает выбранный акцент и заполняется при завершении дел`() {
         for (palette in listOf(ThemePalette.PHANTOM, ThemePalette.OVERDRIVE, ThemePalette.STEEL)) {
             val progress = mutableStateOf(DayProgress(1, 5))

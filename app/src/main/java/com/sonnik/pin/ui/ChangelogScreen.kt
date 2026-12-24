@@ -29,7 +29,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
@@ -127,8 +126,8 @@ fun WhatsNewDialog(entry: ChangelogEntry, onShowAll: () -> Unit, onDismiss: () -
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
-        dismissButton = { TextButton(onClick = { onDismiss(); onShowAll() }) { Text(tr("Вся история")) } },
+        confirmButton = { PinTextButton(onClick = onDismiss) { Text("OK") } },
+        dismissButton = { PinTextButton(onClick = { onDismiss(); onShowAll() }) { Text(tr("Вся история")) } },
     )
 }
 

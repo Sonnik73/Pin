@@ -1,16 +1,16 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinOutlinedButton
+import com.sonnik.pin.ui.PinTextButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,11 +59,11 @@ internal fun ImportPeopleContent(
     var chosen by remember(parsed) { mutableStateOf(plan.indices.filter { plan[it].second != com.sonnik.pin.engine.ImportAction.SKIP }.toSet()) }
     DialogBody(
         buttons = {
-            TextButton(onClick = { chosen = plan.indices.filter { plan[it].second != com.sonnik.pin.engine.ImportAction.SKIP }.toSet() }) { Text(tr("Выбрать всех")) }
-            TextButton(onClick = { chosen = emptySet() }) { Text(tr("Снять все")) }
+            PinTextButton(onClick = { chosen = plan.indices.filter { plan[it].second != com.sonnik.pin.engine.ImportAction.SKIP }.toSet() }) { Text(tr("Выбрать всех")) }
+            PinTextButton(onClick = { chosen = emptySet() }) { Text(tr("Снять все")) }
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
-            Button(enabled = chosen.isNotEmpty(), onClick = { onImport(chosen.sorted().map { plan[it].first }) }) { Text(tr("Добавить {0}", chosen.size)) }
+            PinOutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
+            PinButton(enabled = chosen.isNotEmpty(), onClick = { onImport(chosen.sorted().map { plan[it].first }) }) { Text(tr("Добавить {0}", chosen.size)) }
         },
     ) {
         Hint(tr("В файле: {0}. Свои данные не перезаписываются: у тех, кто уже есть, добавится только день рождения, если его не было.", plan.size))
@@ -99,11 +99,11 @@ internal fun SharePeopleContent(data: PinData, onSave: (Set<String>) -> Unit, on
     var query by remember { mutableStateOf("") }
     DialogBody(
         buttons = {
-            TextButton(onClick = { chosen = people.map { it.id }.toSet() }) { Text(tr("Всех")) }
-            TextButton(onClick = { chosen = emptySet() }) { Text(tr("Никого")) }
+            PinTextButton(onClick = { chosen = people.map { it.id }.toSet() }) { Text(tr("Всех")) }
+            PinTextButton(onClick = { chosen = emptySet() }) { Text(tr("Никого")) }
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
-            Button(enabled = chosen.isNotEmpty(), onClick = { onSave(chosen) }) { Text(tr("Сохранить .zip ({0})", chosen.size)) }
+            PinOutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
+            PinButton(enabled = chosen.isNotEmpty(), onClick = { onSave(chosen) }) { Text(tr("Сохранить .zip ({0})", chosen.size)) }
         },
     ) {
         Hint(tr("Уйдут имя, категория, заметка и день рождения. Задачи и подарки не передаются."))

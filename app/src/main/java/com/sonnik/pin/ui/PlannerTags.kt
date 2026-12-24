@@ -22,7 +22,7 @@ internal fun QuickTagHints(text: String, ranked: List<String>, onText: (String) 
     if (matches.isNotEmpty()) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             matches.forEach { tag ->
-                AssistChip(onClick = { onText(Tags.completeQuick(text, tag)) }, label = { Text("#$tag") })
+                PinAssistChip(onClick = { onText(Tags.completeQuick(text, tag)) }, label = { Text("#$tag") })
             }
         }
     }
@@ -34,7 +34,7 @@ internal fun SelectedTags(value: String, change: (String) -> Unit) {
     if (selected.isNotEmpty()) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             selected.forEach { tag ->
-                InputChip(selected = true, onClick = { change(Tags.toggle(value, tag)) },
+                PinInputChip(selected = true, onClick = { change(Tags.toggle(value, tag)) },
                     label = { Text("#$tag") }, trailingIcon = { Text("×") })
             }
         }
@@ -56,7 +56,7 @@ internal fun TagChoices(initial: String, ranked: Collection<String>, apply: (Str
         OutlinedTextField(query, { query = it }, singleLine = true,
             label = { Text(tr("Найти или создать тег")) }, modifier = Modifier.fillMaxWidth())
         if (needle.isNotEmpty() && needle !in choices && Tags.parse(needle) == listOf(needle) && '#' !in needle) {
-            TextButton(onClick = { value = Tags.toggle(value, needle); query = "" }) {
+            PinTextButton(onClick = { value = Tags.toggle(value, needle); query = "" }) {
                 Text(tr("Создать #{0}", needle))
             }
         }
@@ -70,7 +70,7 @@ internal fun TagChoices(initial: String, ranked: Collection<String>, apply: (Str
                 }
             }
         }
-        Button(onClick = { apply(value) }, modifier = Modifier.align(Alignment.End)) {
+        PinButton(onClick = { apply(value) }, modifier = Modifier.align(Alignment.End)) {
             Text(tr("Готово") + " · " + selected.size)
         }
     }

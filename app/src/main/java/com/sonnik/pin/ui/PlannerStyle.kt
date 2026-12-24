@@ -102,10 +102,12 @@ internal fun PinStyle.cardRadius(default: Int) = when (this) {
     else -> default.dp
 }
 
+private val hackerActionShape = CutCornerShape(topEnd = 11.dp, bottomStart = 11.dp)
+
 internal fun PinStyle.actionShape() = when (this) {
     PinStyle.NOTEBOOK -> RoundedCornerShape(6.dp)
     PinStyle.NORTH -> RoundedCornerShape(14.dp)
-    PinStyle.HACKER -> CutCornerShape(topEnd = 11.dp, bottomStart = 11.dp)
+    PinStyle.HACKER -> hackerActionShape
     else -> CircleShape
 }
 
@@ -177,7 +179,7 @@ internal fun ListChip(
         modifier = Modifier.marker(selected),
         shape = when (style) {
             PinStyle.NOTEBOOK -> RoundedCornerShape(4.dp)
-            PinStyle.HACKER -> RoundedCornerShape(6.dp)
+            PinStyle.HACKER -> chipShape()
             PinStyle.NORTH -> CircleShape
             else -> RoundedCornerShape(10.dp)
         },

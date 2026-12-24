@@ -20,7 +20,6 @@ import androidx.compose.foundation.background
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.TextButton
 import com.sonnik.pin.data.ListEntity
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -44,7 +43,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -174,8 +172,7 @@ fun TodayScreen(
                     elevation = if (LocalStyle.current.raised) androidx.compose.material3.ButtonDefaults.buttonElevation(defaultElevation = 4.dp * (options.depth / 100f))
                         else androidx.compose.material3.ButtonDefaults.filledTonalButtonElevation(),
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = null)
-                    Text(" " + tr("Задача"))
+                    AddLabel(tr("Задача"))
                 }
             }
         },
@@ -293,7 +290,7 @@ fun TodayScreen(
                         section(tr("Выполнено"), inList(board.done), shown, onOpen, onToggle, onBodyChange, expandedIds, onToday = true, collapsible = true, collapsed = folded, onCollapse = fold)
                         // Выполненное видно здесь до конца дня; с завтрашнего — в архиве.
                         item(key = "archive") {
-                            if (com.sonnik.pin.engine.Feature.ARCHIVE.on()) TextButton(onClick = onArchive, modifier = Modifier.padding(start = 8.dp).cityShadow()) {
+                            if (com.sonnik.pin.engine.Feature.ARCHIVE.on()) PinTextButton(onClick = onArchive, modifier = Modifier.padding(start = 8.dp).cityShadow()) {
                                 Text(tr("Архив выполненных") + " →")
                             }
                         }
@@ -538,10 +535,10 @@ internal fun failWithConfirm(onFail: (String) -> Unit): (TaskSnapshot, EntryEnti
             title = { Text(tr("Не получилось выполнить?")) },
             text = { Text(tr("Повтор закроется, а отмеченные пункты списка начнутся заново — со следующим повтором.")) },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmFail = null; yes() }) { Text(tr("Не получилось")) }
+                PinTextButton(onClick = { confirmFail = null; yes() }) { Text(tr("Не получилось")) }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmFail = null }) { Text(tr("Отмена")) }
+                PinTextButton(onClick = { confirmFail = null }) { Text(tr("Отмена")) }
             },
         )
     }
@@ -639,19 +636,24 @@ internal fun TaskRow(
         task.priority == Priority.HIGH && !done -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.outline
     }
+    val shape = part?.shape(LocalStyle.current.cardRadius(18)) ?: RoundedCornerShape(LocalStyle.current.cardRadius(18))
+    val important = !completing && task.showPriority(canToggle, entry.dueDay == null)
+    val frame = if (part == null) {
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (LocalPlanner.current.compact) 1.dp else 4.dp)
+            .alpha(fade).priorityBorder(important, shape).softCard(18.dp)
+    } else {
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).alpha(fade)
+            .todayFrame(part, 18.dp, 52.dp, list?.color(), important)
+    }
     Surface(
         color = when {
             part != null && LocalStyle.current == PinStyle.NOTEBOOK -> MaterialTheme.colorScheme.background
             done || LocalStyle.current.illustrated -> MaterialTheme.colorScheme.surfaceContainerLow
             else -> MaterialTheme.colorScheme.surfaceContainer
         },
-        shape = part?.shape(LocalStyle.current.cardRadius(18)) ?: RoundedCornerShape(LocalStyle.current.cardRadius(18)),
+        shape = shape,
         border = if (part != null || LocalStyle.current.raised) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = if (part == null) {
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (LocalPlanner.current.compact) 1.dp else 4.dp).alpha(fade).softCard(18.dp)
-        } else {
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp).alpha(fade).todayFrame(part, 18.dp, 52.dp, list?.color())
-        },
+        modifier = frame,
     ) {
     Column {
     Row(
@@ -721,7 +723,7 @@ internal fun TaskRow(
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
+                                .clip(chipShape())
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                                 .clickable(onClickLabel = tr("Комментарии"), onClick = { expanded = !expanded })
                                 .padding(horizontal = 8.dp, vertical = 1.dp),

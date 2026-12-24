@@ -30,12 +30,12 @@ internal fun quickMenu(entry: EntryEntity, today: Long, done: Boolean, actions: 
         DatePickerDialog(
             onDismissRequest = { picking = false },
             confirmButton = {
-                TextButton(enabled = (picker.selectedDateMillis ?: 0) >= today * 86400000L, onClick = {
+                PinTextButton(enabled = (picker.selectedDateMillis ?: 0) >= today * 86400000L, onClick = {
                     picker.selectedDateMillis?.let { actions.move(entry, it / 86400000L, null) }
                     picking = false
                 }) { Text(tr("Перенести")) }
             },
-            dismissButton = { TextButton(onClick = { picking = false }) { Text(tr("Отмена")) } },
+            dismissButton = { PinTextButton(onClick = { picking = false }) { Text(tr("Отмена")) } },
         ) { DatePicker(state = picker) }
     }
     return buildList {

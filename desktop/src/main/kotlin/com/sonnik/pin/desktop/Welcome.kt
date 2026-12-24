@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinOutlinedButton
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -10,9 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +40,7 @@ internal fun Welcome(onChoose: () -> Unit, onCreate: () -> Unit) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Button(onClick = onCreate) { Text(tr("Создать новый Pin.zip…")) }
+                    PinButton(onClick = onCreate) { Text(tr("Создать новый Pin.zip…")) }
                 }
             }
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -49,7 +49,7 @@ internal fun Welcome(onChoose: () -> Unit, onCreate: () -> Unit) {
                     Step("1", tr("На телефоне: Pin → Настройки → «Google Диск — файлом» → «Создать файл на Диске»."))
                     Step("2", tr("На компьютере установите «Google Диск для компьютера» — диск появится в проводнике."))
                     Step("3", tr("Выберите этот Pin.zip в папке Диска. Программа запомнит файл."))
-                    OutlinedButton(onClick = onChoose) { Text(tr("Открыть Pin.zip…")) }
+                    PinOutlinedButton(onClick = onChoose) { Text(tr("Открыть Pin.zip…")) }
                 }
             }
         }

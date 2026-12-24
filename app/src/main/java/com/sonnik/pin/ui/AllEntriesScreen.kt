@@ -19,7 +19,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +27,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -137,7 +135,7 @@ fun AllEntriesScreen(
                 navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
                 actions = {
                     if (resettable) {
-                        TextButton(onClick = { query = ""; type = null; tag = null; important = false; state = initialState; list = null }) {
+                        PinTextButton(onClick = { query = ""; type = null; tag = null; important = false; state = initialState; list = null }) {
                             Text(tr("Сбросить"))
                         }
                     }
@@ -163,20 +161,20 @@ fun AllEntriesScreen(
                     )
                     ChipRow {
                         SearchState.entries.forEach { s ->
-                            FilterChip(selected = state == s, onClick = { state = s }, label = { Text(s.title) })
+                            PinFilterChip(selected = state == s, onClick = { state = s }, label = { Text(s.title) })
                         }
                     }
                     ChipRow {
-                        FilterChip(selected = important, onClick = { important = !important }, label = { Text(tr("Важные")) })
+                        PinFilterChip(selected = important, onClick = { important = !important }, label = { Text(tr("Важные")) })
                         listOf(EntryType.ONE_TIME, EntryType.RECURRING, EntryType.PLAN, EntryType.MOMENT, EntryType.BIRTHDAY, EntryType.GIFT, EntryType.HOLIDAY)
                             .forEach { t ->
-                                FilterChip(selected = type == t, onClick = { type = if (type == t) null else t }, label = { Text(Search.typeTitle(t)) })
+                                PinFilterChip(selected = type == t, onClick = { type = if (type == t) null else t }, label = { Text(Search.typeTitle(t)) })
                             }
                     }
                     if (ui.lists.isNotEmpty() && com.sonnik.pin.engine.Feature.LISTS.on()) {
                         ChipRow {
                             ui.lists.forEach { l ->
-                                FilterChip(
+                                PinFilterChip(
                                     selected = list == l.id,
                                     onClick = { list = if (list == l.id) null else l.id },
                                     label = { Text(l.name) },
@@ -188,7 +186,7 @@ fun AllEntriesScreen(
                     if (com.sonnik.pin.engine.Feature.TAGS.on() && ui.allTags.isNotEmpty()) {
                         ChipRow {
                             ui.allTags.forEach { t ->
-                                FilterChip(selected = tag == t, onClick = { tag = if (tag == t) null else t }, label = { Text("#$t") })
+                                PinFilterChip(selected = tag == t, onClick = { tag = if (tag == t) null else t }, label = { Text("#$t") })
                             }
                         }
                     }
@@ -303,7 +301,7 @@ private fun EntryResultRow(e: EntryEntity, ui: PinUi, onClick: () -> Unit, onReo
             overflow = TextOverflow.Ellipsis,
         )
         if (onReopen != null) {
-            TextButton(onClick = onReopen, contentPadding = PaddingValues(0.dp)) { Text("↺ " + tr("Вернуть в работу")) }
+            PinTextButton(onClick = onReopen, contentPadding = PaddingValues(0.dp)) { Text("↺ " + tr("Вернуть в работу")) }
         }
     }
 }

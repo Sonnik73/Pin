@@ -1,13 +1,13 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinOutlinedButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -117,7 +117,7 @@ internal fun PasswordFields(store: PinStore? = null) {
                 }
                 Hint(tr("С паролем Pin.zip закрывается шифром при каждом сохранении — открыть его без пароля нельзя, даже сняв копию с Диска. Тот же пароль введите на каждом телефоне и компьютере, где открыт этот файл. Забытый пароль восстановить нельзя."))
             }
-            OutlinedButton(onClick = { editing = true }, enabled = hasPassword != null) {
+            PinOutlinedButton(onClick = { editing = true }, enabled = hasPassword != null) {
                 Text(if (hasPassword == true) tr("Сменить…") else tr("Задать…"))
             }
         }
@@ -145,8 +145,8 @@ private fun SharedPasswordContent(hasPassword: Boolean, onClose: () -> Unit) {
     DialogBody(
         buttons = {
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose, enabled = !busy) { Text(tr("Отмена")) }
-            Button(
+            PinOutlinedButton(onClick = onClose, enabled = !busy) { Text(tr("Отмена")) }
+            PinButton(
                 enabled = !busy && problem == null,
                 onClick = {
                     busy = true

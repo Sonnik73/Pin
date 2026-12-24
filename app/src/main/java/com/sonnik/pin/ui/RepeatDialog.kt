@@ -13,11 +13,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -106,7 +104,7 @@ fun RepeatDialog(current: RepeatRule?, day: Long, onPick: (RepeatRule?) -> Unit,
                     FlowRow(Modifier.padding(start = 40.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         WEEK.forEach { (d, label) ->
                             val bit = 1 shl d.ordinal
-                            FilterChip(
+                            PinFilterChip(
                                 selected = weekMask and bit != 0,
                                 onClick = { weekMask = weekMask xor bit },
                                 label = { Text(label) },
@@ -124,8 +122,8 @@ fun RepeatDialog(current: RepeatRule?, day: Long, onPick: (RepeatRule?) -> Unit,
                 ) { kind = RepeatKind.YEARLY }
             }
         },
-        confirmButton = { TextButton(onClick = { onPick(build()) }, enabled = valid) { Text(tr("Готово")) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
+        confirmButton = { PinTextButton(onClick = { onPick(build()) }, enabled = valid) { Text(tr("Готово")) } },
+        dismissButton = { PinTextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
     )
 }
 

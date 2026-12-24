@@ -11,14 +11,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BasicAlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,7 +58,7 @@ private fun PickPanel(
             )
             if (selectable.size > 1) {
                 val all = selected.containsAll(selectable)
-                TextButton(onClick = { onSelected(if (all) emptySet() else selectable) }, modifier = Modifier.padding(start = 12.dp)) {
+                PinTextButton(onClick = { onSelected(if (all) emptySet() else selectable) }, modifier = Modifier.padding(start = 12.dp)) {
                     Text(if (all) tr("Снять все") else tr("Выбрать всех"))
                 }
             }
@@ -97,8 +95,8 @@ private fun PickPanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onDismiss) { Text(tr("Отмена")) }
-                Button(onClick = onAction, enabled = selected.isNotEmpty()) {
+                PinTextButton(onClick = onDismiss) { Text(tr("Отмена")) }
+                PinButton(onClick = onAction, enabled = selected.isNotEmpty()) {
                     Text(if (selected.isEmpty()) action else "$action · ${selected.size}")
                 }
             }

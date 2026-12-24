@@ -40,7 +40,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberTimePickerState
@@ -435,13 +434,13 @@ fun SettingsScreen(
             title = { Text(tr("Время сводки")) },
             text = { TimePicker(state = state) },
             confirmButton = {
-                TextButton(onClick = {
+                PinTextButton(onClick = {
                     val minutes = state.hour * 60 + state.minute
                     onChange { it.copy(morningMinutes = minutes) }
                     morningDialog = false
                 }) { Text(tr("Готово")) }
             },
-            dismissButton = { TextButton(onClick = { morningDialog = false }) { Text(tr("Отмена")) } },
+            dismissButton = { PinTextButton(onClick = { morningDialog = false }) { Text(tr("Отмена")) } },
         )
     }
 }
@@ -649,6 +648,6 @@ fun DayBoundaryDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Закрыть")) } },
+        confirmButton = { PinTextButton(onClick = onDismiss) { Text(tr("Закрыть")) } },
     )
 }

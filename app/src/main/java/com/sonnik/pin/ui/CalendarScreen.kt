@@ -1,6 +1,5 @@
 package com.sonnik.pin.ui
 
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.foundation.layout.heightIn
@@ -41,7 +40,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,7 +47,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -70,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.toMoment
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.EntryList
@@ -246,10 +244,7 @@ fun CalendarScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(RuText.headline(selected), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                androidx.compose.material3.FilledTonalButton(onClick = { onAdd(maxOf(selected, ui.today)) }) {
-                    Icon(Icons.Filled.Add, contentDescription = null)
-                    Text(" " + tr("Задача"))
-                }
+                AddEntryButton(tr("Задача"), floating = false) { onAdd(maxOf(selected, ui.today)) }
             }
             // Задачи дня — списком строк «Сегодня» ([ListStack]): панель показывает день одним взглядом — события телефона,
             // праздники и выполненное вперемешку, — а список даёт задачи дня с галочкой, свайпами и «Не получилось». Вход стоит
@@ -300,14 +295,14 @@ fun CalendarScreen(
                         SegmentedButton(
                             selected = weekMode == w,
                             onClick = { weekMode = w },
-                            shape = SegmentedButtonDefaults.itemShape(i, 2),
+                            shape = segmentShape(i, 2),
                             icon = {},
                         ) { Text(label, maxLines = 1) }
                     }
                 }
                 val todayMonth = LocalDate.ofEpochDay(ui.today).withDayOfMonth(1).toEpochDay()
                 if (monthStart != todayMonth || selected != ui.today) {
-                    TextButton(onClick = { monthStart = todayMonth; selected = ui.today }) { Text(tr("Сегодня")) }
+                    PinTextButton(onClick = { monthStart = todayMonth; selected = ui.today }) { Text(tr("Сегодня")) }
                 }
             }
             // Свайп по сетке листает месяцы (или недели).
@@ -591,7 +586,11 @@ private fun DayItemRow(item: DayItem, today: Long, day: Long, onOpen: () -> Unit
     }
     // Подпункты раскрываются только у задачи, которую ещё можно отметить; будущие повторы и выполненное — только смотреть.
     val canExpand = item is DayItem.Open && entry.entryType != EntryType.HOLIDAY && entry.entryType != EntryType.BIRTHDAY
-    PinCard(Modifier.padding(horizontal = 12.dp, vertical = 3.dp), color = if (item is DayItem.Open) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
+    PinCard(
+        Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+        color = if (item is DayItem.Open) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        important = item is DayItem.Open && !completing && entry.entryPriority == Priority.HIGH && Assignments.isOpenTask(entry),
+    ) {
     Column {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 4.dp, end = 14.dp),

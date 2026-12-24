@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinOutlinedButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +15,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,7 +51,7 @@ internal fun PeopleChoice(
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { open = true }) { Text("$current  ▾") }
+        PinOutlinedButton(onClick = { open = true }) { Text("$current  ▾") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             // Живёт, пока список открыт: каждый раз начинают с пустого запроса.
             var query by remember { mutableStateOf("") }
@@ -85,7 +85,7 @@ internal fun PeopleChoiceMulti(current: List<PersonEntity>, people: List<PersonE
     // Отметки — черновик: применяются кнопкой «Готово», при новом открытии начинаются с текущих.
     var chosen by remember { mutableStateOf(current.map { it.id }) }
     Box {
-        OutlinedButton(onClick = { chosen = current.map { it.id }; open = true }) {
+        PinOutlinedButton(onClick = { chosen = current.map { it.id }; open = true }) {
             Text((if (current.isEmpty()) tr("Не задано") else "👤 " + current.joinToString(", ") { it.name }) + "  ▾")
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -162,7 +162,7 @@ internal fun PersonPickerDialog(people: List<PersonEntity>, onClose: () -> Unit,
         DialogBody(
             buttons = {
                 Spacer(Modifier.weight(1f))
-                OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
+                PinOutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
             },
         ) {
             PersonSearchLine(query, { query = it }, focus, onEnter = { found.firstOrNull()?.let { onPick(it.name); onClose() } }, Modifier.fillMaxWidth())

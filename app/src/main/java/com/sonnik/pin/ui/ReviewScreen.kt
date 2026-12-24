@@ -16,20 +16,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
@@ -131,7 +127,7 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
                             textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(16.dp))
-                        Button(onClick = onClose) { Text(tr("К задачам")) }
+                        PinButton(onClick = onClose) { Text(tr("К задачам")) }
                     }
                 }
                 return@Column
@@ -163,24 +159,24 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
                     }
                 }
             }
-            Button(onClick = { act(ReviewAction.Keep(ui.today)) }, modifier = Modifier.fillMaxWidth()) {
+            PinButton(onClick = { act(ReviewAction.Keep(ui.today)) }, modifier = Modifier.fillMaxWidth()) {
                 Text(tr("Сделаю сегодня"))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                FilledTonalButton(onClick = { act(ReviewAction.Keep(ui.today + 1)) }, modifier = Modifier.weight(1f)) { Text(tr("Завтра")) }
-                FilledTonalButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f)) { Text(tr("На дату…")) }
+                PinTonalButton(onClick = { act(ReviewAction.Keep(ui.today + 1)) }, modifier = Modifier.weight(1f)) { Text(tr("Завтра")) }
+                PinTonalButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f)) { Text(tr("На дату…")) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                OutlinedButton(onClick = { act(ReviewAction.Done) }, modifier = Modifier.weight(1f)) { Text(tr("Уже сделано")) }
+                PinOutlinedButton(onClick = { act(ReviewAction.Done) }, modifier = Modifier.weight(1f)) { Text(tr("Уже сделано")) }
                 if (recurring) {
-                    OutlinedButton(onClick = { act(ReviewAction.SkipOccurrence) }, modifier = Modifier.weight(1f)) { Text(tr("Пропустить")) }
+                    PinOutlinedButton(onClick = { act(ReviewAction.SkipOccurrence) }, modifier = Modifier.weight(1f)) { Text(tr("Пропустить")) }
                 } else {
-                    OutlinedButton(onClick = { act(ReviewAction.ToPlans) }, modifier = Modifier.weight(1f)) { Text(tr("В планы")) }
+                    PinOutlinedButton(onClick = { act(ReviewAction.ToPlans) }, modifier = Modifier.weight(1f)) { Text(tr("В планы")) }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { act(ReviewAction.Delete) }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) }
-                TextButton(onClick = { act(null) }) { Text(tr("Не сейчас →")) }
+                PinTextButton(onClick = { act(ReviewAction.Delete) }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) }
+                PinTextButton(onClick = { act(null) }) { Text(tr("Не сейчас →")) }
             }
         }
     }
@@ -191,12 +187,12 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
         DatePickerDialog(
             onDismissRequest = { pickDate = false },
             confirmButton = {
-                TextButton(onClick = {
+                PinTextButton(onClick = {
                     state.selectedDateMillis?.let { act(ReviewAction.Keep(Math.floorDiv(it, DAY_MS))) }
                     pickDate = false
                 }) { Text(tr("Перенести")) }
             },
-            dismissButton = { TextButton(onClick = { pickDate = false }) { Text(tr("Отмена")) } },
+            dismissButton = { PinTextButton(onClick = { pickDate = false }) { Text(tr("Отмена")) } },
         ) { UiLanguage { DatePicker(state = state, showModeToggle = false) } }
     }
 }

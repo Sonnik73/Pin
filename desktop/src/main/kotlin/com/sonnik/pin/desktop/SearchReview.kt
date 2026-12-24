@@ -1,5 +1,10 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinFilterChip
+import com.sonnik.pin.ui.PinOutlinedButton
+import com.sonnik.pin.ui.PinTextButton
+import com.sonnik.pin.ui.PinTonalButton
 import com.sonnik.pin.ui.softCard
 
 import androidx.compose.foundation.background
@@ -29,20 +34,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -168,8 +168,8 @@ private fun <T> FilterMenu(
         // С выбором кнопка залита: видно, что фильтр работает, и без открытия списка. Поля поуже стандартных: в строке четыре
         // кнопки, и каждые лишние 16 пикселей — многоточие на подписи.
         val padding = PaddingValues(horizontal = 16.dp)
-        if (selected.isEmpty()) OutlinedButton(onClick = { query = ""; open = true }, contentPadding = padding, content = label)
-        else FilledTonalButton(onClick = { query = ""; open = true }, contentPadding = padding, content = label)
+        if (selected.isEmpty()) PinOutlinedButton(onClick = { query = ""; open = true }, contentPadding = padding, content = label)
+        else PinTonalButton(onClick = { query = ""; open = true }, contentPadding = padding, content = label)
         if (open) {
             // Список не ниже места до кромки окна; не хватило — встанет над кнопкой ([BelowAnchor]), но не меньше двух строк.
             val room = with(density) { (window.height - bottom).toDp() } - 24.dp - (if (searchHint != null) 64.dp else 0.dp)
@@ -380,8 +380,8 @@ private fun DateFilter(from: Long?, to: Long?, today: Long, onRange: (Long?, Lon
             Text("▾")
         }
         val padding = PaddingValues(horizontal = 16.dp)
-        if (from == null && to == null) OutlinedButton(onClick = { show() }, contentPadding = padding, content = label)
-        else FilledTonalButton(onClick = { show() }, contentPadding = padding, content = label)
+        if (from == null && to == null) PinOutlinedButton(onClick = { show() }, contentPadding = padding, content = label)
+        else PinTonalButton(onClick = { show() }, contentPadding = padding, content = label)
         if (open) {
             Popup(popupPositionProvider = position, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
                 DateFilterPanel(
@@ -430,9 +430,9 @@ internal fun DateFilterPanel(
     ) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = from == null && to == null, onClick = { onPick(null, null) }, label = { Text(tr("Любая дата")) })
+                PinFilterChip(selected = from == null && to == null, onClick = { onPick(null, null) }, label = { Text(tr("Любая дата")) })
                 quickPeriods(today).forEach { (name, days) ->
-                    FilterChip(selected = from == days.first && to == days.last, onClick = { onPick(days.first, days.last) }, label = { Text(name) })
+                    PinFilterChip(selected = from == days.first && to == days.last, onClick = { onPick(days.first, days.last) }, label = { Text(name) })
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -508,7 +508,7 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
                 if (archive) DateFilter(fromDay, toDay, today, onRange = { f, t -> fromDay = f; toDay = t }, modifier = Modifier.padding(end = 16.dp))
                 Text(tr("Найдено: {0}", results.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (!filter.isEmpty || inLists.isNotEmpty() || query != asked) {
-                    TextButton(onClick = {
+                    PinTextButton(onClick = {
                         query = ""; asked = ""; types = emptySet(); tags = emptySet(); important = false; states = emptySet(); inLists = emptySet(); fromDay = null; toDay = null
                     }) { Text(tr("Сбросить")) }
                 }
@@ -610,7 +610,7 @@ private fun ResultRow(e: EntryEntity, data: PinData, today: Long, onReopen: (() 
                 Text(meta.joinToString(" · "), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (onReopen != null) {
-                TextButton(onClick = onReopen) { Text(tr("↺ Вернуть в работу")) }
+                PinTextButton(onClick = onReopen) { Text(tr("↺ Вернуть в работу")) }
             }
         }
     }
@@ -687,7 +687,7 @@ internal fun ReviewContent(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("📌", style = MaterialTheme.typography.displayMedium)
                     Text(if (queue.isEmpty()) tr("Перенесённых задач нет.") else tr("Готово! Хвосты разобраны."), style = MaterialTheme.typography.titleMedium)
-                    Button(onClick = onClose) { Text(tr("К задачам")) }
+                    PinButton(onClick = onClose) { Text(tr("К задачам")) }
                 }
             }
             return@Column
@@ -705,21 +705,21 @@ internal fun ReviewContent(
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { act { actions.reschedule(entry, today) } }) { Text(tr("Оставить на сегодня")) }
-            OutlinedButton(onClick = { act { actions.reschedule(entry, today + 1) } }) { Text(tr("На завтра")) }
-            OutlinedButton(onClick = { act { actions.toggle(entry, true) } }) { Text(tr("Сделано")) }
+            PinButton(onClick = { act { actions.reschedule(entry, today) } }) { Text(tr("Оставить на сегодня")) }
+            PinOutlinedButton(onClick = { act { actions.reschedule(entry, today + 1) } }) { Text(tr("На завтра")) }
+            PinOutlinedButton(onClick = { act { actions.toggle(entry, true) } }) { Text(tr("Сделано")) }
             if (entry.rule != null) {
-                OutlinedButton(onClick = { act { actions.skip(entry) } }) { Text(tr("Пропустить повтор")) }
+                PinOutlinedButton(onClick = { act { actions.skip(entry) } }) { Text(tr("Пропустить повтор")) }
             } else {
-                OutlinedButton(onClick = { act { actions.toPlans(entry) } }) { Text(tr("В планы")) }
+                PinOutlinedButton(onClick = { act { actions.toPlans(entry) } }) { Text(tr("В планы")) }
             }
             if (confirmDelete) {
                 // Вопрос длиннее кнопки «Удалить»: на её месте не оказывается «Да, удалить».
                 Text(tr("Удалить эту задачу?"), modifier = Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { act { actions.delete(entry) } }) { Text(tr("Да, удалить"), color = error) }
-                TextButton(onClick = { confirmDelete = false }) { Text(tr("Нет")) }
+                PinTextButton(onClick = { act { actions.delete(entry) } }) { Text(tr("Да, удалить"), color = error) }
+                PinTextButton(onClick = { confirmDelete = false }) { Text(tr("Нет")) }
             } else {
-                TextButton(onClick = { confirmDelete = true; guard.admit(now()) }) { Text(tr("Удалить"), color = error) }
+                PinTextButton(onClick = { confirmDelete = true; guard.admit(now()) }) { Text(tr("Удалить"), color = error) }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
@@ -731,13 +731,13 @@ internal fun ReviewContent(
                 supportingText = { Text(problem ?: RuText.relativeDayWithDate(day!!, today)) },
                 modifier = Modifier.width(200.dp),
             )
-            OutlinedButton(
+            PinOutlinedButton(
                 onClick = { act { actions.reschedule(entry, day!!) } },
                 enabled = problem == null,
                 modifier = Modifier.padding(top = 8.dp),
             ) { Text(tr("Перенести")) }
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { act {} }, modifier = Modifier.padding(top = 8.dp)) { Text(tr("Пропустить →")) }
+            PinTextButton(onClick = { act {} }, modifier = Modifier.padding(top = 8.dp)) { Text(tr("Пропустить →")) }
         }
     }
 }

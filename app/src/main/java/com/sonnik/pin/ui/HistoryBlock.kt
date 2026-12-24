@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,9 +64,9 @@ fun HistoryBlock(
         shown.forEach { o -> OccurrenceLine(History.describe(o, today), o.day, notes[o.day].orEmpty(), today, onNote, onRemove) }
         extra.forEach { day -> OccurrenceLine(RuText.date(day, today), day, notes.getValue(day), today, onNote, onRemove) }
         if (history.occurrences.size > shown.size) {
-            TextButton(onClick = { showAll = true }) { Text(tr("Ещё {0}", history.occurrences.size - shown.size)) }
+            PinTextButton(onClick = { showAll = true }) { Text(tr("Ещё {0}", history.occurrences.size - shown.size)) }
         } else if (showAll) {
-            TextButton(onClick = { showAll = false }) { Text(tr("Свернуть")) }
+            PinTextButton(onClick = { showAll = false }) { Text(tr("Свернуть")) }
         }
     }
 }
@@ -87,7 +85,7 @@ private fun OccurrenceLine(line: String, day: Long, notes: List<TaskComment>, to
                 color = colors.primary,
                 modifier = Modifier
                     .padding(start = 6.dp)
-                    .clip(RoundedCornerShape(50))
+                    .clip(chipShape())
                     .clickable(onClickLabel = tr("Комментарий к повтору")) { onNote(day) }
                     .padding(horizontal = 6.dp, vertical = 2.dp),
             )
@@ -117,15 +115,15 @@ private fun NoteRow(c: TaskComment, today: Long, onRemove: (() -> Unit)?) {
             Text(c.text, style = MaterialTheme.typography.bodyMedium)
         }
         if (asking) {
-            TextButton(onClick = onRemove ?: {}) { Text(tr("Да, удалить"), color = colors.error) }
-            TextButton(onClick = { asking = false }) { Text(tr("Нет")) }
+            PinTextButton(onClick = onRemove ?: {}) { Text(tr("Да, удалить"), color = colors.error) }
+            PinTextButton(onClick = { asking = false }) { Text(tr("Нет")) }
         } else if (onRemove != null) {
             Text(
                 "×",
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.onSurfaceVariant,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
+                    .clip(chipShape())
                     .clickable(onClickLabel = tr("Удалить комментарий")) { asking = true }
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             )

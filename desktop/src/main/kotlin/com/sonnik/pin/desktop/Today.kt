@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinTextButton
+import com.sonnik.pin.ui.chipShape
 import com.sonnik.pin.ui.CityToday
 import com.sonnik.pin.ui.cityShadow
 import com.sonnik.pin.engine.PinStyle
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import com.sonnik.pin.ui.LocalStyle
 import com.sonnik.pin.ui.actionShape
 import com.sonnik.pin.ui.cardRadius
+import com.sonnik.pin.ui.showPriority
 import com.sonnik.pin.ui.ListChip
 import com.sonnik.pin.ui.TodayQuickHint
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -49,16 +52,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -296,11 +294,8 @@ private fun LazyListScope.todayHead(today: Long, quickText: String, onQuickText:
                         Text(longDate(today), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                val shape = LocalStyle.current.actionShape()
-                Button(onClick = { actions.add(today) }, shape = shape, modifier = Modifier.cityShadow().softDepth(shape)) {
-                    Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(tr("Задача"))
+                PaneAddButton(tr("Задача"), Modifier.cityShadow(), shape = LocalStyle.current.actionShape()) {
+                    actions.add(today)
                 }
             }
             if (Feature.QUICK_ADD.on()) {
@@ -348,7 +343,7 @@ private fun LazyListScope.todayTasks(
         if (id == "done" && Feature.ARCHIVE.on()) item(key = "archive") {
             // 8 dp — с внутренней отбивкой кнопки (12) её текст стоит вровень с заголовками разделов и краем карточек.
             Box(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 8.dp)) {
-                TextButton(onClick = onArchive, modifier = Modifier.cityShadow()) { Text(tr("Архив выполненных →")) }
+                PinTextButton(onClick = onArchive, modifier = Modifier.cityShadow()) { Text(tr("Архив выполненных →")) }
             }
         }
         if (id == "soon" && Feature.UPCOMING.on()) {
@@ -519,10 +514,14 @@ internal fun LazyListScope.section(
         val stripe = if (part != null && LocalStyle.current == PinStyle.HACKER && Feature.LISTS.on()) {
             entry.listId?.let(data.listsById::get)?.let { listColor(it.color) }
         } else null
-        Row(if (part == null) row.padding(vertical = 3.dp) else row.todayFrame(part, 16.dp, 52.dp, stripe)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow, part.shape(LocalStyle.current.cardRadius(16)))) {
+        val checkable = canToggle(task)
+        val frame = if (part == null) row.padding(vertical = 3.dp) else {
+            row.todayFrame(part, 16.dp, 52.dp, stripe, task.showPriority(checkable, entry.dueDay == null))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow, part.shape(LocalStyle.current.cardRadius(16)))
+        }
+        Row(frame) {
             if (dragId != null) DragHandle(dragId, tasks, task)
-            TaskCard(task, entry, data, today, showDay, canToggle = canToggle(task), startExpanded = task.id in expandedIds, focusMenu = focusMenu, notes = notes(task), importance = importance, part = part)
+            TaskCard(task, entry, data, today, showDay, canToggle = checkable, startExpanded = task.id in expandedIds, focusMenu = focusMenu, notes = notes(task), importance = importance, part = part)
         }
     }
 }
@@ -699,9 +698,10 @@ internal fun QuickAddField(today: Long, text: String, onText: (String) -> Unit, 
 /** Чип быстрого ввода: просто подпись или кнопка (поправить атрибут, подставить пример). */
 @Composable
 private fun QuickChip(label: String, active: Boolean = false, onClick: (() -> Unit)? = null) {
+    val shape = chipShape()
     Surface(
-        shape = RoundedCornerShape(50),
-        modifier = Modifier.softDepth(RoundedCornerShape(50), 1.dp),
+        shape = shape,
+        modifier = Modifier.softDepth(shape, 1.dp),
         color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         onClick = onClick ?: {},
         enabled = onClick != null,

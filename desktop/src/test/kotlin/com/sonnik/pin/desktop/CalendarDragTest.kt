@@ -4,6 +4,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -13,7 +14,9 @@ import androidx.compose.ui.scene.ComposeScenePointer
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.MarkKind
+import com.sonnik.pin.engine.PinStyle
 import com.sonnik.pin.engine.RepeatRule
+import com.sonnik.pin.ui.ThemePalette
 import java.time.DayOfWeek
 import java.time.LocalDate
 import org.junit.Assert.*
@@ -27,6 +30,30 @@ class CalendarDragTest {
         id = id, type = "ONE_TIME", title = "Отчёт", dueDay = day, originalDay = day,
         createdAt = now, updatedAt = now,
     )
+
+    @Test
+    fun `кнопка Хакера в календаре открывает задачу на выбранный день или сегодня`() {
+        val added = mutableListOf<Long>()
+        val actions = Actions(add = { added += it })
+        val data = PinData(emptyList(), emptyList(), emptyList(), emptyList(), emptyMap())
+        val drag = CalendarDrag(today) { _, _ -> }
+        val palette = ThemePalette.CRYSTAL
+        for (day in listOf(today - 1, today + 1)) {
+            Scene(340, 210, 1f) {
+                PinTheme(true, palette, PinStyle.HACKER) {
+                    CompositionLocalProvider(LocalActions provides actions) {
+                        DayDetails(data, day, today, emptyList(), Modifier, drag)
+                    }
+                }
+            }.use { window ->
+                val button = checkNotNull(window.box(palette.darkPrimary))
+                assertTrue(window.has(button.left + 2, button.top + 2, palette.darkPrimary))
+                assertFalse(window.has(button.right - 3, button.top + 2, palette.darkPrimary))
+                window.click(button)
+            }
+        }
+        assertEquals(listOf(today, today + 1), added)
+    }
 
     @Test
     fun `переносить можно только открытую задачу с показанного дня`() {

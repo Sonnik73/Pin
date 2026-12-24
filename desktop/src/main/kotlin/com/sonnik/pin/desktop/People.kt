@@ -1,5 +1,9 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinFilterChip
+import com.sonnik.pin.ui.PinOutlinedButton
+import com.sonnik.pin.ui.PinTextButton
 import com.sonnik.pin.data.ContactDraft
 import com.sonnik.pin.data.contactSearchFields
 import com.sonnik.pin.ui.ContactFields
@@ -25,14 +29,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -138,10 +138,10 @@ internal fun PeoplePane(
                 // Файл читается и разбирается в фоне: раньше выбранный файл целиком читался в обработчике щелчка, и большое
                 // окно висело на время чтения. Размер проверяется до чтения ([readPeopleFile]).
                 var reading by remember { mutableStateOf(false) }
-                OutlinedButton(
+                PinOutlinedButton(
                     enabled = !reading,
                     onClick = {
-                        val file = pickFile(tr("Добавить людей из файла (.zip, .vcf, .txt)")) ?: return@OutlinedButton
+                        val file = pickFile(tr("Добавить людей из файла (.zip, .vcf, .txt)")) ?: return@PinOutlinedButton
                         reading = true
                         scope.launch {
                             val read = withContext(Dispatchers.IO) { readPeopleFile(file, LocalDate.ofEpochDay(today).year) }
@@ -159,7 +159,7 @@ internal fun PeoplePane(
                         }
                     },
                 ) { Text(if (reading) tr("Читаю файл…") else tr("Импорт из файла…")) }
-                if (rows.isNotEmpty()) OutlinedButton(onClick = { sharing = true }) { Text(tr("Поделиться…")) }
+                if (rows.isNotEmpty()) PinOutlinedButton(onClick = { sharing = true }) { Text(tr("Поделиться…")) }
             }
             notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(bottom = 8.dp)) }
             OutlinedTextField(query, { query = it }, placeholder = { Text(tr("Имя, телефон, супруг, заметка")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -378,10 +378,10 @@ internal fun PersonContent(
         buttons = {
             if (person != null) TwoStepButton(askDelete, tr("Удалить"), tr("Удалить человека?"))
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
+            PinOutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
             // Ошибка проверки показывается по нажатию — строкой над кнопками, всегда на виду (раньше она была в конце полей,
             // за нижней кромкой окна).
-            Button(enabled = !unchanged && spouse.problem == null, onClick = {
+            PinButton(enabled = !unchanged && spouse.problem == null, onClick = {
                 val problem = personProblem(name, date, parsed, remind, year)
                 if (problem != null) error = problem else onSave(name, relation, note, parsed, remindDays, contacts)
             }) { Text(tr("Сохранить")) }
@@ -399,7 +399,7 @@ internal fun PersonContent(
         FieldLabel(tr("Кто это"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             (Relation.entries.map { it.name to it.title } + Relation.customOf(data.people.map { it.relation }).map { it to it }).forEach { (key, title) ->
-                FilterChip(selected = Relation.key(relation) == Relation.key(key), onClick = { relation = key }, label = { Text(title) })
+                PinFilterChip(selected = Relation.key(relation) == Relation.key(key), onClick = { relation = key }, label = { Text(title) })
             }
         }
         OutlinedTextField(
@@ -437,9 +437,9 @@ internal fun PersonContent(
             val tasks = remember(index, person.id) { index.sections(person).size }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onOpenTasks) { Text(tr("Задачи · {0} →", tasks)) }
+                PinTextButton(onClick = onOpenTasks) { Text(tr("Задачи · {0} →", tasks)) }
                 Spacer(Modifier.weight(1f))
-                if (com.sonnik.pin.engine.Feature.PRINT.on()) TextButton(onClick = { onPrintTasks(person.id) }, enabled = tasks > 0) { Text(tr("Печать задач…")) }
+                if (com.sonnik.pin.engine.Feature.PRINT.on()) PinTextButton(onClick = { onPrintTasks(person.id) }, enabled = tasks > 0) { Text(tr("Печать задач…")) }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
@@ -450,7 +450,7 @@ internal fun PersonContent(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FieldLabel(tr("Подарки"))
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { giftEditing = "" }) { Text(tr("+ Идея")) }
+                PinTextButton(onClick = { giftEditing = "" }) { Text(tr("+ Идея")) }
             }
             val gifts = remember(data, person.id) { data.giftsOf(person.id) }
             if (gifts.isEmpty()) Hint(tr("Идеи подарков: что подарить, цена, ссылка. Щелчок по статусу: идея → куплен → подарен."))
@@ -465,7 +465,7 @@ internal fun PersonContent(
                         val meta = listOfNotNull(g.price, occasionTitle(data, g.occasionId)?.let { tr("к: {0}", it) }, g.link)
                         if (meta.isNotEmpty()) Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    FilterChip(
+                    PinFilterChip(
                         selected = status != GiftStatus.IDEA,
                         onClick = { onGiftStatus(g.id, GiftStatus.entries[(status.ordinal + 1) % GiftStatus.entries.size]) },
                         label = { Text(status.title) },
@@ -520,8 +520,8 @@ internal fun GiftContent(data: PinData, person: PersonEntity, id: String?, onSav
         buttons = {
             if (gift != null) TwoStepButton(askDelete, tr("Удалить"), tr("Удалить подарок?"))
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
-            Button(
+            PinOutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
+            PinButton(
                 enabled = title.isNotBlank() && !unchanged,
                 onClick = { onSave(RecordEdits.GiftDraft(title, person.id, occasion, price, link, GiftStatus.parse(gift?.giftStatus), gift?.body ?: "")) },
             ) { Text(tr("Сохранить")) }
@@ -533,8 +533,8 @@ internal fun GiftContent(data: PinData, person: PersonEntity, id: String?, onSav
         OutlinedTextField(link, { link = it }, label = { Text(tr("Ссылка")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         FieldLabel(tr("Повод"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FilterChip(selected = occasion == null, onClick = { occasion = null }, label = { Text(tr("Без повода")) })
-            occasions.forEach { (oid, label) -> FilterChip(selected = occasion == oid, onClick = { occasion = oid }, label = { Text(label) }) }
+            PinFilterChip(selected = occasion == null, onClick = { occasion = null }, label = { Text(tr("Без повода")) })
+            occasions.forEach { (oid, label) -> PinFilterChip(selected = occasion == oid, onClick = { occasion = oid }, label = { Text(label) }) }
         }
     }
 }

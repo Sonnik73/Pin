@@ -1,15 +1,15 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinTextButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -112,16 +112,16 @@ internal fun UpdateBanner(
                 modifier = Modifier.weight(1f),
             )
             when {
-                !state.installed -> Button(onClick = onDownload) { Text(tr("Скачать")) }
+                !state.installed -> PinButton(onClick = onDownload) { Text(tr("Скачать")) }
                 state.installing -> {}
-                state.installFailed -> Button(onClick = { Updater.openFolder() }) { Text(tr("Папка с установщиком")) }
-                state.ready != null -> Button(onClick = onInstall) { Text(tr("Обновить")) }
+                state.installFailed -> PinButton(onClick = { Updater.openFolder() }) { Text(tr("Папка с установщиком")) }
+                state.ready != null -> PinButton(onClick = onInstall) { Text(tr("Обновить")) }
                 // «Повторить», а не «Ещё раз»: то же слово, что у кнопки перечитать файл, и не ключ окна пароля («Repeat»).
-                state.failure != null -> Button(onClick = onRetry) { Text(tr("Повторить")) }
-                state.downloading -> TextButton(onClick = onStop) { Text(tr("Остановить")) }
+                state.failure != null -> PinButton(onClick = onRetry) { Text(tr("Повторить")) }
+                state.downloading -> PinTextButton(onClick = onStop) { Text(tr("Остановить")) }
             }
-            TextButton(onClick = { openUrl(pageUrl) }) { Text(tr("Что нового")) }
-            TextButton(onClick = onSkip) { Text(tr("Пропустить")) }
+            PinTextButton(onClick = { openUrl(pageUrl) }) { Text(tr("Что нового")) }
+            PinTextButton(onClick = onSkip) { Text(tr("Пропустить")) }
         }
     }
 }

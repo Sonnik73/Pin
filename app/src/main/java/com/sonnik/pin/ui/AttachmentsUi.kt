@@ -14,19 +14,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,7 +57,7 @@ fun AttachmentsSection(
                 // Чип только открывает файл. «×» — отдельная кнопка рядом с ним: внутри чипа её зона нажатия (48 dp вокруг
                 // мелкого знака) накрывала и правую часть самого чипа, и файл убирался одним касанием — сразу и без отмены.
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    InputChip(
+                    PinInputChip(
                         selected = false,
                         onClick = { onOpen(a) },
                         label = { Text(Attachments.icon(a.name) + " " + a.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -74,7 +70,7 @@ fun AttachmentsSection(
             if (onAdd != null) {
                 // Той же высоты, что строка «чип и кнопка», — в общей линии чипы стоят посередине, а не прижаты кверху.
                 Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
-                    AssistChip(onClick = { runCatching { picker.launch(arrayOf("*/*")) } }, label = { Text(tr("📎 Приложить файл")) })
+                    PinAssistChip(onClick = { runCatching { picker.launch(arrayOf("*/*")) } }, label = { Text(tr("📎 Приложить файл")) })
                 }
             }
         }
@@ -99,8 +95,8 @@ fun AttachmentsSection(
             onDismissRequest = { removing = null },
             title = { Text(tr("Убрать вложение?")) },
             text = { Text(tr("Файл «{0}» удалится с этого телефона. Отменить будет нельзя.", a.name)) },
-            confirmButton = { TextButton(onClick = { removing = null; onRemove(a) }) { Text(tr("Убрать")) } },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text(tr("Отмена")) } },
+            confirmButton = { PinTextButton(onClick = { removing = null; onRemove(a) }) { Text(tr("Убрать")) } },
+            dismissButton = { PinTextButton(onClick = { removing = null }) { Text(tr("Отмена")) } },
         )
     }
 }
@@ -118,7 +114,7 @@ fun AttachmentButton(list: List<Attachment>, onOpen: (Attachment) -> Unit, modif
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
-                .clip(RoundedCornerShape(50))
+                .clip(chipShape())
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                 .clickable { if (list.size == 1) onOpen(list.single()) else menu = true }
                 .padding(horizontal = 8.dp, vertical = 1.dp),

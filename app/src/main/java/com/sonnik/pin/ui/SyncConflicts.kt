@@ -10,12 +10,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -53,7 +50,7 @@ fun SyncConflicts(
     if (conflicts.isEmpty()) return
     var open by remember { mutableStateOf(false) }
     var page by remember { mutableIntStateOf(0) }
-    OutlinedButton(onClick = { page = 0; open = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+    PinOutlinedButton(onClick = { page = 0; open = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Text(tr("Сравнить версии задач ({0})", conflicts.size))
     }
     if (!open) return
@@ -68,8 +65,8 @@ fun SyncConflicts(
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (conflicts.size > 1) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TextButton(onClick = { page = current - 1 }, enabled = current > 0) { Text(tr("Назад")) }
-                            TextButton(onClick = { page = current + 1 }, enabled = current < conflicts.lastIndex) { Text(tr("Дальше")) }
+                            PinTextButton(onClick = { page = current - 1 }, enabled = current > 0) { Text(tr("Назад")) }
+                            PinTextButton(onClick = { page = current + 1 }, enabled = current < conflicts.lastIndex) { Text(tr("Дальше")) }
                         }
                     }
                     Text(conflict.options.first().entry.title, style = MaterialTheme.typography.titleMedium)
@@ -97,9 +94,9 @@ fun SyncConflicts(
             }
         },
         confirmButton = {
-            Button(enabled = choice >= 0, onClick = { onResolve(conflict, choice); choice = -1 }) { Text(tr("Сохранить")) }
+            PinButton(enabled = choice >= 0, onClick = { onResolve(conflict, choice); choice = -1 }) { Text(tr("Сохранить")) }
         },
-        dismissButton = { TextButton(onClick = { open = false }) { Text(tr("Позже")) } },
+        dismissButton = { PinTextButton(onClick = { open = false }) { Text(tr("Позже")) } },
     )
 }
 

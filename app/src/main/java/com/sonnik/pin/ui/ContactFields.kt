@@ -138,7 +138,7 @@ internal fun ContactFields(
         label = { Text(tr("Номер телефона")) }, singleLine = true, textStyle = textStyle,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
         trailingIcon = draft.cleanPhone?.let { number -> {
-            TextButton(onClick = {
+            PinTextButton(onClick = {
                 notice = if (dial != null) {
                     runCatching { dial(number) }.exceptionOrNull()?.let { tr("Не удалось открыть набор номера") }
                 } else {
@@ -157,7 +157,7 @@ internal fun ContactFields(
     )
     draft.cleanSocialLinks?.lines()?.forEach { line ->
         socialUrl(line)?.let { url ->
-            TextButton(onClick = {
+            PinTextButton(onClick = {
                 notice = runCatching { browser.openUri(url) }.exceptionOrNull()?.let { tr("Не удалось открыть ссылку") }
             }) { Text("↗ $line", maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }

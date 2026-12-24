@@ -53,13 +53,16 @@ internal data class TodayPart(val first: Boolean, val last: Boolean) {
 
 /** На стыке соседних строк тень, блик и рамку заменяет разделитель от начала текста. */
 @Composable
-internal fun Modifier.todayFrame(part: TodayPart, radius: Dp, inset: Dp, stripe: Color? = null): Modifier {
-    if (LocalStyle.current == PinStyle.HACKER) return hackerFrame(stripe)
+internal fun Modifier.todayFrame(
+    part: TodayPart, radius: Dp, inset: Dp, stripe: Color? = null, important: Boolean = false,
+): Modifier {
+    if (LocalStyle.current == PinStyle.HACKER) return hackerFrame(stripe, important)
     val style = LocalStyle.current
     val shape = part.shape(if (style == PinStyle.NOTEBOOK) 4.dp else radius)
     val color = MaterialTheme.colorScheme.outlineVariant
     val rule = MaterialTheme.colorScheme.error.copy(alpha = .33f)
-    return drawWithCache {
+    // Обводка поверх разделителя и блика, иначе часть её толщины теряется.
+    return priorityBorder(important, shape).drawWithCache {
         val margin = 24.dp.toPx()
         val hairline = 1.dp.toPx()
         val outline = shape.createOutline(size, layoutDirection, this)

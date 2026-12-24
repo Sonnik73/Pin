@@ -1,5 +1,10 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinFilterChip
+import com.sonnik.pin.ui.PinInputChip
+import com.sonnik.pin.ui.PinOutlinedButton
+import com.sonnik.pin.ui.PinTextButton
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -13,14 +18,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -149,7 +149,7 @@ internal fun WhenFields(
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(tr("Сегодня") to today, tr("Завтра") to today + 1, tr("Через неделю") to today + 7).forEachIndexed { i, (label, d) ->
-            FilterChip(
+            PinFilterChip(
                 selected = day == d,
                 onClick = { onPickDay(d) },
                 label = { Text(label) },
@@ -183,7 +183,7 @@ internal fun ReminderFields(reminders: () -> List<Int>, onChange: (List<Int>) ->
                 current = Reminders.describeAdvance(minutes),
                 options = presets.map { m -> Reminders.describeAdvance(m) to { onChange(reminders().mapIndexed { j, v -> if (j == i) m else v }.distinct()) } },
             )
-            TextButton(
+            PinTextButton(
                 onClick = { onChange(reminders().filterIndexed { j, _ -> j != i }) },
                 // Последняя строка напоминаний замыкает левую колонку.
                 modifier = Modifier.focusRequester(tabs.remove[i]).focusProperties { next = if (tabs.lastLeft === tabs.remove[i]) tabs.low else FocusRequester.Default },
@@ -191,7 +191,7 @@ internal fun ReminderFields(reminders: () -> List<Int>, onChange: (List<Int>) ->
         }
     }
     if (shown.size < Reminders.MAX_REMINDERS) {
-        TextButton(
+        PinTextButton(
             onClick = { onChange(reminders() + Reminders.suggestNext(reminders())) },
             // Добавить напоминание — последняя остановка левой колонки: дальше по Tab — правая.
             modifier = Modifier.focusRequester(tabs.add).focusProperties { next = tabs.low },
@@ -205,7 +205,7 @@ internal fun PriorityFields(priority: Priority, onPriority: (Priority) -> Unit, 
     Label(tr("Приоритет"))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(Priority.LOW to tr("Низкий"), Priority.NORMAL to tr("Обычный"), Priority.HIGH to tr("Важный")).forEachIndexed { i, (p, label) ->
-            FilterChip(
+            PinFilterChip(
                 selected = priority == p,
                 onClick = { onPriority(p) },
                 label = { Text(label) },
@@ -240,7 +240,7 @@ internal fun ListFields(
     }
     val newListField: @Composable RowScope.() -> Unit = {
         OutlinedTextField(newList, { newList = it }, placeholder = { Text(tr("Новый список")) }, textStyle = fieldTextStyle, singleLine = true, modifier = if (inColumn) Modifier.weight(1f) else Modifier.width(180.dp))
-        TextButton(onClick = {
+        PinTextButton(onClick = {
             val name = newList.trim()
             if (name.isNotEmpty()) {
                 onCreateList(name)
@@ -302,8 +302,8 @@ internal fun BodyField(
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Label(tr("Описание"))
         FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            OutlinedButton(onClick = { insertItem(checkbox = true) }) { Text(tr("☐ пункт")) }
-            OutlinedButton(onClick = { insertItem(checkbox = false) }) { Text(tr("• список")) }
+            PinOutlinedButton(onClick = { insertItem(checkbox = true) }) { Text(tr("☐ пункт")) }
+            PinOutlinedButton(onClick = { insertItem(checkbox = false) }) { Text(tr("• список")) }
             if (who.isNotEmpty()) {
                 PeopleChoice(tr("👤 кому"), who, onPick = { onAssignAtCursor(it.name) })
             }
@@ -384,24 +384,24 @@ internal fun AttachmentsFields(
                 files.forEach { a ->
                     // Чип и его «убрать» — одной строкой: не расходятся по разным рядам потока.
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        InputChip(
+                        PinInputChip(
                             selected = false,
                             onClick = { openAttachment(scope, data, a, onError = onError) },
                             label = { Text("📎 " + a.name) },
                         )
                         if (gone == a.id) {
                             Text(tr("Убрать файл из задачи?"))
-                            TextButton(onClick = { gone = null; onRemoveAttachment(entry.id, a.id) }) { Text(tr("Да, убрать"), color = MaterialTheme.colorScheme.error) }
-                            TextButton(onClick = { gone = null }) { Text(tr("Нет")) }
+                            PinTextButton(onClick = { gone = null; onRemoveAttachment(entry.id, a.id) }) { Text(tr("Да, убрать"), color = MaterialTheme.colorScheme.error) }
+                            PinTextButton(onClick = { gone = null }) { Text(tr("Нет")) }
                         } else {
-                            TextButton(onClick = { gone = a.id }) { Text(tr("убрать")) }
+                            PinTextButton(onClick = { gone = a.id }) { Text(tr("убрать")) }
                         }
                     }
                 }
             }
         }
-        OutlinedButton(onClick = {
-            val file = pickFile() ?: return@OutlinedButton
+        PinOutlinedButton(onClick = {
+            val file = pickFile() ?: return@PinOutlinedButton
             // Файл читается в фоне, пределы проверяются по прочитанному ([readAttachment]).
             val used = data.blobs.values.sumOf { it.size.toLong() }
             scope.launch {
@@ -466,11 +466,11 @@ internal fun EditorFooter(
     // «Удалить» — в два шага, как у важных дат: первым нажатием спрашиваем.
     val askDelete = rememberAsk(target) { entry?.let { onDelete(it.id) } }
     Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (com.sonnik.pin.engine.Feature.PRINT.on()) TextButton(onClick = onPrint) { Text(tr("Печать…")) }
+        if (com.sonnik.pin.engine.Feature.PRINT.on()) PinTextButton(onClick = onPrint) { Text(tr("Печать…")) }
         if (entry != null) {
             if (askOverwrite) {
-                TextButton(onClick = onOverwrite) { Text(tr("Да, записать")) }
-                TextButton(onClick = onKeepTheirs) { Text(tr("Нет")) }
+                PinTextButton(onClick = onOverwrite) { Text(tr("Да, записать")) }
+                PinTextButton(onClick = onKeepTheirs) { Text(tr("Нет")) }
             } else {
                 TwoStepButton(askDelete, tr("Удалить"), tr("Удалить задачу?"))
                 // Пока спрашивают об удалении, «Выполнено» уступает место вопросу (с ним ряд не помещается по ширине), а «Печать…»
@@ -478,12 +478,12 @@ internal fun EditorFooter(
                 // попадает в текст вопроса, а не в подтверждение.
                 if (!askDelete.open) {
                     val done = entry.entryStatus == TaskStatus.DONE || (entry.schedule != null && entry.completedDay == today)
-                    TextButton(onClick = { onMark(!done) }, enabled = markEnabled) { Text(if (done) tr("Вернуть в работу") else tr("Выполнено")) }
+                    PinTextButton(onClick = { onMark(!done) }, enabled = markEnabled) { Text(if (done) tr("Вернуть в работу") else tr("Выполнено")) }
                 }
             }
         }
         Spacer(Modifier.weight(1f))
-        OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
-        Button(onClick = onSave, enabled = canSave) { Text(tr("Сохранить")) }
+        PinOutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
+        PinButton(onClick = onSave, enabled = canSave) { Text(tr("Сохранить")) }
     }
 }

@@ -1,5 +1,10 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinFilterChip
+import com.sonnik.pin.ui.PinOutlinedButton
+import com.sonnik.pin.ui.PinTextButton
+import com.sonnik.pin.ui.chipShape
 import com.sonnik.pin.ui.softCard
 
 import androidx.compose.foundation.Canvas
@@ -24,10 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -134,7 +136,7 @@ internal fun StatsPane(data: PinData, today: Long, onFocus: () -> Unit = {}) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Итоги"), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
                 Period.entries.forEach { p ->
-                    FilterChip(selected = p == period, onClick = { period = p }, label = { Text(p.title) }, modifier = Modifier.padding(start = 8.dp))
+                    PinFilterChip(selected = p == period, onClick = { period = p }, label = { Text(p.title) }, modifier = Modifier.padding(start = 8.dp))
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -184,7 +186,7 @@ internal fun StatsPane(data: PinData, today: Long, onFocus: () -> Unit = {}) {
                     if (Feature.FOCUS.on()) StatCard(tr("Фокус")) {
                         val week = (today - 6..today).sumOf { focusMinutes(events, it) }
                         Text(tr("Сегодня {0} мин · за 7 дней {1} мин", focusMinutes(events, today), week), style = MaterialTheme.typography.bodyLarge)
-                        androidx.compose.material3.TextButton(onClick = onFocus) { Text(tr("⏱ Начать фокус")) }
+                        PinTextButton(onClick = onFocus) { Text(tr("⏱ Начать фокус")) }
                     }
                     if (summary.byKind.isNotEmpty()) StatCard(tr("По типам")) { HBars(summary.byKind.map { Stats.kindTitle(it.first) to it.second }) }
                 }
@@ -391,7 +393,7 @@ private fun QuadrantCard(q: Quadrant, items: List<MatrixItem>, data: PinData, to
                             if (q.important) "★" else "☆",
                             style = MaterialTheme.typography.titleMedium,
                             color = base,
-                            modifier = Modifier.clip(CircleShape).clickable { onImportant(item.id, !q.important) }.padding(6.dp),
+                            modifier = Modifier.clip(chipShape()).clickable { onImportant(item.id, !q.important) }.padding(6.dp),
                         )
                     }
                 }
@@ -499,13 +501,13 @@ internal fun FocusPane(data: PinData, today: Long, timer: FocusTimer?) {
                 }
             }
             if (state == null) {
-                Button(onClick = { timer?.start(null) }, modifier = Modifier.fillMaxWidth()) { Text(tr("Начать 25 минут")) }
+                PinButton(onClick = { timer?.start(null) }, modifier = Modifier.fillMaxWidth()) { Text(tr("Начать 25 минут")) }
             } else {
-                OutlinedButton(onClick = { timer.stop() }, modifier = Modifier.fillMaxWidth()) {
+                PinOutlinedButton(onClick = { timer.stop() }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (state.phase == FocusPhase.WORK) tr("Остановить (минуты засчитываются)") else tr("Закончить перерыв"))
                 }
                 if (state.phase != FocusPhase.WORK) {
-                    Button(onClick = { timer.start(state.taskId) }, modifier = Modifier.fillMaxWidth()) { Text(tr("Сразу следующий отрезок")) }
+                    PinButton(onClick = { timer.start(state.taskId) }, modifier = Modifier.fillMaxWidth()) { Text(tr("Сразу следующий отрезок")) }
                 }
             }
             Text(

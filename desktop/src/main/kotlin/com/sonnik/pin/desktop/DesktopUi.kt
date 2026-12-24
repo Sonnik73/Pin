@@ -1,10 +1,14 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinTextButton
+import com.sonnik.pin.ui.buttonShape
 import com.sonnik.pin.ui.softCard
 import com.sonnik.pin.ui.softDepth
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -22,13 +26,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -44,6 +48,22 @@ import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
 import com.sonnik.pin.engine.tr
 import kotlin.math.abs
+
+/** Один знак «+» и один контур для всех кнопок добавления в шапках и панели дня. */
+@Composable
+internal fun PaneAddButton(
+    label: String,
+    modifier: Modifier = Modifier,
+    shape: Shape = buttonShape(),
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    onClick: () -> Unit,
+) {
+    PinButton(onClick, modifier.softDepth(shape), shape = shape, contentPadding = contentPadding) {
+        Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label)
+    }
+}
 
 /** Заголовок раздела с кнопкой «добавить». */
 @Composable
@@ -53,13 +73,7 @@ internal fun PaneHeader(title: String, subtitle: String?, addLabel: String?, onA
             Text(title, style = MaterialTheme.typography.headlineLarge)
             subtitle?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        if (addLabel != null) {
-            Button(onClick = onAdd, modifier = Modifier.softDepth(RoundedCornerShape(50))) {
-                Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(addLabel)
-            }
-        }
+        if (addLabel != null) PaneAddButton(addLabel, onClick = onAdd)
     }
 }
 
@@ -245,9 +259,9 @@ internal fun RowScope.TwoStepButton(ask: Ask, label: String, question: String, y
     val error = MaterialTheme.colorScheme.error
     if (ask.open) {
         Text(question, modifier = Modifier.align(Alignment.CenterVertically))
-        TextButton(onClick = ask::yes) { Text(yes, color = error) }
-        TextButton(onClick = ask::no) { Text(tr("Нет")) }
+        PinTextButton(onClick = ask::yes) { Text(yes, color = error) }
+        PinTextButton(onClick = ask::no) { Text(tr("Нет")) }
     } else {
-        TextButton(onClick = ask::ask) { Text(label, color = error) }
+        PinTextButton(onClick = ask::ask) { Text(label, color = error) }
     }
 }

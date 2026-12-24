@@ -1,5 +1,9 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinFilterChip
+import com.sonnik.pin.ui.PinOutlinedButton
+import com.sonnik.pin.ui.PinTextButton
 import com.sonnik.pin.ui.AppearanceEntry
 import com.sonnik.pin.ui.LanguageChoices
 import androidx.compose.foundation.background
@@ -21,14 +25,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -206,9 +206,9 @@ internal fun SharedFolderContent(current: File?, suggested: File?, onClose: () -
     DialogBody(
         buttons = {
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
+            PinOutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
             // Готово — только для папки, которая на месте; сохраняют абсолютный путь (относительный жил бы от текущей папки программы).
-            Button(enabled = check == FolderCheck.Ok, onClick = { onSave(File(cleanFolderPath(path)).absolutePath) }) { Text(tr("Готово")) }
+            PinButton(enabled = check == FolderCheck.Ok, onClick = { onSave(File(cleanFolderPath(path)).absolutePath) }) { Text(tr("Готово")) }
         },
     ) {
         Hint(
@@ -224,7 +224,7 @@ internal fun SharedFolderContent(current: File?, suggested: File?, onClose: () -
                 isError = problem != null,
                 modifier = Modifier.weight(1f),
             )
-            OutlinedButton(onClick = { chooseFolder(path)?.let { path = it.path } }) { Text(tr("Выбрать…")) }
+            PinOutlinedButton(onClick = { chooseFolder(path)?.let { path = it.path } }) { Text(tr("Выбрать…")) }
         }
         Text(
             problem ?: if (check == FolderCheck.Checking) tr("Проверяю папку…") else "",
@@ -271,15 +271,15 @@ internal fun ListContent(data: PinData, id: String?, onSave: (String, ListColor)
         buttons = {
             if (list != null) TwoStepButton(askDelete, tr("Удалить"), tr("Удалить список?"))
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
-            Button(enabled = name.isNotBlank() && !unchanged, onClick = { onSave(name, color) }) { Text(tr("Сохранить")) }
+            PinOutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
+            PinButton(enabled = name.isNotBlank() && !unchanged, onClick = { onSave(name, color) }) { Text(tr("Сохранить")) }
         },
     ) {
         OutlinedTextField(name, { name = it }, label = { Text(tr("Название")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         FieldLabel(tr("Цвет"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ListColor.entries.forEach { c ->
-                FilterChip(
+                PinFilterChip(
                     selected = color == c,
                     onClick = { color = c },
                     label = { Text(c.title) },
@@ -302,17 +302,17 @@ internal fun HolidaysContent(data: PinData, today: Long, store: PinStore?) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Hint(tr("Праздники видны в календаре и на «Сегодня». Выключенный праздник прячется и на телефоне."))
         if (missing > 0) {
-            OutlinedButton(onClick = { store?.commit { Edits.seedHolidays(it, today, System.currentTimeMillis()) } }) {
+            PinOutlinedButton(onClick = { store?.commit { Edits.seedHolidays(it, today, System.currentTimeMillis()) } }) {
                 Text(tr("Добавить праздники России ({0})", missing))
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(title, { title = it }, label = { Text(tr("Свой праздник")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.weight(1f))
             OutlinedTextField(date, { date = it }, label = { Text(tr("Дата")) }, placeholder = { Text("14.06") }, textStyle = fieldTextStyle, singleLine = true, isError = date.isNotBlank() && parsed == null, modifier = Modifier.width(140.dp))
-            Button(
+            PinButton(
                 enabled = title.isNotBlank() && parsed != null,
                 onClick = {
-                    val p = parsed ?: return@Button
+                    val p = parsed ?: return@PinButton
                     store?.commit { Edits.saveHoliday(it, null, title, p.month, p.day, today, System.currentTimeMillis()) }
                     title = ""
                     date = ""
@@ -335,10 +335,10 @@ internal fun HolidaysContent(data: PinData, today: Long, store: PinStore?) {
                         )
                     }
                     if (builtIn == null) {
-                        TextButton(onClick = askDelete::ask, enabled = !askDelete.open) { Text(if (askDelete.open) tr("Удалить праздник?") else tr("Удалить")) }
+                        PinTextButton(onClick = askDelete::ask, enabled = !askDelete.open) { Text(if (askDelete.open) tr("Удалить праздник?") else tr("Удалить")) }
                         if (askDelete.open) {
-                            TextButton(onClick = askDelete::yes) { Text(tr("Да"), color = MaterialTheme.colorScheme.error) }
-                            TextButton(onClick = askDelete::no) { Text(tr("Нет")) }
+                            PinTextButton(onClick = askDelete::yes) { Text(tr("Да"), color = MaterialTheme.colorScheme.error) }
+                            PinTextButton(onClick = askDelete::no) { Text(tr("Нет")) }
                         }
                     }
                     Switch(checked = !h.disabled, onCheckedChange = { on -> store?.commit { Edits.setDisabled(it, h.id, !on, System.currentTimeMillis()) } })

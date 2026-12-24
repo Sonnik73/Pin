@@ -110,18 +110,18 @@ internal fun FeedbackForm(
             if (allowGithub) Text(tr("При открытии GitHub текст попадёт в адрес страницы. После публикации его увидят все. Не включайте личные данные."),
                 style = MaterialTheme.typography.bodySmall)
             if (long) Text(tr("Длинное сообщение. Скопируйте текст и вставьте его в открывшийся черновик."))
-            TextButton({ notice = copy(draft.body) }, enabled = text.isNotBlank()) { Text(tr("Скопировать текст")) }
+            PinTextButton({ notice = copy(draft.body) }, enabled = text.isNotBlank()) { Text(tr("Скопировать текст")) }
             if (notice.isNotEmpty()) Text(notice)
-            Button({ launch(false) }, Modifier.fillMaxWidth(), enabled = text.isNotBlank()) {
+            PinButton({ launch(false) }, Modifier.fillMaxWidth(), enabled = text.isNotBlank()) {
                 Text(tr("Открыть письмо"))
             }
             Text(SUPPORT_EMAIL, style = MaterialTheme.typography.bodySmall)
             if (allowGithub) {
-                OutlinedButton({ launch(true) }, Modifier.fillMaxWidth(), enabled = text.isNotBlank()) {
+                PinOutlinedButton({ launch(true) }, Modifier.fillMaxWidth(), enabled = text.isNotBlank()) {
                     Text(tr("Открыть GitHub Issues"))
                 }
             }
-            TextButton(close, Modifier.align(Alignment.End)) { Text(tr("Закрыть")) }
+            PinTextButton(close, Modifier.align(Alignment.End)) { Text(tr("Закрыть")) }
         }
     }
 }

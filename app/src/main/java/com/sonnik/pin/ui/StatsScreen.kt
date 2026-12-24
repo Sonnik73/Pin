@@ -25,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -118,7 +117,7 @@ fun StatsScreen(
         ) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 Period.entries.forEachIndexed { i, p ->
-                    SegmentedButton(selected = p == period, onClick = { period = p }, shape = SegmentedButtonDefaults.itemShape(i, Period.entries.size)) {
+                    SegmentedButton(selected = p == period, onClick = { period = p }, shape = segmentShape(i, Period.entries.size)) {
                         Text(p.title)
                     }
                 }
@@ -152,7 +151,7 @@ fun StatsScreen(
                     tr("Сегодня {0} мин · за 7 дней {1} мин", focusMinutes(events, today), week),
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                androidx.compose.material3.TextButton(onClick = onFocus) { Text(tr("⏱ Начать фокус")) }
+                PinTextButton(onClick = onFocus) { Text(tr("⏱ Начать фокус")) }
             }
 
             if (com.sonnik.pin.engine.Feature.HABITS.on()) Card(tr("Привычки")) {
@@ -169,7 +168,7 @@ fun StatsScreen(
                         Text(tr("Среднее время отметки: {0}", RuText.time(it)), style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                androidx.compose.material3.TextButton(onClick = { onHabitOpen(null) }) { Text(tr("+ Привычка")) }
+                PinTextButton(onClick = { onHabitOpen(null) }) { Text(tr("+ Привычка")) }
             }
 
             if (com.sonnik.pin.engine.Feature.MOMENTS.on()) {

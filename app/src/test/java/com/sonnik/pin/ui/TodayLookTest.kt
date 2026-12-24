@@ -6,9 +6,12 @@ import android.graphics.Color
 import androidx.activity.compose.setContent
 import com.sonnik.pin.PinApp
 import com.sonnik.pin.engine.PinStyle
+import com.sonnik.pin.engine.Priority
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -36,6 +39,7 @@ import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.TodayBoard
 import java.time.LocalDate
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -94,6 +98,110 @@ class TodayLookTest {
     private val failed = mutableListOf<String>()
     private var reviewed = 0
     private var adds = 0
+
+    @Test
+    fun importantRowKeepsStaticBorderWithoutMotionAndLosesItOnCheck() {
+        val colors = staticColorScheme(ThemePalette.CRYSTAL, dark = true)
+        val options = PlannerOptions().apply { this["motion"] = "0" }
+        val entry = entry("task", "Отправить смету")
+        val task = mutableStateOf(entry.toSnapshot()!!)
+        val checking = mutableStateOf(false)
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                androidx.compose.material3.MaterialTheme(colorScheme = colors) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalPlanner provides options) {
+                        TaskPulseHost {
+                            Surface(Modifier.fillMaxSize()) {
+                                androidx.compose.foundation.layout.Column {
+                                    TaskRow(task.value, entry, today, false, null,
+                                        onOpen = { opened += entry.id }, onToggle = {}, onBody = {},
+                                        completing = checking.value, part = TodayPart(true, true))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val title = compose.onNodeWithText(entry.title)
+        fun edge(): Int {
+            val bounds = title.fetchSemanticsNode().boundsInWindow
+            return compose.runOnUiThread {
+                val view = compose.activity.window.decorView
+                val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                try {
+                    view.draw(Canvas(bitmap))
+                    val margin = (17 * view.resources.displayMetrics.density).toInt()
+                    bitmap.getPixel(view.width - margin, bounds.center.y.toInt())
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        }
+        val ordinary = edge()
+        compose.runOnIdle { task.value = task.value.copy(priority = Priority.HIGH) }
+        val important = edge()
+        assertTrue(Color.blue(important) > Color.blue(ordinary) + 60)
+        compose.mainClock.advanceTimeBy(2400L)
+        assertEquals(important, edge())
+        title.performClick()
+        compose.runOnIdle { checking.value = true }
+        assertEquals(ordinary, edge())
+        assertEquals(listOf(entry.id), opened)
+    }
+
+    @Test
+    fun hackerAddButtonsUseTodayCornersAcrossTabs() {
+        val tab = mutableStateOf(Tab.TODAY)
+        val state = ui(emptyList())
+        val colors = staticColorScheme(ThemePalette.CRYSTAL, dark = true)
+        val clicked = mutableListOf<Tab>()
+        val add = { clicked += tab.value }
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                androidx.compose.material3.MaterialTheme(colorScheme = colors) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalStyle provides PinStyle.HACKER) {
+                        when (tab.value) {
+                            Tab.TODAY -> TodayScreen(state, {}, add, { _, _ -> }, {})
+                            Tab.CALENDAR -> CalendarScreen(state, { _, _ -> flowOf(emptyList()) }, {}, { add() }, { _, _ -> }, {})
+                            Tab.PEOPLE -> PeopleScreen(state, {}, add, {})
+                            Tab.PLANS -> PlansScreen(state, { assertEquals(null, it); add() }, {})
+                            Tab.HABITS -> HabitsTabScreen(state, { assertEquals(null, it); add() }, {}, {}, {})
+                            else -> error("Вкладка без кнопки добавления")
+                        }
+                    }
+                }
+            }
+        }
+        val labels = mapOf(Tab.TODAY to "Задача", Tab.CALENDAR to "Задача", Tab.PEOPLE to "Человек",
+            Tab.PLANS to "План", Tab.HABITS to "Привычка")
+        for ((target, label) in labels) {
+            compose.runOnIdle { tab.value = target }
+            val button = compose.onNodeWithText(" $label").assertIsDisplayed()
+            val bounds = button.fetchSemanticsNode().boundsInWindow
+            compose.runOnUiThread {
+                val view = compose.activity.window.decorView
+                val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                try {
+                    view.draw(Canvas(bitmap))
+                    val dp = view.resources.displayMetrics.density
+                    val dx = 3 * dp
+                    // Высота заливки 40 dp, зона нажатия может быть выше.
+                    val top = bounds.center.y - 17 * dp
+                    val bottom = bounds.center.y + 17 * dp
+                    fun filled(x: Float, y: Float) = bitmap.getPixel(x.toInt(), y.toInt()) == colors.primary.toArgb()
+                    assertEquals(label, listOf(true, false, false, true), listOf(
+                        filled(bounds.left + dx, top), filled(bounds.right - dx, top),
+                        filled(bounds.left + dx, bottom), filled(bounds.right - dx, bottom),
+                    ))
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+            button.performClick()
+        }
+        assertEquals(labels.keys.toList(), clicked)
+    }
 
     @Test
     fun hackerRecolorsSkylineWithoutMovingAddButton() {

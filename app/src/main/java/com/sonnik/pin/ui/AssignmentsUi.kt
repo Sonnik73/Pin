@@ -17,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -25,7 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -105,7 +103,7 @@ internal fun PersonPickerCard(
     PickerCard(
         title,
         modifier,
-        buttons = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
+        buttons = { PinTextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
     ) {
         PersonPickerBody(remember(people) { people.mentionable() }, none, { it == selected }, selected == null, onPick)
     }
@@ -177,8 +175,8 @@ internal fun PeoplePickerCard(
         title,
         modifier,
         buttons = {
-            TextButton(onClick = onDismiss) { Text(tr("Отмена")) }
-            TextButton(onClick = { onChange(chosen); onDismiss() }) { Text(tr("Готово")) }
+            PinTextButton(onClick = onDismiss) { Text(tr("Отмена")) }
+            PinTextButton(onClick = { onChange(chosen); onDismiss() }) { Text(tr("Готово")) }
         },
     ) {
         PersonPickerBody(
@@ -224,10 +222,10 @@ private fun PersonPickerBody(
         // Людей может быть много — список прокручивается; высоту берёт не больше свободной до кнопок окна.
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                none?.let { label -> FilterChip(selected = noneChosen, onClick = { onToggle(null) }, label = { Text(label) }) }
+                none?.let { label -> PinFilterChip(selected = noneChosen, onClick = { onToggle(null) }, label = { Text(label) }) }
                 found.forEach { p ->
                     val chosen = isChosen(p.id)
-                    FilterChip(
+                    PinFilterChip(
                         selected = chosen,
                         onClick = { onToggle(p.id) },
                         label = { Text(p.name) },

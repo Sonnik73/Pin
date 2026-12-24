@@ -101,7 +101,7 @@ fun TagField(value: String, onValue: (String) -> Unit, allTags: Collection<Strin
             label = { Text(tr("Теги через запятую")) },
             placeholder = { Text(tr("дом, работа")) },
             trailingIcon = {
-                androidx.compose.material3.TextButton(onClick = { dismissed = true; picking = true }) {
+                PinTextButton(onClick = { dismissed = true; picking = true }) {
                     Text(tr("Выбрать теги"))
                 }
             },

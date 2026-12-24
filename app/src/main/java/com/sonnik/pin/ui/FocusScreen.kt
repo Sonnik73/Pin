@@ -14,12 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -138,13 +136,13 @@ fun FocusScreen(
                 }
             }
             if (state == null) {
-                Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text(tr("Начать 25 минут")) }
+                PinButton(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text(tr("Начать 25 минут")) }
             } else {
-                OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) {
+                PinOutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) {
                     Text(if (state.phase == FocusPhase.WORK) tr("Остановить (минуты засчитаются)") else tr("Закончить перерыв"))
                 }
                 if (state.phase != FocusPhase.WORK) {
-                    Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text(tr("Сразу следующий отрезок")) }
+                    PinButton(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text(tr("Сразу следующий отрезок")) }
                 }
             }
             Spacer(Modifier.height(8.dp))

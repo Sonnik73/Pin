@@ -17,13 +17,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -133,15 +131,15 @@ internal fun UpdateCheckContent(state: UpdateCheckState, today: Long, onRetry: (
         },
         confirmButton = {
             when (state) {
-                UpdateCheckState.Checking -> TextButton(onClick = onDismiss) { Text(tr("Скрыть")) }
-                is UpdateCheckState.UpToDate -> Button(onClick = onDismiss) { Text(tr("Готово")) }
-                is UpdateCheckState.Failed -> Button(onClick = onRetry) { Text(tr("Повторить")) }
+                UpdateCheckState.Checking -> PinTextButton(onClick = onDismiss) { Text(tr("Скрыть")) }
+                is UpdateCheckState.UpToDate -> PinButton(onClick = onDismiss) { Text(tr("Готово")) }
+                is UpdateCheckState.Failed -> PinButton(onClick = onRetry) { Text(tr("Повторить")) }
             }
         },
         dismissButton = {
             when (state) {
-                is UpdateCheckState.UpToDate -> TextButton(onClick = onChangelog) { Text(tr("Что нового")) }
-                is UpdateCheckState.Failed -> TextButton(onClick = onDismiss) { Text(tr("Закрыть")) }
+                is UpdateCheckState.UpToDate -> PinTextButton(onClick = onChangelog) { Text(tr("Что нового")) }
+                is UpdateCheckState.Failed -> PinTextButton(onClick = onDismiss) { Text(tr("Закрыть")) }
                 else -> {}
             }
         },
@@ -226,16 +224,16 @@ internal fun UpdateOfferContent(
         },
         confirmButton = {
             when (download) {
-                is UpdateDownloadState.Downloading -> TextButton(onClick = onLater) { Text(tr("Скрыть")) }
-                is UpdateDownloadState.Ready -> Button(onClick = onInstall) { Text(tr("Установить")) }
-                is UpdateDownloadState.Failed -> Button(onClick = onDownload) { Text(tr("Повторить")) }
-                UpdateDownloadState.Idle -> Button(onClick = onDownload) { Text(tr("Скачать")) }
+                is UpdateDownloadState.Downloading -> PinTextButton(onClick = onLater) { Text(tr("Скрыть")) }
+                is UpdateDownloadState.Ready -> PinButton(onClick = onInstall) { Text(tr("Установить")) }
+                is UpdateDownloadState.Failed -> PinButton(onClick = onDownload) { Text(tr("Повторить")) }
+                UpdateDownloadState.Idle -> PinButton(onClick = onDownload) { Text(tr("Скачать")) }
             }
         },
         dismissButton = {
             // Каждая кнопка — отдельный элемент строки кнопок: на узком экране они переносятся по одной.
-            TextButton(onClick = onSkip) { Text(tr("Пропустить")) }
-            if (download !is UpdateDownloadState.Downloading) TextButton(onClick = onLater) { Text(tr("Позже")) }
+            PinTextButton(onClick = onSkip) { Text(tr("Пропустить")) }
+            if (download !is UpdateDownloadState.Downloading) PinTextButton(onClick = onLater) { Text(tr("Позже")) }
         },
     )
 }

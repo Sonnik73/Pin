@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.chipShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -124,7 +125,7 @@ internal fun MarkdownText(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(start = 8.dp)
-                                        .clip(RoundedCornerShape(50))
+                                        .clip(chipShape())
                                         .clickable(onClickLabel = tr("Комментарий к пункту")) { onComment(b.line) }
                                         .padding(horizontal = 4.dp, vertical = 2.dp),
                                 )

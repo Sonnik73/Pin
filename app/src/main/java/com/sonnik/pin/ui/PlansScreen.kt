@@ -17,21 +17,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
@@ -79,7 +75,7 @@ fun PlansScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { onEdit(null) }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text(tr("План")) })
+            AddEntryButton(tr("План")) { onEdit(null) }
         },
     ) { padding ->
         if (plans.isEmpty()) {
@@ -177,7 +173,7 @@ internal fun PlanEditorScreen(
             Text(tr("Когда"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 options.forEach { o ->
-                    FilterChip(
+                    PinFilterChip(
                         selected = o == scope,
                         onClick = { scopeText = PlanScope.format(o) },
                         label = { Text(PlanScope.describe(o)) },
@@ -188,7 +184,7 @@ internal fun PlanEditorScreen(
         TagField(tags, { tags = it }, allTags, Modifier.fillMaxWidth())
         MarkdownField(body = body, onChange = { body = it }, modifier = Modifier.fillMaxWidth())
         if (plan != null) {
-            TextButton(enabled = canSave, onClick = { pickDay = true }) { Text(tr("Превратить в задачу…")) }
+            PinTextButton(enabled = canSave, onClick = { pickDay = true }) { Text(tr("Превратить в задачу…")) }
         }
     }
 
@@ -198,8 +194,8 @@ internal fun PlanEditorScreen(
             onDismissRequest = { confirmDelete = false },
             // В вопросе — название плана как оно сохранено, а не то, что успели набрать в поле.
             title = { Text(tr("Удалить план «{0}»?", plan?.title.orEmpty())) },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
+            confirmButton = { PinTextButton(onClick = { confirmDelete = false; onDelete() }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { PinTextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
         )
     }
 
@@ -211,14 +207,14 @@ internal fun PlanEditorScreen(
         DatePickerDialog(
             onDismissRequest = { pickDay = false },
             confirmButton = {
-                TextButton(onClick = {
+                PinTextButton(onClick = {
                     // Правки плана сохраняются вместе с переводом в задачу.
                     // Следующий шаг — время (можно без времени).
                     state.selectedDateMillis?.let { taskDay = Math.floorDiv(it, DAY_MS) }
                     pickDay = false
                 }) { Text(tr("Дальше")) }
             },
-            dismissButton = { TextButton(onClick = { pickDay = false }) { Text(tr("Отмена")) } },
+            dismissButton = { PinTextButton(onClick = { pickDay = false }) { Text(tr("Отмена")) } },
         ) { UiLanguage { DatePicker(state = state, showModeToggle = false) } }
     }
 
@@ -229,13 +225,13 @@ internal fun PlanEditorScreen(
             title = { Text(tr("Время задачи · {0}", RuText.relativeDayWithDate(day, today))) },
             text = { TimePicker(state = timeState) },
             confirmButton = {
-                TextButton(onClick = {
+                PinTextButton(onClick = {
                     onToTask(day, timeState.hour * 60 + timeState.minute, title, body, scope, Tags.parse(tags))
                     taskDay = null
                 }) { Text(tr("В задачу")) }
             },
             dismissButton = {
-                TextButton(onClick = {
+                PinTextButton(onClick = {
                     onToTask(day, null, title, body, scope, Tags.parse(tags))
                     taskDay = null
                 }) { Text(tr("Без времени")) }

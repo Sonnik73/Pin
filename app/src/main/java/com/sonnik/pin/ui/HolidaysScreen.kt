@@ -13,10 +13,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +22,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,7 +60,7 @@ fun HolidaysScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { editing = "" }) { Icon(Icons.Filled.Add, contentDescription = tr("Свой праздник")) }
+            AddIconButton(tr("Свой праздник")) { editing = "" }
         },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -134,15 +131,15 @@ private fun HolidayDialog(holiday: EntryEntity?, onSave: (String, Int, Int) -> U
                     keyboardOptions = SENTENCES,
                 )
                 DateField(date, { date = it }, tr("Дата"), withYear = false, isError = date.length == 4 && parsed == null)
-                if (holiday != null) TextButton(onClick = { confirmDelete = true }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) }
+                if (holiday != null) PinTextButton(onClick = { confirmDelete = true }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
-            TextButton(enabled = title.isNotBlank() && parsed != null, onClick = { parsed?.let { onSave(title, it.month, it.day) } }) {
+            PinTextButton(enabled = title.isNotBlank() && parsed != null, onClick = { parsed?.let { onSave(title, it.month, it.day) } }) {
                 Text(tr("Сохранить"))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
+        dismissButton = { PinTextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
     )
     // Удаление — с вопросом, как у момента, списка и человека: своего праздника после удаления не вернуть.
     if (confirmDelete) {
@@ -150,8 +147,8 @@ private fun HolidayDialog(holiday: EntryEntity?, onSave: (String, Int, Int) -> U
             onDismissRequest = { confirmDelete = false },
             // В вопросе — название праздника как оно сохранено, а не то, что успели набрать в поле.
             title = { Text(tr("Удалить праздник «{0}»?", holiday?.title.orEmpty())) },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
+            confirmButton = { PinTextButton(onClick = { confirmDelete = false; onDelete() }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { PinTextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
         )
     }
 }

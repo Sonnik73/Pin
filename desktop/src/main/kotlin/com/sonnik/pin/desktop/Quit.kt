@@ -1,10 +1,10 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinTextButton
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,8 +100,8 @@ internal fun QuitContent(lines: List<String>, onQuit: () -> Unit, onStay: () -> 
     DialogBody(
         buttons = {
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = onStay) { Text(tr("Остаться")) }
-            Button(onClick = onQuit) { Text(tr("Выйти")) }
+            PinTextButton(onClick = onStay) { Text(tr("Остаться")) }
+            PinButton(onClick = onQuit) { Text(tr("Выйти")) }
         },
     ) {
         Hint(tr("При выходе пропадёт:"))

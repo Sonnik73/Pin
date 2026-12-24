@@ -1,6 +1,5 @@
 package com.sonnik.pin.ui
 
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Settings
 import com.sonnik.pin.engine.RuText
 import androidx.compose.material3.rememberTimePickerState
@@ -33,7 +32,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +39,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -183,7 +180,7 @@ fun HabitScreen(
                 navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
                 actions = {
                     if (entry != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, tr("Удалить")) }
-                    TextButton(onClick = ::save, enabled = title.isNotBlank()) { Text(tr("Сохранить")) }
+                    PinTextButton(onClick = ::save, enabled = title.isNotBlank()) { Text(tr("Сохранить")) }
                 },
             )
         },
@@ -210,10 +207,10 @@ fun HabitScreen(
                 )
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = !foreign && mask == 0x7f, onClick = { keepRule = false; mask = 0x7f }, label = { Text(tr("Каждый день")) })
+                PinFilterChip(selected = !foreign && mask == 0x7f, onClick = { keepRule = false; mask = 0x7f }, label = { Text(tr("Каждый день")) })
                 WEEK.forEach { (d, label) ->
                     val bit = 1 shl d.ordinal
-                    FilterChip(selected = !foreign && mask != 0x7f && mask and bit != 0, onClick = {
+                    PinFilterChip(selected = !foreign && mask != 0x7f && mask and bit != 0, onClick = {
                         keepRule = false
                         mask = if (mask == 0x7f) bit else (mask xor bit).takeIf { it != 0 } ?: 0x7f
                     }, label = { Text(label) })
@@ -222,13 +219,13 @@ fun HabitScreen(
             HabitOptions(design, ui.today) { designFields = it.encode(null) }
             Text(tr("Напоминание"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(
+                PinFilterChip(
                     selected = remindAt != null,
                     onClick = { pickTime = true },
                     label = { Text(remindAt?.let { tr("🔔 в {0}", RuText.time(it)) } ?: tr("🔔 Выбрать время")) },
                 )
                 if (remindAt != null) {
-                    FilterChip(selected = false, onClick = { remindAt = null }, label = { Text(tr("Без напоминания")) })
+                    PinFilterChip(selected = false, onClick = { remindAt = null }, label = { Text(tr("Без напоминания")) })
                 }
             }
             if (remindAt != null) {
@@ -261,8 +258,8 @@ fun HabitScreen(
             title = { Text(tr("Когда напомнить")) },
             // Окно диалога даёт пикеру локаль системы — внутри нужна локаль интерфейса.
             text = { UiLanguage { TimePicker(state = state) } },
-            confirmButton = { TextButton(onClick = { remindAt = state.hour * 60 + state.minute; pickTime = false }) { Text(tr("Готово")) } },
-            dismissButton = { TextButton(onClick = { remindAt = null; pickTime = false }) { Text(tr("Без напоминания")) } },
+            confirmButton = { PinTextButton(onClick = { remindAt = state.hour * 60 + state.minute; pickTime = false }) { Text(tr("Готово")) } },
+            dismissButton = { PinTextButton(onClick = { remindAt = null; pickTime = false }) { Text(tr("Без напоминания")) } },
         )
     }
     if (confirmDelete) {
@@ -270,8 +267,8 @@ fun HabitScreen(
             onDismissRequest = { confirmDelete = false },
             title = { Text(tr("Удалить привычку?")) },
             text = { Text(tr("Отметки останутся в журнале, но привычка пропадёт из списков.")) },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete(); onClose() }) { Text(tr("Удалить")) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
+            confirmButton = { PinTextButton(onClick = { confirmDelete = false; onDelete(); onClose() }) { Text(tr("Удалить")) } },
+            dismissButton = { PinTextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
         )
     }
 }
@@ -398,11 +395,7 @@ fun HabitsTabScreen(
             )
         },
         floatingActionButton = {
-            androidx.compose.material3.ExtendedFloatingActionButton(
-                onClick = { onHabitOpen(null) },
-                icon = { Icon(Icons.Filled.Add, null) },
-                text = { Text(tr("Привычка")) },
-            )
+            AddEntryButton(tr("Привычка")) { onHabitOpen(null) }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
@@ -417,7 +410,7 @@ fun HabitsTabScreen(
                 HabitRow(ui.entries[h.id]?.title ?: "", h, ui.today, onToggle = { onHabitToggle(h.id) }, onOpen = { onHabitOpen(h.id) })
             }
             if (com.sonnik.pin.engine.Feature.FOCUS.on()) {
-                TextButton(onClick = onFocus, modifier = Modifier.padding(start = 8.dp, top = 8.dp)) { Text(tr("⏱ Начать фокус")) }
+                PinTextButton(onClick = onFocus, modifier = Modifier.padding(start = 8.dp, top = 8.dp)) { Text(tr("⏱ Начать фокус")) }
             }
         }
     }

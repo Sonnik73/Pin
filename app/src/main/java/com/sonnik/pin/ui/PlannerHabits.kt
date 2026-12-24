@@ -26,11 +26,11 @@ internal fun HabitOptions(value: HabitDesign, today: Long, change: (HabitDesign)
     Text(tr("Значок и цвет"))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (icon in listOf("", "💧","📚","🚶","🌿","💪","☀","☾")) {
-            FilterChip(value.icon == icon, { change(value.copy(icon = icon)) }, { Text(icon.ifEmpty { "—" }) })
+            PinFilterChip(value.icon == icon, { change(value.copy(icon = icon)) }, { Text(icon.ifEmpty { "—" }) })
         }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (i in 0..inks.size) FilterChip(value.color == i, { change(value.copy(color = i)) }, {
+        for (i in 0..inks.size) PinFilterChip(value.color == i, { change(value.copy(color = i)) }, {
             Text(if (i == 0) tr("Авто") else "●", color = habitInk(i))
         })
     }
@@ -38,7 +38,7 @@ internal fun HabitOptions(value: HabitDesign, today: Long, change: (HabitDesign)
     Text(tr("Пауза") + (until?.let { " · " + tr("Возврат {0}", LocalDate.ofEpochDay(it + 1)) } ?: ""))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (n in listOf(0, 1, 7, 14, 30)) {
-            FilterChip((until?.minus(today)?.plus(1) ?: 0L) == n.toLong(), { change(value.pause(today,n)) },
+            PinFilterChip((until?.minus(today)?.plus(1) ?: 0L) == n.toLong(), { change(value.pause(today,n)) },
                 { Text(if (n == 0) tr("Без паузы") else "$n " + RuText.plural(n, "день", "дня", "дней")) })
         }
     }

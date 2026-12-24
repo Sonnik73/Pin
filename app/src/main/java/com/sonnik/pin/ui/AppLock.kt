@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -177,7 +176,7 @@ internal fun LockScreen(problem: String?, onOpen: () -> Unit) {
                 Text(problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
             Spacer(Modifier.height(24.dp))
-            Button(onClick = onOpen) { Text(tr("Открыть")) }
+            PinButton(onClick = onOpen) { Text(tr("Открыть")) }
         }
     }
 }

@@ -1,5 +1,9 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinFilterChip
+import com.sonnik.pin.ui.PinOutlinedButton
+import com.sonnik.pin.ui.chipShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,15 +20,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -119,7 +118,7 @@ internal fun PlanCard(plan: EntryEntity, onClick: () -> Unit) {
                         (if (expanded) "▾ " else "▸ ") + tr("описание"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable { expanded = !expanded }.padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.clip(chipShape()).clickable { expanded = !expanded }.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
             }
@@ -166,9 +165,9 @@ internal fun PlanContent(
         buttons = {
             if (plan != null) TwoStepButton(askDelete, tr("Удалить"), tr("Удалить план?"))
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
+            PinOutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
             // «Сохранить» недоступен, пока ничего не менялось: пустое сохранение переписывало запись и весь файл.
-            Button(enabled = title.isNotBlank() && (plan == null || draft != initial), onClick = {
+            PinButton(enabled = title.isNotBlank() && (plan == null || draft != initial), onClick = {
                 if (draft.title.isBlank()) error = tr("Напишите, что запланировано") else onSave(draft.title, draft.body, draft.scope, draft.tags)
             }) { Text(tr("Сохранить")) }
         },
@@ -185,7 +184,7 @@ internal fun PlanContent(
             PlanScope.Someday,
         ).let { if (scope in it) it else it + scope }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            options.forEach { s -> FilterChip(selected = scope == s, onClick = { scope = s }, label = { Text(PlanScope.describe(s)) }) }
+            options.forEach { s -> PinFilterChip(selected = scope == s, onClick = { scope = s }, label = { Text(PlanScope.describe(s)) }) }
         }
         OutlinedTextField(tags, { tags = it }, label = { Text(tr("Теги через запятую")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(
@@ -207,7 +206,7 @@ internal fun PlanContent(
                 val time = if (taskTime.isBlank()) null else DateText.parseTime(taskTime)
                 OutlinedTextField(taskDate, { taskDate = it }, label = { Text(tr("Дата")) }, textStyle = fieldTextStyle, singleLine = true, isError = day == null, modifier = Modifier.width(160.dp))
                 OutlinedTextField(taskTime, { taskTime = it }, label = { Text(tr("Время")) }, textStyle = fieldTextStyle, singleLine = true, isError = taskTime.isNotBlank() && time == null, modifier = Modifier.width(120.dp))
-                OutlinedButton(
+                PinOutlinedButton(
                     onClick = {
                         when {
                             draft.title.isBlank() -> error = tr("Напишите, что запланировано")

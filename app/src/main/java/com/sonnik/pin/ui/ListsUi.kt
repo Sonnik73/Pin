@@ -23,11 +23,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,7 +32,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -80,9 +76,9 @@ fun ListPicker(lists: List<ListEntity>, selected: String?, onSelect: (String?) -
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(tr("Список"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text(tr("Без списка")) })
+            PinFilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text(tr("Без списка")) })
             lists.forEach { l ->
-                FilterChip(
+                PinFilterChip(
                     selected = selected == l.id,
                     onClick = { onSelect(l.id) },
                     label = { Text(l.name) },
@@ -138,7 +134,7 @@ fun ListsScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { creating = true }) { Icon(Icons.Filled.Add, tr("Новый список")) }
+            AddIconButton(tr("Новый список")) { creating = true }
         },
     ) { padding ->
         LazyColumn(
@@ -204,8 +200,8 @@ private fun ListDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text(tr("Удалить список «{0}»?", list?.name)) },
             text = { Text(tr("Задачи останутся, просто без списка.")) },
-            confirmButton = { TextButton(onClick = onDelete) { Text(tr("Удалить")) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
+            confirmButton = { PinTextButton(onClick = onDelete) { Text(tr("Удалить")) } },
+            dismissButton = { PinTextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
         )
         return
     }
@@ -241,12 +237,12 @@ private fun ListDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(name.trim(), color) }, enabled = name.isNotBlank()) { Text(tr("Сохранить")) }
+            PinTextButton(onClick = { onSave(name.trim(), color) }, enabled = name.isNotBlank()) { Text(tr("Сохранить")) }
         },
         dismissButton = {
             Row {
-                if (onDelete != null) TextButton(onClick = { confirmDelete = true }) { Text(tr("Удалить")) }
-                TextButton(onClick = onDismiss) { Text(tr("Отмена")) }
+                if (onDelete != null) PinTextButton(onClick = { confirmDelete = true }) { Text(tr("Удалить")) }
+                PinTextButton(onClick = onDismiss) { Text(tr("Отмена")) }
             }
         },
     )

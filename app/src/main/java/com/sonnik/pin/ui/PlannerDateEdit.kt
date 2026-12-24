@@ -38,22 +38,22 @@ internal fun dateConfirmation(entry: EntryEntity?, today: Long): (TaskDraft, (Ta
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(RuText.dateWithYear(draft.day))
                     if (series) {
-                        Button({ accept(draft.copy(dateEdit = DateEdit.OCCURRENCE)) }, Modifier.fillMaxWidth()) {
+                        PinButton({ accept(draft.copy(dateEdit = DateEdit.OCCURRENCE)) }, Modifier.fillMaxWidth()) {
                             Text(tr("Только этот повтор"))
                         }
                         Text(tr("Дальше по прежнему расписанию") + " · " + RepeatRule.describe(requireNotNull(draft.repeat)))
-                        OutlinedButton({ accept(shifted) }, Modifier.fillMaxWidth()) { Text(tr("Всю серию")) }
+                        PinOutlinedButton({ accept(shifted) }, Modifier.fillMaxWidth()) { Text(tr("Всю серию")) }
                         Text(tr("Новое расписание") + " · " + RepeatRule.describe(requireNotNull(shifted.repeat)))
                     } else {
                         Text(tr("Предыдущее выполнение останется в истории."))
-                        Button({ accept(draft.copy(dateEdit = DateEdit.REOPEN)) }, Modifier.fillMaxWidth()) {
+                        PinButton({ accept(draft.copy(dateEdit = DateEdit.REOPEN)) }, Modifier.fillMaxWidth()) {
                             Text(tr("Вернуть в работу"))
                         }
-                        OutlinedButton({ accept(draft) }, Modifier.fillMaxWidth()) { Text(tr("Оставить выполненной")) }
+                        PinOutlinedButton({ accept(draft) }, Modifier.fillMaxWidth()) { Text(tr("Оставить выполненной")) }
                     }
                 }
             },
-            confirmButton = { TextButton({ pending = null }) { Text(tr("Отмена")) } },
+            confirmButton = { PinTextButton({ pending = null }) { Text(tr("Отмена")) } },
         )
     }
     return { draft, submit ->
@@ -72,8 +72,8 @@ internal fun MoveNotice(day: Long, calendar: Boolean, onCalendar: () -> Unit, on
         color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp) {
         FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(tr("Перенесено") + " · " + RuText.dateWithYear(day), Modifier.padding(vertical = 12.dp))
-            if (calendar) TextButton(onClick = onCalendar) { Text(tr("Открыть календарь")) }
-            TextButton(onClick = onUndo) { Text(tr("Отменить")) }
+            if (calendar) PinTextButton(onClick = onCalendar) { Text(tr("Открыть календарь")) }
+            PinTextButton(onClick = onUndo) { Text(tr("Отменить")) }
         }
     }
 }

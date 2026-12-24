@@ -5,6 +5,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
+import com.sonnik.pin.engine.PinStyle
+import com.sonnik.pin.engine.Priority
+import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.ui.ThemePalette
+import com.sonnik.pin.ui.showPriority
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -138,6 +147,82 @@ class TaskCardHeightTest {
                 assertTrue("$what: полоса списка на высоте $y не цвета списка", same(pixels.getRGB(13, y), c.stripe) && same(pixels.getRGB(14, y), c.stripe))
                 assertTrue("$what: правее полосы на высоте $y — фон карточки, а не полоса", !same(pixels.getRGB(20, y), c.stripe))
             }
+        }
+    }
+
+    @Test
+    fun `важность выделяет открытые задачи, включая перенесённые и без даты`() {
+        val task = EntryEntity(
+            id = "1", type = EntryType.ONE_TIME.name, title = "Звонок", priority = Priority.HIGH.level,
+            dueDay = today, originalDay = today - 2, rollovers = 2, createdAt = t0, updatedAt = t0,
+        ).toSnapshot()!!
+        assertTrue(task.showPriority(canToggle = true, undated = false))
+        assertTrue(task.showPriority(canToggle = false, undated = true))
+        for (status in TaskStatus.entries - TaskStatus.OPEN) {
+            assertTrue(!task.copy(status = status).showPriority(true, false))
+        }
+        for (priority in listOf(Priority.NORMAL, Priority.LOW)) {
+            assertTrue(!task.copy(priority = priority).showPriority(true, false))
+        }
+        for (kind in EntryType.entries) {
+            assertEquals(kind == EntryType.ONE_TIME || kind == EntryType.RECURRING,
+                task.copy(type = kind).showPriority(true, false))
+        }
+        assertTrue(!task.copy(type = EntryType.RECURRING).showPriority(canToggle = false, undated = false))
+    }
+
+    @Test
+    fun `рамка важной задачи пульсирует только в активном окне и останавливается после выполнения`() {
+        val entry = EntryEntity(
+            id = "1", type = EntryType.ONE_TIME.name, title = "Смета", priority = Priority.HIGH.level,
+            dueDay = today, originalDay = today, createdAt = t0, updatedAt = t0,
+        )
+        val data = PinData(listOf(entry), emptyList(), emptyList(), emptyList(), emptyMap())
+        val task = mutableStateOf(entry.toSnapshot()!!)
+        val active = mutableStateOf(true)
+        val window = object : WindowInfo { override val isWindowFocused get() = active.value }
+        val scene = ImageComposeScene(460, 160, Density(1f)) {
+            CompositionLocalProvider(LocalWindowInfo provides window) {
+                PinTheme(dark = true, palette = ThemePalette.CRYSTAL, style = PinStyle.CLASSIC) {
+                    Column(Modifier.padding(12.dp)) {
+                        Box(Modifier.width(420.dp)) { TaskCard(task.value, entry, data, today) }
+                    }
+                }
+            }
+        }
+        var time = 0L
+        fun edge(ms: Long = 16): Int {
+            time += ms * 1_000_000L
+            // Сначала доставляем новое время анимации, затем читаем кадр после перерисовки.
+            scene.render(time).close()
+            return scene.render(time).use { image ->
+                image.encodeToData(EncodedImageFormat.PNG)!!.use { png ->
+                    ImageIO.read(ByteArrayInputStream(png.bytes)).getRGB(431, 36) and 255
+                }
+            }
+        }
+        try {
+            repeat(5) { edge() }
+            val dim = edge()
+            val bright = edge(2400)
+            assertTrue("Синий канал рамки: $dim → $bright", bright > dim + 55)
+            assertTrue(abs(edge(2400) - dim) < 10)
+            active.value = false
+            repeat(4) { edge() }
+            val fixed = edge()
+            assertTrue(fixed in (dim + 1) until bright)
+            assertEquals(fixed, edge(2400))
+            active.value = true
+            repeat(5) { edge() }
+            assertTrue(edge(2400) > fixed)
+            task.value = task.value.copy(status = TaskStatus.DONE)
+            repeat(6) { edge() }
+            val closed = edge()
+            assertTrue(closed < dim)
+            assertEquals(closed, edge(2400))
+            assertTrue(!scene.hasInvalidations())
+        } finally {
+            scene.close()
         }
     }
 }

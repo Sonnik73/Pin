@@ -10,7 +10,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -107,7 +106,7 @@ internal fun SharedFilePasswordDialog(hasPassword: Boolean, onMessage: (String) 
                 }
             }
         },
-        confirmButton = { TextButton(enabled = form.problem == null, onClick = form::save) { Text(tr("Сохранить")) } },
-        dismissButton = { TextButton(onClick = onClose) { Text(tr("Отмена")) } },
+        confirmButton = { PinTextButton(enabled = form.problem == null, onClick = form::save) { Text(tr("Сохранить")) } },
+        dismissButton = { PinTextButton(onClick = onClose) { Text(tr("Отмена")) } },
     )
 }

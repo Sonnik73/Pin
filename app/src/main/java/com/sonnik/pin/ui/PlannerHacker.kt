@@ -61,12 +61,13 @@ internal fun HackerTitle(date: String) {
 
 /** Рамка и метка списка не забирают место у содержимого и не перехватывают жесты. */
 @Composable
-internal fun Modifier.hackerFrame(stripe: Color?): Modifier {
+internal fun Modifier.hackerFrame(stripe: Color?, important: Boolean): Modifier {
     val colors = MaterialTheme.colorScheme
     val accent = stripe ?: colors.primary
     val shape = RoundedCornerShape(7.dp)
+    val border = if (important) Modifier.priorityBorder(true, shape)
+        else Modifier.border(1.dp, lerp(colors.outlineVariant, accent, .08f), shape)
     return padding(vertical = if (LocalPlanner.current.compact) 1.dp else 3.dp)
-        .border(1.dp, lerp(colors.outlineVariant, accent, .08f), shape)
         .drawWithCache {
             val width = 3.dp.toPx()
             val margin = (size.height * .25f).coerceAtLeast(width)
@@ -75,6 +76,7 @@ internal fun Modifier.hackerFrame(stripe: Color?): Modifier {
                 drawLine(accent, Offset(width / 2, margin), Offset(width / 2, size.height - margin), width, StrokeCap.Round)
             }
         }
+        .then(border)
 }
 
 /** На тёмной плашке светлой темы нужны яркие версии тех же двух акцентов. */

@@ -1,8 +1,13 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinOutlinedButton
+import com.sonnik.pin.ui.chipShape
 import com.sonnik.pin.engine.PinStyle
 import com.sonnik.pin.ui.LocalStyle
 import com.sonnik.pin.ui.cardRadius
+import com.sonnik.pin.ui.priorityBorder
+import com.sonnik.pin.ui.showPriority
 import com.sonnik.pin.ui.TodayPart
 import androidx.compose.ui.text.font.FontWeight
 import com.sonnik.pin.ui.softCard
@@ -25,12 +30,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -165,7 +167,10 @@ internal fun TaskCard(
         else -> 12.dp
     }
     val shape = part?.shape(LocalStyle.current.cardRadius(16)) ?: RoundedCornerShape(LocalStyle.current.cardRadius(16))
-    val frame = if (part == null) Modifier.softCard(16.dp) else Modifier
+    // На «Сегодня» общая рамка охватывает и ручку сортировки слева от карточки.
+    val frame = if (part == null) {
+        Modifier.priorityBorder(task.showPriority(canToggle, entry.dueDay == null), shape).softCard(16.dp)
+    } else Modifier
     Surface(
         shape = shape,
         color = if (part != null && LocalStyle.current == PinStyle.NOTEBOOK) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -200,7 +205,7 @@ internal fun TaskCard(
                         if (importance) "★" else "☆",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clip(CircleShape).clickable { actions.setImportant(entry, !importance) }.padding(horizontal = 8.dp),
+                        modifier = Modifier.clip(chipShape()).clickable { actions.setImportant(entry, !importance) }.padding(horizontal = 8.dp),
                     )
                 }
                 if (menu.isNotEmpty()) MoreMenu(menu)
@@ -289,9 +294,9 @@ internal fun TaskCard(
             DialogBody(
                 buttons = {
                     Spacer(Modifier.weight(1f))
-                    OutlinedButton(onClick = { confirm = null }) { Text(tr("Отмена")) }
+                    PinOutlinedButton(onClick = { confirm = null }) { Text(tr("Отмена")) }
                     // Опасное действие — красной кнопкой: красный текст на обычной заливке не читался бы (основной цвет темы тоже красный).
-                    Button(
+                    PinButton(
                         onClick = {
                             confirm = null
                             if (kind == TaskConfirm.DELETE) actions.delete(entry) else actions.fail(entry)
@@ -365,7 +370,7 @@ internal fun MoreMenu(items: List<Pair<String, () -> Unit>>) {
             "⋯",
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.clip(CircleShape).clickable { open = true }.padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.clip(chipShape()).clickable { open = true }.padding(horizontal = 8.dp, vertical = 2.dp),
         )
         androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             items.forEach { (label, act) ->
@@ -410,7 +415,7 @@ internal fun Chip(text: String, onClick: () -> Unit) {
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .widthIn(max = 280.dp)
-            .clip(RoundedCornerShape(50))
+            .clip(chipShape())
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 2.dp),

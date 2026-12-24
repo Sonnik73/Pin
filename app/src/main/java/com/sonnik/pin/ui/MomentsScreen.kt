@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -23,16 +22,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
@@ -99,7 +95,7 @@ fun MomentsScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { editing = "" }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text(tr("Дата")) })
+            AddEntryButton(tr("Дата")) { editing = "" }
         },
     ) { padding ->
         if (all.isEmpty()) {
@@ -128,9 +124,9 @@ fun MomentsScreen(
                 item(key = "groups") {
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         ChipRow {
-                            androidx.compose.material3.FilterChip(selected = activeGroup == null, onClick = { group = null }, label = { Text(tr("Все")) })
+                            PinFilterChip(selected = activeGroup == null, onClick = { group = null }, label = { Text(tr("Все")) })
                             groups.forEach { g ->
-                                androidx.compose.material3.FilterChip(
+                                PinFilterChip(
                                     selected = Moments.sameGroup(activeGroup, g),
                                     onClick = { group = if (Moments.sameGroup(activeGroup, g)) null else g },
                                     label = { Text(g) },
@@ -229,7 +225,7 @@ private fun MomentDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text(tr("Что произошло")) }, modifier = Modifier.fillMaxWidth(), keyboardOptions = SENTENCES)
-                OutlinedButton(onClick = { pickDay = true }, modifier = Modifier.fillMaxWidth()) {
+                PinOutlinedButton(onClick = { pickDay = true }, modifier = Modifier.fillMaxWidth()) {
                     // «С 10 ноября 2026» / «10 ноября 2026 (сегодня)»; по-английски дату с запятой перед годом даёт само ядро.
                     Text((if (isPeriod) tr("С") + " " else "") + Moments.describe(day, null) + if (day == today) " " + tr("(сегодня)") else "")
                 }
@@ -267,7 +263,7 @@ private fun MomentDialog(
                         supportingText = { Text(tr("Например, 17 — или выберите дату окончания ниже")) },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedButton(onClick = { pickEnd = true }, modifier = Modifier.fillMaxWidth()) {
+                    PinOutlinedButton(onClick = { pickEnd = true }, modifier = Modifier.fillMaxWidth()) {
                         Text(end?.let { tr("По {0}", Moments.describe(it, null)) } ?: tr("По какое число…"))
                     }
                 }
@@ -288,21 +284,21 @@ private fun MomentDialog(
                 if (others.isNotEmpty()) {
                     ChipRow {
                         others.forEach { g ->
-                            androidx.compose.material3.AssistChip(onClick = { group = g }, label = { Text(g) })
+                            PinAssistChip(onClick = { group = g }, label = { Text(g) })
                         }
                     }
                 }
                 TagField(tags, { tags = it }, allTags, Modifier.fillMaxWidth())
                 MarkdownField(body = body, onChange = { body = it }, modifier = Modifier.fillMaxWidth(), label = tr("Заметка"))
                 if (moment != null) {
-                    TextButton(onClick = { confirmDelete = true }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) }
+                    PinTextButton(onClick = { confirmDelete = true }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) }
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = canSave, onClick = { onSave(title, body, day, end, Tags.parse(tags), Moments.groupName(group), running, remind) }) { Text(tr("Сохранить")) }
+            PinTextButton(enabled = canSave, onClick = { onSave(title, body, day, end, Tags.parse(tags), Moments.groupName(group), running, remind) }) { Text(tr("Сохранить")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
+        dismissButton = { PinTextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
     )
 
     // Годы для выбора — обычный диапазон, расширенный, если дата записи выходит за него (иначе выбор даты падает на начальной дате).
@@ -311,12 +307,12 @@ private fun MomentDialog(
         DatePickerDialog(
             onDismissRequest = { pickDay = false },
             confirmButton = {
-                TextButton(onClick = {
+                PinTextButton(onClick = {
                     state.selectedDateMillis?.let { day = Math.floorDiv(it, DAY_MS) }
                     pickDay = false
                 }) { Text(tr("Готово")) }
             },
-            dismissButton = { TextButton(onClick = { pickDay = false }) { Text(tr("Отмена")) } },
+            dismissButton = { PinTextButton(onClick = { pickDay = false }) { Text(tr("Отмена")) } },
         ) { UiLanguage { DatePicker(state = state, showModeToggle = true) } }
     }
 
@@ -325,7 +321,7 @@ private fun MomentDialog(
         DatePickerDialog(
             onDismissRequest = { pickEnd = false },
             confirmButton = {
-                TextButton(onClick = {
+                PinTextButton(onClick = {
                     state.selectedDateMillis?.let { ms ->
                         val (s, e) = Moments.range(day, Math.floorDiv(ms, DAY_MS))
                         day = s
@@ -334,7 +330,7 @@ private fun MomentDialog(
                     pickEnd = false
                 }) { Text(tr("Готово")) }
             },
-            dismissButton = { TextButton(onClick = { pickEnd = false }) { Text(tr("Отмена")) } },
+            dismissButton = { PinTextButton(onClick = { pickEnd = false }) { Text(tr("Отмена")) } },
         ) {
             // Окно диалога даёт пикеру локаль системы — внутри нужна локаль интерфейса.
             UiLanguage { DatePicker(state = state, showModeToggle = true, title = { Text(tr("По какое число"), Modifier.padding(start = 24.dp, top = 16.dp)) }) }
@@ -345,8 +341,8 @@ private fun MomentDialog(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text(tr("Удалить «{0}»?", title.trim())) },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
+            confirmButton = { PinTextButton(onClick = { confirmDelete = false; onDelete() }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { PinTextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
         )
     }
 }
@@ -365,7 +361,7 @@ private fun RemindPicker(remind: Moments.Remind?, start: Long, onChange: (Moment
     if (remind == null) return
     ChipRow {
         listOf(Moments.Every.WEEK to tr("неделю"), Moments.Every.MONTH to tr("месяц"), Moments.Every.YEAR to tr("год")).forEach { (every, label) ->
-            androidx.compose.material3.FilterChip(
+            PinFilterChip(
                 selected = remind.every == every,
                 onClick = { onChange(remind.copy(every = every)) },
                 label = { Text(label) },
@@ -375,7 +371,7 @@ private fun RemindPicker(remind: Moments.Remind?, start: Long, onChange: (Moment
     if (remind.every == Moments.Every.WEEK) {
         ChipRow {
             Moments.WEEKDAYS_SHORT.forEachIndexed { i, name ->
-                androidx.compose.material3.FilterChip(
+                PinFilterChip(
                     selected = remind.weekday == i + 1,
                     onClick = { onChange(remind.copy(weekday = i + 1)) },
                     label = { Text(name) },

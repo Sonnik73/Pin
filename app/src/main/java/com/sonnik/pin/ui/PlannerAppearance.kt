@@ -103,7 +103,7 @@ internal fun AppearanceFields(
             Text(tr("Режим отображения"), style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (m in ThemeMode.entries) {
-                    FilterChip(selected = m == mode, onClick = { onMode(m) }, label = { Text(m.title) })
+                    PinFilterChip(selected = m == mode, onClick = { onMode(m) }, label = { Text(m.title) })
                 }
             }
             if (mode != ThemeMode.LIGHT) {
@@ -243,7 +243,7 @@ internal fun LanguageChoices(language: Lang, onChange: (Lang) -> Unit) {
     Text(tr("Язык"), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (lang in Lang.entries) {
-            FilterChip(selected = lang == language, onClick = { onChange(lang) }, label = { Text(lang.title) })
+            PinFilterChip(selected = lang == language, onClick = { onChange(lang) }, label = { Text(lang.title) })
         }
     }
 }

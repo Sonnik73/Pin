@@ -1,12 +1,12 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinOutlinedButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -370,14 +370,14 @@ internal fun ImportExportCard(data: PinData, store: PinStore) {
     Card {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(
+                PinOutlinedButton(
                     enabled = !busy,
                     onClick = { pickImportFile()?.let { file -> scope.launch { flow.read(file.path, data) } } },
                 ) { Text(tr("Импорт из Todoist, TickTick или календаря…")) }
                 Hint(tr("выгрузка .csv из Todoist или TickTick, календарь .ics"))
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(
+                PinOutlinedButton(
                     enabled = !busy,
                     onClick = {
                         pickCalendarFile()?.let { file ->
@@ -429,9 +429,9 @@ internal fun ImportPreviewContent(
         error = preview.error,
         buttons = {
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onCancel) { Text(tr("Отмена")) }
+            PinOutlinedButton(onClick = onCancel) { Text(tr("Отмена")) }
             // Нечего добавлять — кнопка выключена, а строка над переключателем говорит почему.
-            Button(enabled = preview.canImport, onClick = onImport) { Text(tr("Импортировать")) }
+            PinButton(enabled = preview.canImport, onClick = onImport) { Text(tr("Импортировать")) }
         },
     ) {
         Column {

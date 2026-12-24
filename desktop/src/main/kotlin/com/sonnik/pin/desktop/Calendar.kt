@@ -1,5 +1,9 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.material3.ButtonDefaults
+import com.sonnik.pin.engine.PinStyle
+import com.sonnik.pin.ui.LocalStyle
+import com.sonnik.pin.ui.PinTextButton
 import com.sonnik.pin.ui.softCard
 import com.sonnik.pin.ui.softDepth
 
@@ -33,7 +37,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -114,7 +117,7 @@ internal fun CalendarPane(data: PinData, today: Long, jump: androidx.compose.run
                         modifier = Modifier.weight(1f),
                     )
                 }
-                TextButton(onClick = { month = LocalDate.ofEpochDay(today).withDayOfMonth(1); selected = today }) { Text(tr("Сегодня")) }
+                PinTextButton(onClick = { month = LocalDate.ofEpochDay(today).withDayOfMonth(1); selected = today }) { Text(tr("Сегодня")) }
                 // Листая месяцы, выбирают день в новом месяце: иначе выбранный оставался в прежнем (за сеткой), а панель
                 // справа продолжала показывать его задачи.
                 IconButton(onClick = { month = month.minusMonths(1); selected = monthPickDay(month, today) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, tr("Предыдущий месяц")) }
@@ -338,12 +341,20 @@ internal fun DayDetails(data: PinData, day: Long, today: Long, events: List<Cale
                     EntryList(EntryList.Kind.DAY, day.toString()).rows(data.entries, today) { Edits.rolled(it, today) }.size
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { actions.add(maxOf(day, today)) }, modifier = Modifier.padding(top = 4.dp)) {
-                        Text(if (day < today) tr("+ Задача на сегодня") else tr("+ Задача на этот день"))
+                    val add = { actions.add(maxOf(day, today)) }
+                    val label = if (day < today) tr("+ Задача на сегодня") else tr("+ Задача на этот день")
+                    val addModifier = Modifier.padding(top = 4.dp)
+                    if (LocalStyle.current == PinStyle.HACKER) {
+                        PaneAddButton(
+                            label.removePrefix("+ "), addModifier,
+                            contentPadding = ButtonDefaults.TextButtonContentPadding, onClick = add,
+                        )
+                    } else {
+                        PinTextButton(add, addModifier) { Text(label) }
                     }
                     Spacer(Modifier.weight(1f))
                     if (tasks > 0) {
-                        TextButton(onClick = { actions.openEntryList(EntryList(EntryList.Kind.DAY, day.toString())) }, modifier = Modifier.padding(top = 4.dp)) {
+                        PinTextButton(onClick = { actions.openEntryList(EntryList(EntryList.Kind.DAY, day.toString())) }, modifier = Modifier.padding(top = 4.dp)) {
                             Text(tr("Задачи · {0} →", tasks))
                         }
                     }

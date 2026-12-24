@@ -16,10 +16,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -111,10 +109,10 @@ fun MarkdownField(
             )
             // Без галочки в кнопках — так они уже и подпись слева не переносится по слогам.
             SingleChoiceSegmentedButtonRow {
-                SegmentedButton(selected = !preview, onClick = { preview = false }, shape = SegmentedButtonDefaults.itemShape(0, 2), icon = {}) {
+                SegmentedButton(selected = !preview, onClick = { preview = false }, shape = segmentShape(0, 2), icon = {}) {
                     Text(tr("Текст"), maxLines = 1, softWrap = false)
                 }
-                SegmentedButton(selected = preview, onClick = { preview = true }, shape = SegmentedButtonDefaults.itemShape(1, 2), icon = {}) {
+                SegmentedButton(selected = preview, onClick = { preview = true }, shape = segmentShape(1, 2), icon = {}) {
                     Text(tr("Просмотр"), maxLines = 1, softWrap = false)
                 }
             }
@@ -186,7 +184,7 @@ fun MarkdownField(
 
 @Composable
 private fun ToolButton(label: String, bold: Boolean = false, onClick: () -> Unit) {
-    TextButton(onClick = onClick) { Text(label, fontWeight = if (bold) FontWeight.Bold else null) }
+    PinTextButton(onClick = onClick) { Text(label, fontWeight = if (bold) FontWeight.Bold else null) }
 }
 
 /**

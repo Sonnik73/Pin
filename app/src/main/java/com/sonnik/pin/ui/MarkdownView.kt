@@ -163,7 +163,7 @@ fun MarkdownView(
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .padding(start = 6.dp)
-                                .clip(RoundedCornerShape(50))
+                                .clip(chipShape())
                                 .clickable(onClickLabel = tr("Комментарий к пункту"), onClick = { onComment(block.line) })
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
@@ -241,7 +241,7 @@ fun BodyToggle(body: String, expanded: Boolean, onExpand: (Boolean) -> Unit, mod
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.primary,
         modifier = modifier
-            .clip(RoundedCornerShape(50))
+            .clip(chipShape())
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
             .clickable { onExpand(!expanded) }
             .padding(horizontal = 8.dp, vertical = 1.dp),

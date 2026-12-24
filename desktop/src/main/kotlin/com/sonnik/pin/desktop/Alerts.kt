@@ -1,5 +1,8 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinOutlinedButton
+import com.sonnik.pin.ui.PinTextButton
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,13 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -204,7 +204,7 @@ internal fun AlertStack(shown: List<Alert>, more: Int, onHeight: (Int) -> Unit) 
             AlertSurface {
                 Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Ещё {0}", more), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { Alerts.items.clear() }) {
+                    PinTextButton(onClick = { Alerts.items.clear() }) {
                         Text(tr("Закрыть все"), color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
@@ -241,18 +241,18 @@ private fun AlertCard(a: Alert) {
                 val padding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 when (a.kind) {
                     Alert.Kind.TASK -> {
-                        Button(onClick = { Alerts.done(a) }, contentPadding = padding) { Text(tr("Готово"), maxLines = 1) }
-                        OutlinedButton(onClick = { Alerts.snooze(a, System.currentTimeMillis()) }, contentPadding = padding) {
+                        PinButton(onClick = { Alerts.done(a) }, contentPadding = padding) { Text(tr("Готово"), maxLines = 1) }
+                        PinOutlinedButton(onClick = { Alerts.snooze(a, System.currentTimeMillis()) }, contentPadding = padding) {
                             Text(tr("Через {0} мин", Alerts.SNOOZE_MINUTES), color = colors.onSurface, maxLines = 1)
                         }
                     }
-                    Alert.Kind.HABIT -> Button(onClick = { Alerts.done(a) }, contentPadding = padding) { Text(tr("Отметить"), maxLines = 1) }
-                    Alert.Kind.INFO -> OutlinedButton(onClick = { Alerts.onOpen?.invoke(); Alerts.dismiss(a) }, contentPadding = padding) {
+                    Alert.Kind.HABIT -> PinButton(onClick = { Alerts.done(a) }, contentPadding = padding) { Text(tr("Отметить"), maxLines = 1) }
+                    Alert.Kind.INFO -> PinOutlinedButton(onClick = { Alerts.onOpen?.invoke(); Alerts.dismiss(a) }, contentPadding = padding) {
                         Text(tr("Открыть Pin"), color = colors.onSurface, maxLines = 1)
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { Alerts.dismiss(a) }) { Text(tr("Закрыть"), color = colors.onSurface, maxLines = 1) }
+                PinTextButton(onClick = { Alerts.dismiss(a) }) { Text(tr("Закрыть"), color = colors.onSurface, maxLines = 1) }
             }
         }
     }

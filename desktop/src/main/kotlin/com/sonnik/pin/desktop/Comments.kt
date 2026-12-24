@@ -1,5 +1,8 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.PinButton
+import com.sonnik.pin.ui.PinOutlinedButton
+import com.sonnik.pin.ui.PinTextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,13 +15,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,8 +69,8 @@ internal fun CommentDialogContent(item: String?, onSend: (String) -> Unit, onClo
     DialogBody(
         buttons = {
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
-            Button(onClick = { onSend(text) }, enabled = text.isNotBlank()) { Text(tr("Добавить")) }
+            PinOutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
+            PinButton(onClick = { onSend(text) }, enabled = text.isNotBlank()) { Text(tr("Добавить")) }
         },
     ) {
         if (item != null) {
@@ -153,10 +153,10 @@ private fun CommentList(
                         if (remove != null) {
                             if (removing == c) {
                                 Text(tr("Удалить комментарий?"), style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = { removing = null; remove(c) }) { Text(tr("Да, удалить"), color = MaterialTheme.colorScheme.error) }
-                                TextButton(onClick = { removing = null }) { Text(tr("Нет")) }
+                                PinTextButton(onClick = { removing = null; remove(c) }) { Text(tr("Да, удалить"), color = MaterialTheme.colorScheme.error) }
+                                PinTextButton(onClick = { removing = null }) { Text(tr("Нет")) }
                             } else {
-                                TextButton(onClick = { removing = c }) { Text(tr("убрать")) }
+                                PinTextButton(onClick = { removing = c }) { Text(tr("убрать")) }
                             }
                         }
                     }
@@ -164,7 +164,7 @@ private fun CommentList(
                 }
             }
         }
-        if (add != null) TextButton(onClick = add) { Text(tr("💬 Добавить комментарий")) }
+        if (add != null) PinTextButton(onClick = add) { Text(tr("💬 Добавить комментарий")) }
     }
 }
 
@@ -209,8 +209,8 @@ internal fun PrintChoiceDialog(job: PrintJob, withComments: Boolean, onComments:
         DialogBody(
             buttons = {
                 Spacer(Modifier.weight(1f))
-                OutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
-                Button(onClick = onPrint) { Text(tr("Печать…")) }
+                PinOutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
+                PinButton(onClick = onPrint) { Text(tr("Печать…")) }
             },
         ) {
             PrintChoiceFields(job, withComments, onComments)

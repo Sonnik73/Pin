@@ -9,13 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
@@ -93,20 +90,20 @@ fun QuickEditContent(entry: EntryEntity, today: Long, onSave: (TaskDraft) -> Uni
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(today to tr("Сегодня"), today + 1 to tr("Завтра"), today + 7 to tr("Через неделю")).forEach { (d, label) ->
-                FilterChip(selected = day == d, onClick = { day = d }, label = { Text(label) })
+                PinFilterChip(selected = day == d, onClick = { day = d }, label = { Text(label) })
             }
             if (day !in listOf(today, today + 1, today + 7)) {
-                FilterChip(selected = true, onClick = {}, label = { Text(RuText.relativeDayWithDate(day, today)) })
+                PinFilterChip(selected = true, onClick = {}, label = { Text(RuText.relativeDayWithDate(day, today)) })
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FilterChip(selected = time != null, onClick = { pickTime = true }, label = { Text(time?.let { "🕑 " + RuText.time(it) } ?: tr("🕑 Без времени")) })
-            FilterChip(selected = important, onClick = { important = !important }, label = { Text(if (important) tr("❗ Важная") else tr("Важная")) })
+            PinFilterChip(selected = time != null, onClick = { pickTime = true }, label = { Text(time?.let { "🕑 " + RuText.time(it) } ?: tr("🕑 Без времени")) })
+            PinFilterChip(selected = important, onClick = { important = !important }, label = { Text(if (important) tr("❗ Важная") else tr("Важная")) })
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { onExpand(draft()) }) { Text(tr("Развернуть ↗")) }
+            PinTextButton(onClick = { onExpand(draft()) }) { Text(tr("Развернуть ↗")) }
             Text("", Modifier.weight(1f))
-            Button(onClick = ::save, enabled = title.isNotBlank()) { Text(tr("Сохранить")) }
+            PinButton(onClick = ::save, enabled = title.isNotBlank()) { Text(tr("Сохранить")) }
         }
     }
     if (pickTime) {
@@ -117,8 +114,8 @@ fun QuickEditContent(entry: EntryEntity, today: Long, onSave: (TaskDraft) -> Uni
             title = { Text(tr("Время")) },
             // Окно диалога даёт пикеру локаль системы — внутри нужна локаль интерфейса.
             text = { UiLanguage { TimePicker(state = state) } },
-            confirmButton = { TextButton(onClick = { time = state.hour * 60 + state.minute; pickTime = false }) { Text(tr("Готово")) } },
-            dismissButton = { TextButton(onClick = { time = null; pickTime = false }) { Text(tr("Без времени")) } },
+            confirmButton = { PinTextButton(onClick = { time = state.hour * 60 + state.minute; pickTime = false }) { Text(tr("Готово")) } },
+            dismissButton = { PinTextButton(onClick = { time = null; pickTime = false }) { Text(tr("Без времени")) } },
         )
     }
 }
