@@ -1,5 +1,11 @@
 # Pin changelog
 
+## 1.34
+
+- On Android, the Calendar widget now shows your theme’s artwork in the bottom right corner. Look for a neon skyline in Hacker or a cat in the other five themes. The colors follow your color scheme and light or dark mode.
+- The artwork fades toward the center to keep dates and events easy to read. Even on wide widgets, it stays in the lower half of the calendar.
+- Go to Settings → Widgets to turn the artwork off or preview its transparency from 0 to 100%. It starts at 55% transparency and remembers your choice when switched off. Widget background opacity and in-app backgrounds have separate controls.
+
 ## 1.33
 
 - Five new backgrounds are available on Android and Windows. Find the cat on a rooftop in Enamel, on a pier in North, watching a paper plane in Notebook, riding a hot air balloon in Soft depth or resting among gentle waves in Classic.

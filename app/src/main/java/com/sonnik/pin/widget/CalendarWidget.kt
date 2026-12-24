@@ -13,6 +13,7 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.util.Log
 import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 import com.sonnik.pin.PinApp
 import com.sonnik.pin.R
@@ -175,6 +176,13 @@ class CalendarWidget : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_calendar)
             views.setInt(R.id.cal_bg, "setImageAlpha", WidgetLook.alpha(context))
             views.setInt(R.id.cal_bg, "setColorFilter", colors.background)
+            val alpha = WidgetLook.calendarArtworkAlpha(context)
+            val artwork = if (alpha > 0) CalendarArtwork.bitmap(context, colors) else null
+            // При повторном применении RemoteViews полностью освобождаем старый drawable.
+            if (artwork == null) views.setImageViewIcon(R.id.cal_artwork, null)
+            else views.setImageViewBitmap(R.id.cal_artwork, artwork)
+            views.setInt(R.id.cal_artwork, "setImageAlpha", alpha)
+            views.setViewVisibility(R.id.cal_artwork, if (artwork == null) View.GONE else View.VISIBLE)
             views.setTextColor(R.id.cal_title, colors.text)
             views.setTextColor(R.id.cal_prev, colors.text)
             views.setTextColor(R.id.cal_next, colors.text)

@@ -31,17 +31,22 @@ internal fun cityMatrix(sky: Color, glow: Color, neon: Color): ColorMatrix {
     return matrix
 }
 
+internal fun cityFilter(palette: ThemePalette, background: Color, primary: Color, second: Color, dark: Boolean): ColorFilter? {
+    // У «Кристалла» исходный синий ореол. Остальные схемы берут оба акцента из той же пары, что пантера.
+    if (dark && palette == ThemePalette.CRYSTAL) return null
+    val sky = if (dark) Color.Black else background
+    val glow = lerp(sky, lerp(primary, second, .48f), if (dark) .43f else .31f)
+    return ColorFilter.colorMatrix(cityMatrix(sky, glow, primary))
+}
+
 @Composable
 private fun cityFilter(banner: Boolean): ColorFilter? {
     val colors = MaterialTheme.colorScheme
+    val palette = LocalPalette.current
     val dark = banner || colors.background.luminance() < .5f
-    // У «Кристалла» исходный синий ореол. Остальные схемы берут оба акцента из той же пары, что пантера.
-    if (dark && LocalPalette.current == ThemePalette.CRYSTAL) return null
     val (primary, second) = if (banner) hackerAccents() else colors.primary to colors.tertiary
-    val sky = if (dark) Color.Black else colors.background
-    return remember(sky, primary, second) {
-        val glow = lerp(sky, lerp(primary, second, .48f), if (dark) .43f else .31f)
-        ColorFilter.colorMatrix(cityMatrix(sky, glow, primary))
+    return remember(palette, colors.background, primary, second, dark) {
+        cityFilter(palette, colors.background, primary, second, dark)
     }
 }
 

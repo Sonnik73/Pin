@@ -160,6 +160,16 @@ fun isDarkTheme(mode: ThemeMode): Boolean = when (mode) {
     ThemeMode.DARK -> true
 }
 
+internal val PinStyle.wallpaperResource: Int
+    get() = when (this) {
+        PinStyle.ENAMEL -> R.drawable.panorama_enamel
+        PinStyle.NORTH -> R.drawable.panorama_north
+        PinStyle.NOTEBOOK -> R.drawable.panorama_notebook
+        PinStyle.SOFT -> R.drawable.panorama_soft
+        PinStyle.CLASSIC -> R.drawable.panorama_classic
+        PinStyle.HACKER -> R.drawable.hacker_city
+    }
+
 /** Тема Pin по настройкам оформления (вне приложения — например, в превью — родная палитра). */
 @Composable
 fun PinTheme(content: @Composable () -> Unit) {
@@ -182,14 +192,7 @@ fun PinTheme(content: @Composable () -> Unit) {
             val colors = colorSchemeFor(palette, isDarkTheme(mode), pureBlack)
             CompositionLocalProvider(
                 LocalPalette provides palette,
-                LocalWallpaper provides if (settings.planner.wallpaperEnabled) ImageBitmap.imageResource(when (style) {
-                    PinStyle.ENAMEL -> R.drawable.panorama_enamel
-                    PinStyle.NORTH -> R.drawable.panorama_north
-                    PinStyle.NOTEBOOK -> R.drawable.panorama_notebook
-                    PinStyle.SOFT -> R.drawable.panorama_soft
-                    PinStyle.CLASSIC -> R.drawable.panorama_classic
-                    PinStyle.HACKER -> R.drawable.hacker_city
-                }) else null,
+                LocalWallpaper provides if (settings.planner.wallpaperEnabled) ImageBitmap.imageResource(style.wallpaperResource) else null,
                 LocalStyle provides style,
                 LocalPlanner provides settings.planner,
                 LocalDensity provides LocalDensity.current.scaledForPin(scale),

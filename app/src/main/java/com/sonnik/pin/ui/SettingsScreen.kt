@@ -222,11 +222,11 @@ fun SettingsScreen(
             Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(tr("Прозрачность фона"), style = MaterialTheme.typography.bodyLarge)
+                        Text(tr("Заливка виджетов"), style = MaterialTheme.typography.bodyLarge)
                         Text(
                             when {
                                 opacity >= 100 -> tr("сплошной фон")
-                                opacity <= 0 -> tr("без фона — только текст")
+                                opacity <= 0 -> tr("без заливки")
                                 else -> tr("фон виден на {0}% — «Сегодня» и «Календарь»", opacity)
                             },
                             style = MaterialTheme.typography.bodySmall,
@@ -260,6 +260,7 @@ fun SettingsScreen(
                     valueRange = 0f..100f,
                 )
             }
+            CalendarArtworkSettings(onWidgetsChanged)
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section(tr("Уведомления"))

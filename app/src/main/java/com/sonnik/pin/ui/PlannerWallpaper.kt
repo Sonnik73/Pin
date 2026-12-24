@@ -100,6 +100,24 @@ internal fun TodayWallpaper(content: @Composable (Modifier) -> Unit) {
     }
 }
 
+internal class PanoramaTint(palette: ThemePalette, background: Color, primary: Color, tertiary: Color, dark: Boolean) {
+    private val accent = lerp(primary, tertiary, .20f)
+    private val low = if (dark) background else lerp(Color.Black, accent, .63f)
+    private val high = if (dark) accent else background
+    private val amount = when (palette) {
+        ThemePalette.PIN -> 0f
+        ThemePalette.TEMINAL -> .94f
+        ThemePalette.GRAPHITE -> .85f
+        else -> .58f
+    }
+    val filter = if (amount == 0f) null else panoramaFilter(low, high, amount)
+
+    fun sky(original: Color): Color {
+        val brightness = .2126f * original.red + .7152f * original.green + .0722f * original.blue
+        return lerp(original, lerp(low, high, brightness), amount)
+    }
+}
+
 /** В «Булавке» оставляем исходные краски. В остальных схемах тонируем по яркости пикселя,
  * сохраняя часть исходного цвета и все полутона. Это работает и с системной палитрой Android. */
 private fun panoramaFilter(low: Color, high: Color, amount: Float): ColorFilter {
@@ -177,18 +195,9 @@ private fun Modifier.panoramaBackdrop(image: ImageBitmap, scene: Panorama, alpha
             .88f to background.copy(alpha = 0f), 1f to background,
             startX = frame.left.toFloat(), endX = frame.right.toFloat(),
         ) else null
-        val accent = lerp(colors.primary, colors.tertiary, .20f)
-        val low = if (dark) background else lerp(Color.Black, accent, .63f)
-        val high = if (dark) accent else background
-        val tint = when (palette) {
-            ThemePalette.PIN -> 0f
-            ThemePalette.TEMINAL -> .94f
-            ThemePalette.GRAPHITE -> .85f
-            else -> .58f
-        }
-        val filter = if (tint == 0f) null else panoramaFilter(low, high, tint)
-        val brightness = .2126f * original.red + .7152f * original.green + .0722f * original.blue
-        val sky = lerp(background, lerp(original, lerp(low, high, brightness), tint), alpha)
+        val tint = PanoramaTint(palette, background, colors.primary, colors.tertiary, dark)
+        val filter = tint.filter
+        val sky = lerp(background, tint.sky(original), alpha)
         val start = top - h * if (size.width < size.height) .10f else .32f
         val upper = Brush.verticalGradient(listOf(background, sky), startY = start, endY = top)
         val fade = Brush.verticalGradient(listOf(sky, sky.copy(alpha = 0f)), startY = top, endY = top + h * scene.fade)

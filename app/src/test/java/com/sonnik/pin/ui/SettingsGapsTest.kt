@@ -32,6 +32,7 @@ import com.sonnik.pin.data.SettingsEntity
 import com.sonnik.pin.ecosystem.PinProvider
 import com.sonnik.pin.engine.ChangelogEntry
 import com.sonnik.pin.engine.Feature
+import com.sonnik.pin.widget.WidgetLook
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -70,6 +71,27 @@ class SettingsGapsTest {
             onDayBoundary = {}, onChange = {}, onHolidays = {}, onExport = {}, onImport = {}, onDriveConnected = {},
             onDriveDisconnect = onDriveDisconnect, onSyncNow = {}, onMessage = {}, onChangelog = {}, onClose = {},
         )
+    }
+
+    @Test
+    fun calendarArtworkHasItsOwnSwitchAndTransparency() {
+        val planner = app.themeSettings.planner
+        val enabled = planner["wallpaper"]
+        val opacity = WidgetLook.opacity(app)
+        show { settings()() }
+        val toggle = compose.onNodeWithText("Рисунок на виджете календаря")
+        val slider = compose.onNodeWithContentDescription("Прозрачность рисунка")
+        slider.performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(72f) }
+        compose.onNodeWithText("72%").performScrollTo().assertIsDisplayed()
+        assertEquals(72, WidgetLook.calendarArtworkTransparency(app))
+        toggle.performScrollTo().performClick()
+        slider.assertDoesNotExist()
+        assertEquals(false, WidgetLook.calendarArtworkEnabled(app))
+        toggle.performScrollTo().performClick()
+        compose.onNodeWithText("72%").performScrollTo().assertIsDisplayed()
+        assertEquals(true, WidgetLook.calendarArtworkEnabled(app))
+        assertEquals(enabled, planner["wallpaper"])
+        assertEquals(opacity, WidgetLook.opacity(app))
     }
 
     @Test
