@@ -1,5 +1,9 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -71,7 +75,7 @@ internal fun PlannerControls(tabs: Map<String, String>, phone: Boolean) {
         flag("motion", tr("Анимации Pin"), true)
         flag("drag", tr("Перетаскивание задач"))
         if (phone) flag("hide", tr("Прятать кнопку при прокрутке"))
-        if (LocalSoftDepth.current) {
+        if (LocalStyle.current.raised) {
             Text(tr("Глубина теней"))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (level in listOf(50,100,150)) FilterChip(p.depth == level, { p["depth"] = level.toString() }, { Text("$level%") })
@@ -123,7 +127,7 @@ internal fun DragHandle(id: String, tasks: List<TaskSnapshot>, task: TaskSnapsho
 }
 
 @Composable
-internal fun NextNotice(tasks: List<TaskSnapshot>, today: Long, boundary: Int, alarms: List<HabitAlarm>) {
+internal fun NextNotice(tasks: List<TaskSnapshot>, today: Long, boundary: Int, alarms: List<HabitAlarm>, phone: Boolean = false) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30000); now = System.currentTimeMillis() } }
     val zone = ZoneId.systemDefault()
@@ -134,6 +138,26 @@ internal fun NextNotice(tasks: List<TaskSnapshot>, today: Long, boundary: Int, a
     } ?: return
     val time = Instant.ofEpochMilli(next.at).atZone(zone)
     val day = if (time.toLocalDate() == Instant.ofEpochMilli(now).atZone(zone).toLocalDate()) "" else "${time.dayOfMonth}.${time.monthValue} "
-    Text(tr("Ближайшее напоминание") + " · " + day + RuText.time(time.hour * 60 + time.minute) + " · " + next.title,
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+    val label = tr("Ближайшее напоминание")
+    val date = day + RuText.time(time.hour * 60 + time.minute)
+    val colors = MaterialTheme.colorScheme
+    val style = LocalStyle.current
+    val margin = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+    if (!style.illustrated) {
+        Text("$label · $date · ${next.title}", margin, style = MaterialTheme.typography.bodyMedium, color = colors.primary)
+        return
+    }
+    val card = if (!phone || style == PinStyle.NOTEBOOK) margin else margin.fillMaxWidth()
+        .background(colors.primary.copy(alpha = .06f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
+    Row(card, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(17.dp), tint = colors.primary)
+        if (phone) {
+            Column {
+                Text(label, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                Text("$date · ${next.title}", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+            }
+        } else {
+            Text("$label · $date · ${next.title}", style = MaterialTheme.typography.bodyMedium, color = colors.primary)
+        }
+    }
 }

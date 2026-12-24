@@ -81,6 +81,9 @@ enum class ThemePalette(
     /** Teminal сохраняет цвета консоли и при светлой системной теме. */
     TEMINAL(Color(0xFF8AFF25), Color(0xFF8AFF25), Color(0xFF44F88C), Color(0xFF44F88C), Color(0xFF397E34)),
 
+    PHANTOM(Color(0xFF006954), Color(0xFF37FFCB), Color(0xFF6A40C4), Color(0xFFB49AFF), Color(0xFF14685D)),
+    OVERDRIVE(Color(0xFFB5210D), Color(0xFFFF624F), Color(0xFF804127), Color(0xFFF1D8BC), Color(0xFF8A3026)),
+
     /** «Обои»: цвета обоев телефона, задаёт система (Android 12+). */
     DYNAMIC(Color(0xFF2F5C8F), Color(0xFFA9C7F0), Color(0xFF2E7D5B), Color(0xFF8FD6AE), Color(0xFF2F5C8F));
 
@@ -101,6 +104,8 @@ enum class ThemePalette(
         CRYSTAL -> tr("Кристалл")
         CYBERSEC -> tr("Кибербез")
         TEMINAL -> "Teminal"
+        PHANTOM -> tr("Фантом")
+        OVERDRIVE -> tr("Форсаж")
         DYNAMIC -> tr("Обои")
     }
 
@@ -233,6 +238,8 @@ private fun lightScheme(p: ThemePalette): ColorScheme = BaseLight.copy(
     background = lerp(Color(0xFFF4F5F7), p.tint, 0.05f * p.tintStrength),
     surface = lerp(Color(0xFFF4F5F7), p.tint, 0.05f * p.tintStrength),
     surfaceVariant = lerp(Color(0xFFE6E8EC), p.tint, 0.08f * p.tintStrength),
+    // На насыщенном фоне «Кузницы» и «Гарнизона» светло-серые подписи теряют контраст.
+    onSurfaceVariant = if (p.tintStrength > 1f) Color(0xFF515761) else BaseLight.onSurfaceVariant,
     outlineVariant = lerp(Color(0xFFDDE0E4), p.tint, 0.06f * p.tintStrength),
 )
 
@@ -275,6 +282,26 @@ private fun cyberSecScheme(dark: Boolean): ColorScheme {
     )
 }
 
+private fun contrastScheme(p: ThemePalette, dark: Boolean): ColorScheme {
+    val phantom = p == ThemePalette.PHANTOM
+    fun pair(cool: Long, warm: Long) = Color(if (phantom) cool else warm)
+    val base = if (dark) darkScheme(p) else lightScheme(p)
+    val canvas = if (dark) pair(0xFF080A0E, 0xFF0C0B0E) else pair(0xFFF2F6F7, 0xFFF6F4F2)
+    val ink = if (dark) pair(0xFFF4F8FC, 0xFFFFFCFC) else pair(0xFF10212C, 0xFF221720)
+    val panel = if (dark) pair(0xFF13181E, 0xFF19181C) else Color.White
+    return base.copy(
+        background = canvas, surface = canvas, surfaceTint = base.primary,
+        onSurface = ink, onBackground = ink,
+        onSurfaceVariant = if (dark) pair(0xFFA9B5C3, 0xFFBBB6C0) else pair(0xFF4D5E66, 0xFF624B49),
+        onPrimary = if (dark) pair(0xFF031410, 0xFF1B0907) else Color.White,
+        outlineVariant = if (dark) pair(0xFF253039, 0xFF343136) else pair(0xFFCEDBDA, 0xFFE4D8D6),
+        surfaceContainerLowest = canvas, surfaceContainerLow = panel, surfaceContainer = panel,
+        surfaceContainerHigh = lerp(panel, ink, .04f), surfaceContainerHighest = lerp(panel, ink, .08f),
+        secondary = base.tertiary, onSecondary = base.onTertiary,
+        secondaryContainer = base.tertiaryContainer, onSecondaryContainer = base.onTertiaryContainer,
+    )
+}
+
 private fun teminalScheme(): ColorScheme {
     val p = ThemePalette.TEMINAL
     return darkScheme(p).copy(
@@ -312,6 +339,7 @@ fun staticColorScheme(palette: ThemePalette, dark: Boolean, pureBlack: Boolean =
         }
         ThemePalette.CYBERSEC -> cyberSecScheme(dark)
         ThemePalette.TEMINAL -> teminalScheme()
+        ThemePalette.PHANTOM, ThemePalette.OVERDRIVE -> contrastScheme(palette, dark)
         else -> if (dark) darkScheme(palette) else lightScheme(palette)
     }
     return if (palette.usesDarkColors(dark) && pureBlack) scheme.pureBlack() else scheme

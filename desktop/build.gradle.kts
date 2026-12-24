@@ -68,6 +68,8 @@ val versionSource = tasks.register("versionSource") {
 
 // «Что нового» в программе — тот же журнал изменений, что у телефона.
 tasks.named<ProcessResources>("processResources") {
+    from("$rootDir/app/src/main/res") { include("font/manrope_*.ttf") }
+    from("$rootDir/app/src/main/assets/Manrope-OFL.txt")
     from("$rootDir/changelog/changelog_ru.md")
     from("$rootDir/changelog/changelog_en.md")
 }

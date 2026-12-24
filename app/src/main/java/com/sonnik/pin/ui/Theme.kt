@@ -1,5 +1,10 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.PinStyle
+import com.sonnik.pin.R
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
@@ -28,6 +33,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+private val phoneFont by lazy {
+    FontFamily(
+        Font(R.font.manrope_regular, FontWeight.Normal),
+        Font(R.font.manrope_semibold, FontWeight.SemiBold),
+        Font(R.font.manrope_extrabold, FontWeight.ExtraBold),
+    )
+}
+
 /** Настройки оформления — на устройстве (SharedPreferences), как в SonnikToPower; в синхронизацию не попадают. */
 class ThemeSettings(context: Context) {
     private val prefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
@@ -48,8 +61,8 @@ class ThemeSettings(context: Context) {
         _uiScale.value = scale
     }
 
-    private val _softDepth = MutableStateFlow(prefs.getBoolean(KEY_SOFT_DEPTH, true))
-    val softDepth: StateFlow<Boolean> = _softDepth.asStateFlow()
+    private val _style = MutableStateFlow(PinStyle.restore(prefs.getString(KEY_STYLE, null), prefs.getBoolean("soft_depth", true)))
+    val style: StateFlow<PinStyle> = _style.asStateFlow()
 
     private val _pureBlack = MutableStateFlow(prefs.getBoolean(KEY_PURE_BLACK, false))
     val pureBlack: StateFlow<Boolean> = _pureBlack.asStateFlow()
@@ -73,9 +86,9 @@ class ThemeSettings(context: Context) {
         _palette.value = value
     }
 
-    fun setSoftDepth(value: Boolean) {
-        prefs.edit().putBoolean(KEY_SOFT_DEPTH, value).apply()
-        _softDepth.value = value
+    fun setStyle(value: PinStyle) {
+        prefs.edit().putString(KEY_STYLE, value.name).apply()
+        _style.value = value
     }
 
     fun setPureBlack(value: Boolean) {
@@ -104,7 +117,7 @@ class ThemeSettings(context: Context) {
         const val KEY_MODE = "theme_mode"
         const val KEY_PALETTE = "theme_palette"
         const val KEY_UI_SCALE = "ui_scale"
-        const val KEY_SOFT_DEPTH = "soft_depth"
+        const val KEY_STYLE = "pin_style"
         const val KEY_PURE_BLACK = "pure_black"
     }
 }
@@ -112,9 +125,12 @@ class ThemeSettings(context: Context) {
 /** Схема цветов палитры [palette] в светлом или тёмном варианте. */
 @Composable
 @ReadOnlyComposable
-fun colorSchemeFor(palette: ThemePalette, dark: Boolean, pureBlack: Boolean = false): ColorScheme {
+fun colorSchemeFor(palette: ThemePalette, dark: Boolean, pureBlack: Boolean = false): ColorScheme =
+    androidColorScheme(LocalContext.current, palette, dark, pureBlack)
+
+/** Приложение и виджеты берут одну палитру, включая системные цвета Android 12+. */
+internal fun androidColorScheme(context: Context, palette: ThemePalette, dark: Boolean, pureBlack: Boolean): ColorScheme {
     if (palette == ThemePalette.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val context = LocalContext.current
         val scheme = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         return if (dark && pureBlack) scheme.copy(
             background = Color.Black,
@@ -155,7 +171,7 @@ fun PinTheme(content: @Composable () -> Unit) {
     val mode by settings.mode.collectAsStateWithLifecycle()
     val palette by settings.palette.collectAsStateWithLifecycle()
     val scale by settings.uiScale.collectAsStateWithLifecycle()
-    val soft by settings.softDepth.collectAsStateWithLifecycle()
+    val style by settings.style.collectAsStateWithLifecycle()
     val pureBlack by settings.pureBlack.collectAsStateWithLifecycle()
     val language by settings.language.collectAsStateWithLifecycle()
     // Смена языка пересобирает весь интерфейс: строки переведены в момент показа, и иначе экраны остались бы на старом языке.
@@ -164,14 +180,15 @@ fun PinTheme(content: @Composable () -> Unit) {
             val colors = colorSchemeFor(palette, isDarkTheme(mode), pureBlack)
             CompositionLocalProvider(
                 LocalPalette provides palette,
-                LocalSoftDepth provides soft,
+                LocalStyle provides style,
                 LocalPlanner provides settings.planner,
                 LocalDensity provides LocalDensity.current.scaledForPin(scale),
             ) {
                 val base = MaterialTheme.typography
                 MaterialTheme(
-                    colorScheme = remember(colors, soft) { colors.withDepth(soft) },
-                    typography = remember(base, palette) { base.forPalette(palette) },
+                    colorScheme = remember(colors, style, palette) { colors.forStyle(style, palette) },
+                    typography = remember(base, palette, style) { base.forStyle(style, palette, phoneFont) },
+                    shapes = style.shapes(),
                     content = content,
                 )
             }

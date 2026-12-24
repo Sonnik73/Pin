@@ -101,9 +101,9 @@ fun ListFilterRow(lists: List<ListEntity>, selected: String?, onSelect: (String?
         modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text(tr("Все")) })
+        ListChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text(tr("Все")) })
         lists.forEach { l ->
-            FilterChip(
+            ListChip(
                 selected = selected == l.id,
                 onClick = { onSelect(if (selected == l.id) null else l.id) },
                 label = { Text(l.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },

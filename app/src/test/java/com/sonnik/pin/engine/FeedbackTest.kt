@@ -51,7 +51,7 @@ class FeedbackTest {
     }
 
     @Test fun previewMatchesWhatIsShared() {
-        val details = FeedbackInfo("1.24 (128)", "Android 15", "Crystal", true, false, 105).preview()
+        val details = FeedbackInfo("1.24 (128)", "Android 15", "Crystal", true, PinStyle.CLASSIC, 105).preview()
         for (part in listOf("Pin 1.24 (128)", "Android 15", "Crystal", tr("Тёмная"), tr("Классический"), "105%")) {
             assertTrue(details.contains(part))
         }

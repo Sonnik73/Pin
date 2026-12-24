@@ -26,12 +26,12 @@ internal enum class FeedbackKind {
 // Только сведения, показанные в форме. Нет доступа к записям, путям файлов и данным аккаунта.
 internal data class FeedbackInfo(
     val version: String, val platform: String, val palette: String,
-    val dark: Boolean, val soft: Boolean, val scale: Int,
+    val dark: Boolean, val style: PinStyle, val scale: Int,
 ) {
     fun preview(): String = listOf(
         "Pin $version", platform,
-        tr("Цветовая тема") + " — " + palette + ", " + if (dark) tr("Тёмная") else tr("Светлая"),
-        tr("Стиль") + " — " + if (soft) tr("Мягкий объём") else tr("Классический"),
+        tr("Цветовая схема") + " — " + palette + ", " + if (dark) tr("Тёмная") else tr("Светлая"),
+        tr("Тема") + " — " + style.title,
         tr("Масштаб интерфейса") + " — $scale%",
     ).joinToString("\n")
 }

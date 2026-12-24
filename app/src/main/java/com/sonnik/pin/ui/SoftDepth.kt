@@ -1,14 +1,9 @@
 package com.sonnik.pin.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -23,19 +18,10 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.sonnik.pin.engine.tr
+import com.sonnik.pin.engine.PinStyle
 
 /** Стиль хранится на устройстве независимо от палитры и светлого/тёмного режима. */
-internal val LocalSoftDepth = staticCompositionLocalOf { false }
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun StyleChoices(soft: Boolean, onChange: (Boolean) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = soft, onClick = { onChange(true) }, label = { Text(tr("Мягкий объём")) })
-        FilterChip(selected = !soft, onClick = { onChange(false) }, label = { Text(tr("Классический")) })
-    }
-}
+internal val LocalStyle = staticCompositionLocalOf { PinStyle.CLASSIC }
 
 /** Приподнимаем только поверхности. Сохраняем фон AMOLED и все акценты исходной схемы. */
 internal fun ColorScheme.withDepth(soft: Boolean): ColorScheme {
@@ -51,12 +37,18 @@ internal fun ColorScheme.withDepth(soft: Boolean): ColorScheme {
 /** Свет сверху и тень снизу. Эффект не меняет размеры и область нажатия. */
 @Composable
 internal fun Modifier.softDepth(shape: Shape, elevation: Dp = 4.dp, first: Boolean = true, last: Boolean = true): Modifier {
-    if (!LocalSoftDepth.current) return this
+    val style = LocalStyle.current
+    if (!style.raised) return this
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val strength = LocalPlanner.current.depth / 100f
-    return shadow(elevation * strength, shape, clip = false).drawWithCache {
+    val lift = when (style) {
+        PinStyle.NORTH -> .42f
+        PinStyle.ENAMEL -> .72f
+        else -> 1f
+    }
+    return shadow(elevation * (strength * lift), shape, clip = false).drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
-        val light = if (!first) Color.Transparent else Color.White.copy(alpha = strength * (if (dark) 0.09f else 0.26f))
+        val light = if (!first) Color.Transparent else Color.White.copy(alpha = strength * lift * (if (dark) 0.09f else 0.26f))
         val shade = if (!last) Color.Transparent else Color.Black.copy(alpha = if (dark) 0.10f else 0.016f)
         // Ширина блика не растёт вместе с многострочной карточкой.
         val edge = ((if (dark) 6.dp else 2.dp).toPx() / size.height).coerceAtMost(0.28f)
@@ -81,9 +73,12 @@ internal fun Modifier.softCard(radius: Dp): Modifier = softDepth(RoundedCornerSh
 
 /** Поле ввода темнее карточек. Рамку фокуса и цвета ошибок задаёт Material. */
 @Composable
-internal fun quickFieldColors() = if (!LocalSoftDepth.current) OutlinedTextFieldDefaults.colors() else {
+internal fun quickFieldColors() = if (LocalStyle.current == PinStyle.CLASSIC) OutlinedTextFieldDefaults.colors() else {
     val scheme = MaterialTheme.colorScheme
-    val fill = lerp(scheme.background, Color.Black, if (scheme.background.luminance() < 0.5f) 0.24f else 0.04f)
+    val fill = when (LocalStyle.current) {
+        PinStyle.NOTEBOOK, PinStyle.NORTH -> scheme.surfaceContainerLow
+        else -> lerp(scheme.background, Color.Black, if (scheme.background.luminance() < 0.5f) 0.24f else 0.04f)
+    }
     OutlinedTextFieldDefaults.colors(
         focusedContainerColor = fill,
         unfocusedContainerColor = fill,

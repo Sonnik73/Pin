@@ -94,7 +94,7 @@ class PaneLayoutTest {
         val scheme = MaterialTheme.colorScheme
         background = scheme.background
         onSurface = scheme.onSurface
-        progress = androidx.compose.ui.graphics.lerp(scheme.surfaceContainer, scheme.tertiary, 0.05f)
+        progress = androidx.compose.ui.graphics.lerp(scheme.surfaceContainer, scheme.primary, 0.09f)
         primary = scheme.primary
         secondaryContainer = scheme.secondaryContainer
         surfaceContainer = scheme.surfaceContainer
@@ -124,7 +124,8 @@ class PaneLayoutTest {
             var run = 0
             var best = 0
             for (x in xFrom until xTo) {
-                run = if (has(x, y, color)) run + 1 else 0
+                // Нижний блик у задач в «Эмали» отличается от заливки сводок всего на два шага RGB.
+                run = if (has(x, y, color, tolerance = 1)) run + 1 else 0
                 best = maxOf(best, run)
                 // Кольцо и текст разрывают строку. Учитываем заливку с обеих сторон,
                 // пропуская отдельные пиксели тени и сглаженных краёв.
@@ -170,7 +171,7 @@ class PaneLayoutTest {
     private inner class Today(width: Int, data: PinData, actions: Actions = Actions()) : AutoCloseable {
         val colors = Colors()
         val scene = Scene(width, 820, 1f) {
-            PinTheme(dark = false) {
+            PinTheme(dark = false, style = com.sonnik.pin.engine.PinStyle.ENAMEL) {
                 colors.capture()
                 CompositionLocalProvider(LocalActions provides actions) { TodayPane(data, today) }
             }

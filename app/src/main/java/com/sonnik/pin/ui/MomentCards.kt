@@ -199,15 +199,17 @@ internal fun PinCard(
 @Composable
 internal fun RoundCheck(checked: Boolean, onCheckedChange: (Boolean) -> Unit, ring: Color = MaterialTheme.colorScheme.outline) {
     val colors = MaterialTheme.colorScheme
+    val hacker = LocalStyle.current == com.sonnik.pin.engine.PinStyle.HACKER
+    val shape = if (hacker) RoundedCornerShape(4.dp) else CircleShape
     val (fill, mark) = doneColors(colors.background.luminance() < 0.5f)
     Box(
         Modifier.size(48.dp).toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange),
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(26.dp).then(if (checked) Modifier.softDepth(CircleShape, 2.dp) else Modifier).clip(CircleShape)
+            Modifier.size(if (hacker) 22.dp else 26.dp).then(if (checked) Modifier.softDepth(shape, 2.dp) else Modifier).clip(shape)
                 .background(if (checked) fill else Color.Transparent)
-                .border(2.dp, if (checked) fill else ring, CircleShape),
+                .border(if (hacker) 1.5.dp else 2.dp, if (checked) fill else ring, shape),
             contentAlignment = Alignment.Center,
         ) {
             if (checked) Icon(PinIcons.Check, null, tint = mark, modifier = Modifier.size(16.dp))

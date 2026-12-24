@@ -1,17 +1,13 @@
 package com.sonnik.pin.desktop
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,12 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import com.sonnik.pin.engine.Lang
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.tr
-import com.sonnik.pin.ui.ThemeMode
-import com.sonnik.pin.ui.ThemePalette
-import com.sonnik.pin.ui.staticColorScheme
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -81,62 +73,6 @@ internal fun FileCard(path: String?, modified: Long?, offlineSince: Long?, onCho
             }
         }
     }
-}
-
-/** «Язык» — на каком языке пишет интерфейс на этом компьютере; сохраняется и применяется сразу. */
-@Composable
-internal fun LanguageFields() {
-    FieldLabel(tr("Язык"))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Lang.entries.forEach { lang ->
-            FilterChip(selected = Appearance.language == lang, onClick = { Appearance.setLanguage(lang) }, label = { Text(lang.title) })
-        }
-    }
-}
-
-/** «Тема» и «Палитра» — оформление этого компьютера. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ThemeFields() {
-    FieldLabel(tr("Тема"))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ThemeMode.entries.forEach { m ->
-            FilterChip(selected = Appearance.mode == m, onClick = { Appearance.update(mode = m) }, label = { Text(m.title) })
-        }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(tr("Чёрный фон в тёмной теме"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Switch(checked = Appearance.pureBlack, onCheckedChange = { Appearance.update(pureBlack = it) })
-    }
-    FieldLabel(tr("Стиль"))
-    com.sonnik.pin.ui.StyleChoices(com.sonnik.pin.ui.LocalSoftDepth.current) { Appearance.update(softDepth = it) }
-    FieldLabel(tr("Масштаб интерфейса"))
-    com.sonnik.pin.ui.ScaleChoices(Appearance.uiScale, Appearance::changeUiScale)
-    com.sonnik.pin.ui.PlannerControls(Tab.entries.filter { it != Tab.SETTINGS }.associate { it.name to it.title }, false)
-    FieldLabel(tr("Палитра"))
-    val dark = isDark()
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        (ThemePalette.entries - ThemePalette.DYNAMIC).forEach { p ->
-            val scheme = staticColorScheme(p, dark)
-            val selected = Appearance.palette == p
-            Column(
-                Modifier.width(120.dp).clip(RoundedCornerShape(14.dp))
-                    .background(scheme.background)
-                    .border(if (selected) 3.dp else 1.dp, if (selected) scheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
-                    .clickable { Appearance.update(palette = p) }
-                    .padding(12.dp),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(scheme.primary, scheme.tertiary, scheme.surfaceContainerHigh).forEach { c ->
-                        Box(Modifier.size(18.dp).clip(CircleShape).background(c))
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(p.title, color = scheme.onBackground, style = MaterialTheme.typography.labelLarge)
-            }
-        }
-    }
-    Hint(tr("Оформление хранится на этом компьютере и в телефон не передаётся."))
 }
 
 /** «Списки» (строка — правка, «+ Список» — новый), «Праздники…» и «Что нового…»: только при открытом файле. */

@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.PinStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
 import android.graphics.Bitmap
@@ -493,15 +494,22 @@ class ScreenshotTest {
             }
         }
         val previousScale = themes.uiScale.value
-        val previousStyle = themes.softDepth.value
+        val previousStyle = themes.style.value
         val previousBlack = themes.pureBlack.value
         try {
             themes.setPalette(ThemePalette.PIN)
             themes.setMode(ThemeMode.LIGHT)
-            themes.setSoftDepth(false)
+            themes.setStyle(PinStyle.CLASSIC)
             shot("classic_today") { TodayScreen(ui, {}, {}, { _, _ -> }, {}) }
-            themes.setSoftDepth(true)
             themes.setPureBlack(false)
+            for (style in PinStyle.entries.filter { it.illustrated }) {
+                themes.setStyle(style)
+                for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
+                    themes.setMode(mode)
+                    todayWithNavigation("today_${style.name}_${mode.name}")
+                }
+            }
+            themes.setStyle(PinStyle.SOFT)
             for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
                 themes.setMode(mode)
                 for (palette in ThemePalette.available) {
@@ -521,7 +529,7 @@ class ScreenshotTest {
             shot("soft_black") { TodayScreen(ui, {}, {}, { _, _ -> }, {}) }
         } finally {
             themes.setUiScale(previousScale)
-            themes.setSoftDepth(previousStyle)
+            themes.setStyle(previousStyle)
             themes.setPureBlack(previousBlack)
         }
         themes.setPalette(ThemePalette.GARRISON)
@@ -658,11 +666,11 @@ class ScreenshotTest {
         val language = settings.language.value
         val mode = settings.mode.value
         val palette = settings.palette.value
-        val soft = settings.softDepth.value
+        val style = settings.style.value
         val black = settings.pureBlack.value
         try {
             settings.setLanguage(Lang.EN)
-            settings.setSoftDepth(true)
+            settings.setStyle(PinStyle.SOFT)
             settings.setPureBlack(false)
             settings.setPalette(ThemePalette.PIN)
             val board = ui(listOf(
@@ -699,7 +707,7 @@ class ScreenshotTest {
             settings.setLanguage(language)
             settings.setMode(mode)
             settings.setPalette(palette)
-            settings.setSoftDepth(soft)
+            settings.setStyle(style)
             settings.setPureBlack(black)
         }
     }

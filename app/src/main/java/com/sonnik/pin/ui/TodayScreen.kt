@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.PinStyle
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.zIndex
@@ -118,13 +119,19 @@ fun TodayScreen(
             TopAppBar(
                 title = {
                     Column {
+                        val date = RuText.headline(ui.today).replaceFirstChar { it.uppercase() }
+                        if (LocalStyle.current == PinStyle.HACKER) {
+                            HackerTitle(date)
+                            return@Column
+                        }
+                        val paper = LocalStyle.current == PinStyle.NOTEBOOK
                         Text(
-                            tr("Сегодня"),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            if (paper) tr("Сегодня").uppercase() else tr("Сегодня"),
+                            style = if (paper) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                            color = if (paper) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            RuText.headline(ui.today).replaceFirstChar { it.uppercase() },
+                            date,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
@@ -156,9 +163,10 @@ fun TodayScreen(
             ), contentAlignment = Alignment.CenterEnd) {
                 FilledTonalButton(
                     onClick = onAdd,
-                    colors = if (LocalSoftDepth.current) androidx.compose.material3.ButtonDefaults.buttonColors()
+                    shape = LocalStyle.current.actionShape(),
+                    colors = if (LocalStyle.current != PinStyle.CLASSIC) androidx.compose.material3.ButtonDefaults.buttonColors()
                         else androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(),
-                    elevation = if (LocalSoftDepth.current) androidx.compose.material3.ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
+                    elevation = if (LocalStyle.current.raised) androidx.compose.material3.ButtonDefaults.buttonElevation(defaultElevation = 4.dp * (options.depth / 100f))
                         else androidx.compose.material3.ButtonDefaults.filledTonalButtonElevation(),
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null)
@@ -250,7 +258,7 @@ fun TodayScreen(
                 val open = remember(ui.entries) { ui.entries.values.filter { !it.deleted && !it.disabled &&
                     it.entryType in setOf(EntryType.ONE_TIME, EntryType.RECURRING) }.mapNotNull { it.toSnapshot() } }
                 NextNotice(open, ui.today, ui.settings.dayBoundaryMinutes,
-                    if (!habitsOn) emptyList() else ui.habits.mapNotNull { h -> ui.entries[h.id]?.let { e -> e.timeMinutes?.let { com.sonnik.pin.engine.HabitAlarm(h, e.title, it) } } })
+                    if (!habitsOn) emptyList() else ui.habits.mapNotNull { h -> ui.entries[h.id]?.let { e -> e.timeMinutes?.let { com.sonnik.pin.engine.HabitAlarm(h, e.title, it) } } }, phone = true)
             }
             for (id in blocks) {
                 val folded = folds[id] == true
@@ -620,13 +628,17 @@ internal fun TaskRow(
         else -> MaterialTheme.colorScheme.outline
     }
     Surface(
-        color = if (done) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainer,
-        shape = part?.shape(18.dp) ?: RoundedCornerShape(18.dp),
-        border = if (part != null || LocalSoftDepth.current) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = when {
+            part != null && LocalStyle.current == PinStyle.NOTEBOOK -> MaterialTheme.colorScheme.background
+            done || LocalStyle.current.illustrated -> MaterialTheme.colorScheme.surfaceContainerLow
+            else -> MaterialTheme.colorScheme.surfaceContainer
+        },
+        shape = part?.shape(LocalStyle.current.cardRadius(18)) ?: RoundedCornerShape(LocalStyle.current.cardRadius(18)),
+        border = if (part != null || LocalStyle.current.raised) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = if (part == null) {
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (LocalPlanner.current.compact) 1.dp else 4.dp).alpha(fade).softCard(18.dp)
         } else {
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp).alpha(fade).todayFrame(part, 18.dp, 52.dp)
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).alpha(fade).todayFrame(part, 18.dp, 52.dp, list?.color())
         },
     ) {
     Column {
@@ -640,7 +652,7 @@ internal fun TaskRow(
             Text(
                 task.title,
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (done) null else FontWeight.Medium,
+                fontWeight = if (done) null else if (LocalStyle.current.illustrated) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textDecoration = if (done) TextDecoration.LineThrough else null,
@@ -648,11 +660,13 @@ internal fun TaskRow(
             )
             // Список и тег в строке ведут своими задачами строками «Сегодня»; остальное в строке сведений — только текст.
             val openList = LocalEntryLists.current
+            val hacker = LocalStyle.current == PinStyle.HACKER
+            val clock = task.timeMinutes?.let { Meta(RuText.time(it), if (hacker) MaterialTheme.colorScheme.primary else Color.Unspecified) }
             val meta = buildList {
                 val listLabel = list?.let { Meta("● " + it.name, it.color()) { openList(EntryList(EntryList.Kind.LIST, it.id).code()) } }
                 if (part == null && listLabel != null) add(listLabel)
                 if (showDay) add(Meta(RuText.relativeDayWithDate(task.currentDay, today)))
-                task.timeMinutes?.let { add(Meta(RuText.time(it))) }
+                clock?.let { add(it) }
                 if (part != null && listLabel != null) add(listLabel)
                 doneLabel?.let { add(Meta(it)) }
                 if (task.priority == Priority.HIGH && !done) add(Meta(tr("важно"), MaterialTheme.colorScheme.primary))
@@ -669,6 +683,7 @@ internal fun TaskRow(
                     meta.forEach { m ->
                         Text(
                             m.text,
+                            fontFamily = if (hacker && m === clock) androidx.compose.ui.text.font.FontFamily.Monospace else null,
                             style = if (part == null) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall,
                             color = if (m.color == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else m.color,
                             maxLines = 1,

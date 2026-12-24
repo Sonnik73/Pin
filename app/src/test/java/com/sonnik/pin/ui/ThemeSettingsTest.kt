@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.PinStyle
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageInfo
@@ -35,19 +36,19 @@ class ThemeSettingsTest {
     @Test
     fun `стиль сохраняется отдельно от палитры и чёрного фона`() {
         val settings = ThemeSettings(context)
-        val before = settings.softDepth.value
+        val before = settings.style.value
         val palette = settings.palette.value
         val black = settings.pureBlack.value
         try {
-            for (soft in listOf(false, true)) {
-                settings.setSoftDepth(soft)
+            for (style in PinStyle.entries) {
+                settings.setStyle(style)
                 val restored = ThemeSettings(context)
-                assertEquals(soft, restored.softDepth.value)
+                assertEquals(style, restored.style.value)
                 assertEquals(palette, restored.palette.value)
                 assertEquals(black, restored.pureBlack.value)
             }
         } finally {
-            settings.setSoftDepth(before)
+            settings.setStyle(before)
         }
     }
 
@@ -56,14 +57,36 @@ class ThemeSettingsTest {
         val settings = ThemeSettings(context)
         val before = settings.palette.value
         try {
-            for (palette in listOf(ThemePalette.CYBERSEC, ThemePalette.TEMINAL)) {
+            for (palette in ThemePalette.available) {
                 settings.setPalette(palette)
                 val restored = ThemeSettings(context)
                 assertEquals(palette, restored.palette.value)
-                assertEquals(settings.softDepth.value, restored.softDepth.value)
+                assertEquals(settings.style.value, restored.style.value)
             }
         } finally {
             settings.setPalette(before)
+        }
+    }
+
+    @Test
+    fun `настройки до появления стилей и неизвестное имя не ломают запуск`() {
+        val saved = prefs.getString("pin_style", null)
+        val old = prefs.all["soft_depth"] as? Boolean
+        try {
+            prefs.edit().remove("pin_style").remove("soft_depth").commit()
+            assertEquals(PinStyle.ENAMEL, ThemeSettings(context).style.value)
+            prefs.edit().putBoolean("soft_depth", true).commit()
+            assertEquals(PinStyle.ENAMEL, ThemeSettings(context).style.value)
+            prefs.edit().putBoolean("soft_depth", false).commit()
+            assertEquals(PinStyle.CLASSIC, ThemeSettings(context).style.value)
+            prefs.edit().putString("pin_style", "future").commit()
+            assertEquals(PinStyle.CLASSIC, ThemeSettings(context).style.value)
+            ThemeSettings(context).setStyle(PinStyle.NORTH)
+            assertEquals(PinStyle.NORTH, ThemeSettings(context).style.value)
+        } finally {
+            prefs.edit().putString("pin_style", saved).apply {
+                if (old == null) remove("soft_depth") else putBoolean("soft_depth", old)
+            }.commit()
         }
     }
 

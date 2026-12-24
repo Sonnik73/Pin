@@ -57,7 +57,7 @@ Check your calendar, sort tasks by urgency and importance, then start a focus ti
   <a href="docs/screenshots/en_focus.png"><img src="docs/screenshots/en_focus.png" width="31%" alt="Focus timer"></a>
 </p>
 
-Choose **Soft depth** or **Classic** under **Settings → Appearance → Style**. Both work with light and dark themes. For an AMOLED display, you can also turn on a black background.
+Open **Settings → Appearance**. Use **Themes** to choose Enamel, North, Notebook, Hacker, Soft depth or Classic. Under **Color schemes**, try Phantom for mint and violet accents or Overdrive for coral and warm sand. Both work with every theme. Pin remembers the two choices independently. Display mode and interface scale are available on both tabs.
 
 [**Browse the gallery**](docs/screenshots/README.md) · [Android · Light](docs/screenshots/en_today_LIGHT.png) · [Android · Dark](docs/screenshots/en_today_DARK.png) · [Windows · Light](docs/screenshots/desktop_en_CALENDAR_LIGHT.png) · [Windows · Dark](docs/screenshots/desktop_en_CALENDAR_DARK.png)
 
@@ -96,7 +96,7 @@ Choose **Soft depth** or **Classic** under **Settings → Appearance → Style**
 <summary><strong>Android and Windows</strong></summary>
 
 - Pin for Windows has the same sections as the phone app, lives in the tray and reminds with Windows notifications.
-- The interface is Russian or English; the choice is in the settings (Appearance → Language), after a fresh install it
+- The interface is Russian or English; the choice is in the settings (Interface → Language), after a fresh install it
   follows the system.
 - It updates itself: downloads the installer, checks it against the release and restarts when nobody is working in Pin.
   Computers in one local network share the installer through a shared folder — only one of them needs the Internet.

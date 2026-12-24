@@ -1,5 +1,14 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.illustration
+import com.sonnik.pin.ui.pushPin
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import com.sonnik.pin.engine.PinStyle
+import com.sonnik.pin.ui.navInk
+import com.sonnik.pin.ui.navBackground
+import com.sonnik.pin.ui.navIndicator
+import com.sonnik.pin.ui.marker
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.TaskEdits
 import androidx.compose.foundation.rememberScrollState
@@ -29,7 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
-import com.sonnik.pin.ui.LocalSoftDepth
+import com.sonnik.pin.ui.LocalStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -394,15 +403,17 @@ internal fun PinMainWindow(
 /** Левая колонка главного окна — вкладки; под ними тихие отметки о файле. */
 @Composable
 internal fun MainWindowRail(tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, unsaved: Boolean) {
-    NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    val style = LocalStyle.current
+    val scheme = MaterialTheme.colorScheme
+    NavigationRail(containerColor = scheme.navBackground(style)) {
         @Composable
         fun item(t: Tab) {
             NavigationRailItem(
                 selected = tab == t,
-                colors = if (LocalSoftDepth.current) NavigationRailItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                colors = if (style != PinStyle.CLASSIC) NavigationRailItemDefaults.colors(
+                    selectedIconColor = scheme.navInk(style),
                     selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    indicatorColor = scheme.navIndicator(style),
                 ) else NavigationRailItemDefaults.colors(),
                 onClick = { onTab(t) },
                 icon = {
@@ -420,7 +431,7 @@ internal fun MainWindowRail(tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, un
                             Tab.SEARCH -> Icons.Default.Search
                             Tab.SETTINGS -> Icons.Default.Settings
                         },
-                        null,
+                        null, Modifier.marker(tab == t, icon = true),
                     )
                 },
                 label = { Text(t.title) },
@@ -431,7 +442,11 @@ internal fun MainWindowRail(tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, un
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text("📌", Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.headlineMedium)
+            if (style.illustrated) {
+                Canvas(Modifier.padding(vertical = 12.dp).size(36.dp)) {
+                    illustration(70f, 76f, 36f) { pushPin(scheme.primary, note = false) }
+                }
+            } else Text("📌", Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.headlineMedium)
             com.sonnik.pin.ui.ordered(Tab.entries, Appearance.planner["tabs"]) { it.name }.filter { it != Tab.SETTINGS && it.feature?.on() != false }.forEach { item(it) }
         }
         item(Tab.SETTINGS)

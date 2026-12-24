@@ -1,5 +1,12 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.engine.PinStyle
+import com.sonnik.pin.ui.NorthShore
+import androidx.compose.foundation.layout.heightIn
+import com.sonnik.pin.ui.LocalStyle
+import com.sonnik.pin.ui.actionShape
+import com.sonnik.pin.ui.cardRadius
+import com.sonnik.pin.ui.ListChip
 import com.sonnik.pin.ui.TodayQuickHint
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.focus.onFocusChanged
@@ -7,6 +14,7 @@ import com.sonnik.pin.ui.TodayPart
 import com.sonnik.pin.ui.todayFrame
 import com.sonnik.pin.ui.TodayHeading
 import com.sonnik.pin.ui.TodayProgress
+import com.sonnik.pin.ui.HackerTitle
 import com.sonnik.pin.ui.ProgressLayout
 import androidx.compose.ui.text.style.TextOverflow
 import com.sonnik.pin.ui.NextNotice
@@ -150,6 +158,8 @@ internal fun TodayPane(data: PinData, today: Long) {
     // раскладки и при смене числа колонок не теряется.
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth >= TODAY_TWO_COLUMNS_AT) {
+            val shore = LocalStyle.current == PinStyle.NORTH && MaterialTheme.colorScheme.background != Color.Black
+            val windowHeight = maxHeight
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 LazyColumn(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                     todayHead(today, quickText, { quickText = it }, data.rankedTags, progress = null, filter = if (showFilter) TodayFilter(lists, active) { listFilter = it } else null)
@@ -159,7 +169,9 @@ internal fun TodayPane(data: PinData, today: Long) {
                 }
                 Column(
                     // Правый отступ — как у левой колонки: карточки не упираются в край окна.
-                    Modifier.width(TODAY_SIDE_WIDTH).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 20.dp, end = 20.dp, bottom = 24.dp),
+                    Modifier.width(TODAY_SIDE_WIDTH).fillMaxHeight().verticalScroll(rememberScrollState())
+                        .then(if (shore) Modifier.heightIn(min = windowHeight) else Modifier)
+                        .padding(top = 20.dp, end = 20.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (progress.total > 0) TodayProgress(progress, ProgressLayout.SIDE)
@@ -179,6 +191,7 @@ internal fun TodayPane(data: PinData, today: Long) {
                             }
                         }
                     }
+                    if (shore) NorthShore(Modifier.weight(1f).fillMaxWidth())
                 }
             }
         } else {
@@ -275,10 +288,14 @@ private fun LazyListScope.todayHead(today: Long, quickText: String, onQuickText:
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = TODAY_INSET, end = TODAY_INSET, top = if (inline) 12.dp else 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(tr("Сегодня"), style = if (inline) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge)
-                    Text(longDate(today), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (LocalStyle.current == PinStyle.HACKER) HackerTitle(longDate(today))
+                    else {
+                        Text(tr("Сегодня"), style = if (inline) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge)
+                        Text(longDate(today), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
-                Button(onClick = { actions.add(today) }, modifier = Modifier.softDepth(CircleShape)) {
+                val shape = LocalStyle.current.actionShape()
+                Button(onClick = { actions.add(today) }, shape = shape, modifier = Modifier.softDepth(shape)) {
                     Icon(Icons.Default.Add, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(tr("Задача"))
@@ -346,9 +363,9 @@ private fun LazyListScope.todayTasks(
 @Composable
 private fun ListFilter(lists: List<ListEntity>, active: String?, onPick: (String?) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        androidx.compose.material3.FilterChip(selected = active == null, onClick = { onPick(null) }, label = { Text(tr("Все")) })
+        ListChip(selected = active == null, onClick = { onPick(null) }, label = { Text(tr("Все")) })
         lists.forEach { l ->
-            androidx.compose.material3.FilterChip(
+            ListChip(
                 selected = active == l.id,
                 onClick = { onPick(if (active == l.id) null else l.id) },
                 label = { Text(l.name) },
@@ -410,7 +427,7 @@ internal fun SectionTitle(
 @Composable
 internal fun HabitTodayRow(entry: EntryEntity, done: Boolean, streak: Int, minute: Int? = null, info: HabitInfo? = null, today: Long = 0, part: TodayPart = TodayPart(true, true), onToggle: () -> Unit) {
     val (fill, mark) = doneColors(MaterialTheme.colorScheme.background.luminance() < 0.5f)
-    Surface(shape = part.shape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+    Surface(shape = part.shape(LocalStyle.current.cardRadius(16)), color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth().todayFrame(part, 16.dp, 62.dp)) {
         Column {
             Row(Modifier.padding(horizontal = 18.dp, vertical = if (Appearance.planner.compact) 4.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -497,8 +514,11 @@ internal fun LazyListScope.section(
         val animation = if (Appearance.planner.motion) Modifier.animateItem() else Modifier
         val part = if (onToday) TodayPart.at(index, tasks.size) else null
         val row = animation.widthIn(max = 820.dp).fillMaxWidth().padding(horizontal = 20.dp)
-        Row(if (part == null) row.padding(vertical = 3.dp) else row.todayFrame(part, 16.dp, 52.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow, part.shape(16.dp))) {
+        val stripe = if (part != null && LocalStyle.current == PinStyle.HACKER && Feature.LISTS.on()) {
+            entry.listId?.let(data.listsById::get)?.let { listColor(it.color) }
+        } else null
+        Row(if (part == null) row.padding(vertical = 3.dp) else row.todayFrame(part, 16.dp, 52.dp, stripe)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow, part.shape(LocalStyle.current.cardRadius(16)))) {
             if (dragId != null) DragHandle(dragId, tasks, task)
             TaskCard(task, entry, data, today, showDay, canToggle = canToggle(task), startExpanded = task.id in expandedIds, focusMenu = focusMenu, notes = notes(task), importance = importance, part = part)
         }
@@ -507,7 +527,7 @@ internal fun LazyListScope.section(
 
 @Composable
 internal fun EventsCard(events: List<CalendarEvent>, today: Long) {
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth().softCard(20.dp)) {
+    Surface(shape = RoundedCornerShape(LocalStyle.current.cardRadius(20)), color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth().softCard(20.dp)) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (ev in events.take(6)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -621,7 +641,7 @@ internal fun QuickAddField(today: Long, text: String, onText: (String) -> Unit, 
             modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { e ->
                 if (e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter)) { submit(); true } else false
             },
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(LocalStyle.current.cardRadius(14)),
             colors = com.sonnik.pin.ui.quickFieldColors(),
         )
         if (Feature.TAGS.on()) com.sonnik.pin.ui.QuickTagHints(text, rankedTags, onText)

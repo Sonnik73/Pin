@@ -117,6 +117,14 @@ fun SettingsScreen(
         if (!granted) onMessage(tr("Без доступа к календарю события телефона не показать."))
     }
 
+    val themeSettings = (context.applicationContext as? com.sonnik.pin.PinApp)?.themeSettings
+    val settingsScroll = rememberScrollState()
+    var appearance by rememberSaveable { mutableStateOf(false) }
+    if (appearance && themeSettings != null) {
+        AppearanceScreen(themeSettings) { appearance = false }
+        return
+    }
+
     BackHandler(onBack = onClose)
     Scaffold(
         topBar = {
@@ -128,10 +136,9 @@ fun SettingsScreen(
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(settingsScroll)) {
             syncConflicts()
-            Section(tr("Оформление"))
-            AppearanceSection()
+            if (themeSettings != null) InterfaceSection(themeSettings) { appearance = true }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section(tr("День"))
@@ -376,7 +383,7 @@ fun SettingsScreen(
                 FeedbackSection(
                     com.sonnik.pin.engine.FeedbackInfo(
                         "${com.sonnik.pin.BuildConfig.VERSION_NAME} (${com.sonnik.pin.BuildConfig.VERSION_CODE})" + if (FDROID) " F-Droid" else "",
-                        "Android ${Build.VERSION.RELEASE}", palette.title, palette.usesDarkColors(isDarkTheme(mode)), LocalSoftDepth.current, scale,
+                        "Android ${Build.VERSION.RELEASE}", palette.title, palette.usesDarkColors(isDarkTheme(mode)), LocalStyle.current, scale,
                     ),
                     modifier = Modifier.padding(horizontal = 8.dp),
                 ) { url ->

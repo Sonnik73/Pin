@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.AppearanceEntry
+import com.sonnik.pin.ui.LanguageChoices
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,7 +72,13 @@ internal fun SettingsPane(
     var listEditing by remember { mutableStateOf<String?>(null) }
     var holidays by remember { mutableStateOf(false) }
     var changelog by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+    val settingsScroll = rememberScrollState()
+    var appearance by remember { mutableStateOf(false) }
+    if (appearance) {
+        AppearancePane { appearance = false }
+        return
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(settingsScroll), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             PaneHeader(tr("Настройки"), tr("Pin {0} для Windows", APP_VERSION), null) {}
             // Блоки собраны по разделам с заголовками ([SettingsSection]); подпись блока, повторявшую заголовок раздела, убрали.
@@ -79,9 +87,9 @@ internal fun SettingsPane(
                 PasswordFields(store)
                 ImportExportFields(data, store)
             }
-            SettingsSection(tr("Оформление")) {
-                LanguageFields()
-                ThemeFields()
+            SettingsSection(tr("Интерфейс")) {
+                AppearanceEntry(Appearance.mode) { appearance = true }
+                LanguageChoices(Appearance.language, Appearance::setLanguage)
             }
             if (data != null) {
                 SettingsSection(tr("Списки и праздники")) {
@@ -102,7 +110,7 @@ internal fun SettingsPane(
                 com.sonnik.pin.ui.FeedbackSection(
                     com.sonnik.pin.engine.FeedbackInfo(
                         "$APP_VERSION ($APP_VERSION_CODE)", "${System.getProperty("os.name")} ${System.getProperty("os.version")}",
-                        Appearance.palette.title, Appearance.palette.usesDarkColors(isDark()), Appearance.softDepth, Appearance.uiScale,
+                        Appearance.palette.title, Appearance.palette.usesDarkColors(isDark()), Appearance.style, Appearance.uiScale,
                     ),
                 ) { openLink(it) == null }
             }

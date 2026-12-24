@@ -1,5 +1,8 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.engine.PinStyle
+import com.sonnik.pin.ui.LocalStyle
+import com.sonnik.pin.ui.cardRadius
 import com.sonnik.pin.ui.TodayPart
 import androidx.compose.ui.text.font.FontWeight
 import com.sonnik.pin.ui.softCard
@@ -161,11 +164,11 @@ internal fun TaskCard(
         part != null -> 8.dp
         else -> 12.dp
     }
-    val shape = part?.shape(16.dp) ?: RoundedCornerShape(16.dp)
+    val shape = part?.shape(LocalStyle.current.cardRadius(16)) ?: RoundedCornerShape(LocalStyle.current.cardRadius(16))
     val frame = if (part == null) Modifier.softCard(16.dp) else Modifier
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (part != null && LocalStyle.current == PinStyle.NOTEBOOK) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth().then(frame).clip(shape).clickable { actions.open(entry) },
     ) {
         // Полоса списка — вдоль левого края на всю высоту карточки. Высоту задаёт само содержимое, а не прикидка
@@ -184,7 +187,9 @@ internal fun TaskCard(
                 Text(
                     data.titleOf(entry),
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (part != null && !done) FontWeight.Medium else null,
+                    fontWeight = if (part != null && !done) {
+                        if (LocalStyle.current.illustrated) FontWeight.SemiBold else FontWeight.Medium
+                    } else null,
                     textDecoration = if (done) TextDecoration.LineThrough else null,
                     color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
@@ -201,12 +206,14 @@ internal fun TaskCard(
                 if (menu.isNotEmpty()) MoreMenu(menu)
             }
             // Тег и список в карточке ведут своими задачами строками «Сегодня» (окно списка); остальное в строке сведений — только текст.
+            val hacker = LocalStyle.current == PinStyle.HACKER
+            val clock = task.timeMinutes?.let { Meta(RuText.time(it), if (hacker) MaterialTheme.colorScheme.primary else null) }
             val meta = buildList<Meta> {
                 val listLabel = list?.let { Meta("● " + it.name, listColor(it.color)) { actions.openEntryList(EntryList(EntryList.Kind.LIST, it.id)) } }
                 if (part == null && listLabel != null) add(listLabel)
                 // День — только у записи с днём: у снимка записи без дня день нулевой (1970 год).
                 if (showDay && entry.dueDay != null) add(Meta(RuText.relativeDayWithDate(task.currentDay, today)))
-                task.timeMinutes?.let { add(Meta(RuText.time(it))) }
+                clock?.let { add(it) }
                 if (part != null && listLabel != null) add(listLabel)
                 // Когда выполнена: «выполнено сегодня в 14:32»; у старых записей, где момента нет, — только день.
                 entry.doneLabel(task, today, systemZone())?.let { add(Meta(it)) }
@@ -229,6 +236,7 @@ internal fun TaskCard(
                     meta.forEach { m ->
                         Text(
                             m.text,
+                            fontFamily = if (hacker && m === clock) androidx.compose.ui.text.font.FontFamily.Monospace else null,
                             style = MaterialTheme.typography.labelLarge,
                             color = m.color ?: MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

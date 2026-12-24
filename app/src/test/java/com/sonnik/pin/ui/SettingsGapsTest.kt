@@ -1,5 +1,7 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.test.onNodeWithContentDescription
+import com.sonnik.pin.engine.PinStyle
 import android.Manifest
 import android.content.Intent
 import android.provider.Settings
@@ -110,7 +112,7 @@ class SettingsGapsTest {
     @Test
     fun feedbackUsesOnlyExplicitlySelectedDetails() {
         val links = mutableListOf<String>()
-        val info = FeedbackInfo("1.24 (128)", "Android 15", "Crystal", true, true, 105)
+        val info = FeedbackInfo("1.24 (128)", "Android 15", "Crystal", true, PinStyle.SOFT, 105)
         // Robolectric не завершает отрисовку Dialog с OutlinedTextField (см. CommentsTest).
         show { FeedbackForm(FeedbackKind.BUG, info.preview(), { links.add(it) }, { "" }, {}) }
         fun tap(label: String) = compose.onNodeWithText(label).performScrollTo().performClick()
@@ -132,12 +134,89 @@ class SettingsGapsTest {
         compose.onNodeWithText("Открыть письмо").assertIsNotEnabled()
     }
 
+    private fun openAppearance() {
+        compose.onNodeWithText("Оформление").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Темы").assertIsSelected()
+    }
+
+    private fun backToSettings() {
+        compose.onNodeWithContentDescription("Назад").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Настройки").assertIsDisplayed()
+    }
+
+    @Test
+    fun themesAndColorSchemesAreSeparateAndKeepEachOthersSelection() {
+        val settings = app.themeSettings
+        val style = settings.style.value
+        val palette = settings.palette.value
+        try {
+            show { settings()() }
+            compose.onNodeWithText("Язык").assertIsDisplayed()
+            compose.onNodeWithText("Масштаб интерфейса").assertDoesNotExist()
+            openAppearance()
+            compose.onNodeWithText("Север").performClick()
+            compose.onNodeWithText("Кристалл").assertDoesNotExist()
+            compose.onNodeWithText("Цветовые схемы").performClick().assertIsSelected()
+            compose.onNodeWithText("Север").assertDoesNotExist()
+            compose.onNodeWithText("Кристалл").performScrollTo().performClick().assertIsSelected()
+            compose.onNodeWithText("Темы").performClick()
+            compose.onNodeWithText("Север").assertIsSelected()
+            compose.onNodeWithText("Блокнот").performClick().assertIsSelected()
+            compose.onNodeWithText("Цветовые схемы").performClick()
+            compose.onNodeWithText("Кристалл").assertIsSelected()
+            compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithText("Настройки").assertIsDisplayed()
+            compose.onNodeWithText("Блокнот · Кристалл", substring = true).assertIsDisplayed()
+            openAppearance()
+            compose.onNodeWithText("Блокнот").assertIsSelected()
+            backToSettings()
+            val restored = ThemeSettings(app)
+            assertEquals(PinStyle.NOTEBOOK, restored.style.value)
+            assertEquals(ThemePalette.CRYSTAL, restored.palette.value)
+        } finally {
+            settings.setStyle(style)
+            settings.setPalette(palette)
+        }
+    }
+
+    @Test
+    fun hackerAndNewPalettesAreIndependent() {
+        val settings = app.themeSettings
+        val style = settings.style.value
+        val palette = settings.palette.value
+        try {
+            settings.setPalette(ThemePalette.FOREST)
+            show { settings()() }
+            openAppearance()
+            compose.onNodeWithText("Хакер").performScrollTo().performClick().assertIsSelected()
+            compose.onNodeWithText("Цветовые схемы").performClick()
+            compose.onNodeWithText("Лес").assertIsSelected()
+            for (p in listOf(ThemePalette.PHANTOM, ThemePalette.OVERDRIVE)) {
+                compose.onNodeWithText(p.title).performScrollTo().performClick().assertIsSelected()
+                compose.waitForIdle()
+                val restored = ThemeSettings(app)
+                assertEquals(PinStyle.HACKER, restored.style.value)
+                assertEquals(p, restored.palette.value)
+            }
+            compose.onNodeWithText("Темы").performClick()
+            compose.onNodeWithText("Эмаль").performScrollTo().performClick()
+            backToSettings()
+            compose.onNodeWithText("Эмаль · Форсаж", substring = true).assertIsDisplayed()
+        } finally {
+            settings.setStyle(style)
+            settings.setPalette(palette)
+        }
+    }
+
     @Test
     fun scaleChangesLayoutAndSurvivesReopeningSettings() {
         val before = app.themeSettings.uiScale.value
         try {
             app.themeSettings.setUiScale(100)
             show { settings()() }
+            openAppearance()
             val label = compose.onNodeWithText("Масштаб интерфейса")
             val normal = label.performScrollTo().fetchSemanticsNode().size.width
             val feedback = compose.onNodeWithText("Сообщить об ошибке")
@@ -151,10 +230,13 @@ class SettingsGapsTest {
                 assertEquals(scale, ThemeSettings(app).uiScale.value)
                 val width = label.performScrollTo().fetchSemanticsNode().size.width
                 assertEquals(normal * scale / 100f, width.toFloat(), 4f)
+                backToSettings()
                 // Однострочная кнопка занимает 48 dp в масштабе Pin, подпись выровнена по заголовку.
                 val row = feedback.performScrollTo().assertHasClickAction().fetchSemanticsNode()
                 assertEquals(48f * compose.density.density * scale / 100f, row.size.height.toFloat(), 1f)
                 assertEquals(heading.fetchSemanticsNode().positionInRoot.x, caption.fetchSemanticsNode().positionInRoot.x, 1f)
+                openAppearance()
+                chip.assertIsSelected()
             }
         } finally {
             app.themeSettings.setUiScale(before)
@@ -180,17 +262,19 @@ class SettingsGapsTest {
 
     @Test
     fun `стиль меняется сразу и доступен после открытия настроек`() {
-        val before = app.themeSettings.softDepth.value
+        val before = app.themeSettings.style.value
         try {
             show { settings()() }
-            for ((title, soft) in listOf("Классический" to false, "Мягкий объём" to true)) {
+            openAppearance()
+            for (style in PinStyle.entries) {
+                val title = style.title
                 compose.onNodeWithText(title).performScrollTo().performClick()
                 compose.waitForIdle()
                 compose.onNodeWithText(title).assertIsSelected()
-                assertEquals(soft, ThemeSettings(app).softDepth.value)
+                assertEquals(style, ThemeSettings(app).style.value)
             }
         } finally {
-            app.themeSettings.setSoftDepth(before)
+            app.themeSettings.setStyle(before)
         }
     }
 

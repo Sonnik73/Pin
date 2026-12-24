@@ -1,5 +1,12 @@
 # Pin changelog
 
+## 1.30
+
+- Four new themes are available on Android and Windows. Enamel matches the pushpin and progress rings to your palette. North adds a mountain landscape, Notebook uses ruled lines and serif headings, and Hacker pairs a neon panther with a segmented bar that fills as you finish tasks.
+- Settings → Appearance now has two tabs. Use Themes to change the look of cards and buttons and Color schemes to pick a palette. You can change either independently.
+- Try two new color schemes. Phantom pairs mint with violet, and Overdrive pairs coral with sand. Both work with all six themes in light and dark modes.
+- If you used Soft depth in 1.29, Pin will open with Enamel after the update. You can switch back to Soft depth under Themes. If you chose Classic, Pin keeps that choice.
+
 ## 1.29
 
 - The calendar on Android and Windows now shows tasks on visible dates from adjacent months. Select one of those dates to open that month and see everything planned for the day.

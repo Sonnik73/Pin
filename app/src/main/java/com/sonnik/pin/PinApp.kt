@@ -117,6 +117,18 @@ class PinApp : Application() {
         changes.trySend(Unit)
         // Включили или выключили функцию (постоянное уведомление, привычки) — пересчитать уведомления.
         scope.launch { featureSettings.disabled.drop(1).collect { changes.trySend(Unit) } }
+        // Обновление вида виджетов не должно запускать синхронизацию данных.
+        val initialStyle = themeSettings.style.value to themeSettings.pureBlack.value
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var previous = initialStyle
+            kotlinx.coroutines.flow.combine(themeSettings.style, themeSettings.pureBlack) { style, black -> style to black }
+                .collect {
+                    if (it == previous) return@collect
+                    previous = it
+                    runCatching { TodayWidget.refresh(this@PinApp, repository) }
+                    runCatching { com.sonnik.pin.widget.CalendarWidget.refresh(this@PinApp, repository) }
+                }
+        }
         // Сменили тему, палитру или язык — перекрасить виджеты и значок на рабочем столе, уведомления и названия их каналов —
         // на новом языке. Каналы — первыми: это быстро, а виджетам и значку нужна база.
         // Подписка начинается сразу в onCreate. Её первое значение — состояние на момент подписки, но приходит оно позже

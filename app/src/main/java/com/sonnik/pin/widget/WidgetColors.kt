@@ -1,5 +1,8 @@
 package com.sonnik.pin.widget
 
+import com.sonnik.pin.engine.PinStyle
+import com.sonnik.pin.ui.forStyle
+import com.sonnik.pin.ui.androidColorScheme
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
@@ -60,8 +63,11 @@ data class WidgetColors(
                 ThemeMode.LIGHT -> false
                 ThemeMode.SYSTEM -> (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
             })
-            if (palette == ThemePalette.TEMINAL) {
-                val colors = com.sonnik.pin.ui.staticColorScheme(palette, dark)
+            val style = app?.themeSettings?.style?.value ?: PinStyle.ENAMEL
+            if (style.illustrated || palette == ThemePalette.TEMINAL ||
+                palette == ThemePalette.PHANTOM || palette == ThemePalette.OVERDRIVE) {
+                val colors = androidColorScheme(context, palette, dark, app?.themeSettings?.pureBlack?.value == true)
+                    .forStyle(style, palette)
                 return of(argb(colors.primary), argb(colors.tertiary), 0, 0f, dark).copy(
                     background = argb(colors.background), text = argb(colors.onBackground),
                     muted = argb(colors.onSurfaceVariant), onAccent = argb(colors.onPrimary),

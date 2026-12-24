@@ -11,9 +11,13 @@ import androidx.compose.runtime.remember
 import com.sonnik.pin.ui.DEFAULT_UI_SCALE
 import com.sonnik.pin.ui.validUiScale
 import com.sonnik.pin.ui.scaledForPin
-import com.sonnik.pin.ui.LocalSoftDepth
-import com.sonnik.pin.ui.withDepth
-import com.sonnik.pin.ui.forPalette
+import com.sonnik.pin.engine.PinStyle
+import com.sonnik.pin.ui.LocalStyle
+import com.sonnik.pin.ui.forStyle
+import com.sonnik.pin.ui.shapes
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.platform.Font
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -86,7 +90,7 @@ object Appearance {
         prefs.putInt("ui_scale", uiScale)
     }
 
-    var softDepth by mutableStateOf(prefs.getBoolean("soft_depth", true))
+    var style by mutableStateOf(PinStyle.restore(prefs.get("pin_style", null), prefs.getBoolean("soft_depth", true)))
         private set
     var pureBlack by mutableStateOf(prefs.getBoolean("pure_black", false))
         private set
@@ -100,9 +104,9 @@ object Appearance {
     /** Выбранный язык; меняется только через [setLanguage] — вместе с сохранением и применением. */
     val language: Lang get() = chosenLanguage
 
-    fun update(mode: ThemeMode = this.mode, palette: ThemePalette = this.palette, pureBlack: Boolean = this.pureBlack, softDepth: Boolean = this.softDepth) {
-        this.softDepth = softDepth
-        prefs.putBoolean("soft_depth", softDepth)
+    fun update(mode: ThemeMode = this.mode, palette: ThemePalette = this.palette, pureBlack: Boolean = this.pureBlack, style: PinStyle = this.style) {
+        this.style = style
+        prefs.put("pin_style", style.name)
         this.mode = mode
         this.palette = palette
         this.pureBlack = pureBlack
@@ -149,26 +153,38 @@ internal fun isDark(): Boolean = when (Appearance.mode) {
     ThemeMode.DARK -> true
 }
 
+private val desktopFont by lazy {
+    FontFamily(
+        Font("font/manrope_regular.ttf", FontWeight.Normal),
+        Font("font/manrope_semibold.ttf", FontWeight.SemiBold),
+        Font("font/manrope_extrabold.ttf", FontWeight.ExtraBold),
+    )
+}
+
 @Composable
 internal fun PinTheme(
     dark: Boolean = isDark(),
     palette: ThemePalette = Appearance.palette,
-    soft: Boolean = Appearance.softDepth,
+    style: PinStyle = Appearance.style,
     transparent: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     // Смена языка пересобирает всё содержимое окна: строки переведены в момент показа, и иначе окно осталось бы на старом языке.
     key(Appearance.language) {
-        val colors = remember(palette, dark, Appearance.pureBlack, soft) {
-            staticColorScheme(palette, dark, Appearance.pureBlack).withDepth(soft)
+        val colors = remember(palette, dark, Appearance.pureBlack, style) {
+            staticColorScheme(palette, dark, Appearance.pureBlack).forStyle(style, palette)
         }
         CompositionLocalProvider(
             com.sonnik.pin.ui.LocalPalette provides palette,
-            LocalSoftDepth provides soft,
+            LocalStyle provides style,
             com.sonnik.pin.ui.LocalPlanner provides Appearance.planner,
             LocalDensity provides LocalDensity.current.scaledForPin(Appearance.uiScale),
         ) {
-            MaterialTheme(colorScheme = colors, typography = remember(palette) { desktopTypography.forPalette(palette) }) {
+            MaterialTheme(
+                colorScheme = colors,
+                typography = remember(palette, style) { desktopTypography.forStyle(style, palette, desktopFont) },
+                shapes = style.shapes(),
+            ) {
                 if (transparent) content()
                 else Surface(Modifier.fillMaxSize(), color = colors.background, content = content)
             }

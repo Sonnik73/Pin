@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.PinStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
@@ -185,18 +186,20 @@ internal fun PinNavigationBar(tab: Tab, onSelect: (Tab) -> Unit) {
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
     // Подпись не растёт с системным шрифтом: пять вкладок на узком экране иначе не помещаются.
     val labelSize = 12.sp / fontScale
-    NavigationBar {
+    val style = LocalStyle.current
+    val scheme = MaterialTheme.colorScheme
+    NavigationBar(containerColor = if (style.illustrated) scheme.navBackground(style) else scheme.surfaceContainer) {
         val disabled = LocalDisabledFeatures.current
         ordered(Tab.entries, LocalPlanner.current["tabs"]) { it.name }.filter { it.visible(disabled) }.forEach { t ->
             NavigationBarItem(
                 selected = tab == t,
-                colors = if (LocalSoftDepth.current) NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                colors = if (style != PinStyle.CLASSIC) NavigationBarItemDefaults.colors(
+                    selectedIconColor = scheme.navInk(style),
                     selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    indicatorColor = scheme.navIndicator(style),
                 ) else NavigationBarItemDefaults.colors(),
                 onClick = { onSelect(t) },
-                icon = { Icon(t.icon, contentDescription = null) },
+                icon = { Icon(t.icon, contentDescription = null, modifier = Modifier.marker(tab == t, icon = true)) },
                 label = { FitText(t.label(disabled), labelSize) },
             )
         }

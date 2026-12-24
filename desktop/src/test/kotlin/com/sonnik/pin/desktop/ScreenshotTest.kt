@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.engine.PinStyle
 import com.sonnik.pin.ui.ThemePalette
 
 import androidx.compose.foundation.layout.Arrangement
@@ -75,9 +76,9 @@ class ScreenshotTest {
         blobs = emptyMap(),
     )
 
-    private fun shot(name: String, dark: Boolean = false, width: Int = 1120, height: Int = 820, palette: ThemePalette = ThemePalette.PIN, soft: Boolean = true, content: @androidx.compose.runtime.Composable () -> Unit) {
+    private fun shot(name: String, dark: Boolean = false, width: Int = 1120, height: Int = 820, palette: ThemePalette = ThemePalette.PIN, style: PinStyle = PinStyle.ENAMEL, content: @androidx.compose.runtime.Composable () -> Unit) {
         val dir = File("../app/build/screenshots").apply { mkdirs() }
-        val scene = ImageComposeScene(width, height, Density(1f)) { PinTheme(dark, palette, soft) { content() } }
+        val scene = ImageComposeScene(width, height, Density(1f)) { PinTheme(dark, palette, style) { content() } }
         try {
             scene.render() // первый кадр — раскладка
             val image = scene.render(1_000_000_000L)
@@ -92,11 +93,22 @@ class ScreenshotTest {
     fun screenshots() {
         assumeTrue(System.getenv("SCREENSHOTS") == "1")
         shot("today") { TodayPane(data, today) }
-        shot("classic_today", soft = false) { TodayPane(data, today) }
+        shot("classic_today", style = PinStyle.CLASSIC) { TodayPane(data, today) }
+        for (style in PinStyle.entries.filter { it.illustrated }) {
+            for (dark in listOf(false, true)) {
+                val mode = if (dark) "DARK" else "LIGHT"
+                shot("today_${style.name}_$mode", style = style, dark = dark, width = 1220) {
+                    androidx.compose.foundation.layout.Row {
+                        MainWindowRail(Tab.TODAY, {}, offline = false, unsaved = false)
+                        TodayPane(data, today)
+                    }
+                }
+            }
+        }
         for (palette in ThemePalette.entries - ThemePalette.DYNAMIC) {
             for (dark in listOf(false, true)) {
                 val mode = if (dark) "DARK" else "LIGHT"
-                shot("soft_${palette.name}_$mode", dark = dark, palette = palette, width = 1260) {
+                shot("soft_${palette.name}_$mode", style = PinStyle.SOFT, dark = dark, palette = palette, width = 1260) {
                     androidx.compose.foundation.layout.Row {
                         MainWindowRail(Tab.TODAY, {}, offline = false, unsaved = false)
                         TodayPane(data, today)
