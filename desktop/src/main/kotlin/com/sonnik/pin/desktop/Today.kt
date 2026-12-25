@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.primaryInk
+import com.sonnik.pin.ui.tertiaryInk
 import com.sonnik.pin.ui.PinTextButton
 import com.sonnik.pin.ui.chipShape
 import com.sonnik.pin.ui.TodayWallpaper
@@ -607,8 +609,8 @@ internal fun QuickAddField(today: Long, text: String, onText: (String) -> Unit, 
                             if (start < end) {
                                 val style = when (m.kind) {
                                     com.sonnik.pin.engine.QuickAdd.QuickMarkKind.TAG, com.sonnik.pin.engine.QuickAdd.QuickMarkKind.LIST ->
-                                        SpanStyle(color = colors.tertiary)
-                                    else -> SpanStyle(color = colors.primary)
+                                        SpanStyle(color = colors.tertiaryInk)
+                                    else -> SpanStyle(color = colors.primaryInk)
                                 }
                                 addStyle(style, start, end)
                             }

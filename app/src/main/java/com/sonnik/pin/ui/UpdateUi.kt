@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -249,24 +250,27 @@ fun UpdatePanel(
     dismissButton: @Composable () -> Unit = {},
 ) {
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 6.dp) {
-        Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            icon()
-            Box(Modifier.padding(top = 16.dp, bottom = 12.dp)) {
-                androidx.compose.runtime.CompositionLocalProvider(
-                    androidx.compose.material3.LocalTextStyle provides MaterialTheme.typography.headlineSmall,
-                    androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
-                ) { title() }
-            }
-            Box(Modifier.fillMaxWidth()) { text() }
-            // Кнопки переносятся на следующую строку по одной: на узком экране (360 dp) три в строку не лезут, и главная
-            // («Установить») сжималась, подпись шла в две строки.
-            FlowRow(
-                Modifier.fillMaxWidth().padding(top = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                dismissButton()
-                confirmButton()
+        BoxWithConstraints {
+            val short = maxHeight < 420.dp
+            Column(Modifier.padding(if (short) 10.dp else 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (!short) icon()
+                Box(Modifier.padding(top = if (short) 0.dp else 16.dp, bottom = if (short) 4.dp else 12.dp)) {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.compose.material3.LocalTextStyle provides MaterialTheme.typography.headlineSmall,
+                        androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+                    ) { title() }
+                }
+                Box(Modifier.fillMaxWidth().weight(1f, fill = false)) { text() }
+                // Кнопки переносятся на следующую строку по одной: на узком экране (360 dp) три в строку не лезут, и главная
+                // («Установить») сжималась, подпись шла в две строки.
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(top = if (short) 4.dp else 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    dismissButton()
+                    confirmButton()
+                }
             }
         }
     }

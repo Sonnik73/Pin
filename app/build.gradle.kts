@@ -29,6 +29,9 @@ android {
         sourceSets.getByName("debug").manifest.srcFile("src/fdroid/AndroidManifest.xml")
     }
 
+    // Пользователь меняет язык внутри Pin без повторной установки.
+    bundle.language.enableSplit = false
+
     defaultConfig {
         applicationId = "com.sonnik.pin"
         buildConfigField("boolean", "FDROID", fdroid.toString())

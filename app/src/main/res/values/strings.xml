@@ -1,8 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Pin</string>
+    <string name="app_name" translatable="false">Pin</string>
     <string name="permission_read_label">Чтение данных экосистемы</string>
     <string name="permission_read_description">Чтение сводок из приложений автора: тренировок, задач и других.</string>
+    <string name="widget_previous_month">Предыдущий месяц</string>
+    <string name="widget_next_month">Следующий месяц</string>
+    <string name="widget_add_task">Быстро добавить задачу</string>
+    <string name="widget_complete_task">Отметить выполненной</string>
+    <string name="widget_today_label">Сегодня</string>
+    <string name="widget_sample_month">Ноябрь 2026</string>
+    <string name="widget_pin" translatable="false">📌</string>
+    <string name="widget_add" translatable="false">+</string>
+    <string name="widget_prev" translatable="false">‹</string>
+    <string name="widget_next" translatable="false">›</string>
+    <string name="widget_open" translatable="false">○</string>
     <string name="widget_description">Задачи на сегодня и быстрое добавление</string>
     <string name="quick_add">Быстро добавить</string>
     <string name="share_label">Задача в Pin</string>

@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -215,7 +214,7 @@ internal fun PlanEditorScreen(
                 }) { Text(tr("Дальше")) }
             },
             dismissButton = { PinTextButton(onClick = { pickDay = false }) { Text(tr("Отмена")) } },
-        ) { UiLanguage { DatePicker(state = state, showModeToggle = false) } }
+        ) { UiLanguage { PlannerDatePicker(state = state, showModeToggle = false) } }
     }
 
     taskDay?.let { day ->

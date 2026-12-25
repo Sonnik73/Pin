@@ -34,7 +34,29 @@ data class TaskDraft(
     /** Напоминания: за сколько минут до времени задачи, до пяти; пусто — не напоминать. */
     val reminders: List<Int> = listOf(remindBefore),
     val dateEdit: DateEdit = DateEdit.DEFAULT,
+    /** Снимок полей на момент открытия формы. Не попадает в базу и в файлы. */
+    val opened: EntryEntity? = null,
 ) {
+    /** Неправленные поля берём из текущей записи внутри транзакции, включая начало серии. */
+    fun rebased(current: EntryEntity): TaskDraft {
+        val base = opened?.takeIf { it.id == current.id } ?: return this
+        val initial = of(base, day)
+        val actual = of(current, day)
+        val scheduleEdited = dateEdit != DateEdit.DEFAULT || day != initial.day || repeat != initial.repeat
+        return copy(
+            title = if (title == initial.title) actual.title else title,
+            body = if (body == initial.body) actual.body else body,
+            day = if (scheduleEdited) day else actual.day,
+            repeat = if (scheduleEdited) repeat else actual.repeat,
+            timeMinutes = if (timeMinutes == initial.timeMinutes) actual.timeMinutes else timeMinutes,
+            priority = if (priority == initial.priority) actual.priority else priority,
+            tags = if (tags == initial.tags) actual.tags else tags,
+            listId = if (listId == initial.listId) actual.listId else listId,
+            personIds = if (personIds == initial.personIds) actual.personIds else personIds,
+            reminders = if (reminders == initial.reminders) actual.reminders else reminders,
+        )
+    }
+
     /** Перенос всей серии начинается с выбранной даты, включая смену дня недели. */
     fun shiftedSeries(entry: EntryEntity): TaskDraft {
         val date = java.time.LocalDate.ofEpochDay(day)

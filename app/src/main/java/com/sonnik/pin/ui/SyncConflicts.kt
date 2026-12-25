@@ -70,7 +70,7 @@ fun SyncConflicts(
                         }
                     }
                     Text(conflict.options.first().entry.title, style = MaterialTheme.typography.titleMedium)
-                    Text(conflict.field.label(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text(conflict.field.label(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primaryInk)
                     Text(tr("Оба устройства изменили это поле. Остальные изменения сохранятся при любом выборе."))
                     Column(Modifier.selectableGroup()) {
                         conflict.options.forEachIndexed { index, option ->

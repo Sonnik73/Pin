@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.tertiaryInk
 import androidx.compose.material3.ButtonDefaults
 import com.sonnik.pin.ui.PinTextButton
 import com.sonnik.pin.ui.softCard
@@ -354,7 +355,7 @@ internal fun DayDetails(data: PinData, day: Long, today: Long, events: List<Cale
                     }
                 }
             }
-            items(events) { ev -> Text(eventText(ev), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary) }
+            items(events) { ev -> Text(eventText(ev), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiaryInk) }
             if (items.isEmpty() && events.isEmpty()) {
                 item { Text(tr("Ничего не запланировано"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }

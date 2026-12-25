@@ -18,8 +18,8 @@ class AlarmReceiver : BroadcastReceiver() {
             try {
                 when (intent.action) {
                     ACTION_DONE -> intent.getStringExtra(EXTRA_ID)?.let { id ->
-                        Notifier.cancel(context, id)
-                        app.repository.setDone(id, true)
+                        val key = intent.getStringExtra(EXTRA_REVISION) ?: return@let
+                        app.repository.setDone(id, true, expected = key)
                     }
                     ACTION_HABIT -> intent.getStringExtra(EXTRA_ID)?.let { id ->
                         Notifier.cancel(context, id)
@@ -28,13 +28,13 @@ class AlarmReceiver : BroadcastReceiver() {
                         app.repository.markHabit(id, day)
                     }
                     ACTION_SNOOZE -> intent.getStringExtra(EXTRA_ID)?.let { id ->
-                        Notifier.cancel(context, id)
+                        val key = intent.getStringExtra(EXTRA_REVISION) ?: return@let
                         val minutes = intent.getIntExtra(EXTRA_MINUTES, 15)
-                        app.repository.snooze(id, app.repository.now() + minutes * 60_000L)
+                        app.repository.snooze(id, app.repository.now() + minutes * 60_000L, expected = key)
                     }
                     ACTION_TOMORROW -> intent.getStringExtra(EXTRA_ID)?.let { id ->
-                        Notifier.cancel(context, id)
-                        app.repository.reschedule(id, app.repository.logicalDay().today() + 1)
+                        val key = intent.getStringExtra(EXTRA_REVISION) ?: return@let
+                        app.repository.reschedule(id, app.repository.logicalDay().today() + 1, expected = key)
                     }
                     else -> {
                         Notifier.deliver(context, app.repository)
@@ -57,6 +57,7 @@ class AlarmReceiver : BroadcastReceiver() {
         const val ACTION_HABIT = "com.sonnik.pin.action.HABIT"
         const val EXTRA_MINUTES = "minutes"
         const val EXTRA_DAY = "day"
+        const val EXTRA_REVISION = "task_revision"
         const val EXTRA_ID = "id"
     }
 }
@@ -90,3 +91,9 @@ class RescheduleReceiver : BroadcastReceiver() {
         )
     }
 }
+
+/** Extras не входят в сравнение PendingIntent. У каждого повтора должен быть свой Intent. */
+internal fun Intent.forTask(id: String, revision: String): Intent =
+    setData(android.net.Uri.Builder().scheme("pin").authority("task").appendPath(id).appendPath(revision).build())
+        .putExtra(AlarmReceiver.EXTRA_ID, id)
+        .putExtra(AlarmReceiver.EXTRA_REVISION, revision)

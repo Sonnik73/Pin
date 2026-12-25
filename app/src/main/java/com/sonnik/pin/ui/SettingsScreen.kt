@@ -47,7 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -452,6 +452,21 @@ private fun FileSyncSection(onMessage: (String) -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as? com.sonnik.pin.PinApp ?: return
     val state by app.fileSync.state.collectAsStateWithLifecycle()
+    val exportScope = rememberCoroutineScope()
+    val savePrevious = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) exportScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val current = app.fileSync.state.value
+                    check(current.hasPrevious && current.uri != uri.toString())
+                    app.fileSync.previous.inputStream().use { source ->
+                        checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { source.copyTo(it) }
+                    }
+                }.isSuccess
+            }
+            onMessage(if (ok) tr("Копия сохранена") else tr("Не удалось сохранить копию"))
+        }
+    }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) {
             FileSyncWorker.attach(context, uri)
@@ -477,7 +492,10 @@ private fun FileSyncSection(onMessage: (String) -> Unit) {
         )
     } else {
         // Запрос к провайдеру документа (облако отвечает небыстро) — вне главного потока: экран рисуется сразу, имя придёт позже.
-        val name by produceState("Pin.zip", state.uri) { value = withContext(Dispatchers.IO) { state.uri?.let { documentName(context, it) } ?: "Pin.zip" } }
+        var name by remember(state.uri) { mutableStateOf("Pin.zip") }
+        LaunchedEffect(state.uri) {
+            name = withContext(Dispatchers.IO) { state.uri?.let { documentName(context, it) } ?: "Pin.zip" }
+        }
         val status = when {
             state.error != null -> tr("Ошибка: {0}", state.error)
             state.lastAt == 0L -> tr("Подключён: {0}", name)
@@ -500,6 +518,18 @@ private fun FileSyncSection(onMessage: (String) -> Unit) {
             })
         }
         SettingRow(title = tr("Отключить файл"), subtitle = if (FDROID) tr("Сам файл сохранится") else tr("Сам файл на Диске останется"), onClick = { FileSyncWorker.detach(context) })
+        SettingRow(
+            title = tr("Одновременная запись"),
+            subtitle = tr("Перед правкой на другом устройстве дождитесь синхронизации. Облачный сервис может заменить файл во время записи."),
+        )
+        if (state.hasPrevious) {
+            SettingRow(
+                title = tr("Сохранить предыдущую версию Pin.zip"),
+                subtitle = tr("На телефоне хранится одна копия перед заменой. При отключении файла она удаляется."),
+                onClick = { savePrevious.launch("Pin-previous.zip") },
+            )
+            SettingRow(title = tr("Удалить предыдущую версию"), onClick = { app.fileSync.deletePrevious() })
+        }
         if (state.repaired || state.brokenCopy != null) {
             // Общий файл не читался и заменён данными этого телефона: на другом устройстве могли остаться правки, которых
             // больше нет, — предупреждение остаётся, пока его не подтвердят. Что читалось из него целиком, слилось с базой,
@@ -543,7 +573,7 @@ internal fun Section(title: String) {
     Text(
         title,
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.primaryInk,
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
     )
 }

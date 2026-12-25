@@ -85,6 +85,34 @@ class NotifierTest {
     }
 
     @Test
+    fun `старое напоминание снимается и его действия не меняют следующий повтор`() = runBlocking {
+        val now = repo.now()
+        val today = repo.logicalDay().today()
+        val task = repo.create(TaskDraft("Отчёт", day = today, timeMinutes = minutesAgo5(now),
+            repeat = com.sonnik.pin.engine.RepeatRule.Daily))
+        val id = Notifier.notificationId(task)
+        try {
+            shownUntil(now)
+            Notifier.deliver(app, repo)
+            val shown = requireNotNull(notifications.getNotification(id))
+            val intent = shadowOf(shown.actions.first().actionIntent).savedIntent
+            val key = requireNotNull(intent.getStringExtra(AlarmReceiver.EXTRA_REVISION))
+            repo.setDone(task, true, expected = key)
+            Notifier.deliver(app, repo)
+            assertNull(notifications.getNotification(id))
+            val next = requireNotNull(repo.get(task))
+            assertEquals(today + 1, next.dueDay)
+            // Доставленная с задержкой команда может прийти уже после снятия карточки.
+            repo.snooze(task, now + 900_000L, expected = key)
+            repo.reschedule(task, today + 5, expected = key)
+            repo.setDone(task, true, expected = key)
+            assertEquals(next, repo.get(task))
+        } finally {
+            repo.delete(task)
+        }
+    }
+
+    @Test
     fun `два одновременных пересчёта завершаются, напоминание показано`() = runBlocking {
         val now = repo.now()
         val task = repo.create(TaskDraft("Позвонить", day = repo.logicalDay().today(), timeMinutes = minutesAgo5(now)))

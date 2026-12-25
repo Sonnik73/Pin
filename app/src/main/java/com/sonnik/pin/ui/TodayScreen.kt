@@ -411,7 +411,7 @@ internal fun LazyListScope.section(
     itemsIndexed(tasks, key = { _, task -> "$prefix-${task.id}" }) { index, task ->
         val l = look(task)
         TaskLine(
-            task, ui, showDay, expandedIds, if (LocalPlanner.current.motion) Modifier.animateItem() else Modifier,
+            task, ui, if (LocalPlanner.current.motion) Modifier.animateItem() else Modifier, showDay, expandedIds,
             onOpen, onToggle, onBodyChange, onTomorrow, onFail, notes = l.notes, canToggle = l.canToggle,
             part = if (onToday) TodayPart.at(index, tasks.size) else null,
             trailing = if (dragId != null && LocalPlanner.current["drag"] == "1") ({ DragHandle(dragId, tasks, task) }) else l.trailing,
@@ -431,9 +431,9 @@ internal fun LazyListScope.section(
 internal fun TaskLine(
     task: TaskSnapshot,
     ui: PinUi,
+    modifier: Modifier = Modifier,
     showDay: Boolean = false,
     expandedIds: Set<String> = emptySet(),
-    modifier: Modifier = Modifier,
     onOpen: (String) -> Unit,
     onToggle: (String, Boolean) -> Unit,
     onBodyChange: (String, String) -> Unit = { _, _ -> },
@@ -709,7 +709,7 @@ internal fun TaskRow(
                         Text(
                             "💬 ${commentList.size}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.primaryInk,
                             maxLines = 1,
                             modifier = Modifier
                                 .clip(chipShape())

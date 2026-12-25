@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -270,7 +269,7 @@ private fun MomentDialog(
                 Text(
                     Moments.counter(day, end, today, running).let { c -> listOfNotNull(c.main, c.detail).joinToString(" · ") },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.primaryInk,
                 )
                 RemindPicker(remind, day) { remindText = it?.let(Moments::format).orEmpty() }
                 OutlinedTextField(
@@ -313,7 +312,7 @@ private fun MomentDialog(
                 }) { Text(tr("Готово")) }
             },
             dismissButton = { PinTextButton(onClick = { pickDay = false }) { Text(tr("Отмена")) } },
-        ) { UiLanguage { DatePicker(state = state, showModeToggle = true) } }
+        ) { UiLanguage { PlannerDatePicker(state = state, showModeToggle = true) } }
     }
 
     if (pickEnd) {
@@ -333,7 +332,7 @@ private fun MomentDialog(
             dismissButton = { PinTextButton(onClick = { pickEnd = false }) { Text(tr("Отмена")) } },
         ) {
             // Окно диалога даёт пикеру локаль системы — внутри нужна локаль интерфейса.
-            UiLanguage { DatePicker(state = state, showModeToggle = true, title = { Text(tr("По какое число"), Modifier.padding(start = 24.dp, top = 16.dp)) }) }
+            UiLanguage { PlannerDatePicker(state = state, showModeToggle = true, title = { Text(tr("По какое число"), Modifier.padding(start = 24.dp, top = 16.dp)) }) }
         }
     }
 

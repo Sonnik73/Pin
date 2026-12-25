@@ -28,7 +28,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -263,7 +262,7 @@ fun QuickAddField(
             dismissButton = { PinTextButton(onClick = { pickDate = false }) { Text(tr("Отмена")) } },
         ) {
             // Окно диалога даёт пикеру локаль системы — внутри нужна локаль интерфейса.
-            UiLanguage { DatePicker(state = state, showModeToggle = false) }
+            UiLanguage { PlannerDatePicker(state = state, showModeToggle = false) }
         }
     }
     if (pickTime) {

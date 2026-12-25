@@ -1,5 +1,12 @@
 # Pin changelog
 
+## 1.35
+
+- Pin rechecks the shared archive before writing. On Android you can export the previous version of Pin.zip from Settings. When another device changes a task while its Android editor is open, independent edits are kept and conflicting versions can be reviewed.
+- A recurring task completed on two devices counts once. An old Android notification can no longer complete the next occurrence. Snoozed reminders work on Android 8–11.
+- Focus gives you a 15-minute break after every fourth session, even when breaks finish on their own. Quick entry handles quantities, version numbers and intervals more accurately. Birthday import validates dates and preserves names beginning with the Cyrillic letter Г.
+- Improved date picking, task review, focus controls, people import, editing and update dialogs on small screens. Adjusted the task editor, archive and important date reminders on Windows. Improved text contrast in light themes.
+
 ## 1.34
 
 - On Android, the Calendar widget now shows your theme’s artwork in the bottom right corner. Look for a neon skyline in Hacker or a cat in the other five themes. The colors follow your color scheme and light or dark mode.

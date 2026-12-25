@@ -160,7 +160,7 @@ fun MarkdownView(
                         Text(
                             "💬",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.primaryInk,
                             modifier = Modifier
                                 .padding(start = 6.dp)
                                 .clip(chipShape())
@@ -173,7 +173,7 @@ fun MarkdownView(
                         Text(
                             tr("Кому"),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.primaryInk,
                             modifier = Modifier.clickable(onClickLabel = tr("Кто выполняет"), onClick = { onAssign(block.line) }).padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
@@ -239,7 +239,7 @@ fun BodyToggle(body: String, expanded: Boolean, onExpand: (Boolean) -> Unit, mod
     Text(
         label + if (expanded) "  ▲" else "  ▼",
         style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.primaryInk,
         modifier = modifier
             .clip(chipShape())
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))

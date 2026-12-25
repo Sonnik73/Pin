@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.primaryInk
+import com.sonnik.pin.ui.tertiaryInk
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinFilterChip
 import com.sonnik.pin.ui.PinOutlinedButton
@@ -198,7 +200,7 @@ internal fun StatsPane(data: PinData, today: Long, onFocus: () -> Unit = {}) {
                         stuck.forEach { e ->
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { actions.open(e) }.padding(vertical = 6.dp)) {
                                 Text(e.title, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(RuText.rollovers(e.rollovers), color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelLarge)
+                                Text(RuText.rollovers(e.rollovers), color = MaterialTheme.colorScheme.tertiaryInk, style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
@@ -418,9 +420,13 @@ class FocusTimer(private val onWorked: (taskId: String?, minutes: Int, startedAt
         return FocusState(phase, prefs.getLong("started", 0), prefs.getLong("ends", 0), prefs.getInt("round", 0), prefs.get("task", null))
     }
 
-    private fun save(s: FocusState?) {
+    private fun save(s: FocusState?, finished: FocusState? = null) {
         if (s == null) {
             prefs.clear()
+            if (finished != null) {
+                prefs.putInt("round", finished.round)
+                prefs.putLong("started", finished.startedAt)
+            }
         } else {
             prefs.put("phase", s.phase.name)
             prefs.putLong("started", s.startedAt)
@@ -433,7 +439,9 @@ class FocusTimer(private val onWorked: (taskId: String?, minutes: Int, startedAt
     }
 
     fun start(taskId: String?) {
-        save(Focus.start(System.currentTimeMillis(), taskId ?: state?.taskId, state?.round ?: 0))
+        val now = System.currentTimeMillis()
+        val round = Focus.nextRound(state, prefs.getInt("round", 0), prefs.getLong("started", 0L), now)
+        save(Focus.start(now, taskId ?: state?.taskId, round))
     }
 
     fun stop() {
@@ -449,7 +457,7 @@ class FocusTimer(private val onWorked: (taskId: String?, minutes: Int, startedAt
         if (now < s.endsAt) return null
         val step = Focus.finish(s, now)
         if (s.phase == FocusPhase.WORK) onWorked(s.taskId, step.workedMinutes, s.startedAt)
-        save(step.next)
+        save(step.next, s)
         return when (step.next?.phase) {
             FocusPhase.BREAK -> tr("Отрезок закончен — перерыв 5 минут")
             FocusPhase.LONG_BREAK -> tr("Отрезок закончен — длинный перерыв 15 минут")
@@ -474,20 +482,25 @@ internal fun FocusPane(data: PinData, today: Long, timer: FocusTimer?) {
     }
     val events = remember(data) { data.statEvents() }
     val taskTitle = state?.taskId?.let { data.byId[it]?.title }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 460.dp).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    com.sonnik.pin.ui.PlannerFocusLayout(
+        modifier = Modifier,
+        title = {
             Text(tr("Фокус"), style = MaterialTheme.typography.headlineLarge)
             Text(
                 taskTitle ?: tr("Без задачи — выберите «⏱ Фокус» в меню задачи"),
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        },
+        clock = { compact ->
             val total = state?.let { it.endsAt - it.startedAt } ?: (25 * 60_000L)
             val remaining = state?.remainingMs(now) ?: total
             val ring = if (state == null || state.phase == FocusPhase.WORK) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
             val track = MaterialTheme.colorScheme.surfaceVariant
-            Box(Modifier.size(280.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(if (compact) 192.dp else 280.dp), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {
                     val stroke = 14.dp.toPx()
                     val inset = stroke / 2
@@ -496,10 +509,12 @@ internal fun FocusPane(data: PinData, today: Long, timer: FocusTimer?) {
                     drawArc(ring, -90f, 360f * (remaining.toFloat() / total), false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(Focus.format(remaining), style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Light)
-                    Text(state?.phase?.title ?: tr("25 минут"), style = MaterialTheme.typography.titleMedium, color = ring)
+                    Text(Focus.format(remaining), style = if (compact) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Light)
+                    Text(state?.phase?.title ?: tr("25 минут"), style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium, color = ring)
                 }
             }
+        },
+        controls = {
             if (state == null) {
                 PinButton(onClick = { timer?.start(null) }, modifier = Modifier.fillMaxWidth()) { Text(tr("Начать 25 минут")) }
             } else {
@@ -521,8 +536,8 @@ internal fun FocusPane(data: PinData, today: Long, timer: FocusTimer?) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-        }
-    }
+        },
+    )
 }
 
 
@@ -559,7 +574,7 @@ private fun MomentStatsBlock(moments: List<com.sonnik.pin.engine.Moments.Entry>,
     }
     @Composable
     fun Section(title: String) {
-        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
+        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primaryInk, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
     }
     Text(stats.total.text, style = MaterialTheme.typography.bodyLarge)
     Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {

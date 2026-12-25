@@ -1,5 +1,10 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.tertiaryInk
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.horizontalScroll
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinFilterChip
 import com.sonnik.pin.ui.PinOutlinedButton
@@ -158,16 +163,19 @@ private fun <T> FilterMenu(
     val density = LocalDensity.current
     val window = LocalWindowInfo.current.containerSize
     val position = remember(density) { BelowAnchor(with(density) { 8.dp.roundToPx() }) }
-    Box(modifier.onGloballyPositioned { bottom = it.positionInWindow().y.toInt() + it.size.height }) {
+    BoxWithConstraints(modifier.onGloballyPositioned { bottom = it.positionInWindow().y.toInt() + it.size.height }) {
+        val compact = maxWidth < 130.dp * density.fontScale
+        val choice = selectionLabel(items.filter { it in selected }, short)
         val label: @Composable RowScope.() -> Unit = {
             // «Имя: выбор» — обе части уже на текущем языке (name — из tr, подпись выбора — из selectionLabel), сам шаблон без русских слов.
-            Text("$name: ${selectionLabel(items.filter { it in selected }, short)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.width(6.dp))
+            Text(if (compact) name else "$name: $choice", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).semantics { stateDescription = choice })
+            Spacer(Modifier.width(if (compact) 2.dp else 6.dp))
             Text("▾")
         }
         // С выбором кнопка залита: видно, что фильтр работает, и без открытия списка. Поля поуже стандартных: в строке четыре
         // кнопки, и каждые лишние 16 пикселей — многоточие на подписи.
-        val padding = PaddingValues(horizontal = 16.dp)
+        val padding = PaddingValues(horizontal = if (compact) 6.dp else 16.dp)
         if (selected.isEmpty()) PinOutlinedButton(onClick = { query = ""; open = true }, contentPadding = padding, content = label)
         else PinTonalButton(onClick = { query = ""; open = true }, contentPadding = padding, content = label)
         if (open) {
@@ -501,16 +509,28 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
             Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Высота строки — как у «Сбросить»: без этого фильтры прыгали на 8 пикселей, когда кнопка появлялась.
-            Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (archive) tr("Архив и поиск") else tr("Поиск"), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-                // Дата — в архиве, по дню выполнения. Кнопка первой в правой части строки: панель открывается под ней.
-                if (archive) DateFilter(fromDay, toDay, today, onRange = { f, t -> fromDay = f; toDay = t }, modifier = Modifier.padding(end = 16.dp))
-                Text(tr("Найдено: {0}", results.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (!filter.isEmpty || inLists.isNotEmpty() || query != asked) {
-                    PinTextButton(onClick = {
-                        query = ""; asked = ""; types = emptySet(); tags = emptySet(); important = false; states = emptySet(); inLists = emptySet(); fromDay = null; toDay = null
-                    }) { Text(tr("Сбросить")) }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val heading = if (archive) tr("Архив и поиск") else tr("Поиск")
+                val filters: @Composable () -> Unit = {
+                    // Дата — в архиве, по дню выполнения. Кнопка первой в правой части строки: панель открывается под ней.
+                    if (archive) DateFilter(fromDay, toDay, today, onRange = { f, t -> fromDay = f; toDay = t }, modifier = Modifier.padding(end = 16.dp))
+                    Text(tr("Найдено: {0}", results.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!filter.isEmpty || inLists.isNotEmpty() || query != asked) {
+                        PinTextButton(onClick = {
+                            query = ""; asked = ""; types = emptySet(); tags = emptySet(); important = false; states = emptySet(); inLists = emptySet(); fromDay = null; toDay = null
+                        }) { Text(tr("Сбросить")) }
+                    }
+                }
+                if (maxWidth < 610.dp * LocalDensity.current.fontScale) {
+                    Column {
+                        Text(heading, style = MaterialTheme.typography.headlineMedium)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) { filters() }
+                    }
+                } else {
+                    Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(heading, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+                        filters()
+                    }
                 }
             }
             OutlinedTextField(
@@ -700,7 +720,7 @@ internal fun ReviewContent(
                     entry.originalDay?.let { add(tr("изначально на {0}", RuText.relativeDayWithDate(it, today))) }
                     entry.rule?.let { add("↻ " + RepeatRule.describe(it)) }
                 }
-                Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
+                Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiaryInk)
                 if (entry.body.isNotBlank()) MarkdownText(entry.body, today = today)
             }
         }

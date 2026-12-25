@@ -110,7 +110,7 @@ fun AttachmentButton(list: List<Attachment>, onOpen: (Attachment) -> Unit, modif
         Text(
             if (list.size == 1) "📎 " + list.single().name else "📎 ${list.size}",
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.primaryInk,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier

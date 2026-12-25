@@ -59,7 +59,7 @@ fun HistoryBlock(
         Text(
             if (history.occurrences.isEmpty()) tr("История повторов") else tr("История повторов · {0}", History.summary(history)),
             style = MaterialTheme.typography.labelLarge,
-            color = colors.primary,
+            color = colors.primaryInk,
         )
         shown.forEach { o -> OccurrenceLine(History.describe(o, today), o.day, notes[o.day].orEmpty(), today, onNote, onRemove) }
         extra.forEach { day -> OccurrenceLine(RuText.date(day, today), day, notes.getValue(day), today, onNote, onRemove) }
@@ -82,7 +82,7 @@ private fun OccurrenceLine(line: String, day: Long, notes: List<TaskComment>, to
             Text(
                 "💬",
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.primary,
+                color = colors.primaryInk,
                 modifier = Modifier
                     .padding(start = 6.dp)
                     .clip(chipShape())

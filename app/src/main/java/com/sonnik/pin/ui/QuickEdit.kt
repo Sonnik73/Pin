@@ -1,5 +1,8 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -51,6 +54,7 @@ fun QuickEditSheet(
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun QuickEditContent(entry: EntryEntity, today: Long, onSave: (TaskDraft) -> Unit, onExpand: (TaskDraft) -> Unit = {}) {
+    val base = requireNotNull(rememberEditorEntry(entry))
     var title by rememberSaveable(entry.id) { mutableStateOf(entry.title) }
     var day by rememberSaveable(entry.id) { mutableStateOf(entry.dueDay ?: today) }
     var time by rememberSaveable(entry.id) { mutableStateOf(entry.timeMinutes) }
@@ -60,49 +64,53 @@ fun QuickEditContent(entry: EntryEntity, today: Long, onSave: (TaskDraft) -> Uni
     /** Весь черновик: панели не видно полей (описание, повтор, теги), но и их она не снимает с записи. */
     fun draft() = TaskDraft(
         title = title.trim(),
-        body = entry.body,
+        opened = base,
+        body = base.body,
         day = day,
         timeMinutes = time,
         // Важность переключается, «низкий» сохраняется, если его не трогали.
-        priority = if (important) Priority.HIGH else entry.entryPriority.takeIf { it != Priority.HIGH } ?: Priority.NORMAL,
-        tags = entry.tagList,
-        repeat = entry.rule,
-        listId = entry.listId,
-        personIds = entry.personIdList,
-        reminders = entry.reminderList,
+        priority = if (important) Priority.HIGH else base.entryPriority.takeIf { it != Priority.HIGH } ?: Priority.NORMAL,
+        tags = base.tagList,
+        repeat = base.rule,
+        listId = base.listId,
+        personIds = base.personIdList,
+        reminders = base.reminderList,
     )
 
-    val confirmDate = dateConfirmation(entry, today)
+    val confirmDate = dateConfirmation(base, today)
     fun save() {
         if (title.isBlank()) return
         confirmDate(draft(), onSave)
     }
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp).navigationBarsPadding().imePadding(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        OutlinedTextField(
-            value = title,
-            onValueChange = { title = it },
-            label = { Text(tr("Что сделать")) },
-            keyboardOptions = SENTENCES,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf(today to tr("Сегодня"), today + 1 to tr("Завтра"), today + 7 to tr("Через неделю")).forEach { (d, label) ->
-                PinFilterChip(selected = day == d, onClick = { day = d }, label = { Text(label) })
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text(tr("Что сделать")) },
+                keyboardOptions = SENTENCES,
+                maxLines = 3,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(today to tr("Сегодня"), today + 1 to tr("Завтра"), today + 7 to tr("Через неделю")).forEach { (d, label) ->
+                    PinFilterChip(selected = day == d, onClick = { day = d }, label = { Text(label) })
+                }
+                if (day !in listOf(today, today + 1, today + 7)) {
+                    PinFilterChip(selected = true, onClick = {}, label = { Text(RuText.relativeDayWithDate(day, today)) })
+                }
             }
-            if (day !in listOf(today, today + 1, today + 7)) {
-                PinFilterChip(selected = true, onClick = {}, label = { Text(RuText.relativeDayWithDate(day, today)) })
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                PinFilterChip(selected = time != null, onClick = { pickTime = true }, label = { Text(time?.let { "🕑 " + RuText.time(it) } ?: tr("🕑 Без времени")) })
+                PinFilterChip(selected = important, onClick = { important = !important }, label = { Text(if (important) tr("❗ Важная") else tr("Важная")) })
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            PinFilterChip(selected = time != null, onClick = { pickTime = true }, label = { Text(time?.let { "🕑 " + RuText.time(it) } ?: tr("🕑 Без времени")) })
-            PinFilterChip(selected = important, onClick = { important = !important }, label = { Text(if (important) tr("❗ Важная") else tr("Важная")) })
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             PinTextButton(onClick = { onExpand(draft()) }) { Text(tr("Развернуть ↗")) }
-            Text("", Modifier.weight(1f))
             PinButton(onClick = ::save, enabled = title.isNotBlank()) { Text(tr("Сохранить")) }
         }
     }

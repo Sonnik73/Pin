@@ -4,6 +4,13 @@ package com.sonnik.pin.engine
 internal object EnPhone2 {
     val map: Map<String, String> = mapOf(
         "Файл создан. Pin будет сохранять в него изменения." to "File created. Pin will save changes to it.",
+        "Одновременная запись" to "Simultaneous edits",
+        "Перед правкой на другом устройстве дождитесь синхронизации. Облачный сервис может заменить файл во время записи." to "Wait for sync to finish before editing on another device. The cloud service may replace the file while Pin is writing to it.",
+        "Сохранить предыдущую версию Pin.zip" to "Save the previous version of Pin.zip",
+        "На телефоне хранится одна копия перед заменой. При отключении файла она удаляется." to "Pin keeps one previous copy on this phone. Disconnecting the file deletes this copy.",
+        "Удалить предыдущую версию" to "Delete the previous version",
+        "Копия сохранена" to "Copy saved",
+        "Не удалось сохранить копию" to "Could not save the copy",
         "Сам файл сохранится" to "The file will be kept",
         "Выберите папку в системном окне сохранения." to "Choose a folder in the system file picker.",
         "Создать Pin.zip" to "Create Pin.zip",
@@ -367,6 +374,7 @@ internal object EnPhone2 {
         "Нет связи с Google Диском: {0}" to "No connection to Google Drive: {0}",
         "файл после записи не совпадает с записанным" to "the file does not match what was written",
         "недостижимо" to "internal error",
+        "Файл недоступен для чтения" to "The file is not available for reading",
         "Файл недоступен для записи" to "The file is not available for writing",
         "Нет доступа к файлу — выберите его заново" to "No access to the file — choose it again",
         "Файл не найден — возможно, его удалили или нет связи" to "The file is not found — it may have been deleted or there is no connection",

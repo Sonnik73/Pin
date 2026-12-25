@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.tertiaryInk
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinTextButton
 import com.sonnik.pin.ui.wallpaper
@@ -453,11 +454,11 @@ internal fun MainWindowRail(tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, un
         item(Tab.SETTINGS)
         // Правки ещё не легли в файл (Google Диск держит его) — тихая отметка вместо плашки.
         if (offline) {
-            Text(tr("● нет связи\nс файлом"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary, textAlign = TextAlign.Center)
+            Text(tr("● нет связи\nс файлом"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiaryInk, textAlign = TextAlign.Center)
             Spacer(Modifier.padding(top = 4.dp))
         }
         if (unsaved) {
-            Text(tr("● не\nсохранено"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary, textAlign = TextAlign.Center)
+            Text(tr("● не\nсохранено"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiaryInk, textAlign = TextAlign.Center)
         }
         Spacer(Modifier.padding(bottom = 12.dp))
     }

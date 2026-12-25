@@ -16,7 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,8 +58,9 @@ internal fun CalendarArtworkSettings(onWidgetsChanged: () -> Unit) {
     val style = LocalStyle.current
     val palette = LocalPalette.current
     val colors = remember(context, style, palette, MaterialTheme.colorScheme) { WidgetColors.current(context) }
-    val artwork by produceState<ImageBitmap?>(null, style, palette, colors) {
-        value = withContext(Dispatchers.Default) { CalendarArtwork.bitmap(context, colors)?.asImageBitmap() }
+    var artwork by remember(style, palette, colors) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(style, palette, colors) {
+        artwork = withContext(Dispatchers.Default) { CalendarArtwork.bitmap(context, colors)?.asImageBitmap() }
     }
     val shape = RoundedCornerShape(style.cardRadius(16))
     Column(Modifier.padding(horizontal = 20.dp)) {

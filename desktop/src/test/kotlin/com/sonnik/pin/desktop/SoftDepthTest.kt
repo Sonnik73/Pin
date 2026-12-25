@@ -2,6 +2,8 @@ package com.sonnik.pin.desktop
 
 import com.sonnik.pin.engine.PinStyle
 import com.sonnik.pin.ui.forStyle
+import com.sonnik.pin.ui.primaryInk
+import com.sonnik.pin.ui.tertiaryInk
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontFamily
@@ -27,6 +29,10 @@ class SoftDepthTest {
             for (black in listOf(false, true)) for (style in PinStyle.entries) {
                 val c = staticColorScheme(palette, dark, black).forStyle(style, palette)
                 val name = "$palette dark=$dark black=$black style=$style"
+                for (ink in listOf(c.primaryInk, c.tertiaryInk)) {
+                    assertTrue(name, contrast(ink, c.surface) >= 4.5f)
+                    assertTrue(name, contrast(ink, c.surfaceContainerHigh) >= 4.5f)
+                }
                 assertTrue(name, contrast(c.alertTitle, c.surfaceContainerHigh) >= 4.5f)
                 assertTrue(name, contrast(c.onSurface, c.surfaceContainerHigh) >= 4.5f)
                 assertTrue(name, contrast(c.onPrimary, c.primary) >= 4.5f)

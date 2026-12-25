@@ -43,6 +43,25 @@ class NarrowDialogsTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "ru-rRU-w640dp-h320dp-land-xhdpi")
+    fun `действия окна обновления в альбомной ориентации видны при каждом состоянии загрузки`() {
+        val release = ReleaseInfo("v1.35", "https://example.org", "https://example.org/test.apk", "Строка описания\n".repeat(12))
+        val download = androidx.compose.runtime.mutableStateOf<UpdateDownloadState>(UpdateDownloadState.Idle)
+        show { UpdateDialog(release, "1.34", download.value, {}, {}, {}, {}) }
+        for ((state, label) in listOf(
+            UpdateDownloadState.Idle to "Скачать",
+            UpdateDownloadState.Downloading(200, 400) to "Скрыть",
+            UpdateDownloadState.Failed("Нет связи") to "Повторить",
+            UpdateDownloadState.Ready(400) to "Установить",
+        )) {
+            compose.runOnIdle { download.value = state }
+            compose.onNodeWithText(label).assertIsDisplayed()
+            compose.onNodeWithText("Пропустить").assertIsDisplayed()
+            if (state !is UpdateDownloadState.Downloading) compose.onNodeWithText("Позже").assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun `окно обновления на узком экране — «Установить» в одну строку`() {
         val release = ReleaseInfo("v0.99", "https://example.com/p", null, "Что нового")
         show {

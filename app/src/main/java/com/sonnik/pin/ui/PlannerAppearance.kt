@@ -157,7 +157,7 @@ internal fun WallpaperFields() {
                 Column(modifier) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Text("$level%", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                        Text("$level%", style = MaterialTheme.typography.labelLarge, color = colors.primaryInk)
                     }
                     Slider(
                         value = level.toFloat(),

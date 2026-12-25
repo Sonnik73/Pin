@@ -94,7 +94,7 @@ internal fun Modifier.todayFrame(
 internal fun TodayQuickHint(phone: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         if (LocalPalette.current == ThemePalette.TEMINAL || LocalStyle.current == PinStyle.HACKER) {
-            Text(">_", Modifier.clearAndSetSemantics { }, color = MaterialTheme.colorScheme.primary,
+            Text(">_", Modifier.clearAndSetSemantics { }, color = MaterialTheme.colorScheme.primaryInk,
                 fontWeight = FontWeight.Bold)
         } else {
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp),
@@ -219,7 +219,7 @@ internal fun TodayHeading(
         }
         action?.let { (label, run) ->
             Text(label, Modifier.wallpaperShadow().clickable(role = Role.Button, onClick = run).padding(start = 4.dp, top = 10.dp, bottom = 10.dp),
-                color = colors.tertiary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                color = colors.tertiaryInk, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         }
     }
 }

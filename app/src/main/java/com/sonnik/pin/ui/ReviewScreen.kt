@@ -1,5 +1,8 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -64,7 +66,7 @@ internal const val REVIEW_ACT_GAP_MS = 400L
  * «Разбор дня»: перенесённые задачи по одной. Для каждой — оставить на сегодня, перенести на дату, сделано,
  * в планы (или пропустить повтор у периодической), удалить. Очередь фиксируется при открытии.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: () -> Unit) {
     val queue = rememberSaveable { ArrayList(ui.board.rolledOver.map { it.id }) }
@@ -99,7 +101,7 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(tr("Разбор перенесённых")) },
+                title = { Text(tr("Разбор перенесённых"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.Close, tr("Закрыть")) } },
             )
         },
@@ -133,50 +135,72 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
                 return@Column
             }
             val recurring = entry.rule != null
-            // Карточка — какое место осталось после кнопок (fill = false: короткое описание не растягивает её), а описание
-            // длиннее карточки прокручивается в ней самой. Без веса карточка с длинным описанием занимала весь экран,
-            // и кнопки под ней схлопывались в нулевую высоту — «Разбор» открывался без единого действия.
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).weight(1f, fill = false).heightIn(min = 160.dp).softCard(20.dp),
-            ) {
-                Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(entry.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                    val meta = buildList {
-                        add(RuText.rollovers(entry.rollovers))
-                        entry.originalDay?.let { add(tr("изначально на {0}", RuText.relativeDayWithDate(it, ui.today))) }
-                        entry.rule?.let { add("↻ " + RepeatRule.describe(it)) }
-                        entry.timeMinutes?.let { add(tr("в {0}", RuText.time(it))) }
-                    }
-                    Text(meta.joinToString(" · "), color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodyMedium)
-                    if (entry.tagList.isNotEmpty()) {
-                        Text(entry.tagList.joinToString(" ") { "#$it" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (entry.body.isNotBlank()) MarkdownView(entry.body)
-                    Markdown.checklist(entry.body).takeIf { it.second > 0 }?.let { (d, t) ->
-                        Text(tr("Подпункты: {0} из {1}", d, t), style = MaterialTheme.typography.labelMedium)
+            val card: @Composable (Modifier) -> Unit = { bounds ->
+                androidx.compose.runtime.key(entry.id) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = bounds.fillMaxWidth().padding(vertical = 8.dp).softCard(20.dp),
+                    ) {
+                        Column(Modifier.padding(12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(entry.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                            val meta = buildList {
+                                add(RuText.rollovers(entry.rollovers))
+                                entry.originalDay?.let { add(tr("изначально на {0}", RuText.relativeDayWithDate(it, ui.today))) }
+                                entry.rule?.let { add("↻ " + RepeatRule.describe(it)) }
+                                entry.timeMinutes?.let { add(tr("в {0}", RuText.time(it))) }
+                            }
+                            Text(meta.joinToString(" · "), color = MaterialTheme.colorScheme.tertiaryInk, style = MaterialTheme.typography.bodyMedium)
+                            if (entry.tagList.isNotEmpty()) {
+                                Text(entry.tagList.joinToString(" ") { "#$it" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (entry.body.isNotBlank()) MarkdownView(entry.body)
+                            Markdown.checklist(entry.body).takeIf { it.second > 0 }?.let { (d, t) ->
+                                Text(tr("Подпункты: {0} из {1}", d, t), style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
                     }
                 }
             }
-            PinButton(onClick = { act(ReviewAction.Keep(ui.today)) }, modifier = Modifier.fillMaxWidth()) {
-                Text(tr("Сделаю сегодня"))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                PinTonalButton(onClick = { act(ReviewAction.Keep(ui.today + 1)) }, modifier = Modifier.weight(1f)) { Text(tr("Завтра")) }
-                PinTonalButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f)) { Text(tr("На дату…")) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                PinOutlinedButton(onClick = { act(ReviewAction.Done) }, modifier = Modifier.weight(1f)) { Text(tr("Уже сделано")) }
-                if (recurring) {
-                    PinOutlinedButton(onClick = { act(ReviewAction.SkipOccurrence) }, modifier = Modifier.weight(1f)) { Text(tr("Пропустить")) }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val actionHeight = maxHeight * 0.62f
+                val sideBySide = maxHeight < 365.dp && maxWidth >= 460.dp
+                val width = if (sideBySide) maxWidth / 2 else maxWidth
+                val stack = width < 285.dp * LocalDensity.current.fontScale
+                val actions: @Composable (Modifier) -> Unit = { bounds ->
+                    Column(bounds.verticalScroll(rememberScrollState())) {
+                        PinButton(onClick = { act(ReviewAction.Keep(ui.today)) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(tr("Сделаю сегодня"))
+                        }
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                            PinTonalButton(onClick = { act(ReviewAction.Keep(ui.today + 1)) }, modifier = if (stack) Modifier.fillMaxWidth() else Modifier.weight(1f)) { Text(tr("Завтра")) }
+                            PinTonalButton(onClick = { pickDate = true }, modifier = if (stack) Modifier.fillMaxWidth() else Modifier.weight(1f)) { Text(tr("На дату…")) }
+                        }
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                            PinOutlinedButton(onClick = { act(ReviewAction.Done) }, modifier = if (stack) Modifier.fillMaxWidth() else Modifier.weight(1f)) { Text(tr("Уже сделано"), textAlign = TextAlign.Center) }
+                            if (recurring) {
+                                PinOutlinedButton(onClick = { act(ReviewAction.SkipOccurrence) }, modifier = if (stack) Modifier.fillMaxWidth() else Modifier.weight(1f)) { Text(tr("Пропустить"), textAlign = TextAlign.Center) }
+                            } else {
+                                PinOutlinedButton(onClick = { act(ReviewAction.ToPlans) }, modifier = if (stack) Modifier.fillMaxWidth() else Modifier.weight(1f)) { Text(tr("В планы"), textAlign = TextAlign.Center) }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            PinTextButton(onClick = { act(ReviewAction.Delete) }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) }
+                            PinTextButton(onClick = { act(null) }) { Text(tr("Не сейчас →")) }
+                        }
+                    }
+                }
+                if (sideBySide) {
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        card(Modifier.weight(1f))
+                        actions(Modifier.weight(1f))
+                    }
                 } else {
-                    PinOutlinedButton(onClick = { act(ReviewAction.ToPlans) }, modifier = Modifier.weight(1f)) { Text(tr("В планы")) }
+                    Column {
+                        card(Modifier.weight(1f, fill = false).heightIn(min = 120.dp))
+                        actions(Modifier.heightIn(max = actionHeight))
+                    }
                 }
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                PinTextButton(onClick = { act(ReviewAction.Delete) }) { Text(tr("Удалить"), color = MaterialTheme.colorScheme.error) }
-                PinTextButton(onClick = { act(null) }) { Text(tr("Не сейчас →")) }
             }
         }
     }
@@ -193,6 +217,6 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
                 }) { Text(tr("Перенести")) }
             },
             dismissButton = { PinTextButton(onClick = { pickDate = false }) { Text(tr("Отмена")) } },
-        ) { UiLanguage { DatePicker(state = state, showModeToggle = false) } }
+        ) { UiLanguage { PlannerDatePicker(state = state, showModeToggle = false) } }
     }
 }

@@ -3,6 +3,12 @@
 <resources>
     <string name="permission_read_label">Ecosystem data access</string>
     <string name="permission_read_description">Reads summaries from the author\'s apps: workouts, tasks and others.</string>
+    <string name="widget_previous_month">Previous month</string>
+    <string name="widget_next_month">Next month</string>
+    <string name="widget_add_task">Quickly add a task</string>
+    <string name="widget_complete_task">Mark as done</string>
+    <string name="widget_today_label">Today</string>
+    <string name="widget_sample_month">November 2026</string>
     <string name="widget_description">Tasks for today and quick add</string>
     <string name="quick_add">Quick add</string>
     <string name="share_label">Task in Pin</string>

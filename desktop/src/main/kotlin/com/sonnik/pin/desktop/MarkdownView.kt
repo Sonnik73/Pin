@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.primaryInk
 import com.sonnik.pin.ui.chipShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -68,8 +69,8 @@ internal fun MarkdownText(
     onComment: ((Int) -> Unit)? = null,
 ) {
     val blocks = remember(text) { Markdown.parse(text) }
-    val link = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline))
-    val personStyle = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold))
+    val link = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primaryInk, textDecoration = TextDecoration.Underline))
+    val personStyle = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primaryInk, fontWeight = FontWeight.SemiBold))
     // Щелчок по ссылке открывает её в фоне, а неудачу объясняет сообщением. Раньше ссылка уходила системному обработчику
     // как есть: `file://`, `javascript:` и прочие схемы — тоже, а путь с обратной косой чертой («C:\Docs\a.pdf») ронял
     // обработчик — щелчок просто ничего не делал.
@@ -102,7 +103,7 @@ internal fun MarkdownText(
                                 .then(if (onToggleTask != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { onToggleTask(b.line) } else Modifier),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(if (b.checked) "☑ " else "☐ ", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(if (b.checked) "☑ " else "☐ ", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primaryInk)
                             Text(
                                 line,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -123,7 +124,7 @@ internal fun MarkdownText(
                                 Text(
                                     "💬",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = MaterialTheme.colorScheme.primaryInk,
                                     modifier = Modifier.padding(start = 8.dp)
                                         .clip(chipShape())
                                         .clickable(onClickLabel = tr("Комментарий к пункту")) { onComment(b.line) }

@@ -1,5 +1,6 @@
 package com.sonnik.pin.notify
 
+import com.sonnik.pin.engine.reminderKey
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlarmManager
@@ -31,7 +32,7 @@ import com.sonnik.pin.engine.tr
 /** Сколько минут осталось до времени дня [timeMinutes] от момента [at] (уже прошло — 0 или меньше). */
 internal object RemindersTime {
     fun minutesUntil(timeMinutes: Int, at: Long, zone: java.time.ZoneId): Int {
-        val local = java.time.LocalTime.ofInstant(java.time.Instant.ofEpochMilli(at), zone)
+        val local = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalTime()
         return timeMinutes - (local.hour * 60 + local.minute)
     }
 }
@@ -104,7 +105,7 @@ object Notifier {
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setContentIntent(openApp(context))
             .build()
-        runCatching { nm.notify(PINNED_ID, notification) }
+        try { nm.notify(PINNED_ID, notification) } catch (_: SecurityException) { /* Разрешение отозвано. */ }
     }
 
     fun canNotify(context: Context): Boolean =
@@ -128,12 +129,23 @@ object Notifier {
         // иначе оно висело в шторке, пока его не смахнут.
         cancelHabitNotices(context, if (settings.remindersEnabled) habits.filter { today !in it.habit.doneDays }.map { it.habit.id }.toSet() else emptySet())
 
+        val byId = open.associateBy { it.id }
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.activeNotifications.forEach { shown ->
+            val extras = shown.notification.extras
+            val task = extras.getString(AlarmReceiver.EXTRA_ID) ?: return@forEach
+            val key = extras.getString(AlarmReceiver.EXTRA_REVISION) ?: return@forEach
+            if (!settings.remindersEnabled || byId[task]?.reminderKey != key) manager.cancel(shown.id)
+        }
+
         // Первый запуск или напоминания только что включили — прошлое не догоняем.
         val after = maxOf(if (settings.lastReminderAt == 0L) now else settings.lastReminderAt, now - STALE_MS)
         if (settings.remindersEnabled) {
             val due = Reminders.due(open, after, now, day.zone, day.boundaryMinutes)
-            val byId = open.associateBy { it.id }
-            if (canNotify(context)) due.forEach { r -> showReminder(context, r.taskId, r.title, r.at, byId[r.taskId]?.timeMinutes, r.before, day.zone) }
+            if (canNotify(context)) due.forEach { r ->
+                val item = byId[r.taskId] ?: return@forEach
+                showReminder(context, r.taskId, r.title, r.at, item.timeMinutes, r.before, day.zone, item.reminderKey)
+            }
             val habitDue = Reminders.habitsDue(habits, today, after, now, day.zone, day.boundaryMinutes)
             if (canNotify(context)) habitDue.forEach { r -> showHabit(context, r.taskId, r.title, day.dayOf(r.at)) }
         }
@@ -238,11 +250,12 @@ object Notifier {
     }
 
     @SuppressLint("MissingPermission") // Проверено в canNotify.
-    private fun showReminder(context: Context, taskId: String, title: String, at: Long, timeMinutes: Int?, before: Int? = null, zone: java.time.ZoneId) {
+    private fun showReminder(context: Context, taskId: String, title: String, at: Long, timeMinutes: Int?, before: Int?, zone: java.time.ZoneId, revision: String) {
         fun action(code: Int, action: String, extra: (Intent) -> Unit = {}): PendingIntent = PendingIntent.getBroadcast(
             context,
             notificationId(taskId) * 4 + code,
-            Intent(context, AlarmReceiver::class.java).setAction(action).putExtra(AlarmReceiver.EXTRA_ID, taskId).also(extra),
+            Intent(context, AlarmReceiver::class.java).setAction(action)
+                .forTask(taskId, revision).also(extra),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val done = action(0, AlarmReceiver.ACTION_DONE)
@@ -272,6 +285,8 @@ object Notifier {
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .build()
+        notification.extras.putString(AlarmReceiver.EXTRA_ID, taskId)
+        notification.extras.putString(AlarmReceiver.EXTRA_REVISION, revision)
         runCatching { NotificationManagerCompat.from(context).notify(notificationId(taskId), notification) }
     }
 

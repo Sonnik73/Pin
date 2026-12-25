@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.primaryInk
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinOutlinedButton
 import com.sonnik.pin.ui.chipShape
@@ -204,7 +205,7 @@ internal fun TaskCard(
                     Text(
                         if (importance) "★" else "☆",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.primaryInk,
                         modifier = Modifier.clip(chipShape()).clickable { actions.setImportant(entry, !importance) }.padding(horizontal = 8.dp),
                     )
                 }
@@ -410,7 +411,7 @@ internal fun Chip(text: String, onClick: () -> Unit) {
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.primaryInk,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier

@@ -5,6 +5,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -83,6 +88,61 @@ class EditorDraftTest {
     }
 
     private fun title() = compose.onNode(hasSetTextAction() and hasText("Что сделать"))
+
+    @Test
+    @Config(sdk = [34], qualifiers = "ru-rRU-w640dp-h320dp-land-xhdpi")
+    fun `длинное название не выталкивает кнопки быстрой правки`() {
+        val long = entry().copy(title = "Купить подарок и забрать заказ. ".repeat(12).trim())
+        var saved: TaskDraft? = null
+        show { QuickEditSheet(long, today, { saved = it }, {}, {}) }
+        compose.onNodeWithText("Развернуть", substring = true).assertIsDisplayed()
+        // У нижней панели собственное окно. Так же, как при выборе тегов, нажимаем её через семантику.
+        compose.onNodeWithText("Сохранить").assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(long.title, saved?.title)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "ru-rRU-w320dp-h568dp-xhdpi")
+    fun `список людей прокручивается независимо от подтверждения`() {
+        val people = List(25) { com.sonnik.pin.engine.SharedPerson("Тест $it", month = 10, day = 10) }
+        var count = 0
+        show { ImportPeopleDialog(people.map { it to com.sonnik.pin.engine.ImportAction.ADD }, { count = it.size }, {}) }
+        compose.onNodeWithText("Отмена").assertIsDisplayed()
+        compose.onNodeWithText("Добавить · 25").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        assertEquals(25, count)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "ru-rRU-w640dp-h320dp-land-xhdpi")
+    fun `в альбомном окне можно запустить таймер`() {
+        var started = false
+        show { FocusScreen(null, null, 0, { started = true }, {}, {}) }
+        compose.onNodeWithText("Начать 25 минут").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        org.junit.Assert.assertTrue(started)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "ru-rRU-w640dp-h320dp-land-xhdpi")
+    fun `в альбомном окне можно выбрать дату из последней недели`() {
+        val october = LocalDate.of(2026, 10, 24).toEpochDay()
+        show { EditorScreen(null, october, onSave = {}, onDelete = {}, onClose = {}) }
+        compose.onAllNodesWithText("Другой день", substring = true)[0].performScrollTo().performClick()
+        // В календаре есть горизонтальная прокрутка месяцев и вертикальная прокрутка окна.
+        // performScrollTo выбирает ближайшую, поэтому листаем окно вертикальным жестом.
+        repeat(2) {
+            compose.onNode(isDialog()).performTouchInput {
+                swipe(Offset(centerX, height * .75f), Offset(centerX, height * .38f), durationMillis = 550)
+            }
+            compose.waitForIdle()
+        }
+        compose.onAllNodesWithText("31 октября", substring = true, useUnmergedTree = true)[0]
+            .assertIsDisplayed().performTouchInput { click() }
+        compose.waitForIdle()
+        compose.onAllNodesWithText("31 окт.", substring = true, useUnmergedTree = true)[0].assertIsDisplayed()
+    }
 
     @Test fun listButtonsOpenDescriptionFromPreviewAndKeepTypingInTheItem() {
         var saved: TaskDraft? = null
@@ -250,7 +310,7 @@ class EditorDraftTest {
         title().assertTextContains("Набранное в панели")
         compose.onNodeWithText("Отметить выполненной").performScrollTo().performClick()
         compose.waitForIdle()
-        assertEquals("поля не трогали после «Развернуть» — записи вернётся то же, что набрали", start.copy(remindBefore = 0), steps.toggled?.first)
+        assertEquals("поля не трогали после «Развернуть» — записи вернётся то же, что набрали", start.copy(remindBefore = 0, opened = entry(rule = "daily")), steps.toggled?.first)
         assertEquals(true, steps.toggled?.second)
     }
 

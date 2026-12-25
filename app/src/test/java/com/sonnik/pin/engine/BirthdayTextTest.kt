@@ -5,6 +5,15 @@ import org.junit.Test
 
 class BirthdayTextTest {
     @Test
+    fun `буква Г и проверка полного календарного года`() {
+        val people = BirthdayText.parse("5 марта 1990 Галина\n5 марта Георгий\n5 марта 1990 г. Глеб", 2026)
+        assertEquals(listOf("Галина", "Георгий", "Глеб"), people.people.map { it.name })
+        val dates = BirthdayText.parse("2025-13-05 Анна\nИван 29.02.1999\nЛев 29.02\nАлла 29 февраля 2000", 2026)
+        assertEquals(listOf(1, 2), dates.skipped)
+        assertEquals(listOf("Лев", "Алла"), dates.people.map { it.name })
+    }
+
+    @Test
     fun `разные записи строк`() {
         val text = """
             # Дни рождения семьи

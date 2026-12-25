@@ -43,13 +43,17 @@ class FocusController(private val context: Context) {
         return FocusState(phase, prefs.getLong("started", 0), prefs.getLong("ends", 0), prefs.getInt("round", 0), prefs.getString("task", null))
     }
 
-    private fun save(s: FocusState?) {
+    private fun save(s: FocusState?, finished: FocusState? = null) {
         prefs.edit().apply {
             if (s == null) {
                 // «lastTask» переживает снятое состояние: «Ещё 25 минут» после перерыва продолжает ту же задачу.
                 val keep = lastTask
                 clear()
                 putString("lastTask", keep)
+                if (finished != null) {
+                    putInt("round", finished.round)
+                    putLong("started", finished.startedAt)
+                }
             } else {
                 putString("phase", s.phase.name).putLong("started", s.startedAt).putLong("ends", s.endsAt)
                     .putInt("round", s.round).putString("task", s.taskId)
@@ -61,9 +65,10 @@ class FocusController(private val context: Context) {
     }
 
     fun start(taskId: String?) {
-        val round = _state.value?.round ?: 0
+        val now = System.currentTimeMillis()
+        val round = Focus.nextRound(_state.value, prefs.getInt("round", 0), prefs.getLong("started", 0L), now)
         prefs.edit().putString("lastTask", taskId).apply()
-        save(Focus.start(System.currentTimeMillis(), taskId, round))
+        save(Focus.start(now, taskId, round))
     }
 
     /** Остановить: отработанные минуты рабочей фазы засчитываются. Возвращает запись минут в журнал — её ждёт [FocusReceiver]. */
@@ -81,7 +86,7 @@ class FocusController(private val context: Context) {
     fun onPhaseEnd(): Job? {
         val s = _state.value ?: return null
         val now = System.currentTimeMillis()
-        if (now + 1_000 < s.endsAt) {
+        if (now < s.endsAt) {
             scheduleAlarm(s.endsAt)
             return null
         }
@@ -92,7 +97,7 @@ class FocusController(private val context: Context) {
     private fun endPhase(s: FocusState, now: Long, alert: Boolean): Job? {
         val step = Focus.finish(s, now)
         val logged = log(s, step.workedMinutes)
-        save(step.next)
+        save(step.next, s)
         if (step.next == null && alert) showFinished()
         return logged
     }

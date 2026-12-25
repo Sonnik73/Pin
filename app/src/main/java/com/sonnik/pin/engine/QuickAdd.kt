@@ -30,8 +30,8 @@ object QuickAdd {
     private const val R = """(?![\p{L}\d])"""
 
     private val MONTHS = listOf(
-        "январ|янв", "феврал|фев", "март|мар", "апрел|апр", "ма[йя]", "июн", "июл", "август|авг",
-        "сентябр|сен|сент", "октябр|окт", "ноябр|ноя|нояб", "декабр|дек",
+        "январ[ья]|янв", "феврал[ья]|фев", "марта?|мар", "апрел[ья]|апр", "ма[йя]", "июн[ья]?", "июл[ья]?", "августа?|авг",
+        "сентябр[ья]|сен|сент", "октябр[ья]|окт", "ноябр[ья]|ноя|нояб", "декабр[ья]|дек",
     )
 
     private val WEEKDAYS = listOf(
@@ -103,10 +103,10 @@ object QuickAdd {
     private val LIST = Regex("""(?<=\s)@([\p{L}\d_-]+)""")
     private val IMPORTANT = Regex("""(?<=\s)!{1,3}(?=\s)""")
     private val SPACES = Regex("""\s+""")
-    private val MONTH_STARTS = MONTHS.map { Regex("^(?:$it)") }
+    private val MONTH_STARTS = MONTHS.map { Regex("^(?:$it)$") }
 
     /** Дата с месяцем словом: «12 ноября», «1 янв 2027». */
-    private val MONTH_ALTERNATIVES = MONTHS.joinToString("|") { "(?:$it)[\\p{L}]*" }
+    private val MONTH_ALTERNATIVES = MONTHS.joinToString("|") { "(?:$it)" }
     private val EN_MONTH_ALT = EN_MONTHS.joinToString("|") { "(?:$it)" }
 
     /**
@@ -114,7 +114,7 @@ object QuickAdd {
      * «час» сюда не входит: «в 2 часа» — время.
      */
     private val NOT_TIME = MONTHS.joinToString("|") { "(?:$it)" } +
-        "|дн|день|недел|раз|сло|экземпляр|месяц|мес|год|человек|людей|штук|шт|литр|кг|км|см|мм|мин|страниц|стр|руб|процент|%"
+        "|дн|день|недел|раз|сло|экземпляр|месяц|мес|год|человек|людей|штук|шт|литр|кг|км|см|мм|мин|страниц|стр|руб|процент|глав|аудитори|кабинет|класс|%"
 
     /** Час словами: «шесть» → 6. Длинные — раньше коротких, чтобы «одиннадцать» не съелось «один»-ом. */
     private val WORD_HOURS = linkedMapOf(
@@ -127,8 +127,9 @@ object QuickAdd {
     private val NUMWORDS = WORD_HOURS.keys.joinToString("|") { Regex.escape(it) }
 
     /** Выражения разбора собраны заранее: разбор идёт на каждое нажатие клавиши в строке быстрого добавления. */
-    private val DAY_MONTH = rx("""$L$PREP(\d{1,2})\s+($MONTH_ALTERNATIVES)(?:\s+(\d{4}))?$R""")
-    private val DOTS_DATE = rx("""$L$PREP(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?$R""")
+    private const val YEAR_END = """(?:\s*г(?:ода|\.)?)?"""
+    private val DAY_MONTH = rx("""$L$PREP(\d{1,2})\s+($MONTH_ALTERNATIVES)(?:\s+(\d{4})$YEAR_END)?$R""")
+    private val DOTS_DATE = rx("""(?<!\d\.)$L$PREP(\d{1,2})\.(\d{1,2})(?:\.(\d{4})$YEAR_END)?$R(?!\.\d|%)""")
     private val AFTER_TOMORROW = rx("""$L${PREP}послезавтра$R""")
     private val TOMORROW = rx("""$L${PREP}завтра$R""")
     private val TODAY_WORD = rx("""$L${PREP}сегодня$R""")
@@ -136,6 +137,7 @@ object QuickAdd {
     private val IN_A_UNIT = rx("""${L}через\s+(неделю|месяц)$R""")
     private val NOON = rx("""${L}в\s+полдень$R""")
     private val MIDNIGHT = rx("""${L}в\s+полночь$R""")
+    private val INTERVAL = rx(L + """(?:каждые|каждых|раз\s+в|на|за|через|спустя|все|последние)\s+$""")
     private val HOUR_OF_DAY = rx("""$L(?:в\s+)?(\d{1,2})\s*(утра|дня|вечера|ночи)$R""")
     private val WORD_HOUR = rx("""${L}в\s+($NUMWORDS)(?:\s+(утра|дня|вечера|ночи))?$R(?!\s*(?:$NOT_TIME))""")
     private val AT_HOUR = rx("""${L}в\s+(\d{1,2})(?::(\d{2}))?$R(?!\s*(?:$NOT_TIME))""")
@@ -317,6 +319,8 @@ object QuickAdd {
         if (time == null) take(EN_MIDNIGHT) { time = 0; true }
         if (time == null) {
             take(HOUR_OF_DAY) { m ->
+                if (m.groupValues[2].equals("дня", ignoreCase = true) &&
+                    INTERVAL.containsMatchIn(text.substring(0, m.range.first))) return@take false
                 dayPartTime(m.groupValues[1].toInt(), m.groupValues[2])?.also { time = it } != null
             }
         }

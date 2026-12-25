@@ -28,7 +28,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="📌"
+                android:text="@string/widget_pin"
                 android:textSize="16sp" />
 
             <TextView
@@ -39,7 +39,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Сегодня"
+                android:text="@string/widget_today_label"
                 android:textColor="@color/widget_text"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -58,9 +58,9 @@
                 android:layout_width="36dp"
                 android:layout_height="36dp"
                 android:background="@drawable/widget_add_background"
-                android:contentDescription="Быстро добавить задачу"
+                android:contentDescription="@string/widget_add_task"
                 android:gravity="center"
-                android:text="+"
+                android:text="@string/widget_add"
                 android:textColor="#FFFFFFFF"
                 android:textSize="22sp" />
         </LinearLayout>

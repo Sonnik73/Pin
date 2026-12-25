@@ -64,6 +64,28 @@ internal fun ColorScheme.forStyle(style: PinStyle, palette: ThemePalette): Color
     )
 }
 
+/** Цвет подписи проверяем на холсте и карточке. Декоративные акценты и заливки не меняем. */
+private fun ColorScheme.readableInk(accent: Color): Color {
+    val canvas = surface.luminance()
+    val card = surfaceContainerHigh.luminance()
+    fun visible(color: Color): Boolean {
+        val ink = color.luminance()
+        fun enough(bg: Float) = (maxOf(bg, ink) + .05f) >= 4.5f * (minOf(bg, ink) + .05f)
+        return enough(canvas) && enough(card)
+    }
+    if (visible(accent)) return accent
+    var low = 0f
+    var high = 1f
+    repeat(8) {
+        val middle = (low + high) / 2
+        if (visible(lerp(accent, onSurface, middle))) high = middle else low = middle
+    }
+    return lerp(accent, onSurface, high)
+}
+
+internal val ColorScheme.primaryInk: Color get() = readableInk(primary)
+internal val ColorScheme.tertiaryInk: Color get() = readableInk(tertiary)
+
 internal fun Typography.forStyle(style: PinStyle, palette: ThemePalette, sans: FontFamily): Typography {
     if (palette == ThemePalette.TEMINAL || !style.illustrated) return forPalette(palette)
     val base = mapStyles { copy(fontFamily = sans, letterSpacing = 0.sp) }

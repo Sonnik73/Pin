@@ -1,5 +1,7 @@
 package com.sonnik.pin.widget
 
+import com.sonnik.pin.engine.reminderKey
+import com.sonnik.pin.notify.forTask
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -62,6 +64,7 @@ class TodayWidget : AppWidgetProvider() {
             repo.rollover()
             val today = repo.logicalDay().today()
             val open = repo.openDated().filter { !it.disabled }.mapNotNull { it.toSnapshot() }
+            val keys = open.associate { it.id to it.reminderKey }
             val board = TodayBoard.build(open, today, doneDayOf = { null })
             val (holidays, notices) = repo.occasionNotices(today)
             val event = (holidays + notices.map { com.sonnik.pin.engine.Occasions.describe(it) }).firstOrNull()
@@ -73,7 +76,7 @@ class TodayWidget : AppWidgetProvider() {
                     sizedViews(manager, id) { width, height ->
                         val sizes = TodaySizes.of(width, height, hasEvent = event != null)
                         val (lines, more) = widgetLines(board, sizes.rows)
-                        buildViews(context, today, board.openCount, lines, more, event, sizes, doneCount = doneCount)
+                        buildViews(context, today, board.openCount, lines, more, event, sizes, doneCount = doneCount, keys = keys)
                     },
                 )
             }
@@ -90,6 +93,7 @@ class TodayWidget : AppWidgetProvider() {
             sizes: TodaySizes = TodaySizes.of(320, 300, event != null),
             colors: WidgetColors = WidgetColors.current(context),
             doneCount: Int = 0,
+            keys: Map<String, String> = emptyMap(),
         ): RemoteViews {
             val sp = android.util.TypedValue.COMPLEX_UNIT_SP
             val views = RemoteViews(context.packageName, R.layout.widget_today)
@@ -131,7 +135,7 @@ class TodayWidget : AppWidgetProvider() {
                 row.setTextColor(R.id.row_meta, if (line.rolled) colors.second else colors.muted)
                 row.setTextColor(R.id.row_title, colors.text)
                 row.setTextColor(R.id.row_check, colors.accent)
-                row.setOnClickPendingIntent(R.id.row_check, markDone(context, line.id))
+                row.setOnClickPendingIntent(R.id.row_check, markDone(context, line.id, keys[line.id].orEmpty()))
                 row.setOnClickPendingIntent(R.id.row_title, openApp(context))
                 views.addView(R.id.widget_rows, row)
             }
@@ -162,10 +166,10 @@ class TodayWidget : AppWidgetProvider() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        private fun markDone(context: Context, taskId: String): PendingIntent = PendingIntent.getBroadcast(
+        private fun markDone(context: Context, taskId: String, key: String): PendingIntent = PendingIntent.getBroadcast(
             context,
             Notifier.notificationId(taskId) + 1,
-            Intent(context, AlarmReceiver::class.java).setAction(AlarmReceiver.ACTION_DONE).putExtra(AlarmReceiver.EXTRA_ID, taskId),
+            Intent(context, AlarmReceiver::class.java).setAction(AlarmReceiver.ACTION_DONE).forTask(taskId, key),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
     }

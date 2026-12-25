@@ -83,3 +83,7 @@ data class TaskSnapshot(
     /** «Отложить» из уведомления: напомнить снова не раньше этого момента (epoch millis). */
     val snoozeUntil: Long? = null,
 )
+
+/** Ключ действия уведомления. Правка описания его не меняет, новый срок или повтор меняет. */
+val TaskSnapshot.reminderKey: String
+    get() = "$originalDay/$currentDay/$timeMinutes/$snoozeUntil/$reminders"

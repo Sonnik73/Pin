@@ -384,6 +384,28 @@ object MdFiles {
         }
     }
 
+    /** Одно выполнение и один отказ на повтор независимо от порядка импорта.
+     * Для поздней копии передаём отмену, иначе она воскреснет после снятия ранней отметки. */
+    fun mergeJournal(events: List<JournalEntity>): List<JournalEntity> {
+        val active = purgeRemoved(events)
+        val first = mutableMapOf<Triple<String, String, Long>, JournalEntity>()
+        fun key(e: JournalEntity) = Triple(e.entryId, e.event, e.occurrenceDay ?: e.day)
+        for (e in active) {
+            if (e.event != JournalEvent.DONE && e.event != JournalEvent.FAILED) continue
+            val k = key(e)
+            val prev = first[k]
+            if (prev == null || e.at < prev.at) first[k] = e
+        }
+        val cancellations = mutableListOf<JournalEntity>()
+        val kept = active.filter { e ->
+            val winner = first[key(e)]
+            val keep = winner == null || winner === e
+            if (!keep) cancellations += e.copy(id = 0, event = JournalEvent.removed(e.event))
+            keep
+        }
+        return kept + cancellations.sortedBy { it.at }
+    }
+
     /** Имя файла записи до очистки знаков: у одноразовой задачи с днём и у важной даты с днём впереди стоит дата, иначе — заголовок. */
     fun entryName(e: EntryEntity): String = when {
         e.entryType == EntryType.ONE_TIME && e.dueDay != null -> "${MdDoc.formatDay(e.dueDay)} ${e.title}"

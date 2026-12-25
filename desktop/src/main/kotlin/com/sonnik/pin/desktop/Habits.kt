@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.primaryInk
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinFilterChip
 import com.sonnik.pin.ui.PinOutlinedButton
@@ -198,7 +199,7 @@ internal fun HabitContent(
         OutlinedTextField(title, { title = it; error = null }, label = { Text(tr("Привычка")) }, textStyle = fieldTextStyle, singleLine = true, isError = error != null && title.isBlank(), modifier = Modifier.fillMaxWidth())
         FieldLabel(tr("По каким дням"))
         if (picked == null && stored != null && days.isEmpty()) {
-            Text(RepeatRule.describe(stored), color = MaterialTheme.colorScheme.primary)
+            Text(RepeatRule.describe(stored), color = MaterialTheme.colorScheme.primaryInk)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DayOfWeek.entries.forEach { dow ->

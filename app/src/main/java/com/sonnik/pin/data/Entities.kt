@@ -110,7 +110,7 @@ data class EntryEntity(
      * за прошедшие повторы остаётся в записи. null — комментариев нет.
      */
     val comments: String? = null,
-) {
+) : java.io.Serializable {
     val reminderList: List<Int> get() = com.sonnik.pin.engine.Reminders.parse(reminders, remindBefore)
 
     /** Все комментарии записи по порядку добавления — всех повторов ([comments]). */

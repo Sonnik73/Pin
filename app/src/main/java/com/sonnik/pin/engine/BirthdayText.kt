@@ -14,7 +14,7 @@ object BirthdayText {
     private val MONTHS = listOf(
         "январ", "феврал", "март", "апрел", "ма", "июн", "июл", "август", "сентябр", "октябр", "ноябр", "декабр",
     )
-    private val WORDY = Regex("""(?<![\d])(\d{1,2})\s+([а-яё]+)\.?(?:\s+(\d{4}))?(?:\s*г(?:ода|\.)?)?""", RegexOption.IGNORE_CASE)
+    private val WORDY = Regex("""(?<![\d])(\d{1,2})\s+([а-яё]+)\.?(?:\s+(\d{4})(?!\d)(?:\s*г(?:ода|\.)?(?![\p{L}]))?)?""", RegexOption.IGNORE_CASE)
     /** Разделитель между именем и датой. Дефис — только между пробелами: «Анна-Мария» остаётся одним именем. */
     private val DASH = Regex("""\s[—–\-]\s""")
     private val SEPARATORS = Regex("""[:;,|\t]+""")
@@ -26,7 +26,7 @@ object BirthdayText {
         val people = ArrayList<SharedPerson>()
         val skipped = ArrayList<Int>()
         text.lines().forEachIndexed { index, raw ->
-            val line = raw.trim().removePrefix("﻿")
+            val line = raw.trim().removePrefix("\uFEFF")
             if (line.isEmpty() || line.startsWith("#")) return@forEachIndexed
             val found = findDate(line, currentYear)
             if (found == null) {
@@ -53,16 +53,16 @@ object BirthdayText {
         ISO.find(line)?.let { m ->
             val day = m.groupValues[3].toInt()
             val month = m.groupValues[2].toInt()
-            val year = m.groupValues[1].toInt().takeIf { RuText.yearAllowed(it) }
-            if (valid(day, month)) return Triple(day, month, year) to m.range
+            val year = m.groupValues[1].toInt()
+            return if (valid(day, month, year)) Triple(day, month, year) to m.range else null
         }
         NUMERIC.findAll(line).forEach { m ->
             val first = m.groupValues[1].toInt()
             val second = m.groupValues[2].toInt()
             val year = m.groupValues[3].takeIf { it.isNotEmpty() }?.let { fullYear(it, currentYear) }
             // «10.11» — день первый; «03/25» — так пишут в США: месяц первым, день дальше.
-            if (valid(first, second)) return Triple(first, second, year) to m.range
-            if (valid(second, first)) return Triple(second, first, year) to m.range
+            if (valid(first, second, year)) return Triple(first, second, year) to m.range
+            if (second > 12 && valid(second, first, year)) return Triple(second, first, year) to m.range
         }
         // «Ване 5 лет, родился 7 мая»: первое «число и слово» — не месяц, берётся следующее.
         WORDY.findAll(line).forEach { m ->
@@ -72,7 +72,7 @@ object BirthdayText {
             } + 1
             val day = m.groupValues[1].toInt()
             val year = m.groupValues[3].takeIf { it.isNotEmpty() }?.toInt()
-            if (month > 0 && valid(day, month)) return Triple(day, month, year) to m.range
+            if (month > 0 && valid(day, month, year)) return Triple(day, month, year) to m.range
         }
         return null
     }
@@ -84,5 +84,11 @@ object BirthdayText {
         return if (century + y > currentYear) century - 100 + y else century + y
     }
 
-    private fun valid(day: Int, month: Int) = month in 1..12 && runCatching { java.time.MonthDay.of(month, day) }.isSuccess
+    private fun valid(day: Int, month: Int, year: Int?) = runCatching {
+        if (year == null) java.time.MonthDay.of(month, day)
+        else {
+            require(RuText.yearAllowed(year))
+            java.time.LocalDate.of(year, month, day)
+        }
+    }.isSuccess
 }

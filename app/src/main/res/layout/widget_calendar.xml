@@ -46,9 +46,9 @@
                 android:id="@+id/cal_prev"
                 android:layout_width="36dp"
                 android:layout_height="36dp"
-                android:contentDescription="Предыдущий месяц"
+                android:contentDescription="@string/widget_previous_month"
                 android:gravity="center"
-                android:text="‹"
+                android:text="@string/widget_prev"
                 android:textColor="@color/widget_text"
                 android:textSize="22sp" />
 
@@ -60,7 +60,7 @@
                 android:ellipsize="end"
                 android:gravity="center"
                 android:maxLines="1"
-                android:text="Ноябрь 2026"
+                android:text="@string/widget_sample_month"
                 android:textColor="@color/widget_text"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -69,9 +69,9 @@
                 android:id="@+id/cal_next"
                 android:layout_width="36dp"
                 android:layout_height="36dp"
-                android:contentDescription="Следующий месяц"
+                android:contentDescription="@string/widget_next_month"
                 android:gravity="center"
-                android:text="›"
+                android:text="@string/widget_next"
                 android:textColor="@color/widget_text"
                 android:textSize="22sp" />
 
@@ -81,9 +81,9 @@
                 android:layout_height="34dp"
                 android:layout_marginStart="4dp"
                 android:background="@drawable/widget_add_background"
-                android:contentDescription="Быстро добавить задачу"
+                android:contentDescription="@string/widget_add_task"
                 android:gravity="center"
-                android:text="+"
+                android:text="@string/widget_add"
                 android:textColor="#FFFFFFFF"
                 android:textSize="20sp" />
         </LinearLayout>

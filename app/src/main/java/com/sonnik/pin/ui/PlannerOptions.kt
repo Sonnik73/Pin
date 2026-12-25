@@ -135,7 +135,7 @@ internal fun DragHandle(id: String, tasks: List<TaskSnapshot>, task: TaskSnapsho
                 }
                 offset = 0f
             }) { change, delta -> change.consume(); offset += delta.y }
-        }.padding(horizontal = 8.dp, vertical = 18.dp), color = MaterialTheme.colorScheme.primary)
+        }.padding(horizontal = 8.dp, vertical = 18.dp), color = MaterialTheme.colorScheme.primaryInk)
 }
 
 @Composable
@@ -156,7 +156,7 @@ internal fun NextNotice(tasks: List<TaskSnapshot>, today: Long, boundary: Int, a
     val style = LocalStyle.current
     val margin = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
     if (!style.illustrated) {
-        Text("$label · $date · ${next.title}", margin, style = MaterialTheme.typography.bodyMedium, color = colors.primary)
+        Text("$label · $date · ${next.title}", margin, style = MaterialTheme.typography.bodyMedium, color = colors.primaryInk)
         return
     }
     val card = if (!phone || style == PinStyle.NOTEBOOK) margin else margin.fillMaxWidth()
@@ -166,10 +166,10 @@ internal fun NextNotice(tasks: List<TaskSnapshot>, today: Long, boundary: Int, a
         if (phone) {
             Column {
                 Text(label, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                Text("$date · ${next.title}", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                Text("$date · ${next.title}", style = MaterialTheme.typography.labelLarge, color = colors.primaryInk)
             }
         } else {
-            Text("$label · $date · ${next.title}", style = MaterialTheme.typography.bodyMedium, color = colors.primary)
+            Text("$label · $date · ${next.title}", style = MaterialTheme.typography.bodyMedium, color = colors.primaryInk)
         }
     }
 }

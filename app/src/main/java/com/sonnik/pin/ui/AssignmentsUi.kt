@@ -85,7 +85,7 @@ fun PersonPickerDialog(
     none: String? = tr("Никто"),
 ) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = KeyboardAwareDialog) {
-        PersonPickerCard(people, title, selected, onPick, onDismiss, none)
+        PersonPickerCard(people, title, selected, onPick, onDismiss, none = none)
     }
 }
 
@@ -97,8 +97,8 @@ internal fun PersonPickerCard(
     selected: String?,
     onPick: (String?) -> Unit,
     onDismiss: () -> Unit,
-    none: String? = tr("Никто"),
     modifier: Modifier = Modifier,
+    none: String? = tr("Никто"),
 ) {
     PickerCard(
         title,

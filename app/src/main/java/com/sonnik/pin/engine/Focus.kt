@@ -35,6 +35,13 @@ data class FocusStep(val next: FocusState?, val workedMinutes: Int)
 object Focus {
     private const val MIN = 60_000L
 
+    /** Окончание перерыва убирает таймер, но сохраняет номер отрезка до следующего дня. */
+    fun nextRound(active: FocusState?, saved: Int, started: Long, now: Long): Int {
+        val zone = java.time.ZoneId.systemDefault()
+        fun day(at: Long) = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+        return if (day(active?.startedAt ?: started) == day(now)) active?.round ?: saved else 0
+    }
+
     fun start(now: Long, taskId: String?, round: Int = 0, config: FocusConfig = FocusConfig()) =
         FocusState(FocusPhase.WORK, now, now + config.work * MIN, round, taskId)
 

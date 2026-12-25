@@ -9,6 +9,7 @@ import com.sonnik.pin.data.PinRepository
 import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.data.TaskMerge
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.reminderKey
 import java.time.Clock
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -29,6 +30,132 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class FileSyncEngineTest {
+    @Test
+    fun `старое напоминание не отмечает, не откладывает и не переносит следующий повтор`() = runBlocking {
+        val a = device()
+        val day = a.logicalDay().today()
+        val id = a.create(TaskDraft("Отчёт", day = day, timeMinutes = 570, repeat = com.sonnik.pin.engine.RepeatRule.Daily))
+        val original = a.get(id)!!.toSnapshot()!!.reminderKey
+        a.setDone(id, true, expected = original)
+        val next = a.get(id)!!
+        assertEquals(day + 1, next.dueDay)
+        now = now.plusMinutes(5)
+        a.setDone(id, true, expected = original)
+        a.snooze(id, a.now() + 900_000L, expected = original)
+        a.reschedule(id, day + 3, expected = original)
+        assertEquals(next, a.get(id))
+    }
+
+    @Test
+    fun `при сохранении текста из открытого редактора отметка относится только к исходному повтору`() = runBlocking {
+        val a = device()
+        val today = a.logicalDay().today()
+        val id = a.create(TaskDraft("Отчёт", day = today, repeat = com.sonnik.pin.engine.RepeatRule.Daily))
+        val opened = a.get(id)!!
+        val draft = TaskDraft.of(opened, today).copy(opened = opened, title = "Новый заголовок")
+        a.setDone(id, true)
+        now = now.plusMinutes(5)
+        a.saveAndToggle(id, draft, true)
+        val current = a.get(id)!!
+        assertEquals(today + 1, current.dueDay)
+        assertEquals("Новый заголовок", current.title)
+        assertEquals(1, a.doneBetween(today, today).first().size)
+    }
+
+    @Test
+    fun `провайдер сообщил о файле, но чтение недоступно — запись запрещена`() = runBlocking {
+        val a = device()
+        val temp = java.nio.file.Files.createTempDirectory("pin-unavailable").toFile().also { dirs += it }
+        var attempts = 0
+        val error = runCatching {
+            FileSyncEngine.syncFiles(a, temp, readInto = { false }, write = { attempts++ },
+                stat = { FileSyncStat(100, 1) })
+        }
+        assertTrue(error.isFailure)
+        assertEquals(0, attempts)
+    }
+
+    @Test
+    fun `другой телефон записал данные во время подготовки архива`() = runBlocking {
+        val a = device()
+        val b = device()
+        val day = a.logicalDay().today()
+        a.create(TaskDraft("Локальная", day = day))
+        b.create(TaskDraft("Общая", day = day))
+        val changed = Archive.toBytes(b.exportFiles(true))
+        val temp = java.nio.file.Files.createTempDirectory("pin-shared").toFile().also { dirs += it }
+        var remote = Archive.toBytes(emptyList())
+        var writes = 0
+        val result = FileSyncEngine.syncFiles(a, temp,
+            readInto = { target -> target.writeBytes(remote); remote = changed; true },
+            write = { target -> remote = target.readBytes(); writes++ },
+            readBack = { FileSyncEngine.md5(remote) },
+            stat = { FileSyncStat(100, 1) })
+        assertTrue(result.written)
+        assertEquals(1, writes)
+        val files = Archive.readContent(remote.inputStream()).files
+        assertTrue(files.any { it.second.contains("Локальная") })
+        assertTrue(files.any { it.second.contains("Общая") })
+    }
+
+
+    @Test
+    fun `два устройства закрыли один повтор — отмена тоже доходит до обоих`() = runBlocking {
+        val a = device()
+        val b = device()
+        val today = a.logicalDay().today()
+        val id = a.create(TaskDraft("Отчёт", day = today, repeat = com.sonnik.pin.engine.RepeatRule.Daily))
+        sync(a)
+        sync(b)
+        for (repo in listOf(a, b)) {
+            now = now.plusSeconds(5)
+            repo.setDone(id, true)
+        }
+        sync(a)
+        sync(b)
+        sync(a)
+        val third = device()
+        sync(third)
+        for (repo in listOf(a, b, third)) {
+            assertEquals(1, repo.dayStats(today, today).single().done)
+            assertEquals(1, repo.doneBetween(today, today).first().size)
+        }
+        now = now.plusSeconds(5)
+        a.setDone(id, false)
+        sync(a)
+        sync(b)
+        sync(third)
+        assertEquals(0, b.doneBetween(today, today).first().size)
+        assertEquals(0, third.doneBetween(today, today).first().size)
+    }
+
+    @Test
+    fun `открытый редактор сохраняет независимую правку и оба варианта спорного поля`() = runBlocking {
+        val a = device()
+        val b = device()
+        val id = a.create(TaskDraft("Тема", "До", day = a.logicalDay().today()))
+        sync(a)
+        sync(b)
+        val opened = a.get(id)!!
+        val draft = TaskDraft.of(opened, 0).copy(opened = opened)
+        now = now.plusSeconds(5)
+        b.update(id, draft.copy(body = "Новый текст"))
+        sync(b)
+        sync(a)
+        now = now.plusSeconds(5)
+        a.update(id, draft.copy(title = "Моя тема"))
+        sync(a)
+        sync(b)
+        assertEquals("Новый текст", b.get(id)!!.body)
+        assertTrue(TaskMerge.conflicts(b.get(id)!!).isEmpty())
+        now = now.plusSeconds(5)
+        a.update(id, draft.copy(body = "Мой текст"))
+        sync(a)
+        sync(b)
+        val conflict = TaskMerge.conflicts(b.get(id)!!).single()
+        assertEquals(setOf("Мой текст", "Новый текст"), conflict.options.map { it.entry.body }.toSet())
+    }
+
     @Test fun spouseAndContactDetailsSurviveSyncRenameAndDeletion() = runBlocking {
         val first = device()
         val second = device()
@@ -226,7 +353,7 @@ class FileSyncEngineTest {
     }
 
     @Test
-    fun `размер и время документа не менялись — файл не читается вовсе`() = runBlocking {
+    fun `совпадение размера и времени не отменяет проверку содержимого`() = runBlocking {
         val a = device()
         val today = a.logicalDay().today()
         val id = a.create(TaskDraft("Купить хлеб", day = today))
@@ -243,22 +370,22 @@ class FileSyncEngineTest {
             stat = { file?.let { FileSyncStat(size, modified) } },
         )
         assertTrue(run().written)
-        // Файл не менялся (размер и время те же) и база тоже — документ не читается и не хэшируется.
+        // Файл не менялся (размер и время те же) и база тоже — сравниваем отпечаток без распаковки.
         val before = reads
         val idle = run()
         assertFalse(idle.written)
-        assertEquals(before, reads)
-        // Правка в базе: файл по-прежнему не читается (сверка по размеру и времени), только записываются правки.
+        assertEquals(before + 1, reads)
+        // Чтение и дополнительная сверка перед записью при правке базы.
         now = now.plusMinutes(1)
         a.setDone(id, true)
         val edit = run()
         assertTrue(edit.written)
-        assertEquals(before, reads)
+        assertEquals(before + 3, reads)
         // Провайдер сменил время (файл трогали извне) — снова читаем целиком.
         modified += 100
         now = now.plusMinutes(1)
         run()
-        assertEquals(before + 1, reads)
+        assertEquals(before + 4, reads)
     }
 
     @Test
@@ -445,6 +572,47 @@ class FileSyncEngineTest {
         sync(a)
         sync(b)
         assertFalse(b.attachmentFile(att)!!.exists())
+    }
+
+    @Test
+    fun `копия до записи сохраняется локально, меняется целиком и не переживает отключение`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val settings = FileSyncSettings(context)
+        val checked = java.io.File(context.cacheDir, "checked.zip")
+        val next = java.io.File(context.cacheDir, "next.zip").apply { writeText("new") }
+        settings.update { FileSyncState(uri = "content://pin/shared") }
+        val initial = settings.state.value
+        try {
+            for (bytes in listOf("version-one".toByteArray(), "version-two".toByteArray())) {
+                val hash = checked.outputStream().use { FileSyncEngine.readRevision(bytes.inputStream(), it) }
+                assertEquals(FileSyncEngine.md5(bytes), hash)
+                settings.beforeReplace(initial, checked, next)
+                assertEquals(context.noBackupFilesDir, settings.previous.parentFile)
+                assertTrue(FileSyncSettings(context).state.value.hasPrevious)
+                assertArrayEquals(bytes, settings.previous.readBytes())
+            }
+            // Перезапуск обязательной проверки после смены пароля отменяет старую запись.
+            settings.update { it.copy(refreshId = "new") }
+            assertFalse(settings.previous.exists())
+            checked.writeText("open")
+            assertTrue(runCatching { settings.beforeReplace(initial, checked, next) }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            val fresh = settings.state.value
+            next.outputStream().use { out ->
+                com.sonnik.pin.data.SecretArchive.write(out, "pin-test".toCharArray()) { it.write(byteArrayOf(1)) }
+            }
+            settings.beforeReplace(fresh, checked, next)
+            assertFalse(settings.previous.exists())
+            next.copyTo(checked, overwrite = true)
+            settings.beforeReplace(fresh, checked, next)
+            assertArrayEquals(next.readBytes(), settings.previous.readBytes())
+            settings.update { FileSyncState() }
+            assertFalse(settings.previous.exists())
+            assertFalse(FileSyncSettings(context).state.value.hasPrevious)
+        } finally {
+            settings.update { FileSyncState() }
+            checked.delete()
+            next.delete()
+        }
     }
 
     @Test

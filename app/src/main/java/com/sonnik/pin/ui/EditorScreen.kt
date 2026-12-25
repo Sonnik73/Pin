@@ -16,12 +16,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -34,6 +37,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -95,18 +99,7 @@ internal fun EntryEditorScaffold(
     BackHandler(onBack = onClose)
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = tr("Закрыть")) }
-                },
-                actions = {
-                    if (onDelete != null) {
-                        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = tr("Удалить")) }
-                    }
-                    PinTextButton(onClick = onSave, enabled = canSave) { Text(tr("Сохранить")) }
-                },
-            )
+            EntryEditorBar(title, canSave, onClose, onSave, onDelete, closeIcon = true)
         },
     ) { padding ->
         Column(
@@ -123,6 +116,51 @@ internal fun EntryEditorScaffold(
         }
     }
 }
+
+/** В узкой панели оставляем место имени и показываем действие сохранения галочкой. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun EntryEditorBar(
+    title: String,
+    canSave: Boolean,
+    onClose: () -> Unit,
+    onSave: () -> Unit,
+    onDelete: (() -> Unit)?,
+    closeIcon: Boolean = false,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 306.dp * LocalDensity.current.fontScale
+        TopAppBar(
+            title = {
+                Text(title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    style = if (compact) MaterialTheme.typography.titleMedium else LocalTextStyle.current)
+            },
+            navigationIcon = {
+                IconButton(onClick = onClose) {
+                    if (closeIcon) Icon(Icons.Filled.Close, tr("Закрыть"))
+                    else Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад"))
+                }
+            },
+            actions = {
+                if (onDelete != null) {
+                    IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, tr("Удалить")) }
+                }
+                if (compact) {
+                    IconButton(onClick = onSave, enabled = canSave) { Icon(Icons.Filled.Check, tr("Сохранить")) }
+                } else {
+                    PinTextButton(onClick = onSave, enabled = canSave) { Text(tr("Сохранить")) }
+                }
+            },
+        )
+    }
+}
+
+/** Сохраняем вместе с полями и при повороте. Не дублируем историю версий и вложения в Bundle. */
+@Composable
+internal fun rememberEditorEntry(entry: EntryEntity?, draft: TaskDraft? = null): EntryEntity? =
+    if (entry == null) null else rememberSaveable(entry.id) {
+        draft?.opened ?: entry.copy(extra = null, attachments = null, comments = null, completedBody = null)
+    }
 
 /** Редактор задачи: [entry] = null — новая задача на [newDay]. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -154,7 +192,8 @@ fun EditorScreen(
     onAttach: ((android.net.Uri) -> Unit)? = null,
     onRemoveAttachment: (String) -> Unit = {},
 ) {
-    val start = startDraft(entry, draft, today, newDay, lists, people)
+    val base = rememberEditorEntry(entry, draft)
+    val start = startDraft(base, draft, today, newDay, lists, people)
     var title by rememberSaveable { mutableStateOf(start.title) }
     var body by rememberSaveable { mutableStateOf(start.body) }
     // У существующей серии показываем текущий срок. Начало серии сохраняется отдельно в forEditorSave.
@@ -183,9 +222,9 @@ fun EditorScreen(
 
     val canSave = title.isNotBlank()
     fun draft(): TaskDraft =
-        TaskDraft(title, body, day, time, priority, Tags.parse(tags), RepeatRule.parse(repeat), listId = listId, personIds = responsibleIds, reminders = reminders)
+        TaskDraft(title, body, day, time, priority, Tags.parse(tags), RepeatRule.parse(repeat), listId = listId, personIds = responsibleIds, reminders = reminders, opened = base)
     // Запись, какой её открыли: черновик совпадает с ней — сохранять нечего (remindBefore — производное от reminders).
-    val opened = entry?.let { TaskDraft.of(it, today).copy(day = it.dueDay ?: start.day, remindBefore = 0) }
+    val opened = base?.let { TaskDraft.of(it, today).copy(day = it.dueDay ?: start.day, remindBefore = 0, opened = base) }
 
     /** Набранное или null, если поля не трогали: тогда запись не правится — снятие отметки вернёт галочки выполненного повтора. */
     fun changedDraft(): TaskDraft? {
@@ -200,7 +239,7 @@ fun EditorScreen(
         return false
     }
 
-    val confirmDate = dateConfirmation(entry, today)
+    val confirmDate = dateConfirmation(base, today)
     fun save() {
         if (!canSave) return
         confirmDate(draft()) { onSave(it); onClose() }
@@ -386,7 +425,7 @@ fun EditorScreen(
             dismissButton = { PinTextButton(onClick = { pickDate = false }) { Text(tr("Отмена")) } },
         ) {
             // Окно диалога — отдельное представление: локаль языка интерфейса в него не доходит из корня.
-            UiLanguage { DatePicker(state = state, showModeToggle = false) }
+            UiLanguage { PlannerDatePicker(state = state, showModeToggle = false) }
         }
     }
 

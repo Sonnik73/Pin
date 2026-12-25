@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.primaryInk
+import com.sonnik.pin.ui.tertiaryInk
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinFilterChip
 import com.sonnik.pin.ui.PinOutlinedButton
@@ -161,7 +163,7 @@ internal fun PeoplePane(
                 ) { Text(if (reading) tr("Читаю файл…") else tr("Импорт из файла…")) }
                 if (rows.isNotEmpty()) PinOutlinedButton(onClick = { sharing = true }) { Text(tr("Поделиться…")) }
             }
-            notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(bottom = 8.dp)) }
+            notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiaryInk, modifier = Modifier.padding(bottom = 8.dp)) }
             OutlinedTextField(query, { query = it }, placeholder = { Text(tr("Имя, телефон, супруг, заметка")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(12.dp))
         }
@@ -197,7 +199,7 @@ internal fun PeoplePane(
                                 Text(
                                     if (left == 0L) tr("сегодня") else tr("через {0}", "$left ${RuText.plural(left, "день", "дня", "дней")}"),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = MaterialTheme.colorScheme.primaryInk,
                                 )
                             }
                         }

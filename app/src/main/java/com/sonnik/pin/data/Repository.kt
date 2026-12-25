@@ -1,5 +1,6 @@
 package com.sonnik.pin.data
 
+import com.sonnik.pin.engine.reminderKey
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import com.sonnik.pin.engine.PeopleImport
@@ -186,10 +187,10 @@ class PinRepository(
         journal.observeHistory(entryId).map { list -> History.build(list.map { it.toStatEvent() }) }
 
     /** Применить общее правило в транзакции: записи, люди, списки, снятые события журнала, новые события. */
-    private suspend fun apply(c: Change): Map<String, EntryEntity> {
+    private suspend fun apply(c: Change, opened: EntryEntity? = null): Map<String, EntryEntity> {
         val ids = c.entries.values.filter(TaskMerge::eligible).map { it.id }
         val previous = ids.chunked(500).flatMap { entries.byIds(it) }.associateBy { it.id }
-        val saved = c.entries.mapValues { (id, e) -> TaskMerge.edited(previous[id], e, writer) }
+        val saved = c.entries.mapValues { (id, e) -> TaskMerge.edited(previous[id], e, writer, opened) }
         if (saved.isNotEmpty()) entries.upsertAll(saved.values.toList())
         for (p in c.people.values) peopleDao.upsert(p)
         for (l in c.lists.values) listDao.upsert(l)
@@ -247,8 +248,9 @@ class PinRepository(
         db.withTransaction {
             val old = entries.get(id) ?: return@withTransaction
             val at = now()
-            val c = TaskEdits.update(old, draft, today, at)
-            val saved = apply(c)
+            if (old.deleted) return@withTransaction
+            val c = TaskEdits.update(old, draft.rebased(old), today, at)
+            val saved = apply(c, draft.opened)
             saved[id]?.let { next ->
                 if (old.dueDay != next.dueDay && next.entryStatus == TaskStatus.OPEN && next.dueDay != null && next.dueDay >= today) {
                     move = TaskEdits.beforeDateEdit(old, next) to next
@@ -279,9 +281,13 @@ class PinRepository(
      * Отметить выполнение или снять отметку (см. [TaskEdits.setDone]). У периодической задачи выполнение закрывает
      * текущий повтор и ставит следующий; снятие отметки возвращает выполненный повтор.
      */
-    suspend fun setDone(id: String, done: Boolean) {
+    private fun EntryEntity.matchesNotice(expected: String) =
+        !deleted && !disabled && entryStatus == TaskStatus.OPEN && toSnapshot()?.reminderKey == expected
+
+    suspend fun setDone(id: String, done: Boolean, expected: String? = null) {
         val changed = db.withTransaction {
             val old = entries.get(id) ?: return@withTransaction false
+            if (expected != null && !old.matchesNotice(expected)) return@withTransaction false
             val day = logicalDay().today()
             val at = markAt(id, day)
             // Последнее выполнение из журнала: для снятия отметки и для защиты от двойного нажатия ([TaskEdits.isDoubleDone]).
@@ -304,16 +310,22 @@ class PinRepository(
         val changed = db.withTransaction {
             val at = now()
             var any = false
+            val old = entries.get(id) ?: return@withTransaction false
+            if (old.deleted) return@withTransaction false
+            val opened = draft?.opened
+            // Сохраняем введённый текст, но отметка из старой формы не закрывает новый повтор.
+            val occurrenceChanged = opened != null && opened.schedule != null &&
+                (old.schedule == null || (opened.originalDay ?: opened.dueDay) != (old.originalDay ?: old.dueDay))
             if (draft != null) {
-                val old = entries.get(id) ?: return@withTransaction false
-                val c = TaskEdits.update(old, draft, logicalDay().today(), at)
+                val c = TaskEdits.update(old, draft.rebased(old), logicalDay().today(), at)
                 if (!c.isEmpty) {
-                    apply(c)
+                    apply(c, draft.opened)
                     touch(at)
                     any = true
                 }
             }
-            val current = entries.get(id) ?: return@withTransaction any
+            if (occurrenceChanged) return@withTransaction any
+            val current = if (any) entries.get(id) ?: return@withTransaction any else old
             val day = logicalDay().today()
             val mark = markAt(id, day)
             val c = TaskEdits.setDone(current, done, day, mark, journal.lastDone(id))
@@ -556,10 +568,11 @@ class PinRepository(
     }
 
     /** Отложить напоминание до [until] (кнопки «+15 мин», «+1 ч» в уведомлении). Чтение и запись записи — одной транзакцией. */
-    suspend fun snooze(id: String, until: Long) {
+    suspend fun snooze(id: String, until: Long, expected: String? = null) {
         var changed = false
         db.withTransaction {
             val old = entries.get(id) ?: return@withTransaction
+            if (expected != null && !old.matchesNotice(expected)) return@withTransaction
             entries.upsert(old.copy(snoozeUntil = until))
             changed = true
         }
@@ -640,16 +653,15 @@ class PinRepository(
                     val at = now()
                     val old = entries.get(entryId) ?: error(tr("запись не найдена"))
                     // Лимит считается здесь же, под взаимным исключением: два одновременных вложения не проходят его оба.
-                    apply(RecordEdits.addAttachment(old, name, bytes.size, attachmentsBytes(), id, at).first)
+                    val edit = RecordEdits.addAttachment(old, name, bytes.size, attachmentsBytes(), id, at).first
+                    // Публикуем файл до фиксации ссылки. При аварии может остаться только
+                    // лишний файл, его позже уберёт pruneAttachments.
+                    if (tmp != null) java.nio.file.Files.move(tmp.toPath(), target.toPath())
+                    apply(edit)
                     touch(at)
                 }
-            } catch (e: Throwable) {
+            } finally {
                 tmp?.delete()
-                throw e
-            }
-            if (tmp != null && target != null && !tmp.renameTo(target)) {
-                tmp.copyTo(target, overwrite = true)
-                tmp.delete()
             }
             onChanged?.invoke()
             a
@@ -983,11 +995,12 @@ class PinRepository(
         onChanged?.invoke()
     }
 
-    suspend fun reschedule(id: String, day: Long, minute: Int? = null): Pair<EntryEntity, EntryEntity>? {
+    suspend fun reschedule(id: String, day: Long, minute: Int? = null, expected: String? = null): Pair<EntryEntity, EntryEntity>? {
         var moved: Pair<EntryEntity, EntryEntity>? = null
         var changed = false
         db.withTransaction {
             val old = entries.get(id) ?: return@withTransaction
+            if (expected != null && !old.matchesNotice(expected)) return@withTransaction
             val at = now()
             val c = TaskEdits.reschedule(old, day, at, minute)
             if (!c.isEmpty) {
@@ -1237,12 +1250,11 @@ class PinRepository(
                 lists[incoming.id] = incoming
             }
             val local = journal.all()
-            val known = local.mapTo(HashSet()) { MdFiles.journalKey(it.entryId, it.event, it.day, it.at) }
-            // Снятые отметки — свои и пришедшие: такие события не принимаем, а свои копии удаляем.
             val incomingRows = docs.filter { (path, _, doc) -> doc != null && MdFiles.isJournal(path, doc) }
                 .flatMap { (_, text, _) -> JournalTable.parse(text, zone) }.map(MdFiles::journalEntity)
-            val removed = (local + incomingRows).filter { JournalEvent.isRemoved(it.event) }.mapTo(HashSet(), MdFiles::removedKey)
-            val stale = local.filter { !JournalEvent.isRemoved(it.event) && MdFiles.journalKey(it.entryId, it.event, it.day, it.at) in removed }
+            val mergedJournal = MdFiles.mergeJournal(local + incomingRows)
+            val keptIds = mergedJournal.mapTo(HashSet()) { it.id }
+            val stale = local.filterNot { it.id in keptIds }
             stale.forEach { journal.deleteById(it.id) }
             journalAdded += stale.size
             // Все записи — одним запросом, а не по запросу на файл.
@@ -1285,10 +1297,7 @@ class PinRepository(
                 freed.forEach { byId[it.id] = it }
                 detached = freed.size
             }
-            val fresh = incomingRows.filter { e ->
-                val key = MdFiles.journalKey(e.entryId, e.event, e.day, e.at)
-                (JournalEvent.isRemoved(e.event) || key !in removed) && known.add(key)
-            }
+            val fresh = mergedJournal.filter { it.id == 0L }
             journal.insertAll(fresh)
             journalAdded += fresh.size
             if (added + updated + journalAdded + detached > 0) touch(at)

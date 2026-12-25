@@ -1,5 +1,9 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -73,7 +77,7 @@ private enum class Period {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun StatsScreen(
     ui: PinUi,
@@ -115,26 +119,40 @@ fun StatsScreen(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                Period.entries.forEachIndexed { i, p ->
-                    SegmentedButton(selected = p == period, onClick = { period = p }, shape = segmentShape(i, Period.entries.size)) {
-                        Text(p.title)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth < 310.dp * LocalDensity.current.fontScale) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Period.entries.forEach { p ->
+                            PinFilterChip(selected = p == period, onClick = { period = p }, label = { Text(p.title) })
+                        }
+                    }
+                } else {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        Period.entries.forEachIndexed { i, p ->
+                            SegmentedButton(selected = p == period, onClick = { period = p }, shape = segmentShape(i, Period.entries.size)) {
+                                Text(p.title, maxLines = 1)
+                            }
+                        }
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile(tr("Выполнено"), "${summary.done}", tr("из {0} запланированных", summary.planned), Modifier.weight(1f))
-                Tile(tr("Вовремя"), summary.onTimeShare?.let { "${(it * 100).roundToInt()}%" } ?: "—", tr("не позже исходного дня"), Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile(tr("Переносы"), "${summary.rolledOver}", tr("пропущено повторов: {0}", summary.missed), Modifier.weight(1f))
-                Tile(
-                    tr("Серия"),
-                    "${summary.currentStreak}",
-                    // Двумя строками: в половине экрана телефона подпись одной строкой рвётся посередине («лучшая» без числа).
-                    tr("{0} без долгов\nлучшая серия: {1}", RuText.plural(summary.currentStreak, "день", "дня", "дней"), summary.bestStreak),
-                    Modifier.weight(1f),
-                )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                FlowRow(
+                    maxItemsInEachRow = if (maxWidth < 265.dp * LocalDensity.current.fontScale) 1 else 2,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Tile(tr("Выполнено"), "${summary.done}", tr("из {0} запланированных", summary.planned), Modifier.weight(1f))
+                    Tile(tr("Вовремя"), summary.onTimeShare?.let { "${(it * 100).roundToInt()}%" } ?: "—", tr("не позже исходного дня"), Modifier.weight(1f))
+                    Tile(tr("Переносы"), "${summary.rolledOver}", tr("пропущено повторов: {0}", summary.missed), Modifier.weight(1f))
+                    Tile(
+                        tr("Серия"),
+                        "${summary.currentStreak}",
+                        // Двумя строками: в половине экрана телефона подпись одной строкой рвётся посередине («лучшая» без числа).
+                        tr("{0} без долгов\nлучшая серия: {1}", RuText.plural(summary.currentStreak, "день", "дня", "дней"), summary.bestStreak),
+                        Modifier.weight(1f),
+                    )
+                }
             }
             // Пункты списков («- [ ]» в описании) — только если ими вообще пользовались в этот период.
             if (summary.itemsDone > 0) {
@@ -203,7 +221,7 @@ fun StatsScreen(
                     stuck.forEach { e ->
                         Row(Modifier.fillMaxWidth().clickable { onOpen(e.id) }.padding(vertical = 6.dp)) {
                             Text(e.title, modifier = Modifier.weight(1f), maxLines = 1)
-                            Text(RuText.rollovers(e.rollovers), color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelLarge)
+                            Text(RuText.rollovers(e.rollovers), color = MaterialTheme.colorScheme.tertiaryInk, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -344,7 +362,7 @@ private fun MomentStatsBlock(moments: List<com.sonnik.pin.engine.Moments.Entry>,
     val stats = remember(moments, today) { com.sonnik.pin.engine.Moments.stats(moments, today) }
     @Composable
     fun Section(title: String) {
-        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
+        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primaryInk, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
     }
     @Composable
     fun Line(left: String, right: String, id: String? = null) {

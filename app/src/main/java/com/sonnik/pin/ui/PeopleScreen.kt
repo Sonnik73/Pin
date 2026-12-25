@@ -29,10 +29,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -341,13 +339,12 @@ fun PersonScreen(
     BackHandler(onBack = onClose)
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(if (person == null) tr("Новый человек") else person.name) },
-                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
-                actions = {
-                    if (person != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, tr("Удалить")) }
-                    PinTextButton(onClick = ::save, enabled = canSave) { Text(tr("Сохранить")) }
-                },
+            EntryEditorBar(
+                title = if (person == null) tr("Новый человек") else person.name,
+                canSave = canSave,
+                onClose = onClose,
+                onSave = ::save,
+                onDelete = if (person == null) null else ({ confirmDelete = true }),
             )
         },
     ) { padding ->
@@ -516,7 +513,7 @@ private fun GiftRow(gift: EntryEntity, ui: PinUi, onClick: () -> Unit, onStatus:
                 Text(
                     link,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.primaryInk,
                     maxLines = 1,
                     modifier = Modifier.clickable { runCatching { uri.openUri(link) } },
                 )

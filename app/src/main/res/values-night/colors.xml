@@ -6,9 +6,7 @@
     <color name="widget_text">#E6E2DA</color>
     <color name="widget_muted">#B9BCC4</color>
     <color name="widget_accent">#F0B45A</color>
-    <color name="widget_task">#FF8A80</color>
     <color name="widget_today">#B8453C</color>
-    <color name="widget_holiday">#FF8A80</color>
 
     <!-- Экран ошибки после падения (см. values/colors.xml). -->
     <color name="crash_box">#14FFFFFF</color>

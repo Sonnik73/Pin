@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.primaryInk
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinFilterChip
 import com.sonnik.pin.ui.PinOutlinedButton
@@ -117,7 +118,7 @@ internal fun PlanCard(plan: EntryEntity, onClick: () -> Unit) {
                     Text(
                         (if (expanded) "▾ " else "▸ ") + tr("описание"),
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.primaryInk,
                         modifier = Modifier.clip(chipShape()).clickable { expanded = !expanded }.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }

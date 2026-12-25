@@ -1,5 +1,7 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,7 +38,7 @@ internal fun quickMenu(entry: EntryEntity, today: Long, done: Boolean, actions: 
                 }) { Text(tr("Перенести")) }
             },
             dismissButton = { PinTextButton(onClick = { picking = false }) { Text(tr("Отмена")) } },
-        ) { DatePicker(state = picker) }
+        ) { PlannerDatePicker(state = picker) }
     }
     return buildList {
         if (!done) {
@@ -59,4 +61,31 @@ internal fun ChecklistProgress(body: String) {
     val (done, total) = remember(body) { Markdown.checklist(body) }
     if (total > 0) LinearProgressIndicator(progress = { done.toFloat() / total },
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(3.dp))
+}
+
+/** В невысоком окне календарь прокручивается независимо от подтверждения диалога. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PlannerDatePicker(
+    state: DatePickerState,
+    showModeToggle: Boolean = true,
+    title: (@Composable () -> Unit)? = null,
+) {
+    BoxWithConstraints {
+        val compact = maxHeight < 490.dp
+        val scroll = rememberScrollState()
+        // В коротком окне после выбора из нижней недели возвращаем выбранную дату в поле зрения.
+        LaunchedEffect(state.selectedDateMillis) {
+            if (state.displayMode == DisplayMode.Picker && scroll.value > 0) scroll.scrollTo(0)
+        }
+        Column(Modifier.verticalScroll(scroll)) {
+            DatePicker(
+                state = state,
+                showModeToggle = showModeToggle || compact,
+                title = title ?: if (compact) null else ({
+                    DatePickerDefaults.DatePickerTitle(displayMode = state.displayMode, modifier = Modifier.padding(start = 24.dp, top = 16.dp))
+                }),
+            )
+        }
+    }
 }

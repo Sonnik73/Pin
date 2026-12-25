@@ -892,8 +892,11 @@ class EditsTest {
         val mine = Edits.setDone(base, "1", true, today, t0 + 5000)
         val theirs = Edits.setDone(base, "1", true, today, t0 + 6000)
         val merged = Edits.merge(roundTrip(mine), roundTrip(theirs))
-        assertEquals("выполнено на двух устройствах до синхронизации — один день в «Итогах», одно выполнение в истории", 1, merged.journal.size)
-        assertEquals(t0 + 5000, merged.journal.single().at)
+        assertEquals("выполнено на двух устройствах до синхронизации — один день в «Итогах», одно выполнение в истории", 1, merged.journal.count { it.event == JournalEvent.DONE })
+        assertEquals(t0 + 5000, merged.journal.single { it.event == JournalEvent.DONE }.at)
+        assertEquals(t0 + 6000, merged.journal.single { it.event == JournalEvent.removed(JournalEvent.DONE) }.at)
+        val undone = Edits.setDone(merged, "1", false, today, t0 + 7000)
+        assertTrue(Edits.merge(undone, theirs).journal.none { it.event == JournalEvent.DONE })
         assertEquals("каким бы из двух списков ни шло слияние, остаётся раннее", merged.journal, Edits.merge(theirs, mine).journal)
         // Разные повторы — оба выполнения на месте; «не получилось» с двух устройств — тоже одно.
         val (d, id) = Edits.create(data(), Draft("Отчёт", day = today, repeat = RepeatRule.Daily), t0)
@@ -902,7 +905,7 @@ class EditsTest {
         assertEquals(2, Edits.merge(second, second).journal.size)
         val failed = Edits.fail(data(entry("2", "Разовая", today - 1)), "2", today, t0 + 1000)
         val failedAgain = Edits.fail(data(entry("2", "Разовая", today - 1)), "2", today, t0 + 9000)
-        assertEquals(1, Edits.merge(failed, failedAgain).journal.size)
+        assertEquals(1, Edits.merge(failed, failedAgain).journal.count { it.event == JournalEvent.FAILED })
     }
 
     @Test

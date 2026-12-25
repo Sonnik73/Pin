@@ -1,5 +1,9 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.platform.LocalDensity
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinFilterChip
 import com.sonnik.pin.ui.PinInputChip
@@ -465,7 +469,7 @@ internal fun EditorFooter(
 ) {
     // «Удалить» — в два шага, как у важных дат: первым нажатием спрашиваем.
     val askDelete = rememberAsk(target) { entry?.let { onDelete(it.id) } }
-    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val secondary: @Composable RowScope.() -> Unit = {
         if (com.sonnik.pin.engine.Feature.PRINT.on()) PinTextButton(onClick = onPrint) { Text(tr("Печать…")) }
         if (entry != null) {
             if (askOverwrite) {
@@ -482,8 +486,24 @@ internal fun EditorFooter(
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
+    }
+    val primary: @Composable RowScope.() -> Unit = {
         PinOutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
         PinButton(onClick = onSave, enabled = canSave) { Text(tr("Сохранить")) }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        val spacing = Arrangement.spacedBy(8.dp)
+        if (maxWidth < 580.dp * LocalDensity.current.fontScale && (entry != null || com.sonnik.pin.engine.Feature.PRINT.on())) {
+            Column {
+                Row(Modifier.horizontalScroll(rememberScrollState()), spacing, Alignment.CenterVertically, content = secondary)
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp, Alignment.End), Alignment.CenterVertically, content = primary)
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), spacing, Alignment.CenterVertically) {
+                secondary()
+                Spacer(Modifier.weight(1f))
+                primary()
+            }
+        }
     }
 }

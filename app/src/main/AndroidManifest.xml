@@ -67,7 +67,8 @@
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <!-- Файл людей (.zip или .vcf) из мессенджера или «Файлов»: «Открыть в Pin» → импорт с выбором. -->
-            <intent-filter android:label="@string/people_import_label">
+            <!-- Обрабатываем MIME вложения через VIEW и SEND. У приложения нет веб-адреса для App Links. -->
+            <intent-filter android:label="@string/people_import_label" tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

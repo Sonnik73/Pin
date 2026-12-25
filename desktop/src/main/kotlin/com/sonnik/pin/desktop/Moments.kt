@@ -1,5 +1,8 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.primaryInk
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import com.sonnik.pin.ui.PinAssistChip
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinFilterChip
@@ -287,25 +290,31 @@ internal fun MomentContent(
             Text(
                 listOfNotNull(Moments.describe(day, end, running, today), c.main, c.detail).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.primaryInk,
             )
         }
         if (day != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.Checkbox(
-                    checked = remind != null,
-                    onCheckedChange = { on -> remind = if (on) Moments.Remind(Moments.Every.YEAR, LocalDate.ofEpochDay(day).dayOfWeek.value) else null },
-                )
-                Text(tr("Напоминать каждый…"))
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(
+                        checked = remind != null,
+                        onCheckedChange = { on -> remind = if (on) Moments.Remind(Moments.Every.YEAR, LocalDate.ofEpochDay(day).dayOfWeek.value) else null },
+                    )
+                    Text(tr("Напоминать каждый…"))
+                }
                 remind?.let { r ->
-                    listOf(Moments.Every.WEEK to tr("неделю"), Moments.Every.MONTH to tr("месяц"), Moments.Every.YEAR to tr("год")).forEach { (every, label) ->
-                        PinFilterChip(selected = r.every == every, onClick = { remind = r.copy(every = every) }, label = { Text(label) })
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(Moments.Every.WEEK to tr("неделю"), Moments.Every.MONTH to tr("месяц"), Moments.Every.YEAR to tr("год")).forEach { (every, label) ->
+                            PinFilterChip(selected = r.every == every, onClick = { remind = r.copy(every = every) }, label = { Text(label) })
+                        }
                     }
                 }
             }
             remind?.let { r ->
                 if (r.every == Moments.Every.WEEK) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 48.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Moments.WEEKDAYS_SHORT.forEachIndexed { i, name ->
                             PinFilterChip(selected = r.weekday == i + 1, onClick = { remind = r.copy(weekday = i + 1) }, label = { Text(name) })
                         }

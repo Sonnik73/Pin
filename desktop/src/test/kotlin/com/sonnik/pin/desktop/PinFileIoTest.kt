@@ -9,6 +9,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class PinFileIoTest {
+    @Test
+    fun `при обрыве записи восстанавливаются прежние байты и сообщается об ошибке`() {
+        val old = byteArrayOf(1, 2, 3)
+        val next = byteArrayOf(4, 5)
+        var file = old
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+            PinFileIo.replaceChecked(old, next) { bytes ->
+                file = bytes
+                if (bytes === next) throw java.io.IOException("write interrupted")
+            }
+        }
+        org.junit.Assert.assertArrayEquals(old, file)
+    }
+
     private val zone = ZoneId.of("Europe/Moscow")
     private val today = LocalDate.of(2026, 11, 7).toEpochDay()
 

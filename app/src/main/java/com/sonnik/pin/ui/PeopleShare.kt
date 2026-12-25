@@ -1,5 +1,8 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.sonnik.pin.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,22 +51,24 @@ private fun PickPanel(
 ) {
     val selectable = rows.filter { it.enabled }.map { it.key }.toSet()
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Column(Modifier.padding(vertical = 20.dp)) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 24.dp))
-            Text(
-                hint,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 4.dp),
-            )
-            if (selectable.size > 1) {
-                val all = selected.containsAll(selectable)
-                PinTextButton(onClick = { onSelected(if (all) emptySet() else selectable) }, modifier = Modifier.padding(start = 12.dp)) {
-                    Text(if (all) tr("Снять все") else tr("Выбрать всех"))
+        Column(Modifier.padding(vertical = 12.dp)) {
+            LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 510.dp)) {
+                item {
+                    Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 24.dp))
+                    Text(
+                        hint,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 4.dp),
+                    )
+                    if (selectable.size > 1) {
+                        val all = selected.containsAll(selectable)
+                        PinTextButton(onClick = { onSelected(if (all) emptySet() else selectable) }, modifier = Modifier.padding(start = 12.dp)) {
+                            Text(if (all) tr("Снять все") else tr("Выбрать всех"))
+                        }
+                    }
+                    HorizontalDivider()
                 }
-            }
-            HorizontalDivider()
-            LazyColumn(Modifier.heightIn(max = 360.dp)) {
                 items(rows, key = { it.key }) { r ->
                     val checked = r.key in selected
                     Row(
@@ -90,10 +95,9 @@ private fun PickPanel(
                 }
             }
             HorizontalDivider()
-            Row(
-                Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp),
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 PinTextButton(onClick = onDismiss) { Text(tr("Отмена")) }
                 PinButton(onClick = onAction, enabled = selected.isNotEmpty()) {

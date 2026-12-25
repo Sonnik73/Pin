@@ -6,16 +6,13 @@
     <color name="widget_text">#1F2328</color>
     <color name="widget_muted">#4E525A</color>
     <color name="widget_accent">#B7791F</color>
-    <color name="widget_task">#C9473D</color>
     <color name="widget_today">#C9473D</color>
-    <color name="widget_holiday">#D32F2F</color>
     <!-- Прогресс дня в виджете: выполнено (зелёный успех) на нейтральном треке. -->
     <color name="widget_done">#2E7D5B</color>
     <color name="widget_track">#DDD8CC</color>
 
     <!-- Фоны значка по палитрам: та же булавка на подложке в тон темы (LauncherIcon переключает алиасы).
          Имена launcher_<палитра в нижнем регистре> не переименовывать — на них ссылается манифест. -->
-    <color name="launcher_pin">#F4EEDC</color>
     <color name="launcher_steel">#E3EBF5</color>
     <color name="launcher_forest">#E4EFE6</color>
     <color name="launcher_sunset">#F7E9DD</color>

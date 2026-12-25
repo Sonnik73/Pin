@@ -6,6 +6,20 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class QuickAddTest {
+    @Test
+    fun `предметы, версии и интервалы остаются в названии`() {
+        for (text in listOf("Купить 5 марок", "Скачать версию 1.10.3", "Купить 31.12.26 подарок",
+            "Прочитать в 12 главе", "Лекция в 15 аудитории", "Каждые 2 дня зарядка", "Скидка 10.11%")) {
+            val result = QuickAdd.parse(text, today)
+            assertEquals(text, result.title)
+            assertNull(result.timeMinutes)
+            assertEquals(today, result.day)
+        }
+        assertEquals(14 * 60, QuickAdd.parse("Позвонить в 2 дня", today).timeMinutes)
+        assertEquals("Позвонить", parse("10 июня 2027 г. позвонить").title)
+        assertEquals("Галина", parse("10.06.2027 Галина").title)
+    }
+
     // Воскресенье, 1 ноября 2026.
     private val today = LocalDate.of(2026, 11, 1).toEpochDay()
     private fun d(m: Int, day: Int, y: Int = 2026) = LocalDate.of(y, m, day).toEpochDay()

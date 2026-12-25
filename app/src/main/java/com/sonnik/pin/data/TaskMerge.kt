@@ -88,17 +88,35 @@ object TaskMerge {
     }
 
     /** Новая запись — общая исходная версия, отметки нужны только с первой правки. */
-    fun edited(old: EntryEntity?, next: EntryEntity, writer: String): EntryEntity {
+    fun edited(old: EntryEntity?, next: EntryEntity, writer: String, opened: EntryEntity? = null): EntryEntity {
         if (old == null || !eligible(old) || !eligible(next)) return next
         val changes = Field.entries.filter {
             // Старое единственное напоминание и его современная запись списком означают одно и то же.
             if (it == Field.REMINDERS) next.reminderList != old.reminderList else it.put(next, old) != old
         }
-        if (changes.isEmpty()) return next
-        return write(read(old) ?: State(), next, changes, writer, resolving = false)
+        var state = read(old) ?: State()
+        if (changes.isEmpty()) return if (state.fields.isEmpty() || old.updatedAt == next.updatedAt) next else save(next, state)
+        // Пользователь правил то же поле, что и второе устройство. Прежнее рабочее
+        // значение становится вариантом в штатном диалоге разрешения конфликтов.
+        if (opened != null && opened.id == old.id) {
+            for (field in changes) {
+                if (field == Field.COMMENTS || field == Field.ATTACHMENTS) continue
+                if (field.put(opened.copy(completedBody = old.completedBody), old) == old) continue
+                if (state.fields[field.name].isNullOrEmpty()) {
+                    state = writeState(state, old, listOf(field), writer, false)
+                }
+                val options = state.fields.getValue(field.name)
+                val previous = options.first().copy(alt = field.snapshot(old))
+                state = state.copy(fields = state.fields + (field.name to (listOf(previous) + options.drop(1))))
+            }
+        }
+        return write(state, next, changes, writer, resolving = false)
     }
 
-    private fun write(state: State, e: EntryEntity, fields: List<Field>, writer: String, resolving: Boolean): EntryEntity {
+    private fun write(state: State, e: EntryEntity, fields: List<Field>, writer: String, resolving: Boolean): EntryEntity =
+        save(e, writeState(state, e, fields, writer, resolving))
+
+    private fun writeState(state: State, e: EntryEntity, fields: List<Field>, writer: String, resolving: Boolean): State {
         val counter = (state.seen[writer] ?: 0L) + 1
         val dot = Dot(writer, counter, e.updatedAt)
         val versions = state.fields.toMutableMap()
@@ -107,7 +125,7 @@ object TaskMerge {
             val keep = if (resolving) emptyList() else versions[field.name].orEmpty().filter { it.alt != null }
             versions[field.name] = listOf(dot) + keep.map { if (it.alt == field.snapshot(e)) it.copy(alt = null) else it }
         }
-        return save(e, State(state.seen + (writer to counter), versions))
+        return State(state.seen + (writer to counter), versions)
     }
 
     private fun State.survivors(field: String, other: State): List<Dot> =

@@ -93,13 +93,13 @@ fun ChangelogScreen(loaded: List<ChangelogEntry>? = null, onClose: () -> Unit) {
                                 Text(
                                     tr("  · установлена"),
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = MaterialTheme.colorScheme.primaryInk,
                                 )
                             }
                         }
                         entry.items.forEach { item ->
                             Row {
-                                Text("•", color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(16.dp))
+                                Text("•", color = MaterialTheme.colorScheme.primaryInk, modifier = Modifier.width(16.dp))
                                 Text(item, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
@@ -120,7 +120,7 @@ fun WhatsNewDialog(entry: ChangelogEntry, onShowAll: () -> Unit, onDismiss: () -
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 entry.items.forEach { item ->
                     Row {
-                        Text("•", color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(16.dp))
+                        Text("•", color = MaterialTheme.colorScheme.primaryInk, modifier = Modifier.width(16.dp))
                         Text(item, style = MaterialTheme.typography.bodyMedium)
                     }
                 }

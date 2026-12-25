@@ -17,6 +17,7 @@ import java.io.StringWriter
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.lang.ref.WeakReference
 import java.util.Locale
 import kotlin.system.exitProcess
 
@@ -99,7 +100,7 @@ object CrashReport {
     }
 
     /** Окно, которому уже назначен экран ошибки (одно окно — один показ). */
-    private var scheduled: Activity? = null
+    private var scheduled: WeakReference<Activity>? = null
 
     /**
      * Ставит обработчик падений, если он ещё не стоит ([CrashGuard] — при создании процесса, [PinApp] — на случай,
@@ -150,8 +151,8 @@ object CrashReport {
      */
     fun showScreenInsteadOfApp(activity: Activity): Boolean {
         if (!needsScreen(activity)) return false
-        if (scheduled !== activity) {
-            scheduled = activity
+        if (scheduled?.get() !== activity) {
+            scheduled = WeakReference(activity)
             activity.window.decorView.postDelayed({
                 runCatching { activity.startActivity(Intent(activity, CrashActivity::class.java)) }
                 activity.finish()

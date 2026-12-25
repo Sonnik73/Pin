@@ -27,9 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -124,7 +122,7 @@ internal fun HabitRow(title: String, habit: HabitInfo, today: Long, onToggle: ()
             )
         }
         if (stats.current > 0) {
-            Text("🔥 ${stats.current}", style = MaterialTheme.typography.titleSmall, color = colors.tertiary)
+            Text("🔥 ${stats.current}", style = MaterialTheme.typography.titleSmall, color = colors.tertiaryInk)
         }
     }
     if (card) HabitWeek(habit, today)
@@ -175,13 +173,12 @@ fun HabitScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(if (entry == null) tr("Новая привычка") else tr("Привычка")) },
-                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
-                actions = {
-                    if (entry != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, tr("Удалить")) }
-                    PinTextButton(onClick = ::save, enabled = title.isNotBlank()) { Text(tr("Сохранить")) }
-                },
+            EntryEditorBar(
+                title = if (entry == null) tr("Новая привычка") else tr("Привычка"),
+                canSave = title.isNotBlank(),
+                onClose = onClose,
+                onSave = ::save,
+                onDelete = if (entry == null) null else ({ confirmDelete = true }),
             )
         },
     ) { padding ->

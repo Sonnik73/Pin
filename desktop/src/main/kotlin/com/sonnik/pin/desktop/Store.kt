@@ -1039,17 +1039,39 @@ object PinFileIo {
             val lock = tryLock(raf.channel, shared = false)
             if (lock === BUSY) throw FileBusyException()
             try {
-                val (result, bytes) = transform(readAll(raf))
-                raf.seek(0)
-                raf.write(bytes)
-                raf.setLength(bytes.size.toLong())
-                raf.channel.force(true)
-                // Проверка: в файле ровно то, что записали (иначе правки остаются в памяти и запись повторится).
+                val before = readAll(raf)
+                val (result, bytes) = transform(before)
+                // В общей папке замена файла переименованием оборвала бы блокировку.
+                // Перепроверяем снимок даже там, где ОС не поддерживает блокировки.
+                if (!readAll(raf).contentEquals(before)) throw FileBusyException()
+                replaceChecked(before, bytes) { contents ->
+                    raf.seek(0)
+                    raf.write(contents)
+                    raf.setLength(contents.size.toLong())
+                    raf.channel.force(true)
+                }
+                // При расхождении после успешной записи в общей папке уже может лежать чужая версия.
+                // Не откатываем её поверх новых данных, следующая попытка снова выполнит слияние.
                 if (!readAll(raf).contentEquals(bytes)) throw java.io.IOException(tr("после записи в файле не то, что записано"))
                 return result
             } finally {
                 (lock as? java.nio.channels.FileLock)?.release()
             }
+        }
+    }
+
+    /** Пока блокировка удерживается, при сбое восстанавливаем предыдущие байты.
+     * Ошибка повторной записи не должна затереть причину исходного сбоя. */
+    internal fun replaceChecked(previous: ByteArray, next: ByteArray, write: (ByteArray) -> Unit) {
+        try {
+            write(next)
+        } catch (failure: java.io.IOException) {
+            try {
+                write(previous)
+            } catch (rollback: java.io.IOException) {
+                if (failure !== rollback) failure.addSuppressed(rollback)
+            }
+            throw failure
         }
     }
 

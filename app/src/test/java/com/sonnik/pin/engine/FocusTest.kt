@@ -5,6 +5,20 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class FocusTest {
+    @Test
+    fun `законченные перерывы сохраняют серию до смены дня`() {
+        val noon = java.time.LocalDate.of(2026, 12, 24).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        var round = 0
+        val breaks = List(4) {
+            val work = Focus.start(noon, null, round)
+            val pause = Focus.finish(work, work.endsAt).next!!
+            round = Focus.nextRound(null, pause.round, pause.startedAt, pause.endsAt)
+            pause.minutes
+        }
+        assertEquals(listOf(5, 5, 5, 15), breaks)
+        assertEquals(0, Focus.nextRound(null, round, noon, noon + 86_400_000))
+    }
+
     private val min = 60_000L
 
     @Test

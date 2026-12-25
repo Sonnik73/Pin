@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.tertiaryInk
 import com.sonnik.pin.ui.PinOutlinedButton
 import com.sonnik.pin.ui.PinTextButton
 import androidx.compose.foundation.layout.width
@@ -359,7 +360,7 @@ internal fun EditorContent(
                 Text(
                     tr("Дни рождения, праздники и планы пока меняются только на телефоне."),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.tertiary,
+                    color = MaterialTheme.colorScheme.tertiaryInk,
                 )
             }
             OutlinedTextField(

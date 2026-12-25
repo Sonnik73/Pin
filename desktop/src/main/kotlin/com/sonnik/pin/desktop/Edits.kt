@@ -434,7 +434,7 @@ object Edits {
         return file.with(
             entries = entries,
             people = people,
-            journal = onePerOccurrence(MdFiles.purgeRemoved(file.journal + events)),
+            journal = MdFiles.mergeJournal(file.journal + events),
             blobs = (previous.blobs + file.blobs).filterKeys { it in wanted },
         )
     }
@@ -472,7 +472,7 @@ object Edits {
             entries = entries,
             people = Spouses.reconcile(people.values.toList()),
             lists = pick(local.lists, file.lists, { it.id }, { it.updatedAt }),
-            journal = onePerOccurrence(MdFiles.purgeRemoved(local.journal + file.journal)),
+            journal = MdFiles.mergeJournal(local.journal + file.journal),
             blobs = (file.blobs + local.blobs).filterKeys { it in wanted },
         )
     }
@@ -480,20 +480,6 @@ object Edits {
     /** Вложения неудалённых записей — то, что попадает в архив ([toBytes]) и занимает его лимит. */
     private fun wantedAttachments(entries: List<EntryEntity>): List<Attachment> =
         entries.filter { !it.deleted }.flatMap(TaskMerge::attachments).distinctBy { it.path }
-
-    /**
-     * Одно выполнение (и одно «не получилось») на запись и повтор: одно и то же с двух устройств до синхронизации
-     * приходит двумя событиями с разными моментами, и «Итоги» считали бы день дважды. Остаётся раннее — на всех
-     * устройствах одинаково, каким бы из двух списков ни шло слияние.
-     */
-    internal fun onePerOccurrence(events: List<JournalEntity>): List<JournalEntity> {
-        val first = events.filter { it.event == JournalEvent.DONE || it.event == JournalEvent.FAILED }
-            .groupBy { Triple(it.entryId, it.event, it.occurrenceDay ?: it.day) }
-        return events.filter { e ->
-            val key = Triple(e.entryId, e.event, e.occurrenceDay ?: e.day)
-            first[key]?.minByOrNull { it.at }?.let { it === e } != false
-        }
-    }
 
     /** Архив Pin.zip: те же файлы и порядок, что пишет телефон, и вложения неудалённых записей. */
     fun toBytes(data: PinData, zone: ZoneId): ByteArray {
