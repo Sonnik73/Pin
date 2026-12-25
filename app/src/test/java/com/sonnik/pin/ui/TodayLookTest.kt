@@ -163,9 +163,13 @@ class TodayLookTest {
                 val dates = mutableListOf<TextLayoutResult>()
                 compose.onNodeWithText("14", substring = true).assertIsDisplayed()
                     .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(dates) }
-                assertTrue("Обрезана дата ${case.name}", dates.single().let {
-                    !it.didOverflowWidth && !it.isLineEllipsized(0)
-                })
+                val date = dates.single()
+                val title = date.layoutInput.text.text
+                // У строки и целочисленной рамки разное округление. Сверяем последний
+                // видимый символ и реальную границу текста с точностью до пикселя.
+                assertEquals("Видимая часть даты ${case.name} $title", title.length, date.getLineEnd(0, visibleEnd = true))
+                assertTrue("Обрезана дата ${case.name} $title, край ${date.getLineRight(0)} из ${date.size.width}",
+                    !date.isLineEllipsized(0) && date.getLineRight(0) <= date.size.width + 1f)
                 val add = compose.onNode(hasClickAction() and hasText(tr("Задача"))).assertIsDisplayed()
                 val bounds = add.fetchSemanticsNode().boundsInWindow
                 assertTrue(case.name, bounds.width >= 64 && bounds.height >= 32 &&
