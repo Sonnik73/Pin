@@ -31,7 +31,7 @@ require_device() {
   fi
 }
 
-launch() { adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$PKG/.LauncherPin" 2>&1 | tail -2; }
+launch() { adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$PKG/.LauncherPin" 2>&1 | tr -d '\r'; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 state() {  # $1 — подпись, $2 — имя снимка
   sleep 5
@@ -45,7 +45,12 @@ state() {  # $1 — подпись, $2 — имя снимка
   echo "падений за сессию: $(adb logcat -d -b crash | grep -c 'FATAL EXCEPTION')"
   shot "$2"
 }
-dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1; }
+dump() {
+  # При неудачном снимке нельзя принять старое дерево за результат обновления.
+  adb shell rm -f /sdcard/ui.xml &&
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 &&
+    adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 && test -s "$OUT/ui.xml"
+}
 center() {  # $1 — regexp атрибутов узла (без учёта регистра: системные окна пишут «ALLOW»); печатает центр первого узла
   local b
   b=$(grep -oi "<node[^>]*$1[^>]*" "$OUT/ui.xml" | head -1 | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -1)
@@ -116,14 +121,27 @@ add_tasks() {  # несколько задач строкой быстрого �
     adb shell input keyevent 66 || exit 1
     sleep 2
   done
-  if [ "$API" = "34" ]; then
-    dump || exit 1
-    cp "$OUT/ui.xml" "$OUT/before-update.xml"
-    for text in "Buy milk" "Call John" "Read the report" "Plan the trip"; do
-      grep -Fq "text=\"$text\"" "$OUT/ui.xml" || { echo "::error::До обновления не найдена задача «$text»"; exit 1; }
-    done
-    echo "Все четыре задачи на экране до обновления"
-  fi
+}
+
+check_tasks() {
+  local text attempt missing
+  for attempt in 1 2 3; do
+    if dump; then
+      cp "$OUT/ui.xml" "$OUT/$1-update.xml" || exit 1
+      missing=""
+      for text in "Buy milk" "Call John" "Read the report" "Plan the trip"; do
+        grep -Fq "text=\"$text\"" "$OUT/ui.xml" || missing="$missing «$text»"
+      done
+      if [ -z "$missing" ]; then
+        echo "$2 видны все четыре задачи"
+        return 0
+      fi
+      echo "$2 не найдены задачи: $missing"
+    fi
+    sleep 2
+  done
+  echo "::error::$2 не подтверждена сохранность четырёх задач"
+  exit 1
 }
 
 if [ -n "$FROM_APK" ]; then
@@ -135,6 +153,7 @@ if [ -n "$FROM_APK" ]; then
   state "после установки $FROM" "1-from-first"
   dismiss  # окно «Что нового» закрывает строку быстрого добавления
   add_tasks
+  if [ "$API" = "34" ]; then check_tasks before "До обновления"; fi
   state "$FROM после добавления задач" "2-from-tasks"
   adb shell input keyevent 3
   sleep 2
@@ -149,12 +168,23 @@ fi
 grant
 # С этого момента считаются падения: прежний выпуск мог падать сам (1.17 и 1.18 не открывались) — проверяется новый.
 adb logcat -c
-launch
+launch | tee "$OUT/first-start.txt"
 state "после запуска $TO — первый запуск" "3-to-first"
 sleep 2
 dismiss
 sleep 2
 state "$TO после закрытия окон" "4-to-after-ok"
+if [ "$API" = "34" ] && [ -n "$FROM_APK" ]; then
+  check_tasks after "После обновления"
+  elapsed=$(awk '/^TotalTime:/ {print $2; exit}' "$OUT/first-start.txt")
+  adb shell dumpsys meminfo "$PKG" > "$OUT/memory.txt"
+  pss=$(awk '/TOTAL PSS:/ {print $3; exit}' "$OUT/memory.txt")
+  if ! [[ "$elapsed" =~ ^[1-9][0-9]*$ && "$pss" =~ ^[1-9][0-9]*$ ]]; then
+    echo "::error::Не удалось измерить запуск после обновления или память на API 34"
+    exit 1
+  fi
+  printf '{"start_ms":%s,"pss_kib":%s}\n' "$elapsed" "$pss" > "$OUT/android.json"
+fi
 for i in 1 2; do
   adb shell input keyevent 3
   sleep 2

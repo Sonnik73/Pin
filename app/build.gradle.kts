@@ -137,7 +137,8 @@ tasks.withType<Test>().configureEach {
     // … и каждый класс в своём процессе: настоящему приложению мешает другое такое же в том же JVM, поэтому все экранные
     // классы пускают одной командой — Gradle перезапускает процесс на каждом классе.
     if (System.getenv("PIN_UI") == "1") forkEvery = 1
-    // Проверка нагрузкой — только вручную (PIN_LOAD=1), с запасом памяти.
+    inputs.property("exchange", System.getenv("PIN_EXCHANGE") ?: "")
+    // Для отдельного прогона под нагрузкой нужен запас памяти.
     inputs.property("load", System.getenv("PIN_LOAD") ?: "")
     if (System.getenv("PIN_LOAD") == "1") maxHeapSize = "3g"
     testLogging {

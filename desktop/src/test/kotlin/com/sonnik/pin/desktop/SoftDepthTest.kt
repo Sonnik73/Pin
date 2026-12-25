@@ -2,10 +2,8 @@ package com.sonnik.pin.desktop
 
 import com.sonnik.pin.engine.PinStyle
 import com.sonnik.pin.ui.forStyle
-import com.sonnik.pin.ui.primaryInk
-import com.sonnik.pin.ui.tertiaryInk
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import com.sonnik.pin.ui.contrast
 import androidx.compose.ui.text.font.FontFamily
 import com.sonnik.pin.ui.ThemePalette
 import com.sonnik.pin.ui.forPalette
@@ -17,25 +15,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SoftDepthTest {
-    fun contrast(a: Color, b: Color): Float {
-        val x = a.luminance() + 0.05f
-        val y = b.luminance() + 0.05f
-        return maxOf(x, y) / minOf(x, y)
-    }
-
     @Test
     fun `в напоминании читаются заголовок, основной текст и все кнопки`() {
         for (palette in ThemePalette.entries) for (dark in listOf(false, true)) {
             for (black in listOf(false, true)) for (style in PinStyle.entries) {
                 val c = staticColorScheme(palette, dark, black).forStyle(style, palette)
                 val name = "$palette dark=$dark black=$black style=$style"
-                for (ink in listOf(c.primaryInk, c.tertiaryInk)) {
-                    assertTrue(name, contrast(ink, c.surface) >= 4.5f)
-                    assertTrue(name, contrast(ink, c.surfaceContainerHigh) >= 4.5f)
-                }
                 assertTrue(name, contrast(c.alertTitle, c.surfaceContainerHigh) >= 4.5f)
                 assertTrue(name, contrast(c.onSurface, c.surfaceContainerHigh) >= 4.5f)
-                assertTrue(name, contrast(c.onPrimary, c.primary) >= 4.5f)
             }
         }
     }
@@ -135,10 +122,6 @@ class SoftDepthTest {
                 if (base.background == Color.Black) {
                     assertEquals(label, Color.Black, c.background)
                     assertEquals(label, Color.Black, c.surface)
-                }
-                for (bg in listOf(c.background, c.surfaceContainer, c.surfaceContainerLow)) {
-                    assertTrue(label, contrast(c.onSurface, bg) >= 4.5f)
-                    assertTrue(label, contrast(c.onSurfaceVariant, bg) >= 4.5f)
                 }
             }
         }

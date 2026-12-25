@@ -16,6 +16,9 @@ env:
 # Действия привязаны к коммитам (в комментарии — версия тега): тег «v5» можно сдвинуть, коммит — нет.
 # Обновляются вручную: подставить новый коммит из страницы действия (или через Dependabot).
 jobs:
+  load:
+    uses: ./.github/workflows/load.yml
+
   build:
     runs-on: ubuntu-latest
     # Право записи нужно только чтобы отправлять снимки экранов в ветку; сборка и тесты Windows — только чтение.
@@ -38,6 +41,9 @@ jobs:
         with:
           path: ~/.m2/repository
           key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      - name: Test quality checks
+        run: python3 -B -m unittest discover -s .github/quality
 
       - name: Prepare signing key
         env:
@@ -70,16 +76,27 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon testReleaseUnitTest :desktop:test assembleRelease 2>&1 | tee build-output.txt
 
+      - name: Verify Android regressions
+        run: python3 .github/quality/gate.py android app/build/test-results/testReleaseUnitTest
+
+      # Обе платформы уже записали по Pin.zip. Второй проход меняет файлы местами.
+      - name: Exchange Pin.zip between Room and desktop
+        env:
+          PIN_EXCHANGE: "1"
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon :app:testReleaseUnitTest --tests '*ArchiveExchangeTest' :desktop:test --tests '*ArchiveExchangeTest' 2>&1 | tee -a build-output.txt
+          python3 .github/quality/gate.py exchange app/build/test-results/testReleaseUnitTest desktop/build/test-results/test
+
       # Экранные тесты, которым нужны данные приложения (стопка карточки и списков, списки тега и списка, строки задач в поиске,
       # списки квадранта матрицы и дня календаря, запрос на запуск, состояние вкладок, плашки отмены, комментарии в строке задачи),
       # и экранный тест английского интерфейса в общий прогон не входят:
       # в одном JVM они мешают другим тестам Robolectric с настоящим приложением. Идут по требованию, и при PIN_UI=1 каждый класс
       # выполняется в своём процессе (forkEvery = 1 в app/build.gradle.kts) — поэтому все одним запуском.
-      # Шаг повторяется один раз, если не прошёл. Экранные тесты изредка (примерно каждый двенадцатый прогон) падают от гонки
+      # Шаг повторяется один раз только при подтверждённой гонке. Экранные тесты изредка (примерно каждый двенадцатый прогон) падают от гонки
       # тестовой среды, а не приложения: экранное состояние (PinViewModel.ui) собирается на Dispatchers.Default, и тестовый
       # Recomposer Compose применяет изменения на том же рабочем потоке — Robolectric не даёт чужому потоку трогать
-      # представления (CalledFromWrongThreadException). На телефоне Recomposer всегда на главном потоке. Настоящий провал
-      # повторяется и во второй раз — шаг красный.
+      # представления (CalledFromWrongThreadException). На телефоне Recomposer всегда на главном потоке.
       - name: Screen tests on demand
         env:
           PIN_UI: "1"
@@ -95,13 +112,13 @@ jobs:
               --tests 'com.sonnik.pin.ui.TabStateTest' \
               --tests 'com.sonnik.pin.ui.UndoBarsTest' \
               --tests 'com.sonnik.pin.ui.CommentsTest' \
-              --tests 'com.sonnik.pin.ui.EnglishUiTest' 2>&1 | tee ui-output.txt && exit 0
-            if [ "$attempt" = "1" ]; then
-              echo "::notice title=Экранные тесты не прошли с первого раза::Шаг повторяется один раз — изредка падает гонка тестовой среды (CalledFromWrongThreadException). Повторный провал — настоящий."
-              grep -E ' FAILED$' ui-output.txt | head -5 || true
+              --tests 'com.sonnik.pin.ui.EnglishUiTest' 2>&1 | tee -a ui-output.txt && break
+            if [ "$attempt" = 2 ] || ! python3 .github/quality/retry.py ui app/build/test-results/testReleaseUnitTest; then
+              exit 1
             fi
+            echo "::warning::Robolectric — CalledFromWrongThreadException, один повтор экранных тестов"
           done
-          exit 1
+          python3 .github/quality/gate.py ui app/build/test-results/testReleaseUnitTest
 
       # Снимки экранов — только при ручном запуске сборки, и отдельным запуском: ScreenshotTest вместе с PeoplePickerTest
       # в одном JVM падают (та же причина). Выходные файлы шага проверки перезаписывает — позже они не нужны.
@@ -113,7 +130,15 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon testReleaseUnitTest --tests '*ScreenshotTest' :desktop:test --tests '*ScreenshotTest' 2>&1 | tee -a build-output.txt
 
-      # Логи прогона не всегда доступны снаружи, а аннотации — да: выносим в них причину падения.
+      - name: Keep partial screenshots after a failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: failed-app-screens
+          path: app/build/visual/*.png
+          if-no-files-found: ignore
+          overwrite: true
+
       - name: Report failures as annotations
         if: failure()
         run: |
@@ -149,6 +174,18 @@ jobs:
           # Сжатая: 4 МБ вместо 51. Распаковывают (gunzip) и подают retrace из SDK Android.
           gzip -9 -c app/build/outputs/mapping/release/mapping.txt > "dist/Pin-$VERSION.mapping.txt.gz"
           awk '/^## /{n++} n==1' changelog/changelog_ru.md > release-notes.md
+
+      - name: Collect Android screenshots and package size
+        run: |
+          stat -c %s dist/*.apk > app/build/visual/apk.bytes
+          test -s app/build/visual/apk.bytes
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: android-matrix
+          path: app/build/visual/
+          if-no-files-found: error
+          overwrite: true
 
       # Сертификат APK должен совпадать с SonnikToPower, иначе Крепость не увидит данные задач.
       - name: Check signing certificate
@@ -191,7 +228,7 @@ jobs:
   # Падение или закрытое после запуска приложение — ошибка проверки: выпуск не публикуется.
   launch:
     needs: build
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -215,11 +252,21 @@ jobs:
         if: hashFiles('dist/**/*.apk') != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          API: ${{ matrix.api }}
         run: |
           PREV=$(awk '/^## /{n++; if (n == 2) {sub(/^## +/, ""); print; exit}}' changelog/changelog_ru.md | tr -d '\r')
-          [ -n "$PREV" ] || { echo "::notice::Предыдущего выпуска в журнале нет — проверка только начисто."; exit 0; }
-          gh release download "v$PREV" -p "Pin-$PREV.apk" || echo "::notice::APK выпуска $PREV не скачался — проверка только начисто."
-          ls -l Pin-*.apk 2>/dev/null || true
+          if [ -n "$PREV" ]; then
+            for attempt in 1 2; do
+              if gh release download "v$PREV" -p "Pin-$PREV.apk" --output "$RUNNER_TEMP/previous.apk" --clobber; then
+                mv "$RUNNER_TEMP/previous.apk" "Pin-$PREV.apk"
+                break
+              fi
+            done
+          fi
+          if [ -z "$PREV" ] || [ ! -s "Pin-$PREV.apk" ]; then
+            if [ "$API" = 34 ]; then echo "::error::Обязательный тест обновления требует APK $PREV"; exit 1; fi
+            echo "::warning::Нет APK $PREV, на API $API только чистая установка"
+          fi
 
       - name: KVM
         if: hashFiles('dist/**/*.apk') != ''
@@ -293,6 +340,9 @@ jobs:
           cp "desktop/build/portable/Pin-$VERSION-Portable.zip" dist/
           cp desktop/build/compose/binaries/main/msi/*.msi "dist/Pin-$VERSION.msi"
           echo "::notice::Установщик для Windows: Pin-$VERSION.msi ($(stat -c %s dist/*.msi) байт)"
+
+      - name: Verify Windows regressions
+        run: python -X utf8 .github/quality/gate.py windows desktop/build/test-results/test
 
       - name: Launch and relocate Pin Portable
         shell: pwsh
@@ -386,6 +436,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'SignTool verification failed' }
           Copy-Item -LiteralPath $file -Destination $original[0].FullName -Force
 
+      - name: Keep partial screenshots after a failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: failed-desktop-screens
+          path: desktop/build/visual/*.png
+          if-no-files-found: ignore
+          overwrite: true
+
       - name: Report failures as annotations
         if: failure()
         run: |
@@ -394,6 +453,19 @@ jobs:
           find desktop/build/compose/logs -name "*.txt" 2>/dev/null | while read -r f; do
             grep -iE "error|exception|failed|warning" "$f" | head -15 | while IFS= read -r line; do echo "::error::$(basename "$f"): $line"; done
           done || true
+
+      - name: Collect Windows screenshots and final package sizes
+        run: |
+          cp desktop/build/windows.json desktop/build/visual/
+          stat -c %s dist/*.msi > desktop/build/visual/msi.bytes
+          stat -c %s dist/*-Portable.zip > desktop/build/visual/zip.bytes
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-matrix
+          path: desktop/build/visual/
+          if-no-files-found: error
+          overwrite: true
 
       - name: Keep portable Windows ZIP
         if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
@@ -411,10 +483,67 @@ jobs:
           path: dist/*.msi
           if-no-files-found: error
 
+  quality:
+    needs: [build, desktop, launch, load]
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: android-matrix
+          path: quality/android
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-matrix
+          path: quality/windows
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: load-metrics
+          path: quality/load
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: launch-api-34
+          path: launch
+
+      - name: Get last release baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p previous
+          run=$(gh run list --workflow build.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty' || true)
+          if [ -n "$run" ] && gh run download "$run" --name pin-quality --dir previous; then
+            echo "Сравниваем с выпуском из сборки $run"
+          elif gh release view --json tagName,assets > release.json; then
+            mv release.json previous/
+          else
+            echo "::warning::Нет предыдущего отчёта, сохраняем замеры текущей версии"
+          fi
+
+      - name: Compare measurements and screen pixels
+        run: |
+          cp launch/android.json quality/
+          version=$(sed -n 's/^appVersion=//p' gradle.properties)
+          python3 .github/quality/metrics.py quality previous "$version" "$GITHUB_SHA" > quality/report.md
+          java -Djava.awt.headless=true .github/quality/CompareImages.java quality previous >> quality/report.md
+          cat quality/report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pin-quality
+          path: quality/
+          if-no-files-found: error
+          overwrite: true
+
   # Релиз только с общим ключом: APK с отладочной подписью не встанет рядом с остальными приложениями.
   # И только после проверки запуска на эмуляторе.
   release:
-    needs: [build, desktop, launch]
+    needs: [build, desktop, launch, load, quality]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Публиковать выпуск — единственное, чему нужно право записи, кроме снимков экранов сборки.
@@ -442,6 +571,10 @@ jobs:
           APK=$(ls dist/Pin-*.apk | head -1)
           VERSION=$(basename "$APK" .apk | sed 's/^Pin-//')
           if [ -z "$VERSION" ] || [ ! -f dist/release-notes.md ]; then echo "::error::Нет APK или release-notes.md"; exit 1; fi
+          test -s dist/release-notes.md
+          test -s "dist/Pin-$VERSION.apk"
+          test -s "dist/Pin-$VERSION.mapping.txt.gz"
+          test -s "dist/Pin-$VERSION.msi"
           test -s "dist/Pin-$VERSION-Portable.zip"
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
 

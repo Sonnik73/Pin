@@ -1,14 +1,9 @@
 name: Load test
 
-# Проверка нагрузкой: база «за пять лет» на телефоне (Room) и в Pin для Windows.
-# Перед релизом (пул-реквест и push в main), раз в неделю по расписанию и вручную: замедление иначе замечают,
-# когда оно уже у пользователей.
+# Для сборок вызывается из build.yml. Еженедельный и ручной прогоны остаются самостоятельными.
 on:
+  workflow_call:
   workflow_dispatch:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   schedule:
     - cron: "23 4 * * 1" # понедельник, 04:23 UTC
 
@@ -29,22 +24,45 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
 
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/repository
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+
       - name: Load tests
         env:
           PIN_LOAD: "1"
         run: |
           set -o pipefail
-          ./gradlew --no-daemon :app:testReleaseUnitTest --tests 'com.sonnik.pin.data.LoadTest' :desktop:test --tests 'com.sonnik.pin.desktop.LoadTest' --continue 2>&1 | tee build-output.txt
+          for attempt in 1 2; do
+            ./gradlew --no-daemon :app:testReleaseUnitTest --tests 'com.sonnik.pin.data.LoadTest' :desktop:test --tests 'com.sonnik.pin.desktop.LoadTest' --continue 2>&1 | tee -a build-output.txt && exit 0
+            if [ "$attempt" = 2 ] || ! python3 .github/quality/retry.py load app/build/test-results/testReleaseUnitTest desktop/build/test-results/test; then
+              exit 1
+            fi
+            echo "::warning::Robolectric не загрузил образ Android. Повтор через 30 секунд."
+            sleep 30
+          done
 
       - name: Report
         if: always()
         run: |
-          for f in app/build/load-report.md desktop/build/load-report.md; do
-            [ -f "$f" ] && cat "$f" >> "$GITHUB_STEP_SUMMARY"
-          done
-          # Аннотаций в шаге не больше десяти — каждый отчёт целиком одной.
-          for f in app/build/load-report.md desktop/build/load-report.md; do
-            [ -f "$f" ] && echo "::notice title=$f::$(sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g' "$f")"
+          for f in app/build/load-report.md desktop/build/load-report.md desktop/build/load-report-store.md; do
+            if [ -f "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; fi
           done
           grep -E "^e: |FAILED|AssertionError|Exception:|What went wrong" -A2 build-output.txt | grep -v "^--$" | head -30 \
             | while IFS= read -r line; do echo "::error::$line"; done
+
+      - name: Check measurements
+        run: |
+          mkdir -p timings
+          cp app/build/load-report.tsv timings/android.tsv
+          cp desktop/build/load-report.tsv timings/windows.tsv
+          cp desktop/build/load-report-store.tsv timings/store.tsv
+          python3 .github/quality/metrics.py load timings
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: load-metrics
+          path: timings/
+          if-no-files-found: error
+          overwrite: true

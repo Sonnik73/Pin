@@ -68,6 +68,7 @@ Pin — таск-трекер в экосистеме приложений ав�
 - Ветки: работа идёт в `dev`, в `main` сливаются только готовые этапы — каждый пуш в `main` публикует релиз `vX.Y`.
 - Проверки по требованию — переменные окружения, каждая своим запуском (в одном JVM они мешают другим тестам):
   `SCREENSHOTS=1 ./gradlew testReleaseUnitTest --tests "*ScreenshotTest" :desktop:test --tests "*ScreenshotTest"` — снимки экранов (телефон и Windows) в `app/build/screenshots/`;
+  `PIN_EXCHANGE=1` — второй прогон для [обмена архивами](docs/RELEASE_CHECKLIST.md) после обычных тестов обоих модулей.
   `PIN_LOAD=1 … --tests "*LoadTest"` — проверка нагрузкой;
   `PIN_UI=1 ./gradlew testReleaseUnitTest --tests "com.sonnik.pin.ui.PersonTasksTest" --tests "com.sonnik.pin.ui.EntryListTest" --tests "com.sonnik.pin.ui.SearchRowsTest" --tests "com.sonnik.pin.ui.QuadrantDayTest" --tests "com.sonnik.pin.ui.LaunchIntentTest" --tests "com.sonnik.pin.ui.TabStateTest" --tests "com.sonnik.pin.ui.UndoBarsTest" --tests "com.sonnik.pin.ui.EnglishUiTest" --tests "com.sonnik.pin.ui.CommentsTest"`
   — экранные тесты с настоящим приложением. При `PIN_UI=1` каждый класс идёт в своём процессе (`forkEvery = 1`), поэтому все экранные классы
@@ -79,8 +80,7 @@ Pin — таск-трекер в экосистеме приложений ав�
   `QuadrantDayTest`; изредка, на медленных машинах CI, локально не повторяется — даже проба с 40 переименованиями зелёная).
   Второй `flowOn(Main.immediate)` не помогает: последовательные `flowOn` сливаются в один с контекстом первого. Не возвращайте
   `flowOn` перед `stateIn` для состояния, которое читает Compose. На телефоне настоящий Recomposer всегда на главном потоке.
-  Шаг экранных тестов на GitHub при неудаче всё равно повторяется один раз — на случай другой гонки тестовой среды; настоящий
-  провал повторяется и во второй раз. Такому тесту, который добавляет данные через модель окна, главную
+  На GitHub один повтор разрешён только при CalledFromWrongThreadException во всех ошибках прогона. Такому тесту, который добавляет данные через модель окна, главную
   очередь крутят вручную (`shadowOf(Looper.getMainLooper()).idle()` в ожидании — `await` в `EntryListTest`): одного `waitUntil` мало.
   Касание в Robolectric не доходит до содержимого нижней панели календаря (`BottomSheetScaffold`) — так же ведёт себя и прежняя
   кнопка «Задача» в ней; действие строки в панели вызывают напрямую (`performSemanticsAction(OnClick)` в `QuadrantDayTest`).

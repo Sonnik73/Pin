@@ -1,0 +1,43 @@
+# Обязательные сценарии Pin
+
+Перед изменением поведения добавляем воспроизведение ошибки, проверяем, что оно падает по ожидаемой причине, затем исправляем и повторяем. В таблицу вносим критичные случаи, которые нельзя тихо потерять при переименовании или фильтрации тестов. При переименовании обновляем строку в том же коммите. Остальные тесты продолжают идти штатно.
+
+`gate.py` сверяет этот список с результатами JUnit сразу после соответствующего прогона. Имена относительны к `com.sonnik.pin`. Строки `shared` обязательны для обоих модулей, `windows` проверяются на Windows. Отдельные прогоны перечислены ниже.
+
+| Прогон | Класс | Метод | Что защищаем |
+|---|---|---|---|
+| shared | data.TaskMergeTest | independentEditsInEitherOrderAndClockSkew | Независимые правки двух устройств |
+| shared | data.TaskMergeTest | sameSecondTwoFieldsResolveSeparatelyAndReplayOldFile | Повторное чтение конфликта |
+| shared | engine.ChangelogTest | настоящий журнал начинается с текущей версии | Обе локали и версия |
+| shared | ui.PaletteContrastTest | readableControls | Контраст текста, меток и кнопок |
+| android | data.MigrationTest | миграция 1 → 21 | Открытие старой базы с данными и настройками |
+| android | data.RepositoryTest | tomorrowOnCompletedTaskRequiresExplicitReopen | Перенос выполненной задачи |
+| android | sync.FileSyncEngineTest | offlineFieldEditsAndResolutionRoundTrip | Сохранение выбора при конфликте |
+| android | ecosystem.PinProviderTest | семьи требуют отдельного согласия, отзыв и отключение двора скрывают пары | Приватность двора |
+| android | ui.TodayLookTest | todayActionsMatrix | Дата без обрезки и касание кнопки добавления |
+| android | ui.TodayLookTest | listExtendsBehindAddButtonAndScrollsLastItemAboveIt | Последняя строка доступна |
+| android | ui.TodayLookTest | addButtonsUseTodayStyleAcrossTabs | Одинаковые кнопки добавления во вкладках |
+| android | ui.TodayLookTest | importantRowKeepsStaticBorderWithoutMotionAndLosesItOnCheck | Отключение анимации важной задачи |
+| android | ui.NarrowDialogsTest | действия окна обновления в альбомной ориентации видны при каждом состоянии загрузки | Действия при нехватке высоты |
+| windows | desktop.VisualMatrixTest | todayActions | Доступность кнопки мышью |
+| windows | desktop.AlertWindowTest | у стопки прозрачные поля и доступные кнопки даже у последней двухстрочной задачи | Доступность действий в уведомлениях |
+| windows | desktop.SoftDepthTest | в напоминании читаются заголовок, основной текст и все кнопки | Контраст кнопок уведомления |
+| windows | desktop.PaneLayoutTest | Tab в узком окне задачи идёт через ответственного к тегам и обратно | Работа с клавиатуры |
+| windows | desktop.EditorTagsTest | выбор тегов открывается, применяется по Готово и отменяется щелчком мимо | Сбой выбора тегов, YuyW |
+| windows | desktop.CalendarDragTest | мышь переносит заголовок и карточку между годами, обычный щелчок открывает и не переносит | Перенос мышью |
+| windows | desktop.PortableTest | settingsAndOfflineEditsFollowAMovedFolder | Перенос профиля и вложения |
+| windows | desktop.PortableTest | zipUpdateRequiresPublishedAssetFromThisRelease | Обновление из ZIP |
+| ui | ui.PersonTasksTest | задачи человека — слои над карточкой, разделы как на «Сегодня», назад — уровень за уровнем | Карточка человека и переход назад |
+| ui | ui.EntryListTest | тег и список в строке открывают свои задачи — слоями, назад — уровень за уровнем | Списки и теги |
+| ui | ui.SearchRowsTest | задачи в поиске — строками «Сегодня», план — прежней строкой результата | Строки в поиске |
+| ui | ui.QuadrantDayTest | заголовок поля матрицы и строка «Задачи» в панели дня открывают списки строк «Сегодня» | Открытие задач дня |
+| ui | ui.LaunchIntentTest | экран из Intent открывается один раз за запуск — поворот его не повторяет | Защита от повторного открытия |
+| ui | ui.TabStateTest | план открывается целым экраном с полями той же ширины, что у задачи | Полноэкранный редактор плана |
+| ui | ui.UndoBarsTest | плашки отмены — «Отменить» и «Вернуть» исполняются, новая заменяет прежнюю, истёкшая снимает запрос | Отмена и возврат |
+| ui | ui.CommentsTest | комментарии в строке задачи — чип, список, подпись пункта и удаление | Удаление комментария |
+| ui | ui.EnglishUiTest | на каждой вкладке и в настройках — ни одной русской надписи, кроме данных | Переводы разделов |
+| ui | ui.EnglishUiTest | compareTaskVersionsDeferThenChooseFromToday | Отложенный выбор версии задачи |
+| exchange | data.ArchiveExchangeTest | phoneArchive | Импорт файла Windows в Room |
+| exchange | desktop.ArchiveExchangeTest | desktopArchive | Импорт файла Room в PinData |
+
+Проверку обновления подписанного APK выполняет `.github/emulator/launch.sh`. Перенос готовой программы между папками и сохранность ярлыков MSI проверяют `desktop/windows/Test-Portable.ps1` и `Test-ShortcutUpgrade.ps1`. Их сбои прерывают сборку независимо от JUnit.

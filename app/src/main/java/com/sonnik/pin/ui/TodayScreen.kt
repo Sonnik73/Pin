@@ -120,9 +120,8 @@ fun TodayScreen(
             TopAppBar(
                 title = {
                     Column {
-                        val date = RuText.headline(ui.today).replaceFirstChar { it.uppercase() }
                         if (LocalStyle.current == PinStyle.HACKER) {
-                            HackerTitle(date)
+                            HackerTitle(ui.today)
                             return@Column
                         }
                         val paper = LocalStyle.current == PinStyle.NOTEBOOK
@@ -131,13 +130,7 @@ fun TodayScreen(
                             style = if (paper) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                             color = if (paper) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Text(
-                            date,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        TodayDate(ui.today, MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold))
                     }
                 },
                 actions = {

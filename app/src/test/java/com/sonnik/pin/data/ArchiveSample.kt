@@ -1,0 +1,79 @@
+package com.sonnik.pin.data
+
+import com.sonnik.pin.engine.Attachment
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.junit.Assert.*
+
+/** Образец старого формата без истории полей. Не строим эталон тем кодом, который проверяем. */
+internal object ArchiveSample {
+    val day = LocalDate.of(2026, 11, 12).toEpochDay()
+    val now = day * 86_400_000 + 43_200_000
+    val zone = ZoneOffset.UTC
+    val file = Attachment("abc-123", "План.txt")
+    val bytes = "Материалы встречи".toByteArray()
+    val exchange = System.getenv("PIN_EXCHANGE") == "1"
+    const val phone = "Изменено на телефоне"
+    const val pc = "Изменено на компьютере"
+
+    fun input(other: String): ByteArray {
+        if (exchange) return File("../$other/build/exchange/Pin.zip").readBytes()
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            fun put(path: String, data: ByteArray) {
+                zip.putNextEntry(ZipEntry("Pin/$path"))
+                zip.write(data)
+                zip.closeEntry()
+            }
+            put("tasks/Отчёт.md", """---
+id: task1
+type: one_time
+title: Отчёт
+due: 2026-11-12
+original: 2026-11-10
+tags: [дом, работа]
+attachments: [abc-123/План.txt]
+other_app: сохранить
+created: 2026-11-01T12:00:00Z
+updated: 2026-11-05T12:00:00Z
+---
+Описание
+""".toByteArray())
+            put("tasks/Удалено.md", """---
+id: gone
+type: one_time
+title: Удалено
+due: 2026-11-10
+deleted: true
+created: 2026-11-01T12:00:00Z
+updated: 2026-11-05T12:00:00Z
+---
+""".toByteArray())
+            put(file.path, bytes)
+        }
+        return out.toByteArray()
+    }
+
+    fun verify(entries: List<EntryEntity>, blob: ByteArray?, body: String) {
+        assertEquals(2, entries.size)
+        assertTrue(entries.single { it.id == "gone" }.deleted)
+        val task = entries.single { it.id == "task1" }
+        assertFalse(task.deleted)
+        assertEquals("Отчёт", task.title)
+        assertEquals(body, task.body.trimEnd())
+        assertEquals(day, task.dueDay)
+        assertEquals(day - 2, task.originalDay)
+        assertEquals(listOf("дом", "работа"), task.tagList)
+        assertEquals("сохранить", MdFiles.decodeExtra(task.extra)["other_app"])
+        assertEquals("abc-123/План.txt", task.attachments)
+        assertArrayEquals(bytes, blob)
+    }
+
+    fun save(zip: ByteArray) {
+        File("build/exchange/Pin.zip").apply { parentFile?.mkdirs(); writeBytes(zip) }
+    }
+}

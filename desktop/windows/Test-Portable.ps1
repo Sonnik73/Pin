@@ -32,6 +32,7 @@ function Test-Launch([string] $root) {
     }
     try {
         # The profile must follow the EXE, not the current directory.
+        $watch = [Diagnostics.Stopwatch]::StartNew()
         $launcher = Start-Process -FilePath $exe -WorkingDirectory $testRoot -PassThru
         $deadline = (Get-Date).AddSeconds(65)
         do {
@@ -47,6 +48,11 @@ function Test-Launch([string] $root) {
             }
         } while ($true)
         if (!(Select-String -LiteralPath $profileFile -Pattern '^portable_test=kept$' -Quiet)) { throw 'Settings lost.' }
+        $watch.Stop()
+        if ($root -eq $first) {
+            @{ start_ms = $watch.ElapsedMilliseconds; working_set_kib = [long]($shown.WorkingSet64 / 1KB) } |
+                ConvertTo-Json -Compress | Set-Content -Encoding ascii -LiteralPath 'desktop/build/windows.json'
+        }
         Write-Host "Pin Portable window and settings OK: $root"
         if (!$shown.CloseMainWindow() -or !$shown.WaitForExit(20000)) { throw 'Pin did not honor tray_on_close=false.' }
     } finally {

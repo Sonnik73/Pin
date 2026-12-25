@@ -7,7 +7,15 @@ import androidx.activity.compose.setContent
 import com.sonnik.pin.PinApp
 import com.sonnik.pin.engine.PinStyle
 import com.sonnik.pin.engine.Priority
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.key
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import com.sonnik.pin.engine.tr
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -28,6 +36,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
@@ -101,6 +112,80 @@ class TodayLookTest {
     private val failed = mutableListOf<String>()
     private var reviewed = 0
     private var adds = 0
+
+    @Test
+    @Config(sdk = [34], qualifiers = "ru-w600dp-h1000dp-mdpi")
+    fun todayActionsMatrix() {
+        val theme = (compose.activity.application as PinApp).themeSettings
+        val scale = theme.uiScale.value
+        val lang = theme.language.value
+        val style = theme.style.value
+        val palette = theme.palette.value
+        val mode = theme.mode.value
+        val selected = mutableStateOf<VisualCase?>(null)
+        var frame = androidx.compose.ui.geometry.Rect.Zero
+        try {
+            compose.runOnUiThread {
+                compose.activity.setContent {
+                    selected.value?.let { case ->
+                        key(case) {
+                            Box(Modifier.size(case.width.dp, case.height.dp).onGloballyPositioned {
+                                frame = it.boundsInWindow()
+                            }) {
+                                PinTheme {
+                                    val state = androidx.compose.runtime.remember { ui(case.tasks(today)) }
+                                    TodayScreen(state, {}, { adds++ }, { _, _ -> }, {})
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            for ((i, case) in VisualCase.matrix(phone = true).withIndex()) {
+                compose.runOnIdle {
+                    theme.setLanguage(case.lang)
+                    theme.setUiScale(case.scale)
+                    theme.setMode(if (case.dark) ThemeMode.DARK else ThemeMode.LIGHT)
+                    theme.setPalette(case.palette)
+                    theme.setStyle(case.style)
+                    selected.value = case
+                }
+                compose.waitForIdle()
+                compose.runOnUiThread {
+                    val view = compose.activity.window.decorView
+                    val bitmap = Bitmap.createBitmap(case.width, case.height, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(bitmap)
+                    canvas.translate(-frame.left, -frame.top)
+                    view.draw(canvas)
+                    case.output.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    bitmap.recycle()
+                }
+                val dates = mutableListOf<TextLayoutResult>()
+                compose.onNodeWithText("14", substring = true).assertIsDisplayed()
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(dates) }
+                assertTrue("Обрезана дата ${case.name}", dates.single().let {
+                    !it.didOverflowWidth && !it.isLineEllipsized(0)
+                })
+                val add = compose.onNode(hasClickAction() and hasText(tr("Задача"))).assertIsDisplayed()
+                val bounds = add.fetchSemanticsNode().boundsInWindow
+                assertTrue(case.name, bounds.width >= 64 && bounds.height >= 32 &&
+                    bounds.left >= frame.left && bounds.right <= frame.right &&
+                    bounds.top >= frame.top && bounds.bottom <= frame.bottom)
+                add.performTouchInput { click() }
+                compose.waitForIdle()
+                assertEquals(case.name, i + 1, adds)
+            }
+        } finally {
+            compose.runOnIdle {
+                selected.value = null
+                theme.setLanguage(lang)
+                theme.setUiScale(scale)
+                theme.setMode(mode)
+                theme.setPalette(palette)
+                theme.setStyle(style)
+            }
+        }
+    }
 
     @Test
     fun importantRowKeepsStaticBorderWithoutMotionAndLosesItOnCheck() {

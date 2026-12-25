@@ -283,7 +283,7 @@ private fun LazyListScope.todayHead(today: Long, quickText: String, onQuickText:
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = TODAY_INSET, end = TODAY_INSET, top = if (inline) 12.dp else 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    if (LocalStyle.current == PinStyle.HACKER) HackerTitle(longDate(today))
+                    if (LocalStyle.current == PinStyle.HACKER) HackerTitle(today)
                     else {
                         Text(tr("Сегодня"), style = if (inline) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge)
                         Text(longDate(today), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

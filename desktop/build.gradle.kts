@@ -38,6 +38,8 @@ val sharedSources = tasks.register<Sync>("sharedSources") {
 // общие с тестами телефона: ядро собирается в Windows из тех же файлов, значит и проверяется теми же тестами.
 val sharedTestSources = tasks.register<Sync>("sharedTestSources") {
     from("$rootDir/app/src/test/java") {
+        include("com/sonnik/pin/data/ArchiveSample.kt", "com/sonnik/pin/ui/VisualCase.kt",
+            "com/sonnik/pin/ui/PaletteContrastTest.kt")
         include("com/sonnik/pin/engine/**")
         include(
             "com/sonnik/pin/data/LoadData.kt", "com/sonnik/pin/data/TaskEditsTest.kt", "com/sonnik/pin/data/TaskMergeTest.kt", "com/sonnik/pin/data/RecordEditsTest.kt", "com/sonnik/pin/data/PersonContactsTest.kt",
@@ -87,6 +89,7 @@ kotlin {
 tasks.withType<Test>().configureEach {
     // Снимки экранов и проверка нагрузкой — часть входов: иначе прогон без них попадёт в кэш, и снимки не перерисуются.
     inputs.property("screenshots", System.getenv("SCREENSHOTS") ?: "")
+    inputs.property("exchange", System.getenv("PIN_EXCHANGE") ?: "")
     inputs.property("load", System.getenv("PIN_LOAD") ?: "")
     if (System.getenv("PIN_LOAD") == "1") maxHeapSize = "2g"
     // Проба в настоящем окне проверяет и системную планку (TitleBar.kt): тестам нужны те же ключи JDK, что и программе.

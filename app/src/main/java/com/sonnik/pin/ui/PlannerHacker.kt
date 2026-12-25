@@ -26,8 +26,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sonnik.pin.engine.DayProgress
@@ -35,7 +33,7 @@ import com.sonnik.pin.engine.PinStyle
 import com.sonnik.pin.engine.tr
 
 @Composable
-internal fun HackerTitle(date: String) {
+internal fun HackerTitle(day: Long) {
     val accent = MaterialTheme.colorScheme.primary
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Canvas(Modifier.size(20.dp, 11.dp)) {
@@ -47,16 +45,7 @@ internal fun HackerTitle(date: String) {
         Text(tr("Сегодня").uppercase(), color = accent, style = MaterialTheme.typography.labelMedium,
             fontFamily = FontFamily.Monospace, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
     }
-    BoxWithConstraints {
-        val style = MaterialTheme.typography.titleLarge
-        val measurer = rememberTextMeasurer()
-        val width = constraints.maxWidth
-        val font = remember(measurer, style, width, date) {
-            val needed = measurer.measure(date, style, maxLines = 1, softWrap = false).size.width
-            style.fontSize * (width.toFloat() / needed.coerceAtLeast(1)).coerceIn(.80f, 1f)
-        }
-        Text(date, style = style, fontSize = font, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+    TodayDate(day, MaterialTheme.typography.titleLarge)
 }
 
 /** Рамка и метка списка не забирают место у содержимого и не перехватывают жесты. */

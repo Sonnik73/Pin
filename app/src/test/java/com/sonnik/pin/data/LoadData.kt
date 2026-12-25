@@ -35,6 +35,10 @@ class LoadReport(private val title: String) {
 
     fun write(file: File) {
         file.parentFile?.mkdirs()
+        // Из тех же измерений строим таблицу для сравнения выпусков в CI.
+        file.resolveSibling(file.nameWithoutExtension + ".tsv").writeText(
+            rows.joinToString("\n") { "${it.name}\t${it.ms}\t${it.limit}" },
+        )
         file.writeText(
             buildString {
                 appendLine("## $title")

@@ -141,6 +141,7 @@ class LoadTest {
         System.gc()
         throughStore(report, "стресс-стенд", stress(now), checkArchive = false)
         report.write(File("build/load-report-store.md"))
+        report.assertWithinLimits()
     }
 
     private fun throughStore(report: LoadReport, profile: String, start: PinData, checkArchive: Boolean) {
@@ -187,7 +188,6 @@ class LoadTest {
                 val open = base.entries.first { it.entryStatus == TaskStatus.OPEN && it.id.startsWith("open") }
                 val edited = Edits.setDone(base, open.id, true, later, now)
                 report.line("$profile: записей ${edited.entries.size}, событий журнала ${edited.journal.size}; Pin.zip: ${file.length() / 1024} КБ")
-                val zipWrites = local.zipWrites
                 val written = local.zipWrites
                 packs = 0
                 measure("правка — от commit до «записано в файл»") {
@@ -200,11 +200,13 @@ class LoadTest {
                 report.line("$profile: на одну правку — упаковок архива: $packs, записей архива копии: ${local.zipWrites - written}; в файле ${onDisk.size / 1024} КБ, в копии ${copy.size / 1024} КБ")
                 report.line("$profile: sha256 Pin.zip после правки: ${sha(onDisk)}")
                 report.line("$profile: sha256 копии после правки: ${sha(copy)}")
+                assertEquals("$profile: повторная упаковка", 1, packs)
+                assertEquals("$profile: повторная запись копии", 1, local.zipWrites - written)
+                assertTrue("$profile: копия отличается от архива", onDisk.contentEquals(copy))
                 if (checkArchive) {
                     val expected = Edits.toBytes(Edits.merge(edited, base), zone)
                     report.line("$profile: sha256 эталона (правило + слияние + упаковка): ${sha(expected)}")
-                    assertEquals("в файле — тот же архив, что пишет правило", expected.toList(), onDisk.toList())
-                    assertEquals("в копии — тот же архив", expected.toList(), copy.toList())
+                    assertTrue("в файле — тот же архив, что пишет правило", expected.contentEquals(onDisk))
                 }
             }
         } finally {
