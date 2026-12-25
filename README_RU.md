@@ -153,7 +153,7 @@
 ```sh
 ./gradlew assembleRelease                          # APK → app/build/outputs/apk/release/
 ./gradlew -PdesktopOnly=true :desktop:packageMsi   # MSI → desktop/build/compose/binaries/main/msi/
-./gradlew -PdesktopOnly=true :desktop:packagePortable   # ZIP → desktop/build/portable/
+./gradlew -PdesktopOnly=true :desktop:packagePortable   # Windows SDK (mt.exe) → desktop/build/portable/
 ```
 
 Без переменных окружения `SIGNING_*` APK использует отладочный ключ. См. [настройку подписи MSI](docs/SIGNPATH.md).

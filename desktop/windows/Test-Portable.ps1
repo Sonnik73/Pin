@@ -32,14 +32,19 @@ function Test-Launch([string] $root) {
     }
     try {
         # The profile must follow the EXE, not the current directory.
-        Start-Process -FilePath $exe -WorkingDirectory $testRoot
+        $launcher = Start-Process -FilePath $exe -WorkingDirectory $testRoot -PassThru
         $deadline = (Get-Date).AddSeconds(65)
         do {
             Start-Sleep -Milliseconds 500
             $shown = Get-TestPin | Where-Object { $_.MainWindowTitle -eq 'Pin Portable' -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
             if ($shown -and (Test-Path $lock) -and (Test-Path $profileFile) -and
                 (Select-String -LiteralPath $profileFile -Pattern '^window=' -Quiet)) { break }
-            if ((Get-Date) -ge $deadline) { throw "No working Pin Portable window or profile in $root" }
+            if ((Get-Date) -ge $deadline -or ($launcher.HasExited -and !(Get-TestPin))) {
+                Get-Process -Name Pin -ErrorAction SilentlyContinue | Format-List Id,Path,MainWindowTitle,MainWindowHandle
+                Write-Host "Launcher exit code $($launcher.ExitCode), profile $profileFile, lock $(Test-Path $lock)"
+                Get-ChildItem -LiteralPath (Split-Path $profileFile) | Select-Object Name,LastWriteTime | Out-Host
+                throw "No working Pin Portable window or profile in $root"
+            }
         } while ($true)
         if (!(Select-String -LiteralPath $profileFile -Pattern '^portable_test=kept$' -Quiet)) { throw 'Settings lost.' }
         Write-Host "Pin Portable window and settings OK: $root"

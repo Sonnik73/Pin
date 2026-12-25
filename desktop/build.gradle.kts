@@ -153,15 +153,33 @@ tasks.withType<AbstractJPackageTask>().configureEach {
 tasks.withType<JavaExec>().configureEach { if (name == "run") doFirst { jvmArgs(titleBarJvmArgs) } }
 
 // Use the same jpackage image and bundled JRE as MSI. Only the ZIP launcher enables the file profile.
+val portableImage = layout.buildDirectory.dir("compose/binaries/main/app/Pin")
+val portableExe = layout.buildDirectory.file("portable-launcher/Pin.exe")
+val portableLauncher = tasks.register<Exec>("portableLauncher") {
+    dependsOn("createDistributable")
+    val script = layout.projectDirectory.file("windows/Set-PortableEncoding.ps1").asFile
+    val source = portableImage.map { it.file("Pin.exe") }
+    inputs.files(script, source)
+    outputs.file(portableExe)
+    doFirst {
+        val powershell = File(System.getenv("SystemRoot"), "System32/WindowsPowerShell/v1.0/powershell.exe")
+        commandLine(
+            powershell.path, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned",
+            "-File", script.path, "-Source", source.get().asFile.path, "-Destination", portableExe.get().asFile.path,
+        )
+    }
+}
+
 tasks.register<Zip>("packagePortable") {
     group = "distribution"
     description = "Build the self-contained Windows ZIP for Pin Portable"
-    dependsOn("createDistributable")
+    dependsOn(portableLauncher)
     archiveFileName.set("Pin-$appVersion-Portable.zip")
     destinationDirectory.set(layout.buildDirectory.dir("portable"))
-    val image = layout.buildDirectory.dir("compose/binaries/main/app/Pin")
-    from(image) {
+    from(portableExe) { into("Pin-Portable") }
+    from(portableImage) {
         into("Pin-Portable")
+        exclude("Pin.exe")
         filteringCharset = "UTF-8"
         filesMatching("**/Pin.cfg") {
             filter { line: String ->
@@ -170,7 +188,6 @@ tasks.register<Zip>("packagePortable") {
         }
     }
     doFirst {
-        check(image.get().file("Pin.exe").asFile.isFile) { "Pin Portable requires a Windows app image" }
-        check(image.get().file("app/Pin.cfg").asFile.readLines().count { it.trim() == "[JavaOptions]" } == 1)
+        check(portableImage.get().file("app/Pin.cfg").asFile.readLines().count { it.trim() == "[JavaOptions]" } == 1)
     }
 }

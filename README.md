@@ -152,7 +152,7 @@ Use JDK 21. Android builds also need the Android SDK. Build the MSI on Windows.
 ```sh
 ./gradlew assembleRelease                          # APK → app/build/outputs/apk/release/
 ./gradlew -PdesktopOnly=true :desktop:packageMsi   # MSI → desktop/build/compose/binaries/main/msi/
-./gradlew -PdesktopOnly=true :desktop:packagePortable   # ZIP → desktop/build/portable/
+./gradlew -PdesktopOnly=true :desktop:packagePortable   # Windows SDK (mt.exe) → desktop/build/portable/
 ```
 
 Without the `SIGNING_*` environment variables the APK uses the debug key. See [Windows signing setup](docs/SIGNPATH.md) for MSI signing.

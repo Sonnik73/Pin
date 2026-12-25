@@ -393,7 +393,7 @@ jobs:
             | grep -v "^--$" | head -40 | while IFS= read -r line; do echo "::error::$line"; done
           find desktop/build/compose/logs -name "*.txt" 2>/dev/null | while read -r f; do
             grep -iE "error|exception|failed|warning" "$f" | head -15 | while IFS= read -r line; do echo "::error::$(basename "$f"): $line"; done
-          done
+          done || true
 
       - name: Keep portable Windows ZIP
         if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
