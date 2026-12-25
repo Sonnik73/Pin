@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -72,6 +73,14 @@ internal fun TaskTitle(
     Text(text, title, style = style, fontWeight = fontWeight, maxLines = maxLines, overflow = overflow, color = color,
         onTextLayout = { lines = it },
         textDecoration = if (done && settled) TextDecoration.LineThrough else null)
+}
+
+// На «Сегодня» заголовки разделов занимают новое место сразу, в том числе при появлении
+// «Выполнено». После показа галочки сдвигаем строки вместе с заголовками, без наложения.
+internal fun LazyItemScope.taskRowMotion(enabled: Boolean, onToday: Boolean): Modifier = when {
+    !enabled -> Modifier
+    onToday -> Modifier.animateItem(placementSpec = null, fadeOutSpec = null)
+    else -> Modifier.animateItem()
 }
 
 /** Сколько список ещё показывает прежние данные после отметки: строку с поставленной галочкой видно, прежде чем она уедет. */

@@ -359,7 +359,7 @@ internal fun LazyListScope.section(
     itemsIndexed(tasks, key = { _, task -> "$prefix-${task.id}" }) { index, task ->
         val l = look(task)
         TaskLine(
-            task, ui, if (LocalPlanner.current.motion) Modifier.animateItem() else Modifier, showDay, expandedIds,
+            task, ui, taskRowMotion(LocalPlanner.current.motion, onToday), showDay, expandedIds,
             onOpen, onToggle, onBodyChange, onTomorrow, onFail, notes = l.notes, canToggle = l.canToggle,
             part = if (onToday) TodayPart.at(index, tasks.size) else null,
             trailing = if (dragId != null && LocalPlanner.current["drag"] == "1") ({ DragHandle(dragId, tasks, task) }) else l.trailing,

@@ -6,6 +6,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import com.sonnik.pin.ui.HeldRows
 import com.sonnik.pin.ui.CompletionTick
 import com.sonnik.pin.ui.streakMotion
+import com.sonnik.pin.ui.taskRowMotion
 import com.sonnik.pin.ui.primaryInk
 import com.sonnik.pin.ui.tertiaryInk
 import com.sonnik.pin.ui.PinTextButton
@@ -526,7 +527,7 @@ internal fun LazyListScope.section(
     }
     itemsIndexed(tasks, key = { _, task -> "$key:${task.id}" }) { index, task ->
         val entry = data.byId[task.id] ?: return@itemsIndexed
-        val animation = if (Appearance.planner.motion) Modifier.animateItem() else Modifier
+        val animation = taskRowMotion(Appearance.planner.motion, onToday)
         val part = if (onToday) TodayPart.at(index, tasks.size) else null
         val row = animation.widthIn(max = 820.dp).fillMaxWidth().padding(horizontal = 20.dp)
         val stripe = if (part != null && LocalStyle.current == PinStyle.HACKER && Feature.LISTS.on()) {
