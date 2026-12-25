@@ -33,7 +33,7 @@ a:hover,summary:hover,button:not(:disabled):hover { color:var(--accent) }
 .skip:focus { position:absolute; background:var(--panel); z-index:10; padding:10px }
 
 /* Header */
-.head,.brand,.head nav,.actions,.actions a,.gh,footer,footer a,.edition,.download,.subline,.downloads,.palette,.tools,.subline a,.textLink,.support,.toolbar,.toolbar button {
+.head,.brand,.head nav,.actions,.actions a,.gh,footer,footer a,.edition,.download,.subline,.palette,.tools,.subline a,.textLink,.support,.toolbar,.toolbar button {
   display:flex;
   align-items:center;
 }
@@ -88,20 +88,25 @@ h1 em { white-space:nowrap }
 }
 [lang=en] h1 { font-size:clamp(46px,6.04vw,88px) }
 .lead { font-size:clamp(17px,1.42vw,21px); line-height:1.6; letter-spacing:-.012em; max-width:23em; width:95%; color:#bdcede; text-wrap:pretty }
-.downloads { margin-top:34px; gap:15px }
+.downloads { display:grid; grid-template-columns:repeat(2,1fr); width:fit-content; max-width:100%; margin-top:34px; gap:15px }
 .download { position:relative; justify-content:center; gap:14px; font-size:19px; font-weight:800; line-height:1.16; padding:16px 21px; letter-spacing:-.032em; text-align:left }
-.download::before,.msi::after,.support::before { content:""; position:absolute; inset:0; clip-path:var(--cut); z-index:-1; background:var(--accent); transition:background .2s }
+.download::before,.download:not(.apk)::after,.support::before { content:""; position:absolute; inset:0; clip-path:var(--cut); z-index:-1; background:var(--accent); transition:background .2s }
 .download,.support { isolation:isolate }
 .download small { display:block; font-weight:650; letter-spacing:0; font-size:12px; margin-bottom:3px }
 .download .icon { height:27px; width:27px }
-.apk .android { width:32px; height:32px }
+.apk .android,.portable .usb { width:32px; height:32px }
 .download .down { margin-left:7px; width:18px; height:18px }
 .apk,.apk:hover,.support,.support:hover { color:#03151d }
 .apk { filter:drop-shadow(0 6px 17px #00e0f022) }
-.msi::before { background:#45617a }
-.msi::after { inset:1px; background:#111e2c }
-.msi:hover::after { background:#102637 }
-.msi:hover::before { background:var(--accent) }
+.download:not(.apk)::before { background:#45617a }
+.download:not(.apk)::after { inset:1px; background:#111e2c }
+.download:not(.apk):hover::after { background:#102637 }
+.download:not(.apk):hover::before { background:var(--accent) }
+.portable { grid-column:1 / -1; padding-block:12px }
+.portable .usb,.portable .archive { color:var(--accent) }
+.portable small { color:#c5d3e2 }
+.portable .archive { margin-left:auto; font:700 13px var(--mono); letter-spacing:.04em }
+.portable .down { margin-left:0 }
 .download:hover,.support:hover { transform:translateY(-3px) }
 .apk:hover::before,.support:hover::before { background:#79f4fd }
 .download:active,.gh:active,.support:active { transform:translateY(0) }
@@ -240,8 +245,8 @@ footer a { gap:7px }
 @media (max-width:1180px) {
   .wrap { width:92% }
   .head nav { gap:20px }
-  .download { gap:10px; padding:14px 16px; font-size:18px }
-  .download .down { margin-left:3px }
+  .download { gap:10px; padding:14px 13px; font-size:18px }
+  .download .down { margin-left:0 }
   .lead { max-width:22em }
   .picker { gap:8px }
   .caption { font-size:13px }
@@ -262,7 +267,7 @@ footer a { gap:7px }
   .intro h1 { margin-block:19px 22px }
   .downloads { gap:10px; margin-top:25px }
   .download { font-size:17px; padding:13px 15px }
-  .download .down { display:none }
+  .download:not(.portable) .down { display:none }
   .download small { font-size:11px }
   .lead { font-size:16px; max-width:95% }
   .subline { font-size:12px; gap:9px }
@@ -284,7 +289,7 @@ footer a { gap:7px }
   .head nav a { padding:12px 15px; border-radius:6px }
   .head nav a:hover { background:#172a38 }
   .subline { flex-wrap:wrap; gap:5px 12px }
-  .download { padding-inline:11px }
+  .download { padding-inline:9px }
   .grid { grid-template-columns:1fr; gap:34px }
   .grid article { display:grid; grid-template-columns:42% 1fr; column-gap:5%; align-items:end }
   .art { grid-row:span 2; margin-bottom:0 }
@@ -306,9 +311,9 @@ footer a { gap:7px }
   .intro h1 { font-size:clamp(46px,13.4vw,74px); margin:16px 0 19px }
   [lang=en] .intro h1 { font-size:clamp(43px,12.6vw,70px) }
   .lead { line-height:1.55; max-width:415px; width:100%; font-size:clamp(16px,3.8vw,18px); text-wrap:balance }
-  .downloads,.subline,.edition { justify-content:center }
+  .subline,.edition { justify-content:center }
   .subline { gap:12px; margin-top:14px }
-  .downloads { margin-top:23px; gap:12px }
+  .downloads { margin:23px auto 0; gap:12px }
   .download { padding:13px 18px; font-size:17px; gap:12px }
   .showcase { margin:30px auto 0; width:100% }
   .picker { margin-top:22px }
@@ -352,8 +357,8 @@ footer a { gap:7px }
   .brand { gap:7px; font-size:27px }
   .download { padding:12px 14px; gap:9px; font-size:16px }
   .downloads { gap:10px }
-  .download .icon { width:23px; height:23px }
-  .download .android { width:28px; height:28px }
+  .download .windows { width:23px; height:23px }
+  .download .android,.download .usb { width:28px; height:28px }
   .subline { font-size:11px; gap:8px }
   .lead { font-size:15px }
   .board-top { gap:6px }
@@ -361,6 +366,7 @@ footer a { gap:7px }
   .toolbar button { padding-inline:10px }
 }
 @media (max-width:359px) {
+  .download { padding-inline:11px }
   footer { grid-template-columns:auto 1fr; column-gap:12px; font-size:12px }
   .visits:not([hidden]) { gap:4px }
 }

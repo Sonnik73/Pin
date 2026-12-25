@@ -181,7 +181,8 @@ async function updateDownloads() {
   if (release.draft || release.prerelease || !/^v\d+\.\d+(?:\.\d+)?$/.test(release.tag_name)) return;
   const version = release.tag_name.slice(1);
   const urls = all('[data-ext]').map(link => {
-    const name = 'Pin-' + version + '.' + link.dataset.ext;
+    const ext = link.dataset.ext;
+    const name = 'Pin-' + version + (ext === 'zip' ? '-Portable.zip' : '.' + ext);
     const url = 'https://github.com/Sonnik73/Pin/releases/download/v' + version + '/' + name;
     if (release.assets.some(a => a.name === name && a.browser_download_url === url && a.state === 'uploaded')) return {link, url};
   });
@@ -250,6 +251,7 @@ function startAnalytics() {
   }
   trackDownload('apk', 'download-android', 'Download Android APK');
   trackDownload('msi', 'download-windows', 'Download Windows MSI');
+  trackDownload('zip', 'download-windows-portable', 'Download Windows Portable ZIP');
   count(visitPath, 'Pin');
   showVisits().catch(() => {}); // При сбое или блокировке оставляем счётчик скрытым.
 }
