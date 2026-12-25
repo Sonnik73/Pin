@@ -76,7 +76,7 @@ internal fun TabScreens(
         }
         return
     }
-    Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
+    Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars).motionShift(activeTab.ordinal.toLong())) {
         // Состояние вкладки держится отдельным держателем над экранами: вкладки уходят из композиции и при открытии
         // экрана поверх, а вернуться нужно туда же — на тот же месяц, с тем же запросом поиска.
         tabState.SaveableStateProvider(activeTab.name) {

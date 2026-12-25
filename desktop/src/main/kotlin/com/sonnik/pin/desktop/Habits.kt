@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.streakMotion
 import com.sonnik.pin.ui.primaryInk
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinFilterChip
@@ -104,12 +105,13 @@ internal fun HabitCard(h: EntryEntity, info: HabitInfo, today: Long, onOpen: () 
                     if (info.breaks.any { today in it }) add(tr("Пауза"))
                     add(h.rule?.let(RepeatRule::describe) ?: tr("каждый день"))
                     h.timeMinutes?.let { add("⏰ " + RuText.time(it)) }
-                    if (stats.current > 0) add("🔥 ${stats.current}")
                     if (stats.best > stats.current) add(tr("лучшее {0}", stats.best))
                     stats.rate30?.let { add(tr("{0}% за 30 дней", (it * 100).toInt())) }
                 }
                 Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            val flame = streakMotion(stats.current)
+            if (stats.current > 0) Text("🔥 ${stats.current}", flame.padding(horizontal = 6.dp), style = MaterialTheme.typography.titleSmall)
             // Неделя: семь дней до сегодня включительно.
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (day in today - 6..today) {

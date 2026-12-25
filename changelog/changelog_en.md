@@ -1,5 +1,14 @@
 # Pin changelog
 
+## 1.37
+
+- On Android and Windows, completing a task draws a checkmark and crosses out the title line by line. Pin saves the change immediately. The counter and progress bar animate, and the flame bounces when your habit streak grows.
+- Buttons respond to presses and transitions between tabs and calendar months are smoother.
+- Each of the six themes has its own animated background. In Hacker, windows light up across the skyline and the cat blinks, twitches its ears and nods when you finish a task. The effects follow your color scheme and background intensity.
+- In Settings → Appearance → Pin animations, choose Full, Minimal for feedback on actions only, or Off. If you previously turned animations off, they stay off. Backgrounds pause when you minimize Pin.
+- The Today header shortens the weekday to keep the date visible on small screens. In narrow Windows layouts, the heading fits the space beside the Task button.
+- Release checks now cover upgrades from the previous Android version, archive exchange between platforms and button accessibility at different screen sizes.
+
 ## 1.36
 
 - Pin Portable for Windows is here. Extract Pin-1.36-Portable.zip and run Pin.exe without installing it. Settings and local copies live in the data folder. Save Pin.zip there too to take your tasks with you.

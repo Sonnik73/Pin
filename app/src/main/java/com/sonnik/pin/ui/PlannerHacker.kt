@@ -88,12 +88,13 @@ internal fun HackerProgress(progress: DayProgress, layout: ProgressLayout, modif
     val motion = LocalPlanner.current.motion
     val sweep = remember { Animatable(1f) }
     var previous by remember { mutableStateOf(progress) }
-    LaunchedEffect(progress.done, progress.total, motion) {
+    val visible = LocalPaneVisible.current && LocalWindowActive.current
+    LaunchedEffect(progress.done, progress.total, motion, visible) {
         val increased = progress.total == previous.total && progress.done > previous.done
         previous = progress
-        if (motion && increased) {
+        if (motion && increased && visible) {
             sweep.snapTo(0f)
-            sweep.animateTo(1f, tween(420))
+            sweep.animateTo(1f, tween(760, easing = androidx.compose.animation.core.LinearEasing))
         } else sweep.snapTo(1f)
     }
     val compact = layout == ProgressLayout.INLINE || LocalPlanner.current.compact
@@ -114,8 +115,8 @@ internal fun HackerProgress(progress: DayProgress, layout: ProgressLayout, modif
                         x += step
                     }
                     drawContent()
-                    if (sweep.value < 1f) {
-                        val y = size.height * sweep.value
+                    if (sweep.value < .55f) {
+                        val y = size.height * sweep.value / .55f
                         drawLine(primary.copy(alpha = .50f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
                     }
                 }
@@ -128,7 +129,7 @@ internal fun HackerProgress(progress: DayProgress, layout: ProgressLayout, modif
             .coerceAtMost(maxWidth * .54f).takeIf { it >= 68.dp } ?: 0.dp
         if (art > 0.dp) {
             Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
-                Panther(Modifier.width(art).fillMaxHeight(), primary, second, done)
+                Panther(Modifier.width(art).fillMaxHeight(), primary, second, done, reaction = sweep.asState())
             }
         }
         Column(Modifier.fillMaxWidth().padding(end = art).padding(horizontal = 15.dp, vertical = if (compact) 10.dp else 14.dp)) {
@@ -136,10 +137,10 @@ internal fun HackerProgress(progress: DayProgress, layout: ProgressLayout, modif
                 color = lerp(primary, Color.White, .75f), style = MaterialTheme.typography.labelMedium,
                 letterSpacing = 1.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
             if (digits >= 3 || scale > 1.25f) {
-                Text("${progress.done}/${progress.total}", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                Text("${progress.done}/${progress.total}", Modifier.counterMotion(progress.done), style = MaterialTheme.typography.titleLarge, color = Color.White)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(progress.done.toString(), Modifier.alignByBaseline(), color = Color.White,
+                    Text(progress.done.toString(), Modifier.alignByBaseline().counterMotion(progress.done), color = Color.White,
                         style = MaterialTheme.typography.headlineLarge, fontStyle = FontStyle.Italic,
                         fontWeight = FontWeight.ExtraBold, fontSize = if (short) 30.sp else 40.sp,
                         lineHeight = if (short) 36.sp else 49.sp)

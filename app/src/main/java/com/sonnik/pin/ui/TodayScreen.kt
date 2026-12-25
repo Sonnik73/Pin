@@ -62,7 +62,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
@@ -287,50 +286,6 @@ fun TodayScreen(
 
 }
 
-/** Сколько список ещё показывает прежние данные после отметки: строку с поставленной галочкой видно, прежде чем она уедет. */
-internal const val ROW_HOLD_MS = 450L
-
-/**
- * Сколько строка остаётся «уходящей», если база так и не ответила изменением данных (правило отказало — например, ядро не
- * принимает второе «Выполнено» подряд): дольше удержания списка, чтобы медленный ответ успел прийти, но не навсегда.
- */
-internal const val REJECT_RESET_MS = 3_000L
-
-/**
- * Задержка показа после отметки. Отметка уходит в базу сразу — если писать её по таймеру внутри строки, строка могла уйти
- * из композиции (прокрутка, другая вкладка) раньше конца задержки, и отметка терялась. А список ещё [ROW_HOLD_MS] показывает
- * данные, какие были на нажатие ([settled]): строка с галочкой остаётся на месте, и лишь потом уезжает в «Выполнено».
- * Строка просит задержку через [LocalRowHold], когда её галочку ставят; одна задержка на список.
- */
-internal class ListHold {
-    /** Что список показывал на нажатие; null — задержки нет, показываются свежие данные. */
-    private var frozen by mutableStateOf<Any?>(null)
-    private var current: Any? = null
-
-    /** Что показать списку: замороженное на время задержки или свежее [live]. */
-    @Composable
-    @Suppress("UNCHECKED_CAST")
-    fun <T> settled(live: T): T {
-        val shown = frozen ?: live
-        current = shown
-        LaunchedEffect(frozen) {
-            if (frozen != null) {
-                kotlinx.coroutines.delay(ROW_HOLD_MS)
-                frozen = null
-            }
-        }
-        return shown as T
-    }
-
-    /** Строку отметили: с этого момента на [ROW_HOLD_MS] список показывает то, что показывал. */
-    fun hold() {
-        if (frozen == null) frozen = current
-    }
-}
-
-/** Просьба строки: «меня отметили — подержи прежние данные» ([ListHold]); null — список без задержки. */
-internal val LocalRowHold = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
-
 /**
  * Можно ли унести строку «на завтра» свайпом влево: не выполненную и не позже сегодняшнего дня. План свайпом не переносят:
  * правило переноса записало бы плану день, план уехал бы на «Сегодня» и застрял в «Перенесённых».
@@ -455,6 +410,17 @@ internal fun TaskLine(
         }
     }
     val requestHold = LocalRowHold.current.takeIf { LocalPlanner.current.motion }
+    val check: (Boolean) -> Unit = { checked ->
+        when {
+            completing -> Unit
+            checked && !realDone -> {
+                completing = true
+                requestHold?.invoke()
+                onToggle(task.id, true)
+            }
+            else -> onToggle(task.id, checked)
+        }
+    }
     // Свайпы: вправо — готово, влево — на завтра. Пока строка «уходится» (отметка отправлена, ответа ещё нет), оба выключены:
     // «вернуть» дослало бы снятие отметки и отменило бы только что поставленную.
     val swiping = !completing
@@ -463,7 +429,7 @@ internal fun TaskLine(
     Box(modifier) {
         SwipeTask(
             done = realDone,
-            onDone = if (checkable && swiping && com.sonnik.pin.engine.Feature.SWIPE_DONE.on()) ({ onToggle(task.id, it) }) else null,
+            onDone = if (checkable && swiping && com.sonnik.pin.engine.Feature.SWIPE_DONE.on()) check else null,
             // Жест включают и выключают в «Функциях»; пункт меню от этого не зависит.
             onTomorrow = if (com.sonnik.pin.engine.Feature.SWIPE_TOMORROW.on()) tomorrow else null,
         ) {
@@ -488,17 +454,7 @@ internal fun TaskLine(
                 // и отметка терялась); список подержит прежние данные, чтобы строку с галочкой было видно.
                 // Второе нажатие, пока строка «уходится», не отправляется — «выполнено» и следом «снять» отменяли бы друг друга.
                 // Состояние читается здесь живьём: между двумя нажатиями кадр мог и не пройти.
-                onCheck = { checked ->
-                    when {
-                        completing -> Unit
-                        checked && !realDone -> {
-                            completing = true
-                            requestHold?.invoke()
-                            onToggle(task.id, true)
-                        }
-                        else -> onToggle(task.id, checked)
-                    }
-                },
+                onCheck = check,
             )
         }
     }
@@ -645,14 +601,12 @@ internal fun TaskRow(
         // Место галочки пустое: название стоит там же, где у остальных строк раздела.
         if (canToggle) RoundCheck(done, onCheck, ring) else Spacer(Modifier.size(48.dp))
         Column(Modifier.weight(1f).padding(vertical = if (LocalPlanner.current.compact) 1.dp else if (part != null) 6.dp else 8.dp)) {
-            Text(
-                task.title,
+            TaskTitle(
+                task.title, done,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (done) null else if (LocalStyle.current.illustrated) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                textDecoration = if (done) TextDecoration.LineThrough else null,
-                color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
             )
             // Список и тег в строке ведут своими задачами строками «Сегодня»; остальное в строке сведений — только текст.
             val openList = LocalEntryLists.current

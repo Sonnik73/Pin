@@ -145,8 +145,11 @@ internal fun Modifier.wallpaper(previewLevel: Int? = null): Modifier {
     val shadows = LocalShadows.current
     val muted = shadows == null && previewLevel == null
     val scene = style.panorama
-    val base = if (scene == null) cityBackdrop(image, strength, muted, previewLevel != null)
+    val still = if (scene == null) cityBackdrop(image, strength, muted, previewLevel != null)
         else panoramaBackdrop(image, scene, strength * (if (muted) .18f else 1f), previewLevel != null)
+    val base = if (previewLevel == null && ambientMotion()) {
+        still.liveBackdrop(scene, IntSize(image.width, image.height / 2 - 2), strength * (if (muted) .18f else 1f))
+    } else still
     if (shadows == null) return base
     val colors = MaterialTheme.colorScheme
     val shade = if (style != PinStyle.HACKER) colors.background

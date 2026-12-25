@@ -1,5 +1,9 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.filled.Settings
 import com.sonnik.pin.engine.RuText
 import androidx.compose.material3.rememberTimePickerState
@@ -27,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -101,10 +104,11 @@ internal fun HabitRow(title: String, habit: HabitInfo, today: Long, onToggle: ()
                     .size(30.dp)
                     .background(if (stats.doneToday) doneFill else colors.surface, CircleShape)
                     .border(2.dp, if (stats.scheduledToday || stats.doneToday) doneFill else colors.outlineVariant, CircleShape)
-                    .clickable { toggle(!stats.doneToday) },
+                    .toggleable(stats.doneToday, role = Role.Checkbox, onValueChange = toggle),
                 contentAlignment = Alignment.Center,
             ) {
-                if (stats.doneToday) Icon(Icons.Filled.Check, contentDescription = tr("Отмечено"), tint = doneMark, modifier = Modifier.size(18.dp))
+                val label = tr("Отмечено")
+                CompletionTick(stats.doneToday, doneMark, Modifier.size(18.dp).semantics { contentDescription = label })
             }
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -121,8 +125,9 @@ internal fun HabitRow(title: String, habit: HabitInfo, today: Long, onToggle: ()
                 color = colors.onSurfaceVariant,
             )
         }
+        val flame = streakMotion(stats.current)
         if (stats.current > 0) {
-            Text("🔥 ${stats.current}", style = MaterialTheme.typography.titleSmall, color = colors.tertiaryInk)
+            Text("🔥 ${stats.current}", flame, style = MaterialTheme.typography.titleSmall, color = colors.tertiaryInk)
         }
     }
     if (card) HabitWeek(habit, today)

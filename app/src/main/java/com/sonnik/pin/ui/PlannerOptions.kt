@@ -54,7 +54,13 @@ internal class PlannerOptions(
     }
 
     val compact get() = this["compact"] == "1"
-    val motion get() = this["motion"] != "0"
+    var motionMode: MotionMode
+        get() {
+            val key = this["motion"]
+            return MotionMode.entries.firstOrNull { it.key == key } ?: MotionMode.FULL
+        }
+        set(value) { this["motion"] = value.key }
+    val motion get() = motionMode != MotionMode.OFF
     val depth get() = this["depth"].toIntOrNull()?.coerceIn(50,150) ?: 100
     val blocks get() = ordered(blockTitles.keys.toList(), this["blocks"]) { it }
     // Впервые показываем выполненные дела одной строкой. Явный выбор сохраняется и при обновлении.
@@ -73,18 +79,18 @@ internal val LocalPlanner = staticCompositionLocalOf { PlannerOptions() }
 internal fun PlannerControls(tabs: Map<String, String>, phone: Boolean) {
     val p = LocalPlanner.current
     var open by remember { mutableStateOf(false) }
+    MotionChoices(p)
     PinTextButton(onClick = { open = !open }) { Text(tr("Карточки и порядок разделов") + if (open) " ▴" else " ▾") }
     if (!open) return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        @Composable fun flag(key: String, title: String, default: Boolean = false) {
-            val checked = (p[key].ifEmpty { if (default) "1" else "0" }) == "1"
+        @Composable fun flag(key: String, title: String) {
+            val checked = p[key] == "1"
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f))
                 Switch(checked, { p[key] = if (it) "1" else "0" })
             }
         }
         flag("compact", tr("Компактные карточки"))
-        flag("motion", tr("Анимации Pin"), true)
         flag("drag", tr("Перетаскивание задач"))
         if (phone) flag("hide", tr("Прятать кнопку при прокрутке"))
         if (LocalStyle.current.raised) {

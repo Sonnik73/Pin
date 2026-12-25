@@ -174,8 +174,14 @@ fun SwipeTask(
  */
 @Composable
 fun Confetti(key: Int, modifier: Modifier = Modifier) {
-    if (!LocalPlanner.current.motion) return
     if (key == 0) return
+    // Потеря фокуса завершает салют. Возвращение в приложение не повторяет его.
+    val active = ambientMotion()
+    val progress = androidx.compose.runtime.remember(key) { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(key, active) {
+        if (active) progress.animateTo(1f, tween(1800)) else progress.snapTo(1f)
+    }
+    if (!active || progress.value >= 1f) return
     val colors = MaterialTheme.colorScheme
     val palette = listOf(colors.primary, colors.tertiary, colors.secondary, Color(0xFFF2B33D), Color(0xFF4CAF50), Color(0xFF42A5F5))
     val pieces = androidx.compose.runtime.remember(key) {
@@ -192,12 +198,6 @@ fun Confetti(key: Int, modifier: Modifier = Modifier) {
             )
         }
     }
-    val progress = androidx.compose.runtime.remember(key) { androidx.compose.animation.core.Animatable(0f) }
-    androidx.compose.runtime.LaunchedEffect(key) {
-        progress.snapTo(0f)
-        progress.animateTo(1f, tween(1800))
-    }
-    if (progress.value >= 1f) return
     Canvas(modifier) {
         val t = progress.value
         for (p in pieces) {

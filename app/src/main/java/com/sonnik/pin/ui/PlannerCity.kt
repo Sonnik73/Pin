@@ -1,5 +1,7 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -75,6 +77,14 @@ internal fun Modifier.cityBanner(details: Boolean): Modifier {
     }
 }
 
+internal fun cityFrame(size: Size, preview: Boolean = false): IntRect {
+    val portrait = size.width < size.height
+    val w = (size.width * if (portrait) 1.04f else 1f).toInt()
+    val h = if (preview) size.height.toInt() else minOf(size.width * (if (portrait) .615f else .405f), size.height * .56f).toInt()
+    val top = (size.height - h + if (portrait) size.height * .014f else 0f).toInt()
+    return IntRect(size.width.toInt() - w, top, size.width.toInt(), top + h)
+}
+
 @Composable
 internal fun Modifier.cityBackdrop(image: ImageBitmap, strength: Float, muted: Boolean, preview: Boolean): Modifier {
     val colors = MaterialTheme.colorScheme
@@ -85,18 +95,16 @@ internal fun Modifier.cityBackdrop(image: ImageBitmap, strength: Float, muted: B
         else -> lerp(colors.background, Color.Black, .25f * strength)
     }
     return drawWithCache {
-        val portrait = size.width < size.height
-        val w = (size.width * if (portrait) 1.04f else 1f).toInt()
-        val h = if (preview) size.height.toInt() else minOf(size.width * (if (portrait) .615f else .405f), size.height * .56f).toInt()
-        val top = size.height - h + if (portrait) size.height * .014f else 0f
-        val origin = IntOffset(size.width.toInt() - w, top.toInt())
+        val frame = cityFrame(size, preview)
+        val top = frame.top.toFloat()
+        val h = frame.height
         val fade = Brush.verticalGradient(listOf(sky, sky.copy(alpha = 0f)), startY = top, endY = top + h * .22f)
         val side = Brush.horizontalGradient(listOf(sky.copy(alpha = .37f), sky.copy(alpha = .03f)), endX = size.width * .6f)
         val alpha = strength * (if (muted) .18f else if (dark) .96f else .76f)
         onDrawBehind {
             drawRect(sky)
-            if (h > 0 && w > 0) {
-                drawImage(image, dstOffset = origin, dstSize = IntSize(w, h), colorFilter = filter, alpha = alpha)
+            if (h > 0 && frame.width > 0) {
+                drawImage(image, dstOffset = frame.topLeft, dstSize = frame.size, colorFilter = filter, alpha = alpha)
                 drawRect(fade)
                 drawRect(side)
             }

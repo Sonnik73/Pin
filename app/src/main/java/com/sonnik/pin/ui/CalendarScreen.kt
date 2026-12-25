@@ -62,7 +62,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
@@ -261,7 +260,9 @@ fun CalendarScreen(
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            val dayItems = items[selected].orEmpty()
+            val hold = remember(selected) { ListHold() }
+            val dayItems = hold.settled(items[selected].orEmpty())
+            val animate = LocalPlanner.current.motion
             val dayPhone = phone[selected].orEmpty()
             LazyColumn(Modifier.fillMaxWidth().heightIn(min = peek), contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (dayItems.isEmpty() && dayPhone.isEmpty()) {
@@ -277,7 +278,10 @@ fun CalendarScreen(
                     PhoneEventRow(e, PhoneEvents.describe(e, selected, zone)) { onPhoneEvent(e) }
                 }
                 items(dayItems, key = { "${it::class.simpleName}-${it.entry.id}-${(it as? DayItem.Done)?.event?.id}" }) { item ->
-                    DayItemRow(item, ui.today, selected, onOpen = { onOpen(item.entry.id) }, onToggle = onToggle, onBody = { onBodyChange(item.entry.id, it) })
+                    DayItemRow(item, ui.today, selected, onOpen = { onOpen(item.entry.id) }, onToggle = { id, checked ->
+                        if (animate && checked) hold.hold()
+                        onToggle(id, checked)
+                    }, onBody = { onBodyChange(item.entry.id, it) })
                 }
             }
         },
@@ -374,7 +378,7 @@ private fun MonthGrid(
     onSelect: (Long) -> Unit,
 ) {
     val days = week ?: calendarDays(month)
-    Column(Modifier.padding(horizontal = 12.dp)) {
+    Column(Modifier.padding(horizontal = 12.dp).motionShift(days.first, horizontal = true)) {
         Row(Modifier.fillMaxWidth()) {
             WEEKDAYS.forEachIndexed { i, name ->
                 Text(
@@ -611,9 +615,9 @@ private fun DayItemRow(item: DayItem, today: Long, day: Long, onOpen: () -> Unit
         }
         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
             val habit = entry.entryType == EntryType.HABIT
-            Text(
+            TaskTitle(
                 (if (item !is DayItem.Done && entry.entryPriority == Priority.HIGH && entry.entryType != EntryType.BIRTHDAY) "❗ " else "") + entry.title,
-                textDecoration = if ((item is DayItem.Done && !habit) || completing) TextDecoration.LineThrough else null,
+                done = (item is DayItem.Done && !habit) || completing,
                 color = if (item is DayItem.Open) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             // Ответственные — меткой в строке, как на «Сегодня». «Люди» выключены или человек удалён — метки нет.

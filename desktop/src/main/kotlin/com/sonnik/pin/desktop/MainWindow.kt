@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.motionShift
+import com.sonnik.pin.ui.LocalPaneVisible
 import com.sonnik.pin.ui.tertiaryInk
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinTextButton
@@ -348,7 +350,7 @@ internal fun PinMainWindow(
                     },
                 )
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.weight(1f).fillMaxWidth().motionShift(activeTab.ordinal.toLong())) {
                 MainWindowPane(
                     calendarJump = calendarJump,
                     store = store,
@@ -567,7 +569,9 @@ private fun MainWindowPane(
                                 pane == Pane.TODAY -> Modifier.fillMaxSize()
                                 else -> Modifier.fillMaxSize().wallpaper()
                             }
-                            Box(panel) { PaneBody(pane, inputs, store, calendarJump) }
+                            CompositionLocalProvider(LocalPaneVisible provides (pane == selected)) {
+                                Box(panel) { PaneBody(pane, inputs, store, calendarJump) }
+                            }
                         }
                     }
                 }

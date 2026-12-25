@@ -162,13 +162,13 @@ internal fun TodayProgress(progress: DayProgress, layout: ProgressLayout, modifi
                         drawArc(accent.copy(alpha = .17f), 0f, 360f, false, top, bounds, style = strokeStyle)
                         if (value > 0) drawArc(accent, -90f, value * 360f, false, top, bounds, style = strokeStyle)
                     }
-                    if (fits || done) Text(if (done) "✓" else count, style = MaterialTheme.typography.labelMedium,
+                    if (fits || done) Text(if (done) "✓" else count, Modifier.counterMotion(progress.done), style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold, color = ink, maxLines = 1)
                 }
                 Column(Modifier.weight(1f, fill = !decorate), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(progress.remainingTitle, style = MaterialTheme.typography.titleMedium,
+                    Text(progress.remainingTitle, Modifier.counterMotion(progress.done), style = MaterialTheme.typography.titleMedium,
                         fontWeight = if (style.illustrated) FontWeight.Bold else FontWeight.SemiBold, color = ink)
-                    if (!fits && !done) Text(count, style = MaterialTheme.typography.bodySmall, color = muted)
+                    if (!fits && !done) Text(count, Modifier.counterMotion(progress.done), style = MaterialTheme.typography.bodySmall, color = muted)
                     if (side && !done) {
                         for ((i, detail) in details.withIndex()) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

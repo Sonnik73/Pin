@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.test.assertIsSelected
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -192,6 +193,28 @@ class TodayLookTest {
     }
 
     @Test
+    fun motionModesAreAccessibleAndRemembered() {
+        val prefs = mutableMapOf("motion" to "0")
+        fun settings() = PlannerOptions({ prefs[it].orEmpty() }, { k, v -> prefs[k] = v })
+        val options = settings()
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                androidx.compose.material3.MaterialTheme {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalPlanner provides options) {
+                        MotionChoices(options)
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText(tr("Выключены")).assertIsSelected()
+        for ((label, mode) in listOf("Минимальные" to MotionMode.MINIMAL, "Полные" to MotionMode.FULL, "Выключены" to MotionMode.OFF)) {
+            compose.onNodeWithText(tr(label)).assertIsDisplayed().performClick().assertIsSelected()
+            assertEquals(mode, settings().motionMode)
+            assertEquals(mode != MotionMode.OFF, settings().motion)
+        }
+    }
+
+    @Test
     fun importantRowKeepsStaticBorderWithoutMotionAndLosesItOnCheck() {
         val colors = staticColorScheme(ThemePalette.CRYSTAL, dark = true)
         val options = PlannerOptions().apply { this["motion"] = "0" }
@@ -363,7 +386,8 @@ class TodayLookTest {
             theme.setMode(ThemeMode.DARK)
             theme.setPalette(ThemePalette.CRYSTAL)
             theme.setStyle(PinStyle.HACKER)
-            show(listOf(entry("1", "Покормить кота")))
+            // До и после возврата рисунка сравниваются пиксели одного статичного кадра.
+            show(listOf(entry("1", "Покормить кота")), PlannerOptions().apply { motionMode = MotionMode.MINIMAL })
             val add = compose.onNodeWithText("Задача")
             val pos = add.fetchSemanticsNode().boundsInRoot
             assertTrue(lights().count { Color.blue(it) - Color.red(it) > 80 } > 100)

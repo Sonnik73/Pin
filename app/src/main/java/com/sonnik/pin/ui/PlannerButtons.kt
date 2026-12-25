@@ -1,5 +1,7 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.shape.CircleShape
@@ -46,8 +48,9 @@ internal fun PinAddButton(
     val elevation = if (style.raised) {
         ButtonDefaults.buttonElevation(defaultElevation = 4.dp * (style.lift * LocalPlanner.current.depth / 100f))
     } else ButtonDefaults.filledTonalButtonElevation()
+    val press = remember { MutableInteractionSource() }
     FilledTonalButton(
-        onClick, modifier, shape = style.actionShape(), colors = colors, elevation = elevation,
+        onClick, modifier.pressMotion(press), interactionSource = press, shape = style.actionShape(), colors = colors, elevation = elevation,
         contentPadding = contentPadding, content = content,
     )
 }
@@ -60,10 +63,14 @@ internal fun PinButton(
     colors: ButtonColors = ButtonDefaults.buttonColors(),
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
-) = Button(
-    onClick, modifier, enabled, shape = buttonShape(), colors = colors,
-    contentPadding = contentPadding, content = content,
-)
+) {
+    val press = remember { MutableInteractionSource() }
+    Button(
+        onClick, modifier.pressMotion(press), enabled, shape = buttonShape(), colors = colors,
+        contentPadding = contentPadding, content = content,
+        interactionSource = press,
+    )
+}
 
 @Composable
 internal fun PinOutlinedButton(
@@ -72,10 +79,14 @@ internal fun PinOutlinedButton(
     enabled: Boolean = true,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
-) = OutlinedButton(
-    onClick, modifier, enabled, shape = buttonShape(),
-    contentPadding = contentPadding, content = content,
-)
+) {
+    val press = remember { MutableInteractionSource() }
+    OutlinedButton(
+        onClick, modifier.pressMotion(press), enabled, shape = buttonShape(),
+        contentPadding = contentPadding, content = content,
+        interactionSource = press,
+    )
+}
 
 @Composable
 internal fun PinTextButton(
@@ -84,10 +95,14 @@ internal fun PinTextButton(
     enabled: Boolean = true,
     contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
     content: @Composable RowScope.() -> Unit,
-) = TextButton(
-    onClick, modifier, enabled, shape = buttonShape(),
-    contentPadding = contentPadding, content = content,
-)
+) {
+    val press = remember { MutableInteractionSource() }
+    TextButton(
+        onClick, modifier.pressMotion(press), enabled, shape = buttonShape(),
+        contentPadding = contentPadding, content = content,
+        interactionSource = press,
+    )
+}
 
 @Composable
 internal fun PinTonalButton(
@@ -95,10 +110,14 @@ internal fun PinTonalButton(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
-) = FilledTonalButton(
-    onClick, modifier, shape = buttonShape(),
-    contentPadding = contentPadding, content = content,
-)
+) {
+    val press = remember { MutableInteractionSource() }
+    FilledTonalButton(
+        onClick, modifier.pressMotion(press), shape = buttonShape(),
+        contentPadding = contentPadding, content = content,
+        interactionSource = press,
+    )
+}
 
 @Composable
 internal fun PinFilterChip(
@@ -107,14 +126,20 @@ internal fun PinFilterChip(
     label: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     leadingIcon: (@Composable () -> Unit)? = null,
-) = FilterChip(
-    selected, onClick, label, modifier, leadingIcon = leadingIcon,
-    shape = chipShape(),
-)
+) {
+    val press = remember { MutableInteractionSource() }
+    FilterChip(
+        selected, onClick, label, modifier.pressMotion(press), leadingIcon = leadingIcon,
+        shape = chipShape(),
+        interactionSource = press,
+    )
+}
 
 @Composable
-internal fun PinAssistChip(onClick: () -> Unit, label: @Composable () -> Unit) =
-    AssistChip(onClick, label, shape = chipShape())
+internal fun PinAssistChip(onClick: () -> Unit, label: @Composable () -> Unit) {
+    val press = remember { MutableInteractionSource() }
+    AssistChip(onClick, label, Modifier.pressMotion(press), shape = chipShape(), interactionSource = press)
+}
 
 @Composable
 internal fun PinInputChip(
@@ -122,6 +147,10 @@ internal fun PinInputChip(
     onClick: () -> Unit,
     label: @Composable () -> Unit,
     trailingIcon: (@Composable () -> Unit)? = null,
-) = InputChip(
-    selected, onClick, label, trailingIcon = trailingIcon, shape = chipShape(),
-)
+) {
+    val press = remember { MutableInteractionSource() }
+    InputChip(
+        selected, onClick, label, Modifier.pressMotion(press), trailingIcon = trailingIcon, shape = chipShape(),
+        interactionSource = press,
+    )
+}

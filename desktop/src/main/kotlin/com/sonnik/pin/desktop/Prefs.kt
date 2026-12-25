@@ -183,6 +183,7 @@ internal fun PinTheme(
     palette: ThemePalette = Appearance.palette,
     style: PinStyle = Appearance.style,
     transparent: Boolean = false,
+    active: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     // Смена языка пересобирает всё содержимое окна: строки переведены в момент показа, и иначе окно осталось бы на старом языке.
@@ -193,6 +194,7 @@ internal fun PinTheme(
         CompositionLocalProvider(
             com.sonnik.pin.ui.LocalPalette provides palette,
             LocalStyle provides style,
+            com.sonnik.pin.ui.LocalWindowActive provides active,
             LocalWallpaper provides if (Appearance.planner.wallpaperEnabled) remember(style) { loadWallpaper(style) } else null,
             com.sonnik.pin.ui.LocalPlanner provides Appearance.planner,
             LocalDensity provides LocalDensity.current.scaledForPin(Appearance.uiScale),

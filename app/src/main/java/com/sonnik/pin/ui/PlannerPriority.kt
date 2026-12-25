@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Priority
@@ -44,7 +43,7 @@ internal fun TaskPulseHost(content: @Composable () -> Unit) {
 
 @Composable
 private fun RunPulse(pulse: TaskPulse) {
-    if (pulse.cards == 0 || !LocalPlanner.current.motion || !LocalWindowInfo.current.isWindowFocused) return
+    if (pulse.cards == 0 || !ambientMotion()) return
     val opacity = rememberInfiniteTransition(label = "priority").animateFloat(
         initialValue = .48f, targetValue = .98f,
         animationSpec = infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
@@ -61,7 +60,7 @@ private fun RunPulse(pulse: TaskPulse) {
 internal fun Modifier.priorityBorder(important: Boolean, shape: Shape): Modifier {
     if (!important) return this
     val pulse = LocalTaskPulse.current
-    if (pulse != null) DisposableEffect(pulse) {
+    if (pulse != null && LocalPaneVisible.current) DisposableEffect(pulse) {
         pulse.cards++
         onDispose { pulse.cards-- }
     }

@@ -262,7 +262,7 @@ private fun runApp(args: Array<String>, instance: SingleInstance, bootAt: Long) 
                 if (showTick > 0) bringToFront(window)
             }
             DarkTitleBar()
-            PinTheme {
+            PinTheme(active = visible && !windowState.isMinimized) {
                 App(
                     window,
                     store,

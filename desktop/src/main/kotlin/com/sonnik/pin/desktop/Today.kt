@@ -1,5 +1,11 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.rememberTextMeasurer
+import com.sonnik.pin.ui.HeldRows
+import com.sonnik.pin.ui.CompletionTick
+import com.sonnik.pin.ui.streakMotion
 import com.sonnik.pin.ui.primaryInk
 import com.sonnik.pin.ui.tertiaryInk
 import com.sonnik.pin.ui.PinTextButton
@@ -114,7 +120,12 @@ internal val TODAY_TWO_COLUMNS_AT = 1000.dp
 internal val TODAY_SIDE_WIDTH = 320.dp
 
 @Composable
-internal fun TodayPane(data: PinData, today: Long) = TodayWallpaper { backdrop ->
+internal fun TodayPane(data: PinData, today: Long) = HeldRows(data, today) { shown ->
+    TodayContent(shown, today)
+}
+
+@Composable
+private fun TodayContent(data: PinData, today: Long) = TodayWallpaper { backdrop ->
     val actions = LocalActions.current
     val board = remember(data, today) { data.board(today) }
     val events = remember(data, today, DesktopFeatures.disabled) { data.calendarView(DesktopFeatures.disabled).upcomingEvents(today, 7) }
@@ -285,7 +296,17 @@ private fun LazyListScope.todayHead(today: Long, quickText: String, onQuickText:
                 Column(Modifier.weight(1f)) {
                     if (LocalStyle.current == PinStyle.HACKER) HackerTitle(today)
                     else {
-                        Text(tr("Сегодня"), style = if (inline) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge)
+                        BoxWithConstraints(Modifier.padding(end = 4.dp)) {
+                            // Учитываем реальную ширину после измерения кнопки и шрифт выбранной темы.
+                            val title = tr("Сегодня")
+                            val type = MaterialTheme.typography
+                            val measurer = rememberTextMeasurer()
+                            val sizes = listOfNotNull(type.headlineLarge.takeUnless { inline }, type.headlineMedium, type.headlineSmall)
+                            val fit = sizes.firstOrNull {
+                                measurer.measure(title, it, maxLines = 1, softWrap = false).size.width <= constraints.maxWidth
+                            }
+                            Text(title, style = fit ?: type.titleLarge)
+                        }
                         Text(longDate(today), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -434,9 +455,9 @@ internal fun HabitTodayRow(entry: EntryEntity, done: Boolean, streak: Int, minut
                         Modifier.size(22.dp).clip(CircleShape)
                             .background(if (done) fill else Color.Transparent)
                             .border(2.dp, if (done) fill else MaterialTheme.colorScheme.outline, CircleShape)
-                            .clickable(onClick = onToggle),
+                            .toggleable(done, role = Role.Checkbox) { onToggle() },
                         contentAlignment = Alignment.Center,
-                    ) { if (done) Text("✓", color = mark, style = MaterialTheme.typography.labelMedium) }
+                    ) { CompletionTick(done, mark) }
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
@@ -444,11 +465,13 @@ internal fun HabitTodayRow(entry: EntryEntity, done: Boolean, streak: Int, minut
                         style = MaterialTheme.typography.titleMedium)
                     val details = listOfNotNull(
                         minute?.let { RuText.time(it) }, week?.let { tr("неделя {0}/{1}", it.first, it.second) },
-                        if (streak > 0) "🔥 $streak" else null,
                     )
                     if (details.isNotEmpty()) Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                val flame = streakMotion(streak)
+                if (streak > 0) Text("🔥 $streak", flame.padding(start = 8.dp), style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.tertiary)
             }
             if (info != null) com.sonnik.pin.ui.HabitWeek(info, today)
         }

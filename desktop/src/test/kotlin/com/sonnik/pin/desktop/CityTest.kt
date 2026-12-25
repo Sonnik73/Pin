@@ -44,7 +44,8 @@ class CityTest {
         val palette = mutableStateOf(ThemePalette.CRYSTAL)
         val dark = mutableStateOf(true)
         Scene(400, 300, 1f) {
-            PinTheme(dark.value, palette.value, style.value) {
+            // Сравниваем цвета одного неподвижного кадра. Движение проверяет MotionTest.
+            PinTheme(dark.value, palette.value, style.value, active = false) {
                 TodayWallpaper { canvas -> Box(Modifier.fillMaxSize().then(canvas)) }
             }
         }.use { window ->
@@ -137,7 +138,8 @@ class CityTest {
     fun `градиент следует за кнопкой и убирается вместе с ней`() {
         val anchor = mutableStateOf<Alignment?>(null)
         Scene(400, 300, 1f) {
-            PinTheme(true, ThemePalette.CRYSTAL, PinStyle.HACKER) {
+            // Между измерениями меняется только расположение элемента, огни за ним стоят.
+            PinTheme(true, ThemePalette.CRYSTAL, PinStyle.HACKER, active = false) {
                 TodayWallpaper { canvas ->
                     Box(Modifier.fillMaxSize().then(canvas)) {
                         anchor.value?.let { Box(Modifier.align(it).size(110.dp, 72.dp).wallpaperShadow()) }

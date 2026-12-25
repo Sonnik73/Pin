@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.HeldRows
+import com.sonnik.pin.ui.motionShift
 import com.sonnik.pin.ui.tertiaryInk
 import androidx.compose.material3.ButtonDefaults
 import com.sonnik.pin.ui.PinTextButton
@@ -136,8 +138,9 @@ internal fun CalendarPane(data: PinData, today: Long, jump: androidx.compose.run
                     )
                 }
             }
+            val slide = Modifier.motionShift(gridStart, horizontal = true)
             for (week in 0 until 6) {
-                Row(Modifier.fillMaxWidth().weight(1f)) {
+                Row(Modifier.fillMaxWidth().weight(1f).then(slide)) {
                     for (dow in 0 until 7) {
                         val day = gridStart + week * 7 + dow
                         val date = LocalDate.ofEpochDay(day)
@@ -325,54 +328,56 @@ internal fun DayCell(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DayDetails(data: PinData, day: Long, today: Long, events: List<CalendarEvent>, modifier: Modifier, drag: CalendarDrag) {
-    val items = remember(data, day, today) {
+    val live = remember(data, day, today) {
         data.dayItemsBetween(day, day, today)
             .filter { it.entry.entryType != EntryType.HOLIDAY && it.entry.entryType != EntryType.BIRTHDAY }
             .sortedWith(compareBy({ it.kind.ordinal }, { -it.entry.priority }, { it.entry.timeMinutes ?: Int.MAX_VALUE }))
     }
-    Surface(modifier.softCard(20.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-        LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            item {
-                Text(longDate(day), style = MaterialTheme.typography.titleLarge)
-                val rel = RuText.relativeDay(day, today)
-                if (day - today in -1L..2L) Text(rel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val actions = LocalActions.current
-                // Задачи этого дня — окном списка, строками «Сегодня» (как на телефоне): так с Windows открываются и записи
-                // дня, и раздел «Будущие повторы». Счётчик — тем же правилом, что раскладывает список ([EntryList.rows]).
-                val tasks = remember(data, day, today) {
-                    EntryList(EntryList.Kind.DAY, day.toString()).rows(data.entries, today) { Edits.rolled(it, today) }.size
-                }
-                // В узком окне ссылка на список дня может перейти на следующую строку.
-                FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    val label = if (day < today) tr("+ Задача на сегодня") else tr("+ Задача на этот день")
-                    PaneAddButton(label.removePrefix("+ "), contentPadding = ButtonDefaults.TextButtonContentPadding) {
-                        actions.add(maxOf(day, today))
+    HeldRows(live, day) { items ->
+        Surface(modifier.softCard(20.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+            LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                item {
+                    Text(longDate(day), style = MaterialTheme.typography.titleLarge)
+                    val rel = RuText.relativeDay(day, today)
+                    if (day - today in -1L..2L) Text(rel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val actions = LocalActions.current
+                    // Задачи этого дня — окном списка, строками «Сегодня» (как на телефоне): так с Windows открываются и записи
+                    // дня, и раздел «Будущие повторы». Счётчик — тем же правилом, что раскладывает список ([EntryList.rows]).
+                    val tasks = remember(data, day, today) {
+                        EntryList(EntryList.Kind.DAY, day.toString()).rows(data.entries, today) { Edits.rolled(it, today) }.size
                     }
-                    if (tasks > 0) {
-                        PinTextButton(onClick = { actions.openEntryList(EntryList(EntryList.Kind.DAY, day.toString())) }) {
-                            Text(tr("Задачи · {0} →", tasks))
+                    // В узком окне ссылка на список дня может перейти на следующую строку.
+                    FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        val label = if (day < today) tr("+ Задача на сегодня") else tr("+ Задача на этот день")
+                        PaneAddButton(label.removePrefix("+ "), contentPadding = ButtonDefaults.TextButtonContentPadding) {
+                            actions.add(maxOf(day, today))
+                        }
+                        if (tasks > 0) {
+                            PinTextButton(onClick = { actions.openEntryList(EntryList(EntryList.Kind.DAY, day.toString())) }) {
+                                Text(tr("Задачи · {0} →", tasks))
+                            }
                         }
                     }
                 }
-            }
-            items(events) { ev -> Text(eventText(ev), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiaryInk) }
-            if (items.isEmpty() && events.isEmpty()) {
-                item { Text(tr("Ничего не запланировано"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-            items(items, key = { "${it.kind}:${it.entry.id}" }) { item ->
-                val snap = item.entry.toSnapshot()?.copy(
-                    currentDay = day,
-                    status = if (item.kind == MarkKind.DONE) TaskStatus.DONE else TaskStatus.OPEN,
-                    rollovers = if (item.kind == MarkKind.OPEN) item.entry.rollovers else 0,
-                ) ?: return@items
-                Column(if (item.kind == MarkKind.OPEN) Modifier.dragCalendarTask(drag, item.entry, day) else Modifier) {
-                    if (item.kind == MarkKind.PROJECTED) {
-                        Text(tr("повтор"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp))
+                items(events) { ev -> Text(eventText(ev), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiaryInk) }
+                if (items.isEmpty() && events.isEmpty()) {
+                    item { Text(tr("Ничего не запланировано"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                items(items, key = { "${it.kind}:${it.entry.id}" }) { item ->
+                    val snap = item.entry.toSnapshot()?.copy(
+                        currentDay = day,
+                        status = if (item.kind == MarkKind.DONE) TaskStatus.DONE else TaskStatus.OPEN,
+                        rollovers = if (item.kind == MarkKind.OPEN) item.entry.rollovers else 0,
+                    ) ?: return@items
+                    Column(if (item.kind == MarkKind.OPEN) Modifier.dragCalendarTask(drag, item.entry, day) else Modifier) {
+                        if (item.kind == MarkKind.PROJECTED) {
+                            Text(tr("повтор"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp))
+                        }
+                        TaskCard(
+                            snap, item.entry, data, today,
+                            canToggle = item.kind == MarkKind.OPEN || (item.kind == MarkKind.DONE && item.entry.completedDay == day),
+                        )
                     }
-                    TaskCard(
-                        snap, item.entry, data, today,
-                        canToggle = item.kind == MarkKind.OPEN || (item.kind == MarkKind.DONE && item.entry.completedDay == day),
-                    )
                 }
             }
         }

@@ -1,5 +1,13 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import com.sonnik.pin.ui.LocalRowHold
+import com.sonnik.pin.ui.LocalPlanner
+import com.sonnik.pin.ui.CompletionTick
+import com.sonnik.pin.ui.TaskTitle
+import com.sonnik.pin.ui.ROW_HOLD_MS
+import androidx.compose.runtime.LaunchedEffect
 import com.sonnik.pin.ui.primaryInk
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinOutlinedButton
@@ -56,7 +64,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import com.sonnik.pin.ui.doneColors
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
@@ -138,6 +145,15 @@ internal fun TaskCard(
     val actions = LocalActions.current
     val scope = rememberCoroutineScope()
     val done = task.status == TaskStatus.DONE
+    val hold = LocalRowHold.current.takeIf { LocalPlanner.current.motion }
+    var completing by remember(task.id, task) { mutableStateOf(false) }
+    LaunchedEffect(completing) {
+        if (completing) {
+            kotlinx.coroutines.delay(ROW_HOLD_MS)
+            completing = false
+        }
+    }
+    val checked = done || completing
     // Без дня задачу правила закрыть не могут (не с чего снять снимок выполнения): у такой строки кружок не нажимается —
     // только открыть и перенести на день.
     val checkable = done || entry.dueDay != null
@@ -187,17 +203,23 @@ internal fun TaskCard(
                 .padding(start = 18.dp, end = 16.dp, top = spacing, bottom = spacing),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusMark(done, if (canToggle && checkable) ({ actions.toggle(entry, !done) }) else null,
+                StatusMark(checked, if (canToggle && checkable) ({
+                    if (!completing) {
+                        if (!done && hold != null) {
+                            completing = true
+                            hold()
+                        }
+                        actions.toggle(entry, !done)
+                    }
+                }) else null,
                     important = part != null && task.priority == Priority.HIGH)
                 Spacer(Modifier.width(14.dp))
-                Text(
-                    data.titleOf(entry),
+                TaskTitle(
+                    data.titleOf(entry), checked,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = if (part != null && !done) {
                         if (LocalStyle.current.illustrated) FontWeight.SemiBold else FontWeight.Medium
                     } else null,
-                    textDecoration = if (done) TextDecoration.LineThrough else null,
-                    color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 // Звёздочка важности — в списке квадранта матрицы: та же, что в самом поле, переносит задачу между полями.
@@ -396,13 +418,13 @@ internal fun StatusMark(done: Boolean, onClick: (() -> Unit)?, spot: ToggleSpot 
                 if (onClick != null) Modifier
                     .onGloballyPositioned { origin = it.positionInWindow() }
                     .pointerInput(Unit) { awaitPointerEventScope { while (true) press = awaitFirstDown(requireUnconsumed = false).position } }
-                    .clickable { if (spot.admit(origin.x + press.x, origin.y + press.y, radius)) onClick() }
+                    .toggleable(done, role = Role.Checkbox) { if (spot.admit(origin.x + press.x, origin.y + press.y, radius)) onClick() }
                 else Modifier,
             )
             .then(if (done) Modifier.background(fill) else Modifier.border(2.dp, if (important) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(5.dp))),
         contentAlignment = Alignment.Center,
     ) {
-        if (done) Text("✓", color = mark, style = MaterialTheme.typography.labelMedium)
+        CompletionTick(done, mark)
     }
 }
 

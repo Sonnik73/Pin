@@ -10,6 +10,14 @@ import org.junit.Test
 class PlannerTest {
     private val today = LocalDate.of(2026, 12, 16).toEpochDay()
 
+    @Test fun motionUnderstandsExistingSwitchValues() {
+        fun read(key: String) = PlannerOptions(load = { key }).motionMode
+        assertEquals(MotionMode.OFF, read("0"))
+        assertEquals(MotionMode.FULL, read("1"))
+        assertEquals(MotionMode.FULL, read(""))
+        assertEquals(MotionMode.MINIMAL, read("minimal"))
+    }
+
     @Test fun orderKeepsNewSectionsAndSurvivesReopening() {
         val prefs = mutableMapOf<String,String>()
         fun settings() = PlannerOptions({ prefs[it].orEmpty() }, { k,v -> prefs[k] = v })

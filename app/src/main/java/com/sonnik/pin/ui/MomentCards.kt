@@ -213,7 +213,7 @@ internal fun RoundCheck(checked: Boolean, onCheckedChange: (Boolean) -> Unit, ri
                 .border(if (hacker) 1.5.dp else 2.dp, if (checked) fill else ring, shape),
             contentAlignment = Alignment.Center,
         ) {
-            if (checked) Icon(PinIcons.Check, null, tint = mark, modifier = Modifier.size(16.dp))
+            CompletionTick(checked, mark)
         }
     }
 }

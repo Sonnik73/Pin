@@ -1,5 +1,11 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.animation.core.*
+import androidx.compose.runtime.State
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import kotlin.math.abs
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -15,9 +21,33 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 import kotlin.math.min
 
+// За один цикл глаза закрываются один раз. На завершение задачи кот кивает,
+// приподнимает уши и ненадолго щурится, после последней остаётся улыбка.
+internal data class PantherPose(val blink: Float = 0f, val ears: Float = 0f, val nod: Float = 0f)
+
+internal fun pantherPose(idle: Float, reaction: Float): PantherPose {
+    fun peak(t: Float, center: Float, radius: Float): Float {
+        val x = (1f - abs(t - center) / radius).coerceIn(0f, 1f)
+        return x * x * (3 - 2 * x)
+    }
+    return PantherPose(
+        blink = maxOf(peak(idle, .21f, .17f), peak(reaction, .34f, .21f)),
+        ears = 5f * peak(idle, .60f, .24f) + 10f * peak(reaction, .28f, .28f) - 4f * peak(reaction, .63f, .28f),
+        nod = 5f * peak(reaction, .31f, .31f) - 1.5f * peak(reaction, .68f, .31f),
+    )
+}
+
 /** Единый вектор для миниатюры, телефона и обеих раскладок настольного окна. */
 @Composable
-internal fun Panther(modifier: Modifier, primary: Color, second: Color, done: Boolean) {
+internal fun Panther(modifier: Modifier, primary: Color, second: Color, done: Boolean, reaction: State<Float>? = null) {
+    // В миниатюре настроек нет источника реакций, она всегда статична.
+    val idle = if (reaction != null && ambientMotion()) {
+        rememberInfiniteTransition(label = "panther").animateFloat(0f, 1f, infiniteRepeatable(keyframes {
+            durationMillis = 5600
+            0f at 3800
+            1f at 4600
+        }), label = "blink")
+    } else null
     val paint = remember(primary, second) { PantherPaint(primary, second) }
     Canvas(modifier) {
         val scale = min(size.width / 220f, min(size.height, 160.dp.toPx()) / 156f)
@@ -25,7 +55,10 @@ internal fun Panther(modifier: Modifier, primary: Color, second: Color, done: Bo
         withTransform({
             translate(size.width - 220f * scale, size.height - 156f * scale)
             scale(scale, scale, Offset.Zero)
-        }) { paint.draw(this, done) }
+        }) {
+            val pose = if (idle == null) PantherPose() else pantherPose(idle.value, reaction?.value ?: 1f)
+            paint.draw(this, done, pose)
+        }
     }
 }
 
@@ -79,19 +112,29 @@ private class PantherPaint(val primary: Color, val second: Color) {
     private val left = glow(Offset(102f, 75f), 20f)
     private val right = glow(Offset(146f, 75f), 20f)
 
-    fun draw(scope: DrawScope, done: Boolean) = with(scope) {
+    fun draw(scope: DrawScope, done: Boolean, pose: PantherPose) = with(scope) {
         drawCircle(halo, 80f, Offset(92f, 80f))
         drawCircle(rim, 73f, Offset(124f, 84f), alpha = .45f, style = Stroke(.9f))
         drawPath(Mask.traces, rim, .6f, style = Stroke(1f))
         drawPath(Mask.sparks, rim)
         drawPath(Mask.shoulder, Color(0xFF091525))
         drawPath(Mask.jacket, hood, .45f)
+        translate(top = pose.nod) { head(done, pose) }
+        drawPath(Mask.collar, Color(0xFF091525))
+        drawPath(Mask.folds, hood)
+        drawPath(Mask.rim, rim)
+        drawPath(Mask.prompt, primary, style = Stroke(2.4f))
+    }
+
+    private fun DrawScope.head(done: Boolean, pose: PantherPose) {
         drawPath(Mask.hood, hood)
         drawPath(Mask.seam, rim)
         mirrored { color ->
-            drawPath(Mask.ear, black)
-            drawPath(Mask.earFold, Color(0xFF3C5071))
-            drawPath(Mask.earEdge, color)
+            rotate(pose.ears, Offset(78f, 59f)) {
+                drawPath(Mask.ear, black)
+                drawPath(Mask.earFold, Color(0xFF3C5071))
+                drawPath(Mask.earEdge, color)
+            }
         }
         drawPath(Mask.face, black)
         drawPath(Mask.brow, rim, .6f)
@@ -110,17 +153,13 @@ private class PantherPaint(val primary: Color, val second: Color) {
         drawPath(Mask.fangs, silver)
         if (done) {
             drawPath(Mask.smile, primary)
-        } else {
+        } else scale(1f, 1f - .92f * pose.blink, Offset(124f, 77f)) {
             drawCircle(left, 20f, Offset(102f, 75f))
             drawCircle(right, 20f, Offset(146f, 75f))
             drawPath(Mask.eyes, primary)
             drawPath(Mask.light, silver)
             drawPath(Mask.pupils, black)
         }
-        drawPath(Mask.collar, Color(0xFF091525))
-        drawPath(Mask.folds, hood)
-        drawPath(Mask.rim, rim)
-        drawPath(Mask.prompt, primary, style = Stroke(2.4f))
     }
 
     private inline fun DrawScope.mirrored(block: DrawScope.(Color) -> Unit) {

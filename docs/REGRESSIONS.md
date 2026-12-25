@@ -17,8 +17,10 @@
 | android | ui.TodayLookTest | todayActionsMatrix | Дата без обрезки и касание кнопки добавления |
 | android | ui.TodayLookTest | listExtendsBehindAddButtonAndScrollsLastItemAboveIt | Последняя строка доступна |
 | android | ui.TodayLookTest | addButtonsUseTodayStyleAcrossTabs | Одинаковые кнопки добавления во вкладках |
+| android | ui.TodayLookTest | motionModesAreAccessibleAndRemembered | Сохранение выбора режима анимации |
 | android | ui.TodayLookTest | importantRowKeepsStaticBorderWithoutMotionAndLosesItOnCheck | Отключение анимации важной задачи |
 | android | ui.NarrowDialogsTest | действия окна обновления в альбомной ориентации видны при каждом состоянии загрузки | Действия при нехватке высоты |
+| windows | desktop.MotionTest | fullMotionRequiresVisiblePaneAndFocusedWindow | Остановка фоновых эффектов в скрытых окнах и вкладках |
 | windows | desktop.VisualMatrixTest | todayActions | Доступность кнопки мышью |
 | windows | desktop.AlertWindowTest | у стопки прозрачные поля и доступные кнопки даже у последней двухстрочной задачи | Доступность действий в уведомлениях |
 | windows | desktop.SoftDepthTest | в напоминании читаются заголовок, основной текст и все кнопки | Контраст кнопок уведомления |
