@@ -1,5 +1,10 @@
 # Pin changelog
 
+## 1.36
+
+- Pin Portable for Windows is here. Extract Pin-1.36-Portable.zip and run Pin.exe without installing it. Settings and local copies live in the data folder. Save Pin.zip there too to take your tasks with you.
+- The regular MSI installer remains available. The two editions have separate settings and local copies.
+
 ## 1.35
 
 - Pin rechecks the shared archive before writing. On Android you can export the previous version of Pin.zip from Settings. When another device changes a task while its Android editor is open, independent edits are kept and conflicting versions can be reviewed.

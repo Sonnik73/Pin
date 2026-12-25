@@ -151,3 +151,26 @@ tasks.withType<AbstractJPackageTask>().configureEach {
 // Окно разработки из Gradle: в `run` из jvmArgs плагина Compose попадают только свойства -D (задание запускается без этих ключей),
 // поэтому ключи добавляются перед самым запуском задания.
 tasks.withType<JavaExec>().configureEach { if (name == "run") doFirst { jvmArgs(titleBarJvmArgs) } }
+
+// Use the same jpackage image and bundled JRE as MSI. Only the ZIP launcher enables the file profile.
+tasks.register<Zip>("packagePortable") {
+    group = "distribution"
+    description = "Build the self-contained Windows ZIP for Pin Portable"
+    dependsOn("createDistributable")
+    archiveFileName.set("Pin-$appVersion-Portable.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("portable"))
+    val image = layout.buildDirectory.dir("compose/binaries/main/app/Pin")
+    from(image) {
+        into("Pin-Portable")
+        filteringCharset = "UTF-8"
+        filesMatching("**/Pin.cfg") {
+            filter { line: String ->
+                if (line.trim() == "[JavaOptions]") "$line\njava-options=-Dpin.portable=true" else line
+            }
+        }
+    }
+    doFirst {
+        check(image.get().file("Pin.exe").asFile.isFile) { "Pin Portable requires a Windows app image" }
+        check(image.get().file("app/Pin.cfg").asFile.readLines().count { it.trim() == "[JavaOptions]" } == 1)
+    }
+}

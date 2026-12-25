@@ -20,7 +20,6 @@ import java.security.MessageDigest
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.Properties
-import java.util.prefs.Preferences
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -243,7 +242,7 @@ class UpdateFiles(private val local: File, private val shared: File?) {
 
 /** Настройки обновления: ставить самому и общая папка. Хранятся с остальными настройками Windows-версии. */
 object UpdatePrefs {
-    private val prefs = Preferences.userRoot().node("com/sonnik/pin")
+    private val prefs = pinPreferences()
     private const val SHARED = "update_shared"
     private const val OFF = "off"
 
@@ -262,7 +261,7 @@ object UpdatePrefs {
         private set
 
     /** Общая папка установщиков: выбранная; по умолчанию — папка Pin.zip, если она в сети; иначе — нет. */
-    fun folder(dataPath: String?): File? = resolveFolder(sharedChoice, dataPath)
+    fun folder(dataPath: String?): File? = if (Portable.enabled) null else resolveFolder(sharedChoice, dataPath)
 
     /** [choice] — путь, «off» или null (тогда папка Pin.zip, если она в сети; путь к ней — [dataPath]). */
     internal fun resolveFolder(choice: String?, dataPath: String?): File? {
@@ -331,7 +330,7 @@ object Updater {
 
     /** Папка с установщиками и записью о ходе обновления — рядом с программой, но вне её папки: установщик её заменяет целиком. */
     internal fun dir(): File =
-        folderOverride ?: System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let { File(it, "Pin-updates") }
+        folderOverride ?: Portable.home?.updates ?: System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let { File(it, "Pin-updates") }
             ?: File(System.getProperty("user.home"), ".pin-updates")
 
     /** Папка установщиков на время теста — своя временная, чтобы тест не писал в настоящую. */
@@ -528,7 +527,7 @@ object Updater {
      * запуске расскажет [takeReport]. false — ставиться нечем (сценария нет, установщик испортился, Windows не дал запустить).
      */
     suspend fun install(installer: UpdateFiles.Installer, inTray: Boolean): Boolean {
-        if (installing) return false
+        if (Portable.enabled || installing) return false
         installing = true
         installFailed = false
         // Сценарий не читается из ресурсов программы — обновлять нечем.

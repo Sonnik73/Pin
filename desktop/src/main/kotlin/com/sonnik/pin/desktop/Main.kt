@@ -89,11 +89,25 @@ internal const val ANSWER_WAIT_MS = 5_000L
 /** Сколько «Выход» ждёт окончания записи файла. */
 internal const val QUIT_WAIT_MS = 10_000L
 
+private fun portableError(message: String, detail: String? = null) {
+    javax.swing.JOptionPane.showMessageDialog(null, listOfNotNull(message, detail).joinToString("\n"),
+        "Pin Portable", javax.swing.JOptionPane.ERROR_MESSAGE)
+}
+
 fun main(args: Array<String>) {
     // Установленный Pin должен представиться Windows до создания первого окна или значка в трее.
-    if (!System.getProperty("jpackage.app-path").isNullOrBlank()) setWindowsAppId()
-    // Язык — самым первым: меню в трее, окна и сообщения пишутся уже на нём.
-    Appearance.applyLanguage()
+    if (!Portable.enabled && !System.getProperty("jpackage.app-path").isNullOrBlank()) setWindowsAppId()
+    if (Portable.enabled) {
+        try {
+            Portable.home?.let {
+                it.prepare()
+                System.setProperty("skiko.data.path", it.data.resolve("skiko").path)
+            }
+        } catch (failure: Exception) {
+            portableError(tr("Не удаётся открыть папку data. Распакуйте Pin Portable в папку с правом записи."), failure.message)
+            return
+        }
+    }
     // Момент запуска: просьбы, пришедшие раньше, — устаревший файл от прошлого запуска, их не читают.
     val bootAt = System.currentTimeMillis()
     // Одна копия Pin: повторный запуск показывает окно уже работающей и выходит.
@@ -106,7 +120,12 @@ fun main(args: Array<String>) {
         if (inTray) instance.ping() else instance.requestShow()
         first = !instance.answered(ANSWER_WAIT_MS)
         if (!first) return
+        if (Portable.enabled) {
+            portableError(tr("Папка data занята. Закройте другие копии Pin Portable и повторите запуск."))
+            return
+        }
     }
+    Appearance.applyLanguage()
     // Временные файлы локальной копии от прерванной записи больше не нужны — новая запись их не переиспользует.
     // Копия задач переехала из папки программы в свою: установщик обновления папку программы вычищает дочиста.
     LocalCopy.leaveProgramFolder()
@@ -187,7 +206,7 @@ private fun runApp(args: Array<String>, instance: SingleInstance, bootAt: Long) 
         Tray(
             icon = icon,
             state = trayState,
-            tooltip = "Pin",
+            tooltip = if (Portable.enabled) "Pin Portable" else "Pin",
             onAction = { openWindow() },
             menu = {
                 // Меню значка живёт в своей композиции, вне «темы» главного окна: ключ — язык, иначе после его смены в настройках
@@ -232,7 +251,7 @@ private fun runApp(args: Array<String>, instance: SingleInstance, bootAt: Long) 
                     quit()
                 }
             },
-            title = "Pin",
+            title = if (Portable.enabled) "Pin Portable" else "Pin",
             icon = icon,
             visible = visible,
             state = windowState,

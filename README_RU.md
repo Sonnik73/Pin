@@ -44,6 +44,7 @@
 
 - **Android 8 и новее** · Откройте `Pin-X.Y.apk` на телефоне. Обновление ставится поверх предыдущей версии.
 - **Windows 10 и 11, x64** · Запустите `Pin-X.Y.msi`. Java входит в комплект, права администратора не нужны.
+- **Windows Portable, x64** · Распакуйте весь архив `Pin-X.Y-Portable.zip` в папку с правом записи и запустите `Pin.exe`. Сохраните `Pin.zip` в предложенной папке `data`, чтобы перенести задачи и настройки вместе с программой.
 
 Для неподписанного установщика Windows может показать предупреждение SmartScreen. Перед запуском [проверьте источник и контрольную сумму](docs/CODE_SIGNING.md).
 
@@ -152,6 +153,7 @@
 ```sh
 ./gradlew assembleRelease                          # APK → app/build/outputs/apk/release/
 ./gradlew -PdesktopOnly=true :desktop:packageMsi   # MSI → desktop/build/compose/binaries/main/msi/
+./gradlew -PdesktopOnly=true :desktop:packagePortable   # ZIP → desktop/build/portable/
 ```
 
 Без переменных окружения `SIGNING_*` APK использует отладочный ключ. См. [настройку подписи MSI](docs/SIGNPATH.md).

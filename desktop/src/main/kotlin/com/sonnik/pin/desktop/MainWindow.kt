@@ -168,6 +168,7 @@ internal fun PinMainWindow(
     // в спокойный момент (окно в трее, ничего не правится, все правки записаны) обновляемся сами. Всё одним циклом по таймеру,
     // а не реакцией на состояние: окно в трее не перерисовывается, и реакция ждала бы, пока его откроют.
     LaunchedEffect(Unit) {
+        if (Portable.enabled) return@LaunchedEffect
         /** Спокойный момент — [canAutoUpdate]; набранная строка быстрого добавления — тоже начатая работа. */
         fun quiet() = canAutoUpdate(visible(), store.unsaved, editors.isNotEmpty(), reviewing, focusTimer.state != null, typing = QuickAddLine.text.value.isNotBlank())
 
@@ -340,7 +341,7 @@ internal fun PinMainWindow(
                     onInstall = { Updater.installer?.let { installUpdate(it, inTray = !visible()) } },
                     onRetry = { Updater.retry(store.path) },
                     onStop = { Updater.stop(tr("Загрузку остановили.")) },
-                    onDownload = { openUrl(UpdateCheck.msiUrl ?: release.pageUrl) },
+                    onDownload = { openUrl(UpdateCheck.downloadUrl(release)) },
                     onSkip = {
                         UpdateCheck.skip()
                         Updater.forget(release.version)
@@ -717,7 +718,7 @@ private fun chooseFile(window: ComposeWindow, store: PinStore) {
     val dialog = FileDialog(window, tr("Выберите Pin.zip"), FileDialog.LOAD).apply {
         file = "*.zip"
         setFilenameFilter { _, name -> name.endsWith(".zip", ignoreCase = true) }
-        store.path?.let(::File)?.parentFile?.let { directory = it.path }
+        (store.path?.let(::File)?.parentFile ?: Portable.home?.data)?.let { directory = it.path }
         isVisible = true
     }
     val name = dialog.file ?: return
@@ -740,7 +741,7 @@ internal fun newFileFolder(roots: Array<File>, home: File): File? =
 /** Диалог «где хранить задачи»: новый Pin.zip. */
 private fun createNewFile(window: ComposeWindow, store: PinStore) {
     // Лучше сразу в папку Google Диска: тогда этот же файл потом подключит телефон.
-    val suggested = newFileFolder(File.listRoots(), File(System.getProperty("user.home")))
+    val suggested = Portable.home?.data ?: newFileFolder(File.listRoots(), File(System.getProperty("user.home")))
     val dialog = FileDialog(window, tr("Где хранить задачи — новый Pin.zip"), FileDialog.SAVE).apply {
         file = "Pin.zip"
         suggested?.let { directory = it.path }

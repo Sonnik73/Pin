@@ -55,8 +55,9 @@ internal fun FileCard(path: String?, modified: Long?, offlineSince: Long?, onCho
                 modified?.takeIf { it > 0 }?.let {
                     Hint(tr("Изменён {0}", java.time.format.DateTimeFormatter.ofPattern("d.MM.yyyy HH:mm").format(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()))))
                 }
-                Hint(tr("Pin.zip — лучше в папке Google Диска, тогда тот же файл подключается на телефоне. Программа перечитывает его сама."))
-                Hint(tr("Копия всех данных хранится и на этом компьютере ({0}): если общий файл недоступен, задачи видны и правятся, а правки уедут в файл, когда он вернётся.", LocalCopy.defaultDir().path))
+                if (Portable.enabled) Hint(tr("Pin Portable хранит настройки и локальные копии в папке data рядом с Pin.exe. Файлы за пределами папки программы нужно переносить отдельно."))
+                else Hint(tr("Pin.zip — лучше в папке Google Диска, тогда тот же файл подключается на телефоне. Программа перечитывает его сама."))
+                if (!Portable.enabled) Hint(tr("Копия всех данных хранится и на этом компьютере ({0}): если общий файл недоступен, задачи видны и правятся, а правки уедут в файл, когда он вернётся.", LocalCopy.defaultDir().path))
                 offlineSince?.let {
                     Text(
                         tr(
@@ -155,7 +156,7 @@ internal fun ReminderSettings() {
             SwitchLine(tr("Закрывать в трей"), tr("Крестик прячет окно, Pin остаётся в области уведомлений; выйти — правой кнопкой по значку"), TrayMode.onClose) {
                 TrayMode.set(it)
             }
-            AutostartLine()
+            if (!Portable.enabled) AutostartLine()
         }
     }
 }

@@ -44,6 +44,7 @@ Choose a file from the [latest release](https://github.com/Sonnik73/Pin/releases
 
 - **Android 8 or later** · Open `Pin-X.Y.apk` on your phone. You can install updates over the previous version.
 - **Windows 10 or 11, x64** · Run `Pin-X.Y.msi`. Java is included. No administrator rights required.
+- **Windows Portable, x64** · Extract all of `Pin-X.Y-Portable.zip` to a writable folder and run `Pin.exe`. Save `Pin.zip` in the suggested `data` folder to move tasks and settings with the app.
 
 Windows may show a SmartScreen warning for unsigned installers. [Check the source and file digest](docs/CODE_SIGNING.md) before installing.
 
@@ -151,6 +152,7 @@ Use JDK 21. Android builds also need the Android SDK. Build the MSI on Windows.
 ```sh
 ./gradlew assembleRelease                          # APK → app/build/outputs/apk/release/
 ./gradlew -PdesktopOnly=true :desktop:packageMsi   # MSI → desktop/build/compose/binaries/main/msi/
+./gradlew -PdesktopOnly=true :desktop:packagePortable   # ZIP → desktop/build/portable/
 ```
 
 Without the `SIGNING_*` environment variables the APK uses the debug key. See [Windows signing setup](docs/SIGNPATH.md) for MSI signing.

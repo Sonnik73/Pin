@@ -25,7 +25,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import com.sonnik.pin.data.SecretArchive
 import com.sonnik.pin.data.SharedFileSecret
 import com.sonnik.pin.engine.tr
-import java.util.prefs.Preferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -38,7 +37,7 @@ import kotlinx.coroutines.withContext
  */
 object SharedFilePassword : SharedFileSecret {
     private const val NAME = DesktopSecretStore.SHARED_FILE_PASSWORD
-    private val flags = Preferences.userRoot().node("com/sonnik/pin/secrets")
+    private val flags = pinPreferences("secrets")
     private var cached: String? = null
     private var loaded = false
     @Volatile private var sealing = runCatching { flags.getBoolean(KEY_ENCRYPT, false) }.getOrDefault(false)
@@ -115,7 +114,8 @@ internal fun PasswordFields(store: PinStore? = null) {
                     true -> Hint(tr("Пароль задан: Pin.zip закрыт шифром при сохранении"))
                     false -> Hint(tr("Пароль не задан: Pin.zip лежит открытым"))
                 }
-                Hint(tr("С паролем Pin.zip закрывается шифром при каждом сохранении — открыть его без пароля нельзя, даже сняв копию с Диска. Тот же пароль введите на каждом телефоне и компьютере, где открыт этот файл. Забытый пароль восстановить нельзя."))
+                if (Portable.enabled) Hint(tr("На другом компьютере пароль нужно ввести заново. Пароль защищает общий Pin.zip. Локальные копии и открытые вложения в data хранятся без шифрования."))
+                else Hint(tr("С паролем Pin.zip закрывается шифром при каждом сохранении — открыть его без пароля нельзя, даже сняв копию с Диска. Тот же пароль введите на каждом телефоне и компьютере, где открыт этот файл. Забытый пароль восстановить нельзя."))
             }
             PinOutlinedButton(onClick = { editing = true }, enabled = hasPassword != null) {
                 Text(if (hasPassword == true) tr("Сменить…") else tr("Задать…"))

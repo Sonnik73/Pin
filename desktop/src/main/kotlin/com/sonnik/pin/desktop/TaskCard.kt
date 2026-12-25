@@ -479,7 +479,7 @@ private fun unsupported(a: Attachment, file: File): String =
  * байты в архиве изменились (сверяется содержимое, а не размер: замена файла того же размера оставляла на диске старую копию).
  */
 internal object AttachmentCache {
-    fun dir(): File = File(System.getProperty("java.io.tmpdir"), "Pin/attachments")
+    fun dir(): File = Portable.home?.attachments ?: File(System.getProperty("java.io.tmpdir"), "Pin/attachments")
 
     /** Файл копии [a] с байтами [bytes] под [root]: на месте и с тем же содержимым — он и есть, иначе записан заново. [now] — момент, когда копией воспользовались. */
     fun copy(a: Attachment, bytes: ByteArray, root: File, now: Long): File {

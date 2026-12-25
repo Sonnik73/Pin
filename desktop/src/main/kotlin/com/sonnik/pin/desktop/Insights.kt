@@ -81,7 +81,6 @@ import com.sonnik.pin.engine.Stats
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.tr
 import java.time.LocalDate
-import java.util.prefs.Preferences
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -411,7 +410,7 @@ private fun QuadrantCard(q: Quadrant, items: List<MatrixItem>, data: PinData, to
  * Минуты рабочей фазы пишутся в журнал Pin.zip (событие FOCUS), как на телефоне.
  */
 class FocusTimer(private val onWorked: (taskId: String?, minutes: Int, startedAt: Long) -> Unit) {
-    private val prefs = Preferences.userRoot().node("com/sonnik/pin/focus")
+    private val prefs = pinPreferences("focus")
     var state by mutableStateOf(load())
         private set
 

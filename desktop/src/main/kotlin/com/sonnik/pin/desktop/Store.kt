@@ -1121,7 +1121,10 @@ object PinFileIo {
  * Лежит вне папки самой программы: установщик обновления при переходе на новую версию вычищает папку программы
  * дочиста, и копия с несохранёнными правками пропадала бы.
  */
-open class LocalCopy(private val dir: File = defaultDir()) {
+open class LocalCopy(
+    private val dir: File = defaultDir(),
+    private val storedPath: (String) -> String = { Portable.home?.storePath(it) ?: it },
+) {
     /** [bytes] — архив копии, как он лежит на диске: общий файл с тем же содержимым не пересобирает данные заново. */
     data class Copy(val data: PinData, val unsaved: Boolean, val bytes: ByteArray? = null)
 
@@ -1134,7 +1137,7 @@ open class LocalCopy(private val dir: File = defaultDir()) {
         private set
 
     private fun key(path: String): String =
-        java.security.MessageDigest.getInstance("SHA-1").digest(path.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
+        java.security.MessageDigest.getInstance("SHA-1").digest(storedPath(path).toByteArray()).take(6).joinToString("") { "%02x".format(it) }
 
     private fun zipOf(path: String) = File(dir, "copy-${key(path)}.zip")
     private fun metaOf(path: String) = File(dir, "copy-${key(path)}.properties")
@@ -1158,7 +1161,7 @@ open class LocalCopy(private val dir: File = defaultDir()) {
             zipWrites++
         }
         val props = java.util.Properties().apply {
-            setProperty("path", path)
+            setProperty("path", storedPath(path))
             setProperty("unsaved", unsaved.toString())
         }
         val tmpMeta = File(dir, metaOf(path).name + ".tmp")
@@ -1188,7 +1191,7 @@ open class LocalCopy(private val dir: File = defaultDir()) {
             // Оба файла читаем через Files, с разрешением на замену: FileInputStream не даёт Windows подменить копию
             // в save(), пока её читают, — замена падает с «файл занят другим процессом», а keepLocal глотает ошибку.
             val props = java.util.Properties().apply { if (meta.isFile) java.nio.file.Files.newInputStream(meta.toPath()).use { load(it) } }
-            if (props.getProperty("path") != path) return null
+            if (props.getProperty("path") != storedPath(path)) return null
             val raw = java.nio.file.Files.readAllBytes(zip.toPath())
             // Пустой архив копии — пустой Pin: прежние версии оставляли такую копию под нулевым общим файлом.
             val data = if (raw.isEmpty()) PinData.EMPTY else PinData.read(raw, zone)
@@ -1204,12 +1207,12 @@ open class LocalCopy(private val dir: File = defaultDir()) {
     private fun legacyZip(path: String): File? {
         val meta = File(dir, "local.properties").takeIf { it.isFile } ?: return null
         val props = java.util.Properties().apply { meta.inputStream().use { load(it) } }
-        return File(dir, "local.zip").takeIf { props.getProperty("path") == path && it.isFile }
+        return File(dir, "local.zip").takeIf { props.getProperty("path") == storedPath(path) && it.isFile }
     }
 
     companion object {
         fun defaultDir(): File =
-            System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let { File(it, "Pin-data") }
+            Portable.home?.copies ?: System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let { File(it, "Pin-data") }
                 ?: File(System.getProperty("user.home"), ".pin-data")
 
         /** При старте убрать временные файлы, оставшиеся от прерванной записи (save() подменяет их атомарно). */
@@ -1226,6 +1229,7 @@ open class LocalCopy(private val dir: File = defaultDir()) {
 
         /** При старте: копии из папки программы — в свою папку. */
         fun leaveProgramFolder() {
+            if (Portable.enabled) return
             runCatching { moveCopies(programDir(), defaultDir()) }
         }
 

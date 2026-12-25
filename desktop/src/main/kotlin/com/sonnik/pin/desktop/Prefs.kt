@@ -36,9 +36,9 @@ import com.sonnik.pin.ui.staticColorScheme
 import java.time.Clock
 import java.util.prefs.Preferences
 
-/** Настройки программы на этом компьютере (реестр Windows): путь к Pin.zip. */
+/** Настройки программы на этом компьютере (реестр Windows или папка data портативной версии): путь к Pin.zip. */
 object DesktopPrefs {
-    private val prefs = Preferences.userRoot().node("com/sonnik/pin")
+    private val prefs = pinPreferences()
 
     internal val syncWriter: String by lazy {
         prefs.get("syncWriter", null) ?: ("w-" + java.util.UUID.randomUUID()).also {
@@ -48,9 +48,13 @@ object DesktopPrefs {
     }
 
     var path: String?
-        get() = prefs.get("zip", null)
+        get() {
+            val value = prefs.get("zip", null) ?: return null
+            val home = Portable.home ?: return value
+            return home.openPath(value)
+        }
         set(value) {
-            if (value == null) prefs.remove("zip") else prefs.put("zip", value)
+            if (value == null) prefs.remove("zip") else prefs.put("zip", Portable.home?.storePath(value) ?: value)
             prefs.flush()
         }
 
@@ -78,9 +82,17 @@ object DesktopPrefs {
 
 /** Оформление на этом компьютере — как «Оформление» в настройках телефона. */
 object Appearance {
-    private val prefs = Preferences.userRoot().node("com/sonnik/pin")
+    private val prefs = pinPreferences()
 
-    internal val planner = com.sonnik.pin.ui.PlannerOptions({ prefs.get("planner.$it", "") }, { k,v -> if (v.length <= Preferences.MAX_VALUE_LENGTH) prefs.put("planner.$k",v) })
+    internal val planner = com.sonnik.pin.ui.PlannerOptions(
+        { prefs.get("planner.$it", "") },
+        { k, v ->
+            if (v.length <= Preferences.MAX_VALUE_LENGTH) {
+                prefs.put("planner.$k", v)
+                if (Portable.enabled) prefs.flush()
+            }
+        },
+    )
     var mode by mutableStateOf(ThemeMode.entries.firstOrNull { it.name == prefs.get("theme_mode", null) } ?: ThemeMode.SYSTEM)
         private set
     var palette by mutableStateOf(ThemePalette.parse(prefs.get("theme_palette", null)).let { if (it == ThemePalette.DYNAMIC) ThemePalette.PIN else it })
@@ -91,6 +103,7 @@ object Appearance {
     fun changeUiScale(percent: Int) {
         uiScale = validUiScale(percent)
         prefs.putInt("ui_scale", uiScale)
+        if (Portable.enabled) prefs.flush()
     }
 
     var style by mutableStateOf(PinStyle.restore(prefs.get("pin_style", null), prefs.getBoolean("soft_depth", true)))
@@ -134,7 +147,7 @@ object Appearance {
 
 /** Выключенные функции на этом компьютере — как Настройки → «Функции» на телефоне. */
 object DesktopFeatures {
-    private val prefs = Preferences.userRoot().node("com/sonnik/pin")
+    private val prefs = pinPreferences()
 
     var disabled by mutableStateOf(Feature.parseDisabled(prefs.get("disabled_features", null)))
         private set

@@ -1,0 +1,61 @@
+param([Parameter(Mandatory)] [string] $Archive)
+$ErrorActionPreference = 'Stop'
+if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+    throw 'Requires a disposable GitHub-hosted Windows runner.'
+}
+
+$testRoot = Join-Path $env:RUNNER_TEMP ("Pin Portable " + [guid]::NewGuid())
+$first = Join-Path $testRoot 'Pin-Portable'
+$second = Join-Path $testRoot ('New folder ' + [char]0x0416)
+$reg = 'HKCU\Software\JavaSoft\Prefs\com\sonnik\pin'
+function Read-InstalledPrefs {
+    if (Test-Path 'HKCU:\Software\JavaSoft\Prefs\com\sonnik\pin') {
+        return (& reg.exe query $reg /s | Out-String)
+    }
+    return ''
+}
+$before = Read-InstalledPrefs
+Expand-Archive -LiteralPath $Archive -DestinationPath $testRoot
+$settings = Join-Path $first 'data\settings.properties'
+if (Test-Path (Join-Path $first 'data')) { throw 'User data in the distribution.' }
+if (!(Test-Path (Join-Path $first 'runtime\bin\server\jvm.dll'))) { throw 'Missing runtime.' }
+if (!(Select-String -LiteralPath (Join-Path $first 'app\Pin.cfg') -SimpleMatch 'java-options=-Dpin.portable=true' -Quiet)) {
+    throw 'Missing portable flag.'
+}
+
+function Test-Launch([string] $root) {
+    $exe = Join-Path $root 'Pin.exe'
+    $profileFile = Join-Path $root 'data\settings.properties'
+    $lock = Join-Path $root 'data\local\instance.lock'
+    function Get-TestPin {
+        Get-Process -Name Pin -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }
+    }
+    try {
+        # The profile must follow the EXE, not the current directory.
+        Start-Process -FilePath $exe -WorkingDirectory $testRoot
+        $deadline = (Get-Date).AddSeconds(65)
+        do {
+            Start-Sleep -Milliseconds 500
+            $shown = Get-TestPin | Where-Object { $_.MainWindowTitle -eq 'Pin Portable' -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+            if ($shown -and (Test-Path $lock) -and (Test-Path $profileFile) -and
+                (Select-String -LiteralPath $profileFile -Pattern '^window=' -Quiet)) { break }
+            if ((Get-Date) -ge $deadline) { throw "No working Pin Portable window or profile in $root" }
+        } while ($true)
+        if (!(Select-String -LiteralPath $profileFile -Pattern '^portable_test=kept$' -Quiet)) { throw 'Settings lost.' }
+        Write-Host "Pin Portable window and settings OK: $root"
+        if (!$shown.CloseMainWindow() -or !$shown.WaitForExit(20000)) { throw 'Pin did not honor tray_on_close=false.' }
+    } finally {
+        Get-TestPin | Stop-Process -Force -ErrorAction SilentlyContinue
+    }
+}
+
+New-Item -ItemType Directory -Path (Split-Path $settings) | Out-Null
+Set-Content -LiteralPath $settings -Encoding ascii -Value @('portable_test=kept', 'tray_on_close=false', 'updates_enabled=false')
+Test-Launch $first
+Move-Item -LiteralPath $first -Destination $second
+Test-Launch $second
+if ((Test-Path $first) -or (Test-Path (Join-Path $testRoot 'data')) -or
+    (Test-Path (Join-Path $env:LOCALAPPDATA 'Pin-data')) -or ((Read-InstalledPrefs) -cne $before)) {
+    throw 'Portable touched another profile.'
+}
+Write-Host 'Moved portable folder OK. Installed profile unchanged.'

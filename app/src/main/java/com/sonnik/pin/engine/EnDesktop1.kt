@@ -3,6 +3,18 @@ package com.sonnik.pin.engine
 /** Английские тексты программы для Windows: строка задачи, поля редактора, поиск, итоги, люди, настройки, лист печати. */
 internal object EnDesktop1 {
     val map: Map<String, String> = mapOf(
+        "Вышла Pin Portable {0}. Распакуйте ZIP в новую папку. Закройте Pin и перенесите папку data." to
+            "Pin Portable {0} is available. Extract the ZIP to a new folder. Exit Pin and move the data folder.",
+        "Сохраните Pin.zip в предложенной папке data рядом с Pin.exe. Чтобы перенести задачи и настройки, закройте Pin и скопируйте всю папку Pin-Portable." to
+            "Save Pin.zip in the suggested data folder next to Pin.exe. To move your tasks and settings, exit Pin and copy the entire Pin-Portable folder.",
+        "Pin Portable хранит настройки и локальные копии в папке data рядом с Pin.exe. Файлы за пределами папки программы нужно переносить отдельно." to
+            "Pin Portable stores settings and local copies in the data folder next to Pin.exe. Transfer files outside the application folder separately.",
+        "На другом компьютере пароль нужно ввести заново. Пароль защищает общий Pin.zip. Локальные копии и открытые вложения в data хранятся без шифрования." to
+            "Enter the password again on another computer. The password protects the shared Pin.zip. Local copies and opened attachments in data are unencrypted.",
+        "Не удаётся открыть папку data. Распакуйте Pin Portable в папку с правом записи." to
+            "Cannot open the data folder. Extract Pin Portable to a writable folder.",
+        "Папка data занята. Закройте другие копии Pin Portable и повторите запуск." to
+            "Cannot lock the data folder. Close other copies of Pin Portable and try again.",
         "Закрыть Pin?" to "Close Pin?",
         "При выходе пропадёт:" to "You will lose on exit:",
         "Остаться" to "Stay",

@@ -27,7 +27,7 @@ import com.sonnik.pin.engine.tr
 internal fun Welcome(onChoose: () -> Unit, onCreate: () -> Unit) {
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 600.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(tr("Pin на компьютере"), style = MaterialTheme.typography.headlineMedium)
+            Text(if (Portable.enabled) "Pin Portable" else tr("Pin на компьютере"), style = MaterialTheme.typography.headlineMedium)
             Text(
                 tr("Задачи хранятся в одном файле Pin.zip. Его можно завести прямо здесь или взять тот, что уже ведёт телефон."),
                 style = MaterialTheme.typography.bodyLarge,
@@ -36,7 +36,8 @@ internal fun Welcome(onChoose: () -> Unit, onCreate: () -> Unit) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(tr("Начать с чистого листа"), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        tr("Программа создаст пустой Pin.zip — телефон не нужен. Если положить файл в папку Google Диска («Google Диск для компьютера», обычно диск G:), позже его можно подключить на телефоне: Настройки → «Google Диск — файлом» → «Подключить существующий файл» — задачи сольются."),
+                        if (Portable.enabled) tr("Сохраните Pin.zip в предложенной папке data рядом с Pin.exe. Чтобы перенести задачи и настройки, закройте Pin и скопируйте всю папку Pin-Portable.")
+                        else tr("Программа создаст пустой Pin.zip — телефон не нужен. Если положить файл в папку Google Диска («Google Диск для компьютера», обычно диск G:), позже его можно подключить на телефоне: Настройки → «Google Диск — файлом» → «Подключить существующий файл» — задачи сольются."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

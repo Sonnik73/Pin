@@ -2,11 +2,10 @@ package com.sonnik.pin.desktop
 
 import com.sonnik.pin.data.SecretStore
 import java.util.concurrent.TimeUnit
-import java.util.prefs.Preferences
 
 /**
  * Секреты этого компьютера — под защитой учётной записи Windows (DPAPI, «текущий пользователь»): раскрыть может только тот же
- * пользователь на этом же компьютере, в реестре лежат только закрытые данные. Закрывает и раскрывает PowerShell
+ * пользователь на этом же компьютере, в реестре или в файле Portable лежат только закрытые данные. Закрывает и раскрывает PowerShell
  * (`System.Security.Cryptography.ProtectedData`); он медленный (~полсекунды), поэтому зовётся редко — при старте и при смене
  * секрета, и не в потоке интерфейса.
  */
@@ -14,7 +13,7 @@ object DesktopSecretStore : SecretStore {
     /** Пароль общего файла `Pin.zip`. */
     const val SHARED_FILE_PASSWORD = "shared-file-password"
 
-    private val prefs = Preferences.userRoot().node("com/sonnik/pin/secrets")
+    private val prefs = pinPreferences("secrets")
 
     override fun get(name: String): String? {
         val sealed = runCatching { prefs.get(name, null) }.getOrNull() ?: return null

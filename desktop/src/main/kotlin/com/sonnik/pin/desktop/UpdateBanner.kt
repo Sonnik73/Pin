@@ -27,6 +27,7 @@ internal data class UpdateBannerState(
     val bytes: Long? = null,
     /** Программа установлена и умеет ставить обновление сама; иначе — только ссылка на установщик. */
     val installed: Boolean = true,
+    val portable: Boolean = false,
     val installing: Boolean = false,
     /** Установщик скачан и сверен; откуда он — в значении. */
     val ready: UpdateSource? = null,
@@ -50,6 +51,7 @@ internal fun updateBannerState(release: ReleaseInfo): UpdateBannerState = Update
     version = release.version.removePrefix("v"),
     bytes = release.apkBytes,
     installed = Updater.canInstall,
+    portable = Portable.enabled,
     installing = Updater.installing,
     ready = Updater.installer?.takeIf { it.version == release.version }?.source,
     failure = Updater.failure,
@@ -66,6 +68,7 @@ internal fun updateBannerText(s: UpdateBannerState): String {
     val size = s.bytes?.let(Updates::size)
     return when {
         // Размер установщика (« · 28,6 МБ») и приставка к нему — без русских слов шаблона: их собирает ядро ([Updates.size]).
+        s.portable -> tr("Вышла Pin Portable {0}. Распакуйте ZIP в новую папку. Закройте Pin и перенесите папку data.", version)
         !s.installed -> tr("Вышла Pin {0}", version) + (size?.let { " · $it" } ?: "") +
             tr(". Скачайте установщик и запустите — он заменит эту версию, задачи останутся.")
         s.installing -> tr("Ставлю Pin {0}: программа сейчас закроется и откроется уже новой.", version)

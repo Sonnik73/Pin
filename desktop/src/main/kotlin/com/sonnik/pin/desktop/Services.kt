@@ -36,7 +36,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
-private val prefs: Preferences = Preferences.userRoot().node("com/sonnik/pin")
+private val prefs: Preferences = pinPreferences()
 
 private fun flush() = runCatching { prefs.flush() }
 
@@ -287,7 +287,7 @@ object Autostart {
     /** Путь к Pin.exe — есть только у установленной программы (его передаёт jpackage свойством). */
     val exe: String? = appPath()
 
-    fun appPath(): String? = System.getProperty("jpackage.app-path")?.takeIf { it.isNotBlank() }
+    fun appPath(): String? = if (Portable.enabled) null else System.getProperty("jpackage.app-path")?.takeIf { it.isNotBlank() }
 
     /** Включено ли: строка в Run стоит, и Диспетчер задач её не выключал. */
     val enabled: Boolean get() = state == State.ON
@@ -302,7 +302,7 @@ object Autostart {
     }.getOrDefault(Registry(false, null))
 
     /** Перечитать реестр и запомнить: Диспетчером задач могли воспользоваться и пока программа работает. Не из потока интерфейса — это два процесса `reg`. */
-    fun refresh(): State = autostartState(read()).also { state = it }
+    fun refresh(): State = if (exe == null) State.NOT_SET else autostartState(read()).also { state = it }
 
     /** Ответ `reg query` (null — команды не вышло или значения нет). */
     private fun query(key: String): String? = runCatching {
@@ -378,6 +378,14 @@ object UpdateCheck {
     /** Ссылка на установщик .msi из выпуска — только пока тот же выпуск в [available]. */
     val msiUrl: String? get() = installer?.ofRelease(available?.version)?.url
 
+    private var portableZip: InstallerLink? = null
+
+    /** В Portable даже при отсутствии ZIP в выпуске не предлагаем установить MSI. */
+    fun downloadUrl(release: ReleaseInfo): String {
+        val link = if (Portable.enabled) portableZip else installer
+        return link?.ofRelease(release.version)?.url ?: release.pageUrl
+    }
+
     /** Сумма установщика (sha256) из выпуска — по ней сверяем файл, даже взятый из общей папки в сети. */
     val msiDigest: String? get() = installer?.ofRelease(available?.version)?.digest
 
@@ -413,6 +421,7 @@ object UpdateCheck {
     private fun withdraw() {
         available = null
         installer = null
+        portableZip = null
     }
 
     /** Что последний раз видели в общей папке: установщик новее нашей версии (имя, размер и время). */
@@ -485,6 +494,8 @@ object UpdateCheck {
         if (body.size > MAX_BODY_BYTES) throw IOException("ответ GitHub больше мегабайта")
         val o = Json.parseToJsonElement(body.toString(Charsets.UTF_8)).jsonObject
         val assets = o["assets"]?.jsonArray.orEmpty().map { it.jsonObject }
+        val tag = o.getValue("tag_name").jsonPrimitive.content
+        portableZip = if (Portable.enabled) portableAsset(tag, assets) else null
         val msi = assets.firstOrNull { it["name"]?.jsonPrimitive?.content.orEmpty().endsWith(".msi", ignoreCase = true) }
         // Ссылка и сумма установщика — из этого же ответа, что и выпуск: так они не смешиваются с прежним выпуском.
         installer = InstallerLink(
@@ -503,9 +514,20 @@ object UpdateCheck {
             apkUrl = null,
             notes = Updates.cleanNotes(o["body"]?.jsonPrimitive?.content.orEmpty()),
             publishedDay = published,
-            apkBytes = msi?.get("size")?.jsonPrimitive?.longOrNull,
+            apkBytes = if (Portable.enabled) portableZip?.bytes else installer?.bytes,
         )
     }
+}
+
+internal fun portableAsset(tag: String, assets: List<kotlinx.serialization.json.JsonObject>): InstallerLink? {
+    if (!tag.matches(Regex("""v[0-9]+\.[0-9]+(?:\.[0-9]+)?"""))) return null
+    val name = "Pin-${tag.drop(1)}-Portable.zip"
+    val url = "https://github.com/Sonnik73/Pin/releases/download/$tag/$name"
+    val asset = assets.firstOrNull {
+        it["name"]?.jsonPrimitive?.content == name && it["browser_download_url"]?.jsonPrimitive?.content == url &&
+            it["state"]?.jsonPrimitive?.content == "uploaded"
+    } ?: return null
+    return InstallerLink(tag, url, asset["digest"]?.jsonPrimitive?.content, asset["size"]?.jsonPrimitive?.longOrNull)
 }
 
 /** Установщик выпуска: ссылка, сумма и размер из одного ответа GitHub. */
