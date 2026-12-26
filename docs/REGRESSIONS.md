@@ -12,6 +12,7 @@
 | shared | engine.RemindersTest | sameInstantSnoozePreservesOtherTasksAndLaterReminders | Один сигнал при совпадении моментов |
 | shared | engine.UpdatesTest | localizedNotesPreserveOlderReleasesAndSkipSharedFooter | Язык примечаний выпуска |
 | android | data.RepositoryTest | importKeepsExactTimesChoicesAndLocalSnoozeOnlyForSameSchedule | Обмен с Room и повторный импорт после выбора |
+| windows | desktop.EditsTest | queuedAlertDoesNotDuplicateOrResurrectAnAlarm | Сверка очереди карточек с текущим расписанием |
 | windows | desktop.EditsTest | sameSecondEditsOfPeopleAndListsKeepLatestThroughZip | Точность времени в ZIP и замена облачного файла |
 | windows | desktop.EditsTest | deletingTargetsDuringOfflineEditDetachesOnlyDeletedReferences | Удаление человека и списка во время правки задачи |
 | shared | data.TaskMergeTest | independentEditsInEitherOrderAndClockSkew | Независимые правки двух устройств |

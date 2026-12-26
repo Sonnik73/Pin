@@ -513,7 +513,7 @@ private fun App(
                 // Настойчивые — своё окно, пока не нажмёшь; иначе — обычные уведомления Windows. Показываем всё наступившее:
                 // окно рисует три карточки и «Ещё N», а раньше седьмое и следующие за один проход терялись навсегда.
                 if (DesktopReminders.sticky) Alerts.push(alerts) else alerts.forEach { Notifier.show(it.title, it.text) }
-                Alerts.push(Alerts.dueSnoozed(now))
+                Alerts.push(Alerts.readySnoozed(now, data, day, alerts))
                 // Наступила другая ночь — вчерашние сводка и поводы не в силе, даже если данные не менялись.
                 Alerts.dropOtherDay(day)
                 // Сообщения, которые по данным не проверить (вернулись после обновления), не копятся в трее днями.

@@ -1011,4 +1011,21 @@ class EditsTest {
             assertEquals(task, roundTrip(merged).entries.single())
         }
     }
+
+    @Test fun queuedAlertDoesNotDuplicateOrResurrectAnAlarm() {
+        val task = EntryEntity("A", "ONE_TIME", "A", dueDay = today, originalDay = today, timeMinutes = 600,
+            reminders = "0,10", createdAt = t0, updatedAt = t0)
+        val earlier = Alert("Earlier", "A", "A", Alert.Kind.TASK, Alert.Stamp(t0, today, today))
+        val now = t0 + 600_000L
+        fun pending(entry: EntryEntity, fresh: List<Alert>): List<Alert> {
+            val current = PinData(listOf(entry), emptyList(), emptyList(), emptyList(), emptyMap())
+            Alerts.snooze(earlier, t0)
+            return Alerts.readySnoozed(now, current, today, fresh)
+        }
+        assertTrue(pending(task, listOf(earlier.copy(title = "Now"))).isEmpty())
+        assertTrue(pending(task.copy(timeMinutes = null, reminders = ""), emptyList()).isEmpty())
+        assertTrue(pending(task.copy(deleted = true), emptyList()).isEmpty())
+        assertEquals(listOf(earlier), pending(task, listOf(earlier.copy(taskId = "B"))))
+        assertTrue(Alerts.dueSnoozed(now).isEmpty())
+    }
 }

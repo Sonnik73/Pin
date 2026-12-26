@@ -28,6 +28,7 @@ internal class ArchiveImport(private val db: PinDatabase) {
         val mergedKeys = mutableSetOf<String>()
         val skipped = ArrayList<String>()
         fun sec(ms: Long) = ms / 1000
+        fun changed() = added + updated + journalAdded + detached > 0
         // Разбор текстов не требует блокировки Room. Применение остаётся одной транзакцией.
         val (docs, rows) = withContext(Dispatchers.Default) {
             val parsed = files.map { (path, text) -> Triple(path, text, runCatching { MdDoc.parse(text) }.getOrNull()) }
@@ -119,10 +120,10 @@ internal class ArchiveImport(private val db: PinDatabase) {
             val fresh = mergedJournal.filter { it.id == 0L }
             journal.insertAll(fresh)
             journalAdded += fresh.size
-            if (added + updated + journalAdded + detached > 0) onChanged()
+            if (changed()) onChanged()
         }
         val report = PinRepository.ImportReport(added, updated, unchanged, journalAdded, skipped, same, mergedKeys)
-        return Result(report, added + updated + journalAdded + detached > 0)
+        return Result(report, changed())
     }
 
     /** Одна и та же запись из файла и из базы: поля, которые хранит файл, равны (время создания и правки — не в счёт: в файле оно с точностью до секунды). */

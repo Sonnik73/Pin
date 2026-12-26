@@ -67,6 +67,7 @@ object RecordMerge {
         if (a == null || a == b) return b
         if (a.updatedAt != b.updatedAt) return if (a.updatedAt > b.updatedAt) a else b
         if (a.deleted || b.deleted) return if (a.deleted) a else b
+        if (a.fields() == b.fields() && a.extra == b.extra) return a
         val options = tie(a.fields(), b.fields(), a.extra, b.extra)
         val v = options.first()
         val base = if (a.fields() == v) a else b

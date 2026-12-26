@@ -129,6 +129,20 @@ object Alerts {
         due.map { it.first }
     }
 
+    /** У задачи отсрочка есть и в расписании. По одному id возвращаем только одну
+     * карточку и только пока исходное напоминание действительно. */
+    fun readySnoozed(now: Long, data: PinData, today: Long, fresh: List<Alert>): List<Alert> {
+        val due = dueSnoozed(now)
+        if (due.isEmpty()) return due
+        val shown = fresh.mapNotNullTo(hashSetOf()) { it.taskId }
+        return due.filter { alert ->
+            val id = alert.taskId ?: return@filter true
+            val task = data.byId[id] ?: return@filter false
+            if (alert.kind == Alert.Kind.TASK && (task.timeMinutes == null || task.reminderList.isEmpty())) return@filter false
+            !alert.staleIn(data, today) && shown.add(id)
+        }
+    }
+
     /** Ближайшее время отложенной карточки (не забирая её) — чтобы цикл напоминаний проснулся вовремя. */
     fun nextSnoozeAt(now: Long): Long? = synchronized(snoozed) { snoozed.minOfOrNull { it.second } }?.takeIf { it > now }
 

@@ -147,7 +147,7 @@ object TaskMerge {
 
     /** null — старый формат, удаление или другой вид записи, для них остаётся правило платформы. */
     fun merge(a: EntryEntity, b: EntryEntity): EntryEntity? {
-        if (a.id != b.id || a == b || !eligible(a) || !eligible(b)) return null
+        if (a === b || a.extra == null || b.extra == null || a.id != b.id || !eligible(a) || !eligible(b) || a == b) return null
         val left = read(a) ?: return null
         val right = read(b) ?: return null
         // Редактор .md или старая версия могли поменять updated и оставить прежнюю служебную строку.
