@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinFilterChip
 import com.sonnik.pin.ui.PinOutlinedButton
@@ -119,7 +120,7 @@ internal fun SettingsPane(
 
     if (store != null && data != null) {
         listEditing?.let { lid ->
-            EditDialog(if (lid.isEmpty()) tr("Новый список") else tr("Список"), 420, onClose = { listEditing = null }) {
+            EditDialog(if (lid.isEmpty()) tr("Новый список") else tr("Список"), 420, topic = HelpTopic.LISTS, onClose = { listEditing = null }) {
                 ListContent(
                     data, lid.ifEmpty { null },
                     // Записи уже нет (список удалили на другом устройстве) — окно не закрывают: набранное ещё можно забрать.
@@ -132,11 +133,11 @@ internal fun SettingsPane(
             }
         }
         if (holidays) {
-            EditDialog(tr("Праздники"), 760, onClose = { holidays = false }) { HolidaysContent(data, today, store) }
+            EditDialog(tr("Праздники"), 760, topic = HelpTopic.HOLIDAYS, onClose = { holidays = false }) { HolidaysContent(data, today, store) }
         }
     }
     if (changelog) {
-        EditDialog(tr("Что нового"), 760, onClose = { changelog = false }) { ChangelogContent() }
+        EditDialog(tr("Что нового"), 760, topic = HelpTopic.HISTORY, onClose = { changelog = false }) { ChangelogContent() }
     }
 }
 

@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -92,6 +93,7 @@ fun QuickEditContent(entry: EntryEntity, today: Long, onSave: (TaskDraft) -> Uni
                 value = title,
                 onValueChange = { title = it },
                 label = { Text(tr("Что сделать")) },
+                trailingIcon = { HelpButton(HelpTopic.TASK) },
                 keyboardOptions = SENTENCES,
                 maxLines = 3,
                 modifier = Modifier.fillMaxWidth(),

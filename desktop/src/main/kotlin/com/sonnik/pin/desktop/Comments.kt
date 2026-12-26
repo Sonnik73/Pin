@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinOutlinedButton
 import com.sonnik.pin.ui.PinTextButton
@@ -54,7 +55,7 @@ internal fun CommentDialog(ask: CommentAsk, today: Long, onSend: (String, String
         else -> tr("Комментарий к пункту")
     }
     // С подпунктом над полем его строка — окно чуть выше.
-    EditDialog(title, if (ask.item == null) 320 else 390, onClose = onClose) {
+    EditDialog(title, if (ask.item == null) 320 else 390, topic = HelpTopic.COMMENTS, onClose = onClose) {
         CommentDialogContent(ask.item, onSend = { onSend(it, ask.item, ask.of) }, onClose = onClose)
     }
 }
@@ -205,7 +206,7 @@ internal class PrintChoice(private val print: (PrintJob, List<TaskComment>) -> U
 /** Окно «Печать листа задачи»: печатают ли комментарии. */
 @Composable
 internal fun PrintChoiceDialog(job: PrintJob, withComments: Boolean, onComments: (Boolean) -> Unit, onPrint: () -> Unit, onClose: () -> Unit) {
-    EditDialog(tr("Печать листа задачи"), 320, onClose = onClose) {
+    EditDialog(tr("Печать листа задачи"), 320, topic = HelpTopic.PRINT, onClose = onClose) {
         DialogBody(
             buttons = {
                 Spacer(Modifier.weight(1f))

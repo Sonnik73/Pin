@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -92,7 +93,7 @@ private fun CommentDialog(item: String?, of: Long?, today: Long, onSend: (String
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { HelpTitle(title, HelpTopic.COMMENTS) },
         // Окно учитывает клавиатуру: сжимается над ней, а поле прокручивается к курсору.
         properties = KeyboardAwareDialog,
         modifier = Modifier.keyboardAware(),

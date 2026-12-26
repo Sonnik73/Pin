@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -77,6 +78,7 @@ fun MatrixScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                actions = { HelpButton(HelpTopic.MATRIX) },
                 title = { Text(tr("Матрица")) },
                 navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
             )

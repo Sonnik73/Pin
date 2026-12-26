@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.ui.primaryInk
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinFilterChip
@@ -76,7 +77,7 @@ internal fun PlansPane(data: PinData, today: Long, store: PinStore?) {
     }
     if (store != null && (creating || editing != null)) {
         val id = editing
-        EntryEditorWindow(if (id == null) tr("Новый план") else tr("План"), onClose = { creating = false; editing = null }) {
+        EntryEditorWindow(if (id == null) tr("Новый план") else tr("План"), topic = HelpTopic.PLANS, onClose = { creating = false; editing = null }) {
             PlanContent(
                 data, id, today,
                 onSave = { title, body, scope, tags ->

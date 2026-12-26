@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -90,7 +91,10 @@ fun MomentsScreen(
         topBar = {
             TopAppBar(
                 title = { switcher?.invoke() ?: Text(tr("Важные даты"), fontWeight = FontWeight.SemiBold) },
-                actions = { IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = tr("Настройки")) } },
+                actions = {
+                    HelpButton(HelpTopic.MOMENTS)
+                    IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = tr("Настройки")) }
+                },
             )
         },
         floatingActionButton = {
@@ -217,7 +221,7 @@ private fun MomentDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (moment == null) tr("Новая важная дата") else tr("Важная дата")) },
+        title = { HelpTitle(if (moment == null) tr("Новая важная дата") else tr("Важная дата"), HelpTopic.MOMENTS) },
         // Окно учитывает клавиатуру: сжимается над ней, а поле прокручивается к курсору.
         properties = KeyboardAwareDialog,
         modifier = Modifier.keyboardAware(),

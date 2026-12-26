@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.ui.PinTextButton
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,8 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogWindow
-import androidx.compose.ui.window.rememberDialogState
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.EntryList
@@ -93,29 +92,21 @@ internal fun TaskListsWindow(
         person != null -> tr("← Карточка")
         else -> null
     }
-    DialogWindow(
-        onCloseRequest = { show(emptyList()) },
-        title = title,
-        state = rememberDialogState(size = dialogSize(620, 780)),
-        resizable = true,
-    ) {
-        DarkTitleBar()
-        PinTheme {
-            // Метка человека (тег, список) в строке ведёт другим списком здесь же, а не карточкой или новой цепочкой окон:
-            // карточка под окном осталась бы от прежнего человека — уже без недописанного. Тот же список, что уже открыт,
-            // вторым слоем не кладётся. Самого открывателя держим через состояние: тогда действия меняются только со сменой
-            // родительских, и строки списка не перерисовываются из-за новых действий при каждой перерисовке окна.
-            val parent = LocalActions.current
-            val showPerson by rememberUpdatedState { id: String -> if (PERSON_LAYER + id != top) show(stack + PERSON_LAYER + id) }
-            val showList by rememberUpdatedState { list: EntryList -> val code = EntryList.encode(list); if (code != top) show(stack + code) }
-            // План живёт на вкладке «Планы»: открыть его из окна — значит уйти туда, и окно списков закрывается само — иначе
-            // оно осталось бы над другой вкладкой. То же, что делает щелчок по плану в самом поле матрицы.
-            val openEntry by rememberUpdatedState { e: EntryEntity -> if (e.entryType == EntryType.PLAN) show(emptyList()); parent.open(e) }
-            val actions = remember(parent) { parent.copy(openPerson = { id -> showPerson(id) }, openEntryList = { showList(it) }, open = { openEntry(it) }) }
-            CompositionLocalProvider(LocalActions provides actions) {
-                key(top) {
-                    TaskListContent(data, sections, today, back = back, onBack = { show(stack.dropLast(1)) }, emptyText = emptyText, list = entryList, rows = rows)
-                }
+    FormWindow(title, 620, 780, { show(emptyList()) }, HelpTopic.ENTRIES) {
+        // Метка человека (тег, список) в строке ведёт другим списком здесь же, а не карточкой или новой цепочкой окон:
+        // карточка под окном осталась бы от прежнего человека — уже без недописанного. Тот же список, что уже открыт,
+        // вторым слоем не кладётся. Самого открывателя держим через состояние: тогда действия меняются только со сменой
+        // родительских, и строки списка не перерисовываются из-за новых действий при каждой перерисовке окна.
+        val parent = LocalActions.current
+        val showPerson by rememberUpdatedState { id: String -> if (PERSON_LAYER + id != top) show(stack + PERSON_LAYER + id) }
+        val showList by rememberUpdatedState { list: EntryList -> val code = EntryList.encode(list); if (code != top) show(stack + code) }
+        // План живёт на вкладке «Планы»: открыть его из окна — значит уйти туда, и окно списков закрывается само — иначе
+        // оно осталось бы над другой вкладкой. То же, что делает щелчок по плану в самом поле матрицы.
+        val openEntry by rememberUpdatedState { e: EntryEntity -> if (e.entryType == EntryType.PLAN) show(emptyList()); parent.open(e) }
+        val actions = remember(parent) { parent.copy(openPerson = { id -> showPerson(id) }, openEntryList = { showList(it) }, open = { openEntry(it) }) }
+        CompositionLocalProvider(LocalActions provides actions) {
+            key(top) {
+                TaskListContent(data, sections, today, back = back, onBack = { show(stack.dropLast(1)) }, emptyText = emptyText, list = entryList, rows = rows)
             }
         }
     }

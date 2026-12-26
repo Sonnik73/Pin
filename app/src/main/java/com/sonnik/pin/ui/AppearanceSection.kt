@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,7 @@ internal fun AppearanceScreen(settings: ThemeSettings, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
+                actions = { HelpButton(HelpTopic.APPEARANCE) },
                 title = { Text(tr("Оформление")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) }

@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.ui.tertiaryInk
 import com.sonnik.pin.ui.PinOutlinedButton
 import com.sonnik.pin.ui.PinTextButton
@@ -38,11 +39,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.DialogWindowScope
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import androidx.compose.ui.window.rememberDialogState
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.ListEntity
 import com.sonnik.pin.data.PersonEntity
@@ -98,16 +97,10 @@ internal fun createdList(lists: List<ListEntity>, name: String): ListEntity? =
 
 /** У задачи и плана одинаковое растягиваемое окно. На низком экране высоту ограничивает рабочая область. */
 @Composable
-internal fun EntryEditorWindow(title: String, onClose: () -> Unit, content: @Composable DialogWindowScope.() -> Unit) {
-    DialogWindow(
-        onCloseRequest = onClose,
-        title = title,
-        state = rememberDialogState(size = dialogSize(EDITOR_WIDTH, EDITOR_HEIGHT)),
-        resizable = true,
-    ) {
-        DarkTitleBar()
-        PinTheme { content() }
-    }
+internal fun EntryEditorWindow(
+    title: String, onClose: () -> Unit, topic: HelpTopic, content: @Composable DialogWindowScope.() -> Unit,
+) {
+    FormWindow(title, EDITOR_WIDTH, EDITOR_HEIGHT, onClose, topic, content)
 }
 
 @Composable
@@ -134,7 +127,7 @@ internal fun EditorWindow(
     onAddComment: (String, String?, Long?) -> Unit = { _, _, _ -> },
     onDeleteComment: (TaskComment) -> Unit = {},
 ) {
-    EntryEditorWindow(if (target.id == null) tr("Новая задача") else tr("Задача"), onClose) {
+    EntryEditorWindow(if (target.id == null) tr("Новая задача") else tr("Задача"), onClose, HelpTopic.TASK) {
         EditorContent(
             data, target, today, onClose, onSave, onDelete, onAttach, onRemoveAttachment, onCreateList, onPrint,
             pickFile = {
@@ -569,7 +562,7 @@ private fun TagPickerButton(tags: String, rankedTags: List<String>, changeTags: 
                     tonalElevation = MenuDefaults.TonalElevation,
                     shadowElevation = MenuDefaults.ShadowElevation,
                 ) {
-                    TagChoices(tags, rankedTags) {
+                    TagChoices(tags, rankedTags, desktop = true) {
                         changeTags(it)
                         open = false
                     }

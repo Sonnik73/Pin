@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.foundation.layout.heightIn
@@ -225,7 +226,10 @@ fun CalendarScreen(
         sheetContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         topBar = {
             TopAppBar(
-                title = { Text(title, fontWeight = FontWeight.SemiBold) },
+                title = {
+                    Text(title, fontWeight = FontWeight.SemiBold, maxLines = 2,
+                        style = if (maxWidth < 398.dp) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
+                },
                 actions = {
                     IconButton(onClick = { go(-1) }) {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = if (weekMode) tr("Предыдущая неделя") else tr("Предыдущий месяц"))
@@ -233,6 +237,7 @@ fun CalendarScreen(
                     IconButton(onClick = { go(1) }) {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = if (weekMode) tr("Следующая неделя") else tr("Следующий месяц"))
                     }
+                    HelpButton(HelpTopic.CALENDAR)
                     IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = tr("Настройки")) }
                 },
             )

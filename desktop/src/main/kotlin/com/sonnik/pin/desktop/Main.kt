@@ -231,7 +231,9 @@ private fun runApp(args: Array<String>, instance: SingleInstance, bootAt: Long) 
     LaunchedEffect(Unit) {
         if (place.maximized) windowState.placement = WindowPlacement.Maximized
     }
+    val help = remember { WindowHelp() }
     CompositionLocalProvider(
+        LocalMainHelp provides help,
         // Без своего обработчика ошибка в окне уходит в никуда (в установленной программе нет консоли). Здесь ошибка
         // хотя бы видна — и окно продолжает работать.
         LocalWindowExceptionHandlerFactory provides WindowExceptionHandlerFactory { _ ->
@@ -239,6 +241,7 @@ private fun runApp(args: Array<String>, instance: SingleInstance, bootAt: Long) 
         },
     ) {
         Window(
+            onPreviewKeyEvent = help::onKey,
             onCloseRequest = {
                 if (TrayMode.onClose && icon != null) {
                     // Закрытие окна — в трей: напоминания и фокус-таймер продолжают работать.

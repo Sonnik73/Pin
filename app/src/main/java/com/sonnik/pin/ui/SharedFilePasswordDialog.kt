@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -68,7 +69,7 @@ internal fun SharedFilePasswordDialog(hasPassword: Boolean, onMessage: (String) 
     }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(tr("Пароль на общий файл")) },
+        title = { HelpTitle(tr("Пароль на общий файл"), HelpTopic.PASSWORD) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(

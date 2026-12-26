@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -385,5 +386,22 @@ class EditorDraftTest {
         compose.runOnIdle { minutes.value = 11 * 60 + 15 }
         compose.onNodeWithText("11:15 · Старое название", substring = true).assertIsDisplayed()
         compose.onAllNodesWithText("09:00 · Старое название", substring = true).assertCountEquals(0)
+    }
+
+    @Test fun helpKeepsDraftAndOpensCalendarFromIndex() {
+        var saved: TaskDraft? = null
+        show { EditorScreen(entry(), today, onSave = { saved = it }, onDelete = {}, onClose = {}) }
+        title().performTextReplacement("Новый черновик")
+        compose.onNodeWithContentDescription("Справка по разделу «Редактор задачи»").performClick()
+        compose.onNodeWithText("Редактор задачи").assertIsDisplayed()
+        compose.onNodeWithText("Все разделы").performClick()
+        compose.onNodeWithText("Календарь").performScrollTo().performClick()
+        compose.onNodeWithText("Листайте сетку", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Закрыть").performClick()
+        title().assertTextContains("Новый черновик")
+        assertNull(saved)
+        compose.onNodeWithText("Сохранить").performClick()
+        compose.waitForIdle()
+        assertEquals("Новый черновик", saved?.title)
     }
 }

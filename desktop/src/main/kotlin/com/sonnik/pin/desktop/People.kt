@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.ui.primaryInk
 import com.sonnik.pin.ui.tertiaryInk
 import com.sonnik.pin.ui.PinButton
@@ -211,7 +212,7 @@ internal fun PeoplePane(
     }
     val incoming = importing
     if (store != null && incoming != null) {
-        EditDialog(tr("Импорт людей"), 680, onClose = { importing = null }) {
+        EditDialog(tr("Импорт людей"), 680, topic = HelpTopic.SHARE, onClose = { importing = null }) {
             ImportPeopleContent(data, incoming, onImport = { chosen ->
                 store.commit { Edits.importPeople(it, chosen, today, System.currentTimeMillis()).first }
                 val n = com.sonnik.pin.engine.PeopleImport.plan(Edits.peopleBirthdays(data), chosen).count { it.second != com.sonnik.pin.engine.ImportAction.SKIP }
@@ -221,7 +222,7 @@ internal fun PeoplePane(
         }
     }
     if (sharing) {
-        EditDialog(tr("Поделиться людьми"), 680, onClose = { sharing = false }) {
+        EditDialog(tr("Поделиться людьми"), 680, topic = HelpTopic.SHARE, onClose = { sharing = false }) {
             SharePeopleContent(data, onSave = { ids ->
                 val people = Edits.sharedPeople(data, ids)
                 val target = saveFile(tr("Сохранить людей"), com.sonnik.pin.engine.PeopleFile.fileName(people))
@@ -237,7 +238,7 @@ internal fun PeoplePane(
     if (store != null && (creating || editing != null)) {
         val id = editing
         // 720, а не 640: строка «Задачи» помещается без прокрутки.
-        EditDialog(if (id == null) tr("Новый человек") else tr("Человек"), 720, onClose = { creating = false; editing = null }) {
+        EditDialog(if (id == null) tr("Новый человек") else tr("Человек"), 720, topic = HelpTopic.PERSON, onClose = { creating = false; editing = null }) {
             PersonContent(
                 data, id, today,
                 onSave = { name, relation, note, birthday, remind, contacts ->
@@ -478,7 +479,7 @@ internal fun PersonContent(
     }
     val giftId = giftEditing
     if (person != null && giftId != null) {
-        EditDialog(if (giftId.isEmpty()) tr("Идея подарка") else tr("Подарок"), 560, onClose = { giftEditing = null }) {
+        EditDialog(if (giftId.isEmpty()) tr("Идея подарка") else tr("Подарок"), 560, topic = HelpTopic.GIFTS, onClose = { giftEditing = null }) {
             GiftContent(
                 data, person, giftId.ifEmpty { null },
                 onSave = { gift -> onSaveGift(giftId.ifEmpty { null }, gift); giftEditing = null },

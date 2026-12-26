@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinOutlinedButton
 import androidx.compose.foundation.layout.Arrangement
@@ -402,7 +403,7 @@ internal fun ImportExportCard(data: PinData, store: PinStore) {
         }
     }
     (state as? ImportState.Preview)?.let { preview ->
-        EditDialog(preview.title, PREVIEW_HEIGHT, onClose = flow::dismiss) {
+        EditDialog(preview.title, PREVIEW_HEIGHT, topic = HelpTopic.IMPORT, onClose = flow::dismiss) {
             ImportPreviewContent(
                 preview,
                 onDone = { flow.withDone(it, data) },

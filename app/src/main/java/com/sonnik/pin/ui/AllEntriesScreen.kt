@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -134,6 +135,7 @@ fun AllEntriesScreen(
                 title = { Text(if (state == SearchState.DONE) tr("Архив выполненных") else tr("Все записи")) },
                 navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
                 actions = {
+                    HelpButton(if (state == SearchState.DONE) HelpTopic.ARCHIVE else HelpTopic.SEARCH)
                     if (resettable) {
                         PinTextButton(onClick = { query = ""; type = null; tag = null; important = false; state = initialState; list = null }) {
                             Text(tr("Сбросить"))

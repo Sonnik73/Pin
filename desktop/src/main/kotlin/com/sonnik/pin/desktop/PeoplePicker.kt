@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.ui.PinOutlinedButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -152,7 +153,7 @@ private fun PersonSearchLine(query: String, onQuery: (String) -> Unit, focus: Fo
 /** Окно «Поручить…»: выбор человека с поиском для строки описания, когда людей много и меню правого щелчка было бы длинным. */
 @Composable
 internal fun PersonPickerDialog(people: List<PersonEntity>, onClose: () -> Unit, onPick: (String) -> Unit) {
-    EditDialog(tr("Кому поручить строку"), 560, onClose = onClose) {
+    EditDialog(tr("Кому поручить строку"), 560, topic = HelpTopic.ASSIGN, onClose = onClose) {
         // Живёт, пока окно открыто: каждый раз начинают с пустого запроса.
         var query by remember { mutableStateOf("") }
         val focus = remember { FocusRequester() }

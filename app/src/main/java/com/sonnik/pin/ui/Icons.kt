@@ -8,6 +8,26 @@ import androidx.compose.ui.unit.dp
 
 /** Свои значки, которых нет в material-icons-core. */
 object PinIcons {
+    /** Не зависит от высоты строки системного шрифта и масштаба текста. */
+    val Help: ImageVector by lazy {
+        ImageVector.Builder("Help", 24.dp, 24.dp, 24f, 24f).apply {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.9f,
+                strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round) {
+                moveTo(12f, 2f)
+                curveTo(17.52f, 2f, 22f, 6.48f, 22f, 12f)
+                curveTo(22f, 17.52f, 17.52f, 22f, 12f, 22f)
+                curveTo(6.48f, 22f, 2f, 17.52f, 2f, 12f)
+                curveTo(2f, 6.48f, 6.48f, 2f, 12f, 2f)
+                close()
+                moveTo(9f, 9.1f)
+                curveTo(9.8f, 5.7f, 15.1f, 6f, 15.1f, 9.4f)
+                curveTo(15.1f, 11.6f, 12f, 11.7f, 12f, 13.9f)
+                moveTo(12f, 17f)
+                lineTo(12f, 17.2f)
+            }
+        }.build()
+    }
+
     /** Микрофон — голосовое добавление. */
     val Mic: ImageVector by lazy {
         ImageVector.Builder("Mic", 24.dp, 24.dp, 24f, 24f).apply {

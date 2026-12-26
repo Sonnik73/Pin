@@ -316,7 +316,8 @@ internal fun PinMainWindow(
     val activeTab = if (tab.feature?.on() != false || (tab == Tab.SEARCH && archive && Feature.ARCHIVE.on())) tab
         else Tab.entries.first { it.feature?.on() != false }
     Row(Modifier.fillMaxSize()) {
-        MainWindowRail(activeTab, onTab = { select(it) }, offline = store.offline, unsaved = store.unsaved)
+        MainWindowRail(activeTab, onTab = { select(it) }, offline = store.offline, unsaved = store.unsaved,
+            archive = archive, welcome = store.path == null)
         Column(Modifier.weight(1f).fillMaxHeight()) {
             undo?.let { action ->
                 val day = moveDay
@@ -412,7 +413,11 @@ internal fun PinMainWindow(
 
 /** Левая колонка главного окна — вкладки; под ними тихие отметки о файле. */
 @Composable
-internal fun MainWindowRail(tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, unsaved: Boolean) {
+internal fun MainWindowRail(
+    tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, unsaved: Boolean,
+    archive: Boolean = false, welcome: Boolean = false,
+) {
+    val help = LocalMainHelp.current ?: remember { WindowHelp() }
     val style = LocalStyle.current
     val scheme = MaterialTheme.colorScheme
     NavigationRail(containerColor = scheme.navBackground(style)) {
@@ -447,16 +452,22 @@ internal fun MainWindowRail(tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, un
                 label = { Text(t.title) },
             )
         }
+        // Одна строка с булавкой, чтобы справка не вытесняла вкладки в прокрутку.
+        Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                if (style.illustrated) {
+                    Canvas(Modifier.size(30.dp)) {
+                        illustration(70f, 76f, 36f) { pushPin(scheme.primary, note = false) }
+                    }
+                } else Text("📌", style = MaterialTheme.typography.headlineSmall)
+            }
+            help.Button(tab.helpTopic(archive, welcome, help.appearance))
+        }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (style.illustrated) {
-                Canvas(Modifier.padding(vertical = 12.dp).size(36.dp)) {
-                    illustration(70f, 76f, 36f) { pushPin(scheme.primary, note = false) }
-                }
-            } else Text("📌", Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.headlineMedium)
             com.sonnik.pin.ui.ordered(Tab.entries, Appearance.planner["tabs"]) { it.name }.filter { it != Tab.SETTINGS && it.feature?.on() != false }.forEach { item(it) }
         }
         item(Tab.SETTINGS)

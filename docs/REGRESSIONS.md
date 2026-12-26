@@ -6,6 +6,9 @@
 
 | Прогон | Класс | Метод | Что защищаем |
 |---|---|---|---|
+| shared | engine.HelpTopicTest | allTopicsAreLocalized | Справка на обоих языках с учётом платформы |
+| android | ui.EditorDraftTest | helpKeepsDraftAndOpensCalendarFromIndex | Справка и оглавление поверх незаписанного черновика |
+| windows | desktop.WindowHelpTest | contextAndF1 | Выбор статьи и F1 в активном окне |
 | shared | data.TaskMergeTest | clonedWriterRetainsBothTitlesAndResolutionSurvivesReplay | Совпадение автора, номера и времени правки |
 | shared | data.TaskMergeTest | equalRecordTimesKeepVariantsAndUserChoiceAcrossArchives | Выбор версии человека и списка |
 | shared | data.TaskMergeTest | snoozeFollowsScheduleNotTitle | Сброс отсрочки при смене расписания |

@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.BuildConfig.FDROID
 import android.content.Context
 import androidx.activity.compose.BackHandler
@@ -67,6 +68,7 @@ fun FeaturesScreen(disabled: Set<Feature>, onSet: (Feature, Boolean) -> Unit, on
     Scaffold(
         topBar = {
             TopAppBar(
+                actions = { HelpButton(HelpTopic.FEATURES) },
                 title = { Text(tr("Функции")) },
                 navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
             )

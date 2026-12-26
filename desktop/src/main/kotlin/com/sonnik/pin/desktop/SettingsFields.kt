@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.ui.tertiaryInk
 import com.sonnik.pin.ui.PinFilterChip
 import com.sonnik.pin.ui.PinOutlinedButton
@@ -268,7 +269,7 @@ internal fun UpdateSettings(store: PinStore?) {
                     }
                 }
                 if (folderEditing) {
-                    EditDialog(tr("Общая папка обновлений"), 320, onClose = { folderEditing = false }) {
+                    EditDialog(tr("Общая папка обновлений"), 320, topic = HelpTopic.UPDATES, onClose = { folderEditing = false }) {
                         SharedFolderContent(
                             current = folder,
                             suggested = store?.path?.let { File(it).parentFile },

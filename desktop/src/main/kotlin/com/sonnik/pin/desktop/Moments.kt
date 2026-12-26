@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.ui.primaryInk
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -115,7 +116,7 @@ internal fun MomentsPane(data: PinData, today: Long, store: PinStore?, initialGr
     }
     if (store != null && (creating || editing != null)) {
         val id = editing
-        EditDialog(if (id == null) tr("Новая важная дата") else tr("Важная дата"), 640, onClose = { creating = false; editing = null }) {
+        EditDialog(if (id == null) tr("Новая важная дата") else tr("Важная дата"), 640, topic = HelpTopic.MOMENTS, onClose = { creating = false; editing = null }) {
             MomentContent(
                 data, id, today,
                 groups = groups,

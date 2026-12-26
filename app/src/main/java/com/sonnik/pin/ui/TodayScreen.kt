@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import com.sonnik.pin.engine.PinStyle
@@ -154,6 +155,8 @@ fun TodayScreen(
                     layout(button.width, button.height) { if (!hidden) button.place(0, 0) }
                 }
             ), contentAlignment = Alignment.CenterEnd) {
+                // В узкой шапке уже три действия. Справка занимает свободный угол рядом с добавлением.
+                Box(Modifier.align(Alignment.CenterStart)) { HelpButton(HelpTopic.TODAY) }
                 AddEntryButton(tr("Задача"), Modifier.wallpaperShadow(), onClick = onAdd)
             }
         },

@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.MoreVert
 import com.sonnik.pin.engine.Search
@@ -172,6 +173,7 @@ fun PeopleScreen(
             TopAppBar(
                 title = { Text(tr("Люди и подарки"), fontWeight = FontWeight.SemiBold) },
                 actions = {
+                    HelpButton(HelpTopic.PEOPLE)
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = tr("Ещё")) }
                     androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         androidx.compose.material3.DropdownMenuItem(
@@ -340,6 +342,7 @@ fun PersonScreen(
     Scaffold(
         topBar = {
             EntryEditorBar(
+                help = HelpTopic.PERSON,
                 title = if (person == null) tr("Новый человек") else person.name,
                 canSave = canSave,
                 onClose = onClose,
@@ -554,7 +557,7 @@ private fun GiftDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (gift == null) tr("Идея подарка") else tr("Подарок")) },
+        title = { HelpTitle(if (gift == null) tr("Идея подарка") else tr("Подарок"), HelpTopic.GIFTS) },
         // Окно учитывает клавиатуру: сжимается над ней, а поле прокручивается к курсору.
         properties = KeyboardAwareDialog,
         modifier = Modifier.keyboardAware(),

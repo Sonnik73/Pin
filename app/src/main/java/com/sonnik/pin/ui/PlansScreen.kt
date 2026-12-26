@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.RuText
 import androidx.compose.material3.rememberTimePickerState
@@ -70,7 +71,10 @@ fun PlansScreen(
         topBar = {
             TopAppBar(
                 title = { switcher?.invoke() ?: Text(tr("Планы"), fontWeight = FontWeight.SemiBold) },
-                actions = { IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = tr("Настройки")) } },
+                actions = {
+                    HelpButton(HelpTopic.PLANS)
+                    IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = tr("Настройки")) }
+                },
             )
         },
         floatingActionButton = {
@@ -158,6 +162,7 @@ internal fun PlanEditorScreen(
 
     val canSave = title.isNotBlank()
     EntryEditorScaffold(
+        help = HelpTopic.PLANS,
         title = if (plan == null) tr("Новый план") else tr("План"),
         canSave = canSave,
         onClose = onClose,

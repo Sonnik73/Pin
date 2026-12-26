@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.selection.toggleable
@@ -179,6 +180,7 @@ fun HabitScreen(
     Scaffold(
         topBar = {
             EntryEditorBar(
+                help = HelpTopic.HABITS,
                 title = if (entry == null) tr("Новая привычка") else tr("Привычка"),
                 canSave = title.isNotBlank(),
                 onClose = onClose,
@@ -393,7 +395,10 @@ fun HabitsTabScreen(
         topBar = {
             TopAppBar(
                 title = { Text(tr("Привычки"), fontWeight = FontWeight.SemiBold) },
-                actions = { IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = tr("Настройки")) } },
+                actions = {
+                    HelpButton(HelpTopic.HABITS)
+                    IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = tr("Настройки")) }
+                },
             )
         },
         floatingActionButton = {

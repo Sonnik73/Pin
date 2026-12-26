@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -347,7 +348,7 @@ private fun ImportDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(preview?.title ?: tr("Импорт")) },
+        title = { HelpTitle(preview?.title ?: tr("Импорт"), HelpTopic.IMPORT) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(fileName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

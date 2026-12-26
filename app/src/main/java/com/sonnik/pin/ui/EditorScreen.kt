@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.activity.compose.BackHandler
@@ -90,6 +91,7 @@ internal fun startDraft(entry: EntryEntity?, draft: TaskDraft?, today: Long, new
 @Composable
 internal fun EntryEditorScaffold(
     title: String,
+    help: HelpTopic,
     canSave: Boolean,
     onClose: () -> Unit,
     onSave: () -> Unit,
@@ -99,7 +101,7 @@ internal fun EntryEditorScaffold(
     BackHandler(onBack = onClose)
     Scaffold(
         topBar = {
-            EntryEditorBar(title, canSave, onClose, onSave, onDelete, closeIcon = true)
+            EntryEditorBar(title, help, canSave, onClose, onSave, onDelete, closeIcon = true)
         },
     ) { padding ->
         Column(
@@ -122,6 +124,7 @@ internal fun EntryEditorScaffold(
 @Composable
 internal fun EntryEditorBar(
     title: String,
+    help: HelpTopic,
     canSave: Boolean,
     onClose: () -> Unit,
     onSave: () -> Unit,
@@ -129,7 +132,7 @@ internal fun EntryEditorBar(
     closeIcon: Boolean = false,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val compact = maxWidth < 306.dp * LocalDensity.current.fontScale
+        val compact = maxWidth < 354.dp * LocalDensity.current.fontScale
         TopAppBar(
             title = {
                 Text(title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -142,6 +145,7 @@ internal fun EntryEditorBar(
                 }
             },
             actions = {
+                HelpButton(help)
                 if (onDelete != null) {
                     IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, tr("Удалить")) }
                 }
@@ -273,6 +277,7 @@ fun EditorScreen(
     commentAsk.Dialog(today) { text, item, of -> entry?.let { commentActions?.add(it, text, item, of) } }
 
     EntryEditorScaffold(
+        help = HelpTopic.TASK,
         title = if (entry == null) tr("Новая задача") else tr("Задача"),
         canSave = canSave,
         onClose = onClose,
@@ -510,7 +515,7 @@ private fun AdvanceDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> 
     val total = (num(days) * 24 * 60 + num(hours) * 60 + num(minutes)).coerceAtMost(Reminders.MAX_ADVANCE)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("Напомнить")) },
+        title = { HelpTitle(tr("Напомнить"), HelpTopic.REMINDERS) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

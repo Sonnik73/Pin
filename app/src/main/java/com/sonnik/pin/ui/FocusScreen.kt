@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -97,6 +98,7 @@ fun FocusScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                actions = { HelpButton(HelpTopic.FOCUS) },
                 title = { Text(tr("Фокус")) },
                 navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
             )

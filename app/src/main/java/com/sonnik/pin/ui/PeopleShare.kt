@@ -2,6 +2,7 @@
 
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,7 +55,10 @@ private fun PickPanel(
         Column(Modifier.padding(vertical = 12.dp)) {
             LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 510.dp)) {
                 item {
-                    Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 24.dp))
+                    Row(Modifier.padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+                        HelpButton(HelpTopic.SHARE)
+                    }
                     Text(
                         hint,
                         style = MaterialTheme.typography.bodyMedium,

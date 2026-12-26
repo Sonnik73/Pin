@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,7 +43,7 @@ internal fun SelectedTags(value: String, change: (String) -> Unit) {
 }
 
 @Composable
-internal fun TagChoices(initial: String, ranked: Collection<String>, apply: (String) -> Unit) {
+internal fun TagChoices(initial: String, ranked: Collection<String>, desktop: Boolean = false, apply: (String) -> Unit) {
     var value by rememberSaveable { mutableStateOf(initial) }
     var query by rememberSaveable { mutableStateOf("") }
     val needle = query.trim().removePrefix("#").lowercase()
@@ -54,6 +55,7 @@ internal fun TagChoices(initial: String, ranked: Collection<String>, apply: (Str
     LaunchedEffect(needle) { listState.scrollToItem(0) }
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         OutlinedTextField(query, { query = it }, singleLine = true,
+            trailingIcon = { HelpButton(HelpTopic.LISTS, desktop) },
             label = { Text(tr("Найти или создать тег")) }, modifier = Modifier.fillMaxWidth())
         if (needle.isNotEmpty() && needle !in choices && Tags.parse(needle) == listOf(needle) && '#' !in needle) {
             PinTextButton(onClick = { value = Tags.toggle(value, needle); query = "" }) {

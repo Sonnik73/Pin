@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.ui.PinAddButton
 import com.sonnik.pin.ui.PinTextButton
 import com.sonnik.pin.ui.softCard
@@ -41,8 +42,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogWindow
-import androidx.compose.ui.window.rememberDialogState
 import com.sonnik.pin.engine.tr
 import kotlin.math.abs
 
@@ -118,16 +117,11 @@ internal fun dialogSize(width: Int, height: Int): DpSize {
 
 /** Окно правки: поля сверху с прокруткой, кнопки снизу; окно можно растягивать. */
 @Composable
-internal fun EditDialog(title: String, height: Int, onClose: () -> Unit, content: @Composable () -> Unit) {
-    DialogWindow(
-        onCloseRequest = onClose,
-        title = title,
-        state = rememberDialogState(size = dialogSize(560, height)),
-        resizable = true,
-    ) {
-        DarkTitleBar()
-        PinTheme { content() }
-    }
+internal fun EditDialog(
+    title: String, height: Int, onClose: () -> Unit, topic: HelpTopic? = null,
+    content: @Composable () -> Unit,
+) {
+    FormWindow(title, 560, height, onClose, topic) { content() }
 }
 
 /**

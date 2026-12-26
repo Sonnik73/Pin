@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -129,6 +130,7 @@ fun ListsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                actions = { HelpButton(HelpTopic.LISTS) },
                 title = { Text(tr("Списки")) },
                 navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
             )
@@ -207,7 +209,7 @@ private fun ListDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (list == null) tr("Новый список") else tr("Список")) },
+        title = { HelpTitle(if (list == null) tr("Новый список") else tr("Список"), HelpTopic.LISTS) },
         // Окно учитывает клавиатуру: сжимается над ней, а поле прокручивается к курсору.
         properties = KeyboardAwareDialog,
         modifier = Modifier.keyboardAware(),

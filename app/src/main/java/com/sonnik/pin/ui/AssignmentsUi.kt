@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -133,7 +134,11 @@ private fun PickerCard(
         Column(Modifier.padding(24.dp)) {
             // Окно, получив фокус, отдаёт его первому доступному элементу из левого верхнего угла. Пусть это будет
             // заголовок, а не строка поиска: при малом числе людей клавиатура не открывается сама.
-            Text(title, Modifier.focusable().padding(bottom = 16.dp), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+            androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f).focusable(), style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface)
+                HelpButton(HelpTopic.ASSIGN)
+            }
             Column(Modifier.weight(1f, fill = false)) { content() }
             FlowRow(Modifier.align(Alignment.End).padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
         }

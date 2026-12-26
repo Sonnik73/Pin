@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +56,7 @@ fun HolidaysScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                actions = { HelpButton(HelpTopic.HOLIDAYS) },
                 title = { Text(tr("Праздники")) },
                 navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
             )
@@ -116,7 +118,7 @@ private fun HolidayDialog(holiday: EntryEntity?, onSave: (String, Int, Int) -> U
     val parsed = RuText.parseDayMonth(RuText.dateFromDigits(date))
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (holiday == null) tr("Свой праздник") else tr("Праздник")) },
+        title = { HelpTitle(if (holiday == null) tr("Свой праздник") else tr("Праздник"), HelpTopic.HOLIDAYS) },
         // Окно учитывает клавиатуру: сжимается над ней, а поле прокручивается к курсору.
         properties = KeyboardAwareDialog,
         modifier = Modifier.keyboardAware(),

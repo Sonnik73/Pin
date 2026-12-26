@@ -24,6 +24,11 @@ import com.sonnik.pin.ui.staticColorScheme
 
 @Composable
 internal fun AppearancePane(onBack: () -> Unit) {
+    val help = LocalMainHelp.current
+    androidx.compose.runtime.DisposableEffect(help) {
+        help?.appearance = true
+        onDispose { help?.appearance = false }
+    }
     val back = remember { FocusRequester() }
     val dark = isDark()
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {

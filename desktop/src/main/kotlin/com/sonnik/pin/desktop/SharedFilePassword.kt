@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinOutlinedButton
 import androidx.compose.foundation.layout.Column
@@ -123,7 +124,7 @@ internal fun PasswordFields(store: PinStore? = null) {
         }
     }
     if (editing && hasPassword != null) {
-        EditDialog(tr("Пароль на общий файл"), 400, onClose = { editing = false }) {
+        EditDialog(tr("Пароль на общий файл"), 400, topic = HelpTopic.PASSWORD, onClose = { editing = false }) {
             SharedPasswordContent(hasPassword == true, onClose = { editing = false })
         }
     }

@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -83,7 +84,7 @@ fun RepeatDialog(current: RepeatRule?, day: Long, onPick: (RepeatRule?) -> Unit,
     val valid = kind == RepeatKind.NONE || build() != null
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("Повтор")) },
+        title = { HelpTitle(tr("Повтор"), HelpTopic.REPEAT) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Option(tr("Не повторять"), kind == RepeatKind.NONE) { kind = RepeatKind.NONE }

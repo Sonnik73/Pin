@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -91,6 +92,7 @@ private fun ListFrame(
     Scaffold(
         topBar = {
             TopAppBar(
+                actions = { HelpButton(HelpTopic.ENTRIES) },
                 title = {
                     Column {
                         Text(

@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.ui.streakMotion
 import com.sonnik.pin.ui.primaryInk
 import com.sonnik.pin.ui.PinButton
@@ -77,7 +78,7 @@ internal fun HabitsPane(data: PinData, today: Long, store: PinStore?) {
     }
     if (store != null && (creating || editing != null)) {
         val id = editing
-        EditDialog(if (id == null) tr("Новая привычка") else tr("Привычка"), 520, onClose = { creating = false; editing = null }) {
+        EditDialog(if (id == null) tr("Новая привычка") else tr("Привычка"), 520, topic = HelpTopic.HABITS, onClose = { creating = false; editing = null }) {
             HabitContent(
                 data, id,
                 today = today, onSave = { title, rule, remind, design ->

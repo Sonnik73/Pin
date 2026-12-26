@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import android.content.Intent
 import android.os.Bundle
 import android.speech.RecognizerIntent
@@ -313,10 +314,9 @@ class QuickAddActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxWidth().clickable(enabled = false) {},
                         ) {
                             Column(Modifier.padding(20.dp)) {
-                                Text(
+                                HelpTitle(
                                     if (shared != null) tr("📌 Задача из «Поделиться»") else tr("📌 Новая задача"),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier.padding(bottom = 8.dp),
+                                    HelpTopic.QUICK,
                                 )
                                 val entries by repo.allEntries.collectAsState(initial = emptyList())
                                 QuickAddField(

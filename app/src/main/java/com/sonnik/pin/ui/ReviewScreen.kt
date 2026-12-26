@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.data.ReviewAction
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.platform.LocalDensity
@@ -104,6 +105,7 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
         modifier = Modifier.imePadding(),
         topBar = {
             TopAppBar(
+                actions = { HelpButton(HelpTopic.REVIEW) },
                 title = { Text(tr("Разбор перенесённых"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.Close, tr("Закрыть")) } },
             )

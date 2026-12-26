@@ -19,5 +19,6 @@ internal val enParts: List<() -> Map<String, String>> = listOf(
     { EnSync.map },
     { EnContacts.map },
     { EnPlanner.map },
+    { EnHelp.map },
     { EnDesktop3.map }, // Windows: компоновка 1.18 — «Сегодня» в две колонки, календарь, настройки
 )

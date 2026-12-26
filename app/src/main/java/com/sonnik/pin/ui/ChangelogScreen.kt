@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.engine.HelpTopic
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +60,7 @@ fun ChangelogScreen(loaded: List<ChangelogEntry>? = null, onClose: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
+                actions = { HelpButton(HelpTopic.HISTORY) },
                 title = { Text(tr("История версий")) },
                 navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } },
             )
