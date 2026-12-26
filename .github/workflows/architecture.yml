@@ -1,0 +1,49 @@
+name: Карта проекта Pin
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  architecture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Подготовить локальный анализ Kotlin
+        run: |
+          python3 -m venv "$RUNNER_TEMP/architecture-env"
+          "$RUNNER_TEMP/architecture-env/bin/python" -m pip install --only-binary=:all: --no-deps -r .github/quality/architecture-requirements.txt
+          echo "$RUNNER_TEMP/architecture-env/bin" >> "$GITHUB_PATH"
+      - name: Проверить карту, связи и подбор тестов
+        run: python -B -m unittest discover -s .github/quality -p test_architecture.py
+      - name: Построить карту и план проверки
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD' }}
+        run: |
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "База сравнения недоступна. Собирается обзор всего проекта."
+            BASE=HEAD
+          fi
+          python -B .github/quality/architecture.py --base "$BASE"
+      - name: Сохранить отчёты без исходников и кеша
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pin-architecture
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            build/architecture/index.html
+            build/architecture/overview.svg
+            build/architecture/map.json
+            build/architecture/report.md

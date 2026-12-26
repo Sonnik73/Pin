@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Pin · Карта проекта</title>
+<style>
+:root{color-scheme:dark;--bg:#0e151e;--panel:#151e2a;--line:#2b3848;--dim:#a7bacd;--ink:#f3f6fb;--teal:#70e1c9;--amber:#ffd18e}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1540px;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+header,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:18px 26px;border-bottom:1px solid var(--line)}
+.brand{font-size:23px;letter-spacing:-.8px}
+.brand:before{content:"";display:inline-block;width:12px;height:12px;margin:0 10px 1px 0;background:#ff7968;border-radius:50%;box-shadow:0 0 0 5px #ff79681a}
+#stats{margin-left:auto;font-size:14px;color:var(--dim)}
+main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:24px;padding:24px}
+aside,section,article{min-width:0}
+aside{position:sticky;top:14px;align-self:start;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 106px)}
+button,input,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:10px 13px;text-align:left;overflow-wrap:anywhere}
+button{cursor:pointer}
+button:hover{background:#243344;border-color:#7896ac}
+button[aria-pressed=true]{color:var(--teal);background:#163738;border-color:#3a776f}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+[hidden]{display:none!important}
+#toolbar{padding:12px 20px;gap:8px;position:sticky;top:0;background:var(--bg);z-index:1}
+#toolbar select{max-width:100%;min-width:0}
+#project{overflow:auto;max-height:calc(100vh - 78px);background:#09121e}
+#project svg{display:block;width:100%;height:auto;margin:auto}
+[data-group]{cursor:pointer}
+[data-group]:hover>rect,[data-group]:focus>rect,[data-index]:hover rect{stroke:white;stroke-width:2}
+[data-index].faded{opacity:.12}
+#projectHelp{padding:0 20px 12px}
+dialog{color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:16px;width:min(760px,94vw);max-height:86vh;padding:0}
+dialog::backdrop{background:#020811aa}
+dialog .row:first-child{position:sticky;top:0;background:var(--bg);padding:16px;border-bottom:1px solid var(--line)}
+dialog h2{margin:0 auto 0 0}
+dialog article{padding:16px}
+#members{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:7px;margin-top:12px}
+#members code{overflow-wrap:anywhere;display:block;padding:6px}
+#members button small{margin-top:4px}
+#related>p{margin:10px 0}
+#related .row{gap:6px}
+#membersFilter{width:100%;margin-top:15px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(23px,3vw,34px);line-height:1.16;letter-spacing:-.7px;overflow-wrap:anywhere}
+h2{font-size:17px;font-weight:600;margin:21px 0 10px}
+small,.muted,footer{color:var(--dim);font-size:13px}
+small{display:block;overflow-wrap:anywhere}
+.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:1.6px;color:var(--teal);font-weight:650}
+#list{overflow:auto;scrollbar-width:thin;padding:3px;display:grid;gap:5px}
+#list button{width:100%;font-size:14px}
+#list small{margin-top:2px}
+.hero{background:linear-gradient(112deg,#183436,#152633 69%);border:1px solid #305354;border-radius:16px;padding:22px;display:grid;gap:10px}
+.warn{color:var(--amber);font-size:14px}
+#tabs{margin:20px 0 12px;gap:7px}
+#tabs button,.row button{font-size:14px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pair article{padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.pair .row{margin-top:10px;gap:6px}
+.pair button{padding:6px 9px;background:var(--bg)}
+.pair button:hover{border-color:var(--teal)}
+.flow{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:10px;align-items:center}
+.flow article{display:grid;gap:7px;min-width:0}
+.flow b{color:var(--teal);font-size:23px}
+.flow article:nth-child(3) button{background:#163738;border-color:#3a776f}
+.flow button{font-size:14px}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:7px;padding:10px 14px;overflow-wrap:anywhere}
+summary{cursor:pointer}
+summary>small{float:right;margin-left:10px}
+details button{color:var(--teal);margin-top:8px;font-size:14px}
+ul{padding-left:20px;margin:10px 0 3px}
+li{margin:5px 0;font-size:14px}
+code{font:13px/1.6 ui-monospace,monospace;color:#c0d8ef;overflow-wrap:anywhere}
+footer{padding:16px 24px;border-top:1px solid var(--line)}
+#body>p{margin:10px 0}
+@media(max-width:850px){
+ #toolbar{position:static;padding:10px}#toolbar select{width:100%}#projectHelp{padding:0 10px 10px}
+ main{display:block;padding:14px}aside{position:static;max-height:340px;margin-bottom:18px}
+ #list{max-height:156px}header{padding:14px}#stats{margin-left:0;width:100%}.hero{padding:16px}
+ .pair,.flow{grid-template-columns:1fr}.flow b{justify-self:center;transform:rotate(90deg)}
+ summary>small{float:none;margin-left:0}footer{padding:14px}
+}
+</style>
+<header><strong class="brand">Pin</strong>
+  <button id="whole">Весь проект</button><button id="detail">Файлы и вызовы</button>
+  <span id="stats"></span>
+</header>
+<section id="workspace">
+  <div id="toolbar" class="row">
+    <select id="area" aria-label="Подсветить раздел"><option value="">Все разделы Pin</option></select>
+    <button id="minus" aria-label="Уменьшить">−</button>
+    <button id="fit">Вместить</button>
+    <button id="plus" aria-label="Увеличить">+</button>
+    <button id="browse">Все блоки</button>
+    <span id="matched" class="muted" aria-live="polite"></span>
+  </div>
+  <p id="projectHelp" class="muted">Нажмите на блок, чтобы увидеть его файлы и связи. Квадратик открывает конкретный файл. На небольшом экране увеличьте схему кнопкой «+».</p>
+  <div id="project" tabindex="0" aria-label="Общая схема проекта"><!--OVERVIEW--></div>
+  <dialog id="groupDialog" aria-labelledby="groupTitle">
+    <div class="row"><h2 id="groupTitle"></h2><button id="closeDialog">Закрыть</button></div>
+    <article>
+      <div id="related"></div>
+      <input type="search" id="membersFilter" placeholder="Поиск по пути…" aria-label="Поиск файлов блока">
+      <div id="members"></div>
+    </article>
+  </dialog>
+</section>
+<main id="explorer" hidden>
+<aside aria-label="Навигация по проекту">
+  <input id="query" type="search" aria-label="Поиск по пути или имени функции" placeholder="Файл или функция…">
+  <select id="scope" aria-label="Фильтр файлов">
+    <option value="">Все файлы</option><option>Android</option><option>Windows</option>
+    <option>Android + Windows</option><option>Тесты</option><option>Проверить вручную</option>
+  </select>
+  <button id="review">Выбранные изменения</button>
+  <span class="muted" id="count" aria-live="polite"></span>
+  <div id="list"></div>
+</aside>
+<section>
+  <div class="hero" id="hero"></div>
+  <nav id="tabs" class="row" aria-label="Разделы карты"></nav>
+  <div id="body"></div>
+</section>
+</main>
+<footer>Карта помогает выбрать проверки. Подтвердите связи в коде, особенно при перегрузках и вызовах через интерфейс. Большое число обращений само по себе не означает дефект.</footer>
+<script>
+"use strict";
+const model=/*DATA*/;
+const {files, links, selected, review, audit}=model;
+const $ = id => document.getElementById(id);
+function element(tag, text, cls) {
+  const el=document.createElement(tag);
+  if(text!==undefined) el.textContent=text;
+  if(cls) el.className=cls;
+  return el;
+}
+function button(text, fn, active) {
+  const el=element("button",text);
+  el.onclick=fn;
+  if(active!==undefined) el.setAttribute("aria-pressed",active);
+  return el;
+}
+const fileName=p=>p.split("/").pop();
+const needsCheck=p=>files[p].partial||files[p].noSymbols;
+const rank=new Map(audit);
+const paths=Object.keys(files).sort((a,b)=>(rank.get(b)||0)-(rank.get(a)||0)||fileName(a).localeCompare(fileName(b)));
+const searchable=new Map(paths.map(p=>[p,new Set([p.toLowerCase()])]));
+for(const [,,name,dst] of links){
+  searchable.get(dst).add(name.toLowerCase()).add((fileName(dst).slice(0,-3)+"."+name).toLowerCase());
+}
+const chosen=Object.keys(selected);
+let current=chosen.length?null:paths[0], tab="plan";
+$("stats").textContent=paths.length+" файлов Kotlin  /  "+links.length.toLocaleString("ru")+" связей  /  "+model.commit;
+$("review").hidden=!chosen.length;
+$("review").onclick=()=>openFile(null);
+function openFile(path){
+  $("groupDialog").close();
+  switchMode(false);
+  current=path;
+  tab="plan";
+  draw();
+  $("heading").focus({preventScroll:true});
+  if(innerWidth<=850) $("hero").scrollIntoView();
+}
+function filter(){
+  const q=$("query").value.trim().toLowerCase(), scope=$("scope").value;
+  const found=paths.filter(p=>(!scope||files[p].platform===scope||
+    (scope==="Тесты"&&files[p].test)||(scope==="Проверить вручную"&&needsCheck(p)))&&
+    (!q||Array.from(searchable.get(p)).some(x=>x.includes(q))));
+  $("count").textContent="Файлов "+found.length+" · по числу вызывающих файлов";
+  $("list").replaceChildren(...found.map(p=>{
+    const b=button(fileName(p),()=>openFile(p),p===current);
+    b.title=p;
+    b.append(element("small",files[p].platform+" · "+(rank.get(p)||0)+(needsCheck(p)?" · сверить":""),
+      needsCheck(p)?"warn":""));
+    return b;
+  }));
+}
+function plan(info){
+  const grid=element("div",undefined,"pair");
+  for(const [platform, screens] of Object.entries(info.screens)){
+    const card=element("article"), row=element("div",undefined,"row");
+    card.append(element("strong",platform));
+    for(const s of screens){
+      const p=paths.find(x=>fileName(x)===s+".kt"&&files[x].platform.includes(platform));
+      if(p) row.append(button(s,()=>openFile(p)));
+    }
+    if(!row.childElementCount) row.append(element("small","Связанный экран не определён"));
+    card.append(row);
+    grid.append(card);
+  }
+  $("body").append(grid,element("h2","Проверки · "+info.tests.length));
+  if(!info.tests.length) $("body").append(element("p","Подходящих тестов в карте нет. Проверьте реестр регрессий вручную.","muted"));
+  for(const p of info.tests){
+    const d=detailsFor(p,files[p].required.length+" из реестра");
+    const list=element("ul");
+    for(const method of files[p].required) list.append(element("li",method));
+    if(list.childElementCount) d.append(list);
+    $("body").append(d);
+  }
+}
+function detailsFor(p,label){
+  const el=element("details"), title=element("summary",fileName(p));
+  title.append(element("small",files[p].platform+" · "+label));
+  el.append(title,element("code",p),element("br"),button("Открыть файл на карте →",()=>openFile(p)));
+  return el;
+}
+function connections(rows,incoming){
+  const groups=new Map();
+  for(const link of rows){
+    const p=link[incoming?0:3];
+    if(!groups.has(p)) groups.set(p,[]);
+    groups.get(p).push(link);
+  }
+  $("body").append(element("p",groups.size?"Номера строк относятся к вызывающему файлу. Раскройте строку для подробностей.":"Связи не найдены. Проверьте обращения в исходниках.","muted"));
+  const evidence={TEXT:"совпадение в тексте",INFERRED:"предположение",EXTRACTED:"разбор кода"};
+  for(const [p,group] of groups){
+    const d=detailsFor(p,group.length+" связей"), list=element("ul");
+    for(const [src,line,name,dst,proof] of group){
+      list.append(element("li",fileName(src)+":"+line+" → "+fileName(dst)+" · "+name+" · "+(evidence[proof]||proof)));
+    }
+    d.append(list);
+    $("body").append(d);
+  }
+}
+function diagram(targets,incoming,outgoing){
+  function neighbors(rows,index){
+    const counts=new Map();
+    for(const link of rows){
+      const p=link[index];
+      if(!targets.includes(p)&&!files[p].test) counts.set(p,(counts.get(p)||0)+1);
+    }
+    return [...counts.keys()].sort((a,b)=>counts.get(b)-counts.get(a));
+  }
+  const graph=element("div",undefined,"flow");
+  function column(title,group){
+    const col=element("article");
+    col.append(element("strong",title+" · "+group.length));
+    for(const p of group.slice(0,6)){
+      if(!files[p]){col.append(element("small",fileName(p)+" · удалён"));continue;}
+      const b=button(fileName(p),()=>openFile(p));
+      b.title=p;
+      b.append(element("small",files[p].platform));
+      col.append(b);
+    }
+    if(!group.length) col.append(element("small","Связей не найдено"));
+    if(group.length>6) col.append(element("small","Ещё "+(group.length-6)));
+    if(graph.childElementCount) graph.append(element("b","→"));
+    graph.append(col);
+  }
+  column("Вызывают",neighbors(incoming,0));
+  column("В фокусе",targets);
+  column("Зависимости",neighbors(outgoing,3));
+  $("body").append(graph,element("p","До шести файлов приложения с каждой стороны, в порядке числа связей. Подробности и обращения из тестов доступны во вкладках вызовов и зависимостей.","muted"));
+}
+function draw(){
+  filter();
+  $("review").setAttribute("aria-pressed",current===null);
+  const info=current?files[current]:review;
+  const hero=$("hero"), targets=current?[current]:chosen;
+  const heading=element("h1",current?fileName(current):"Изменения · "+chosen.length);
+  heading.id="heading";
+  heading.tabIndex=-1;
+  hero.replaceChildren(element("div",current?info.platform+" · "+info.lines+" строк":"План проверки","eyebrow"),heading);
+  if(current) hero.append(element("code",current));
+  else {
+    const row=element("div",undefined,"row");
+    for(const p of chosen){
+      const label=fileName(p)+(selected[p].length?" · "+selected[p].join(", "):"");
+      row.append(files[p]?button(label,()=>openFile(p)):element("small",label+" · удалён"));
+    }
+    hero.append(row);
+  }
+  if(info.areas.length) hero.append(element("p",info.areas.join(" / ")));
+  if(targets.some(p=>files[p]&&needsCheck(p))) hero.append(element("p","Неполный разбор Kotlin. Сверьте связи с исходниками.","warn"));
+  const incoming=current?links.filter(l=>l[3]===current):review.calls;
+  const outgoing=links.filter(l=>targets.includes(l[0]));
+  const tabs={plan:"Экраны и тесты",graph:"Схема",in:"Кто вызывает · "+incoming.length,out:"Зависимости файлов · "+outgoing.length,audit:"Аудит"};
+  $("tabs").replaceChildren(...Object.entries(tabs).map(([id,title])=>button(title,()=>{
+    tab=id;draw();$("tabs").querySelector('[aria-pressed="true"]').focus();
+  },id===tab)));
+  $("body").replaceChildren();
+  if(tab==="plan") plan(info);
+  else if(tab==="graph") diagram(targets,incoming,outgoing);
+  else if(tab==="audit"){
+    $("body").append(element("h2","Кандидаты для ревью"),element("p",
+      "Рейтинг по числу других файлов приложения, которые обращаются к этому коду. Проверьте границы ответственности и покрытие тестами.","muted"));
+    for(const [p,count] of audit.slice(0,20)) $("body").append(detailsFor(p,count+" файлов · "+files[p].lines+" строк"));
+    $("body").append(element("h2","Ручная проверка разбора"));
+    for(const p of paths.filter(needsCheck)) $("body").append(detailsFor(p,files[p].noSymbols?"нет символов":"частично"));
+  } else connections(tab==="in"?incoming:outgoing,tab==="in");
+}
+$("query").oninput=filter;
+$("scope").onchange=filter;
+function switchMode(whole){
+  $("workspace").hidden=!whole;
+  $("explorer").hidden=whole;
+  $("whole").setAttribute("aria-pressed",whole);
+  $("detail").setAttribute("aria-pressed",!whole);
+  window.scrollTo(0,0);
+}
+$("whole").onclick=()=>switchMode(true);
+$("detail").onclick=()=>openFile(current);
+const {groups,edges}=model.overview;
+const dialog=$("groupDialog"), svg=$("project").querySelector("svg");
+function groupDialog(index){
+  const group=groups[index];
+  const related=$("related");
+  $("groupTitle").textContent=group?group.name+" · "+group.paths.length:"Блоки проекта";
+  related.replaceChildren();
+  $("membersFilter").value="";
+  $("membersFilter").hidden=!group;
+  $("members").replaceChildren();
+  if(!group){
+    groups.forEach((g,i)=>$("members").append(button(g.name+" · "+g.paths.length,()=>groupDialog(i))));
+  } else {
+    if(group.hint){
+      for(const inbound of [true,false]){
+        const row=element("div",undefined,"row");
+        for(const [s,d,n] of edges){
+          if((inbound?d:s)!==index||s===d) continue;
+          const other=inbound?s:d;
+          row.append(button(groups[other].name+" · "+n,()=>groupDialog(other)));
+        }
+        if(row.childElementCount) related.append(element("p",inbound?"Кто вызывает":"Зависимости","muted"),row);
+      }
+      const internal=edges.find(([s,d])=>s===index&&d===index);
+      if(internal) related.append(element("p","Связей внутри блока · "+internal[2],"muted"));
+    }else related.append(element("p","Пути в репозитории. Граф вызовов строится для Kotlin.","muted"));
+    function members(){
+      const q=$("membersFilter").value.trim().toLowerCase();
+      const found=group.paths.filter(p=>p.toLowerCase().includes(q));
+      $("members").replaceChildren(...found.map(p=>{
+        if(!files[p]) return element("code",p);
+        const b=button(fileName(p),()=>openFile(p));
+        b.append(element("small",p));
+        if(needsCheck(p)) b.append(element("small","Проверить вручную","warn"));
+        return b;
+      }));
+      if(!found.length) $("members").append(element("small","Совпадений нет"));
+    }
+    $("membersFilter").oninput=members;
+    members();
+  }
+  if(!dialog.open) dialog.showModal();
+  dialog.scrollTop=0;
+  $("closeDialog").focus();
+}
+$("closeDialog").onclick=()=>dialog.close();
+$("browse").onclick=()=>groupDialog(-1);
+for(const node of svg.querySelectorAll("[data-group]")){
+  const index=Number(node.dataset.group);
+  node.onclick=e=>{
+    const tile=e.target.closest("[data-index]");
+    if(tile) openFile(groups[index].paths[Number(tile.dataset.index)]);
+    else groupDialog(index);
+  };
+  node.onkeydown=e=>{
+    if(e.key==="Enter"||e.key===" "){e.preventDefault();groupDialog(index);}
+  };
+}
+const areas=[...new Set(paths.flatMap(p=>files[p].areas))].sort((a,b)=>a.localeCompare(b,"ru"));
+for(const name of areas) $("area").add(new Option(name,name));
+$("area").onchange=()=>{
+  const area=$("area").value;
+  let matches=0;
+  for(const node of svg.querySelectorAll("[data-group]")){
+    const group=groups[Number(node.dataset.group)];
+    for(const tile of node.querySelectorAll("[data-index]")){
+      const p=group.paths[Number(tile.dataset.index)];
+      const visible=!area||files[p].areas.includes(area);
+      tile.classList.toggle("faded",!visible);
+      if(visible) matches++;
+    }
+  }
+  $("matched").textContent=area?"Подсвечено файлов · "+matches:"Разделов · "+areas.length;
+};
+$("area").onchange();
+function zoom(factor){
+  const view=$("project"), old=svg.getBoundingClientRect().width;
+  const bounds=svg.viewBox.baseVal;
+  const fit=Math.min(view.clientWidth,(innerHeight-90)*bounds.width/bounds.height);
+  const width=factor?Math.min(4560,Math.max(fit,old*factor)):fit;
+  const centerX=view.scrollLeft+view.clientWidth/2, centerY=view.scrollTop+view.clientHeight/2;
+  svg.style.width=width===view.clientWidth?"100%":width+"px";
+  view.scrollLeft=factor?centerX*width/old-view.clientWidth/2:0;
+  view.scrollTop=factor?centerY*width/old-view.clientHeight/2:0;
+  if(!factor) window.scrollBy(0,view.getBoundingClientRect().top-78);
+}
+window.addEventListener("resize",()=>{svg.style.width="100%";});
+$("plus").onclick=()=>zoom(1.5);
+$("minus").onclick=()=>zoom(1/1.5);
+$("fit").onclick=()=>zoom(0);
+switchMode(true);
+</script>
+</html>
