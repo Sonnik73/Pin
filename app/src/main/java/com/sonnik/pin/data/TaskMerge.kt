@@ -9,6 +9,18 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+/** Отсрочка принадлежит локальному расписанию. Переименование её не отменяет. */
+internal fun EntryEntity.withLocalSnooze(local: EntryEntity): EntryEntity {
+    val until = local.snoozeUntil?.takeIf {
+        !deleted && type == local.type && status == local.status && dueDay == local.dueDay &&
+            timeMinutes == local.timeMinutes && reminderList == local.reminderList &&
+            repeatRule == local.repeatRule && repeatAnchor == local.repeatAnchor
+    }
+    return if (until == snoozeUntil) this else copy(snoozeUntil = until)
+}
+
+sealed interface SyncConflict
+
 /**
  * Версии полей задачи (multi-value register). Установка нумерует свои правки каждой задачи.
  * seen хранит наибольший известный номер для каждого автора. Если второй снимок видел правку,
@@ -63,7 +75,7 @@ object TaskMerge {
     }
 
     data class Option(val writer: String, val at: Long, val entry: EntryEntity)
-    data class Conflict(val id: String, val field: Field, val options: List<Option>)
+    data class Conflict(val id: String, val field: Field, val options: List<Option>) : SyncConflict
 
     fun eligible(e: EntryEntity) = !e.deleted && (e.type == EntryType.ONE_TIME.name || e.type == EntryType.RECURRING.name)
 
@@ -135,7 +147,7 @@ object TaskMerge {
 
     /** null — старый формат, удаление или другой вид записи, для них остаётся правило платформы. */
     fun merge(a: EntryEntity, b: EntryEntity): EntryEntity? {
-        if (a.id != b.id || a.extra == b.extra || !eligible(a) || !eligible(b)) return null
+        if (a.id != b.id || a == b || !eligible(a) || !eligible(b)) return null
         val left = read(a) ?: return null
         val right = read(b) ?: return null
         // Редактор .md или старая версия могли поменять updated и оставить прежнюю служебную строку.
@@ -143,15 +155,24 @@ object TaskMerge {
         if (left.updated != a.updatedAt / 1000 || right.updated != b.updatedAt / 1000) return null
         // При повторном чтении .md точность времени ограничена секундой.
         val first = if (a.updatedAt / 1000 >= b.updatedAt / 1000) a else b
-        if (left == right) return null
+        if (left == right && left.fields.keys.all { Field.valueOf(it).put(b, a) == a }) return null
         val seen = (left.seen.keys + right.seen.keys).associateWith { maxOf(left.seen[it] ?: 0, right.seen[it] ?: 0) }
         val fields = mutableMapOf<String, List<Dot>>()
         var result = first
         for (key in left.fields.keys + right.fields.keys) {
             val field = Field.valueOf(key)
-            val active = (left.survivors(key, right).map { it to a } + right.survivors(key, left).map { it to b })
-                .distinctBy { it.first.writer to it.first.n }
-                .sortedWith(compareByDescending<Pair<Dot, EntryEntity>> { it.first.at }.thenBy { it.first.writer }.thenByDescending { it.first.n })
+            val candidates = left.survivors(key, right).map { it to a } + right.survivors(key, left).map { it to b }
+            // Старые копии Portable делили writer и счётчик. При совпадении сравниваем и
+            // содержимое поля. Оба варианта имеют исходный номер, выбор погасит оба.
+            val active = candidates.sortedWith(
+                compareByDescending<Pair<Dot, EntryEntity>> { it.first.at }
+                    .thenBy { it.first.writer }.thenByDescending { it.first.n }
+                    .thenBy { (dot, owner) -> dot.alt ?: field.snapshot(owner) },
+            ).let { sorted ->
+                if (sorted.size < 2) sorted else sorted.distinctBy { (dot, owner) ->
+                    Triple(dot.writer, dot.n, dot.alt ?: field.snapshot(owner))
+                }
+            }
             if (active.isEmpty()) return null
             val (winner, source) = active.first()
             val current = winner.value(source, field)
@@ -162,7 +183,7 @@ object TaskMerge {
                 dot.copy(alt = alt)
             }
         }
-        return save(result.copy(updatedAt = maxOf(a.updatedAt, b.updatedAt)), State(seen, fields))
+        return save(result.copy(updatedAt = maxOf(a.updatedAt, b.updatedAt)), State(seen, fields)).withLocalSnooze(a)
     }
 
     fun conflicts(e: EntryEntity): List<Conflict> {
@@ -180,7 +201,7 @@ object TaskMerge {
     fun resolve(e: EntryEntity, conflict: Conflict, index: Int, writer: String, now: Long): EntryEntity? {
         if (conflict !in conflicts(e)) return null
         val chosen = conflict.options.getOrNull(index)?.entry ?: return null
-        val next = conflict.field.put(chosen, e).copy(updatedAt = now, snoozeUntil = null)
+        val next = conflict.field.put(chosen, e).copy(updatedAt = now).withLocalSnooze(e)
         return write(read(e) ?: return null, next, listOf(conflict.field), writer, resolving = true)
     }
 

@@ -361,7 +361,7 @@ internal object Allowed {
 
     private val files: Map<String, Set<String>> = mapOf(
         // Словарь разбора русских дат импорта («каждый», «день», «неделя»…) — не надписи: по ним узнают слова в чужом файле.
-        "app/src/main/java/com/sonnik/pin/engine/Import.kt" to setOf(
+        "app/src/main/java/com/sonnik/pin/engine/ImportPhrases.kt" to setOf(
             "кажд", "ежедневно", "дн,ден", "недел", "месяц", "год", "лет", "через", "назад", "последн", "будн", "выходн", "рабоч",
         ),
         // Маркер, по которому ядро узнаёт день рождения в строке повода, собранной не этим файлом.

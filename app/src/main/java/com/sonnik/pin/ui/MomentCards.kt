@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -198,13 +200,13 @@ internal fun PinCard(
 /** Круглая галочка задачи: пустой кружок (обводка [ring]) или залитый с отметкой. Зона нажатия — 48.
  *  Выполненное — зелёным (успех), красный акцент оставлен важному и просроченному. */
 @Composable
-internal fun RoundCheck(checked: Boolean, onCheckedChange: (Boolean) -> Unit, ring: Color = MaterialTheme.colorScheme.outline) {
+internal fun RoundCheck(checked: Boolean, onCheckedChange: (Boolean) -> Unit, ring: Color, label: String) {
     val colors = MaterialTheme.colorScheme
     val hacker = LocalStyle.current == com.sonnik.pin.engine.PinStyle.HACKER
     val shape = if (hacker) RoundedCornerShape(4.dp) else CircleShape
     val (fill, mark) = doneColors(colors.background.luminance() < 0.5f)
     Box(
-        Modifier.size(48.dp).toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange),
+        Modifier.size(48.dp).semantics { contentDescription = label }.toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange),
         contentAlignment = Alignment.Center,
     ) {
         Box(

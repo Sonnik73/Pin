@@ -19,8 +19,6 @@ import com.sonnik.pin.engine.HabitAlarm
 import com.sonnik.pin.engine.History
 import com.sonnik.pin.engine.Holidays
 import com.sonnik.pin.engine.ListColor
-import com.sonnik.pin.engine.JournalTable
-import com.sonnik.pin.engine.MdDoc
 import com.sonnik.pin.engine.Occasion
 import com.sonnik.pin.engine.OccasionNotice
 import com.sonnik.pin.engine.Occasions
@@ -199,12 +197,22 @@ class PinRepository(
         return saved
     }
 
-    suspend fun resolveConflict(conflict: TaskMerge.Conflict, index: Int): Boolean {
+    suspend fun resolveConflict(conflict: SyncConflict, index: Int): Boolean {
         val saved = db.withTransaction {
-            val current = entries.get(conflict.id) ?: return@withTransaction false
             val at = now()
-            val resolved = TaskMerge.resolve(current, conflict, index, writer, at) ?: return@withTransaction false
-            entries.upsert(resolved)
+            when (conflict) {
+                is TaskMerge.Conflict -> {
+                    val current = entries.get(conflict.id) ?: return@withTransaction false
+                    val resolved = TaskMerge.resolve(current, conflict, index, writer, at) ?: return@withTransaction false
+                    val targets = DeletedTargets(peopleDao.allWithDeleted(), listDao.allWithDeleted())
+                    entries.upsert(targets.detach(resolved))
+                }
+                is RecordMerge.Conflict -> {
+                    val change = RecordMerge.resolve(conflict, index, at,
+                        peopleDao.get(conflict.id), listDao.get(conflict.id)) ?: return@withTransaction false
+                    apply(change)
+                }
+            }
             // Выбор в ту же миллисекунду тоже меняет отпечаток архива.
             touch(maxOf(at, settings().lastChangedAt + 1))
             true
@@ -1171,27 +1179,11 @@ class PinRepository(
         return out
     }
 
-    /** Кого больше нет: удалённые списки и люди — их id не должны оставаться на живых записях. */
-    private suspend fun deadReferences(): Pair<Set<String>, Set<String>> =
-        listDao.allWithDeleted().filter { it.deleted }.mapTo(HashSet()) { it.id } to
-            peopleDao.allWithDeleted().filter { it.deleted }.mapTo(HashSet()) { it.id }
-
-    /** Следствие удалений — без правки времени записи: удалённого списка и удалённого человека на живой записи не остаётся, даже если сама запись новее (правилась на устройстве, которое удаления ещё не видело). */
-    private fun detachDead(all: List<EntryEntity>, deadLists: Set<String>, deadPeople: Set<String>): List<EntryEntity> =
-        if (deadLists.isEmpty() && deadPeople.isEmpty()) emptyList() else all.mapNotNull { e ->
-            if (e.deleted) return@mapNotNull null
-            val listGone = e.listId != null && e.listId in deadLists
-            val peopleGone = e.personIdList.any { it in deadPeople }
-            if (!listGone && !peopleGone) return@mapNotNull null
-            val noList = if (listGone) e.copy(listId = null) else e
-            if (peopleGone) noList.withResponsible(noList.personIdList - deadPeople) else noList
-        }
-
     /**
      * Задачи с версиями сливаются по полям, прочие записи — по updated. События журнала добавляются без дублей.
      * Люди читаются первыми, чтобы ссылки `person: [[Имя]]` нашлись.
      *
-     * Время в файле — с точностью до секунды, и одна секунда считается «одновременно»: правки с разных устройств
+     * Люди и списки сохраняют миллисекунды и альтернативы. У задач время в файле — с точностью до секунды, и одна секунда считается «одновременно»: правки с разных устройств
      * (или правка файла руками) в одну секунду иначе оставались бы неразрешёнными — каждое устройство держало бы своё
      * и переписывало общий файл без конца. При равенстве решает содержимое: то же самое — «без изменений», другое —
      * принимается из файла. Так все устройства сходятся к одной версии.
@@ -1199,120 +1191,14 @@ class PinRepository(
     suspend fun importFiles(files: List<Pair<String, String>>): ImportReport {
         val zone = clock().zone
         val at = now()
-        var added = 0
-        var updated = 0
-        var unchanged = 0
-        var same = 0
-        var journalAdded = 0
-        var detached = 0
-        val mergedKeys = mutableSetOf<String>()
-        val skipped = ArrayList<String>()
-        fun sec(ms: Long) = ms / 1000
-        db.withTransaction {
-            val docs = files.map { (path, text) -> Triple(path, text, runCatching { MdDoc.parse(text) }.getOrNull()) }
-            val people = peopleDao.allWithDeleted().associateBy { it.id }.toMutableMap()
-            for ((path, _, doc) in docs) {
-                if (doc == null || !MdFiles.isPerson(doc)) continue
-                val existing = doc.string("id")?.let { people[it] }
-                val incoming = MdFiles.docToPerson(doc, existing, zone, at)
-                if (incoming == null) { skipped += path; continue }
-                val merged = when {
-                    existing == null -> incoming
-                    sec(incoming.updatedAt) >= sec(existing.updatedAt) -> Spouses.merge(incoming, existing)
-                    else -> Spouses.merge(existing, incoming)
-                }
-                when {
-                    existing == null -> { peopleDao.upsert(merged); added++ }
-                    merged != existing -> { peopleDao.upsert(merged); updated++ }
-                    else -> unchanged++
-                }
-                people[merged.id] = merged
-            }
-            for (p in Spouses.reconcile(people.values.toList())) {
-                if (people[p.id] != p) {
-                    peopleDao.upsert(p)
-                    people[p.id] = p
-                    updated++
-                }
-            }
-            val lists = listDao.allWithDeleted().associateBy { it.id }.toMutableMap()
-            for ((path, _, doc) in docs) {
-                if (doc == null || !MdFiles.isList(doc)) continue
-                val existing = doc.string("id")?.let { lists[it] }
-                val incoming = MdFiles.docToList(doc, existing, zone, at)
-                if (incoming == null) { skipped += path; continue }
-                when {
-                    existing == null -> { listDao.upsert(incoming); added++ }
-                    sec(incoming.updatedAt) > sec(existing.updatedAt) -> { listDao.upsert(incoming); updated++ }
-                    sec(incoming.updatedAt) == sec(existing.updatedAt) && incoming != existing -> { listDao.upsert(incoming); updated++ }
-                    else -> unchanged++
-                }
-                lists[incoming.id] = incoming
-            }
-            val local = journal.all()
-            val incomingRows = docs.filter { (path, _, doc) -> doc != null && MdFiles.isJournal(path, doc) }
-                .flatMap { (_, text, _) -> JournalTable.parse(text, zone) }.map(MdFiles::journalEntity)
-            val mergedJournal = MdFiles.mergeJournal(local + incomingRows)
-            val keptIds = mergedJournal.mapTo(HashSet()) { it.id }
-            val stale = local.filterNot { it.id in keptIds }
-            stale.forEach { journal.deleteById(it.id) }
-            journalAdded += stale.size
-            // Все записи — одним запросом, а не по запросу на файл.
-            val byId = entries.allWithDeleted().associateByTo(HashMap()) { it.id }
-            val peopleList = people.values.toList()
-            val listList = lists.values.toList()
-            for ((path, _, doc) in docs) {
-                if (doc == null) { skipped += path; continue }
-                if (MdFiles.isPerson(doc) || MdFiles.isList(doc)) continue
-                if (MdFiles.isJournal(path, doc)) continue
-                if (path.startsWith(".pin/")) continue
-                val existing = doc.string("id")?.let { byId[it] }
-                // Даже в старом файле может быть поле, которого это устройство ещё не видело.
-                val fileUpdated = if (existing != null) doc.instant("updated", zone) else null
-                val tracked = existing?.extra?.contains(TaskMerge.KEY) == true && TaskMerge.KEY in doc.fields
-                if (!tracked && existing != null && fileUpdated != null && sec(fileUpdated) < sec(existing.updatedAt)) { unchanged++; continue }
-                val tie = existing != null && fileUpdated != null && sec(fileUpdated) == sec(existing.updatedAt)
-                val incoming = MdFiles.docToEntry(doc, existing, peopleList, zone, at, listList)
-                if (incoming == null) { skipped += path; continue }
-                val merged = if (tracked) TaskMerge.merge(existing, incoming) else null
-                when {
-                    existing == null -> { entries.upsert(incoming); byId[incoming.id] = incoming; added++ }
-                    merged != null -> {
-                        if (TaskMerge.conflicts(merged).isEmpty()) mergedKeys += MdFiles.entryKey(merged.id)
-                        if (sameContent(existing, merged) && sec(merged.updatedAt) == sec(existing.updatedAt)) same++
-                        else { entries.upsert(merged); byId[merged.id] = merged; updated++ }
-                    }
-                    tie && TaskMerge.KEY !in doc.fields && existing.extra?.contains(TaskMerge.KEY) == true &&
-                        TaskMerge.eligible(existing) && TaskMerge.eligible(incoming) -> unchanged++
-                    tie && sameContent(incoming, existing) -> same++
-                    incoming.updatedAt > existing.updatedAt || tie -> { entries.upsert(incoming); byId[incoming.id] = incoming; updated++ }
-                    else -> unchanged++
-                }
-            }
-            // У удалённых списков и людей записей не остаётся — даже у записей новее удаления (правка с устройства, которое его ещё не видело).
-            val (deadLists, deadPeople) = deadReferences()
-            val freed = detachDead(byId.values.toList(), deadLists, deadPeople)
-            if (freed.isNotEmpty()) {
-                entries.upsertAll(freed)
-                freed.forEach { byId[it.id] = it }
-                detached = freed.size
-            }
-            val fresh = mergedJournal.filter { it.id == 0L }
-            journal.insertAll(fresh)
-            journalAdded += fresh.size
-            if (added + updated + journalAdded + detached > 0) touch(at)
-        }
-        // Ничего нового — без уведомления об изменении (иначе синхронизация с файлом зациклится).
-        if (added + updated + journalAdded + detached > 0) {
+        val result = ArchiveImport(db).apply(files, zone, at) { touch(at) }
+        // Повторный импорт без изменений не запускает синхронизацию снова.
+        if (result.changed) {
             rollover()
             onChanged?.invoke()
         }
-        return ImportReport(added, updated, unchanged, journalAdded, skipped, same, mergedKeys)
+        return result.report
     }
-
-    /** Одна и та же запись из файла и из базы: поля, которые хранит файл, равны (время создания и правки — не в счёт: в файле оно с точностью до секунды). */
-    private fun sameContent(a: EntryEntity, b: EntryEntity): Boolean =
-        a.copy(createdAt = 0, updatedAt = 0, snoozeUntil = null) == b.copy(createdAt = 0, updatedAt = 0, snoozeUntil = null)
 
     companion object {
         fun JournalEntity.toStatEvent() = StatEvent(

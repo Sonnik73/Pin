@@ -208,7 +208,7 @@ private fun QuadrantRow(
                     }
                     else -> onToggle(item.id, checked)
                 }
-            }, ring)
+            }, ring, entry.title)
         }
         Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
             Text(

@@ -82,7 +82,7 @@ data class PinUi(
     val lists: List<ListEntity> = emptyList(),
 ) {
     val listsById: Map<String, ListEntity> by lazy { lists.associateBy { it.id } }
-    val syncConflicts by lazy { entries.values.flatMap(TaskMerge::conflicts) }
+    val syncConflicts by lazy { entries.values.flatMap(TaskMerge::conflicts) + com.sonnik.pin.data.RecordMerge.conflicts(people, lists) }
 
     val dayBoundaryMinutes: Int get() = settings.dayBoundaryMinutes
 
@@ -896,9 +896,9 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun resolveConflict(conflict: TaskMerge.Conflict, index: Int) {
+    fun resolveConflict(conflict: com.sonnik.pin.data.SyncConflict, index: Int) {
         viewModelScope.launch {
-            if (!repo.resolveConflict(conflict, index)) message.value = tr("Версии задачи изменились. Сравните их ещё раз.")
+            if (!repo.resolveConflict(conflict, index)) message.value = tr("Версии изменились. Сравните их ещё раз.")
         }
     }
 

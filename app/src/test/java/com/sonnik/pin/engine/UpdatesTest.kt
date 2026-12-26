@@ -55,4 +55,12 @@ class UpdatesTest {
         assertEquals("Pin-1.2.apk", Updates.apkName("v1.2-beta"))
         assertEquals("Pin-update.apk", Updates.apkName(""))
     }
+
+    @Test fun localizedNotesPreserveOlderReleasesAndSkipSharedFooter() {
+        val notes = "## 1.38\n- Новое\n<!-- pin:en -->\n## English\n- New\n<!-- pin:end -->\nLinks"
+        assertEquals("- Новое", Updates.cleanNotes(notes, Lang.RU))
+        assertEquals("- New", Updates.cleanNotes(notes, Lang.EN))
+        assertEquals("- Новое", Updates.cleanNotes(notes.replace("- New", ""), Lang.EN))
+        assertEquals("Legacy", Updates.cleanNotes("## v1\nLegacy", Lang.RU))
+    }
 }

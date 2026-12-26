@@ -175,7 +175,7 @@ object MdFiles {
             .mapNotNull { name -> people.firstOrNull { it.name == name }?.id }
         val (onePerson, manyPeople) = responsibleFields(personIds.ifEmpty { named })
         val due = field("due", { doc.day("due") }, null, base.dueDay)
-        return base.copy(
+        val imported = base.copy(
             type = type.name,
             title = title,
             body = doc.body.trimEnd('\n'),
@@ -240,6 +240,7 @@ object MdFiles {
             updatedAt = doc.instant("updated", zone) ?: now,
             extra = encodeExtra(unknownFields(doc, declared, knownType == null)),
         )
+        return imported.withLocalSnooze(base)
     }
 
     /** Чужие поля файла и — если тип записи этой версии не знаком — сам тип под служебным ключом [UNKNOWN_TYPE]. */
@@ -277,7 +278,7 @@ object MdFiles {
         p.spouseUpdatedAt?.let { f["spouse_updated"] = it }
         if (p.deleted) f["deleted"] = "true"
         f["created"] = MdDoc.formatInstant(p.createdAt)
-        f["updated"] = MdDoc.formatInstant(p.updatedAt)
+        f["updated"] = java.time.Instant.ofEpochMilli(p.updatedAt).toString()
         decodeExtra(p.extra).forEach { (k, v) -> if (k !in f) f[k] = v }
         return MdDoc(f, p.note)
     }
@@ -322,7 +323,7 @@ object MdFiles {
         f["order"] = l.sortOrder
         if (l.deleted) f["deleted"] = "true"
         f["created"] = MdDoc.formatInstant(l.createdAt)
-        f["updated"] = MdDoc.formatInstant(l.updatedAt)
+        f["updated"] = java.time.Instant.ofEpochMilli(l.updatedAt).toString()
         decodeExtra(l.extra).forEach { (k, v) -> if (k !in f) f[k] = v }
         return MdDoc(f, "")
     }

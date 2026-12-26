@@ -36,7 +36,8 @@ object Reminders {
         } ?: emptyList()
         val snooze = task.snoozeUntil ?: return base
         val later = base.filter { it.first >= snooze }
-        return if (later.size == base.size && base.isNotEmpty()) base else listOf(snooze to null) + later
+        if (later.size == base.size && base.isNotEmpty() || later.firstOrNull()?.first == snooze) return later
+        return listOf(snooze to null) + later
     }
 
     /** Сколько напоминаний можно поставить одной задаче. */

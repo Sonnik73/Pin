@@ -130,4 +130,14 @@ class RemindersTest {
         // В поясе без перевода часов всё как прежде.
         assertEquals(at(2, 18, 30), Reminders.reminderAt(task("c", 18 * 60 + 30), zone, boundary))
     }
+
+    @Test fun sameInstantSnoozePreservesOtherTasksAndLaterReminders() {
+        val at = at(2, 18)
+        val t = task("a", 19 * 60).copy(reminders = listOf(70, 60, 0), snoozeUntil = at)
+        val events = Reminders.due(listOf(t, t.copy(id = "b")), at - 1, at, zone, boundary)
+        assertEquals(listOf("a", "b"), events.map { it.taskId })
+        assertEquals(at + 3_600_000, Reminders.nextReminder(listOf(t), at, zone, boundary))
+        assertEquals(3, Reminders.moments(t.copy(snoozeUntil = at - 1), zone, boundary).size)
+        assertEquals(2, Reminders.moments(t.copy(snoozeUntil = at + 1), zone, boundary).size)
+    }
 }

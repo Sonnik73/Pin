@@ -6,6 +6,8 @@ import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.JournalEntity
 import com.sonnik.pin.data.JournalEvent
 import com.sonnik.pin.data.ListEntity
+import com.sonnik.pin.data.DeletedTargets
+import com.sonnik.pin.data.RecordMerge
 import com.sonnik.pin.data.MdFiles
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.data.settledToday
@@ -234,12 +236,12 @@ class PinData(
             for ((_, _, doc) in docs) {
                 if (doc == null || !MdFiles.isPerson(doc)) continue
                 val p = MdFiles.docToPerson(doc, null, zone, now) ?: continue
-                if ((people[p.id]?.updatedAt ?: Long.MIN_VALUE) < p.updatedAt) people[p.id] = p
+                people[p.id] = RecordMerge.person(people[p.id], p)
             }
             for ((_, _, doc) in docs) {
                 if (doc == null || !MdFiles.isList(doc)) continue
                 val l = MdFiles.docToList(doc, null, zone, now) ?: continue
-                if ((lists[l.id]?.updatedAt ?: Long.MIN_VALUE) < l.updatedAt) lists[l.id] = l
+                lists[l.id] = RecordMerge.list(lists[l.id], l)
             }
             for ((path, text, doc) in docs) {
                 if (doc == null || MdFiles.isPerson(doc) || MdFiles.isList(doc)) continue
@@ -256,7 +258,8 @@ class PinData(
                     ?: if (old.updatedAt < e.updatedAt) e else old
             }
             val linked = com.sonnik.pin.data.Spouses.reconcile(people.values.toList())
-            return PinData(entries.values.toList(), linked, lists.values.toList(), MdFiles.purgeRemoved(journal), blobs.toMap())
+            val clean = DeletedTargets(linked, lists.values).clean(entries.values.toList())
+            return PinData(clean, linked, lists.values.toList(), MdFiles.purgeRemoved(journal), blobs.toMap())
         }
     }
 }

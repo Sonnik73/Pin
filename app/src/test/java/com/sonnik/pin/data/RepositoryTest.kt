@@ -1310,4 +1310,35 @@ class RepositoryTest {
         assertTrue(dailyFile.text.contains("2026-11-02T09:10:00Z | ${java.time.LocalDate.ofEpochDay(today())} | | дописал назавтра"))
         assertEquals(mapOf(today() to listOf(note, late)), MdFiles.docToEntry(MdDoc.parse(dailyFile.text), null, emptyList(), zone, next.updatedAt + 1)!!.pastComments(today() + 1))
     }
+
+    @Test fun importKeepsExactTimesChoicesAndLocalSnoozeOnlyForSameSchedule() = runBlocking {
+        val p = PersonEntity("p", "One", "OTHER", createdAt = 1000, updatedAt = 2150)
+        val l = ListEntity("l", "First", "BLUE", createdAt = 1000, updatedAt = 2150)
+        suspend fun load(contact: PersonEntity, group: ListEntity) {
+            repo.importFiles(listOf("p.md" to MdFiles.personToDoc(contact, zone).render(),
+                "l.md" to MdFiles.listToDoc(group, zone).render()))
+        }
+        val later = p.copy(name = "Two", updatedAt = 2940)
+        val recent = l.copy(name = "Second", updatedAt = 2940)
+        load(later, recent)
+        load(p, l)
+        assertEquals(later, db.people().get("p"))
+        assertEquals(recent, db.lists().get("l"))
+        load(later.copy(name = "Three"), recent)
+        val conflict = RecordMerge.conflicts(db.people().allWithDeleted(), db.lists().allWithDeleted()).single()
+        assertTrue(repo.resolveConflict(conflict, conflict.options.indexOfFirst { it.name == "Three" }))
+        assertFalse(repo.resolveConflict(conflict, 0))
+        load(later, recent)
+        assertEquals("Three", db.people().get("p")!!.name)
+        val task = EntryEntity("e", "ONE_TIME", "Timed", dueDay = today(), originalDay = today(),
+            createdAt = 1000, updatedAt = 2000, timeMinutes = 600, reminders = "0,10", snoozeUntil = 9000L)
+        db.entries().upsert(task)
+        suspend fun send(e: EntryEntity) {
+            repo.importFiles(listOf("e.md" to MdFiles.entryToDoc(e, emptyMap(), zone).render()))
+        }
+        send(task.copy(title = "Other", updatedAt = 3000))
+        assertEquals(9000L, repo.get("e")!!.snoozeUntil)
+        send(task.copy(timeMinutes = null, reminders = "", updatedAt = 4000))
+        assertNull(repo.get("e")!!.snoozeUntil)
+    }
 }

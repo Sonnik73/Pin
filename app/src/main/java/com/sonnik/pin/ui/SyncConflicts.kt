@@ -23,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.sonnik.pin.data.SyncConflict
+import com.sonnik.pin.data.RecordMerge
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.ListEntity
 import com.sonnik.pin.data.PersonEntity
@@ -42,16 +44,16 @@ import java.time.format.DateTimeFormatter
 /** На обеих платформах решение относится только к видимому полю. Закрытие окна ничего не меняет. */
 @Composable
 fun SyncConflicts(
-    conflicts: List<TaskMerge.Conflict>,
+    conflicts: List<SyncConflict>,
     people: List<PersonEntity>,
     lists: List<ListEntity>,
-    onResolve: (TaskMerge.Conflict, Int) -> Unit,
+    onResolve: (SyncConflict, Int) -> Unit,
 ) {
     if (conflicts.isEmpty()) return
     var open by remember { mutableStateOf(false) }
     var page by remember { mutableIntStateOf(0) }
     PinOutlinedButton(onClick = { page = 0; open = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-        Text(tr("Сравнить версии задач ({0})", conflicts.size))
+        Text(if (conflicts.any { it is RecordMerge.Conflict }) tr("Сравнить версии ({0})", conflicts.size) else tr("Сравнить версии задач ({0})", conflicts.size))
     }
     if (!open) return
     val current = page.coerceAtMost(conflicts.lastIndex)
@@ -69,23 +71,40 @@ fun SyncConflicts(
                             PinTextButton(onClick = { page = current + 1 }, enabled = current < conflicts.lastIndex) { Text(tr("Дальше")) }
                         }
                     }
-                    Text(conflict.options.first().entry.title, style = MaterialTheme.typography.titleMedium)
-                    Text(conflict.field.label(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primaryInk)
-                    Text(tr("Оба устройства изменили это поле. Остальные изменения сохранятся при любом выборе."))
+                    val variants = when (conflict) {
+                        is TaskMerge.Conflict -> {
+                            Text(conflict.options.first().entry.title, style = MaterialTheme.typography.titleMedium)
+                            Text(conflict.field.label(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primaryInk)
+                            Text(tr("Оба устройства изменили это поле. Остальные изменения сохранятся при любом выборе."))
+                            conflict.options.map { option ->
+                                val source = when {
+                                    option.writer.startsWith("w-") -> "Windows"
+                                    option.writer.startsWith("a-") -> "Android"
+                                    else -> "Pin"
+                                }
+                                val stamp = timeFormat.format(Instant.ofEpochMilli(option.at).atZone(ZoneId.systemDefault()))
+                                "$source · $stamp" to conflict.field.display(option.entry, people, lists)
+                            }
+                        }
+                        is RecordMerge.Conflict -> {
+                            Text(if (conflict.person) tr("Карточка человека") else tr("Список"), style = MaterialTheme.typography.titleMedium)
+                            Text(tr("Правки сделаны одновременно. Выберите, какую версию сохранить."))
+                            conflict.options.map { option ->
+                                val details = if (conflict.person) {
+                                    listOfNotNull(option.relation, option.phone, option.socialLinks, option.note).joinToString("\n")
+                                } else listOf(option.color.orEmpty(), tr("Порядок {0}", option.order)).joinToString(" · ")
+                                option.name to details
+                            }
+                        }
+                    }
                     Column(Modifier.selectableGroup()) {
-                        conflict.options.forEachIndexed { index, option ->
+                        variants.forEachIndexed { index, (label, value) ->
                             Row(Modifier.fillMaxWidth().selectable(choice == index, role = Role.RadioButton, onClick = { choice = index }).padding(vertical = 12.dp)) {
                                 RadioButton(selected = choice == index, onClick = null, modifier = Modifier.padding(end = 12.dp))
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    val source = when {
-                                        option.writer.startsWith("w-") -> "Windows"
-                                        option.writer.startsWith("a-") -> "Android"
-                                        else -> "Pin"
-                                    }
-                                    val stamp = timeFormat.format(Instant.ofEpochMilli(option.at).atZone(ZoneId.systemDefault()))
-                                    Text("$source · $stamp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(conflict.field.display(option.entry, people, lists).ifBlank { tr("Пусто") })
-                                    if (index == 0) Text(tr("Сейчас в задаче"), style = MaterialTheme.typography.labelSmall)
+                                    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(value.ifBlank { tr("Пусто") })
+                                    if (index == 0) Text(tr("Текущая версия"), style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }

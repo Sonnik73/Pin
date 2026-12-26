@@ -6,6 +6,14 @@
 
 | Прогон | Класс | Метод | Что защищаем |
 |---|---|---|---|
+| shared | data.TaskMergeTest | clonedWriterRetainsBothTitlesAndResolutionSurvivesReplay | Совпадение автора, номера и времени правки |
+| shared | data.TaskMergeTest | equalRecordTimesKeepVariantsAndUserChoiceAcrossArchives | Выбор версии человека и списка |
+| shared | data.TaskMergeTest | snoozeFollowsScheduleNotTitle | Сброс отсрочки при смене расписания |
+| shared | engine.RemindersTest | sameInstantSnoozePreservesOtherTasksAndLaterReminders | Один сигнал при совпадении моментов |
+| shared | engine.UpdatesTest | localizedNotesPreserveOlderReleasesAndSkipSharedFooter | Язык примечаний выпуска |
+| android | data.RepositoryTest | importKeepsExactTimesChoicesAndLocalSnoozeOnlyForSameSchedule | Обмен с Room и повторный импорт после выбора |
+| windows | desktop.EditsTest | sameSecondEditsOfPeopleAndListsKeepLatestThroughZip | Точность времени в ZIP и замена облачного файла |
+| windows | desktop.EditsTest | deletingTargetsDuringOfflineEditDetachesOnlyDeletedReferences | Удаление человека и списка во время правки задачи |
 | shared | data.TaskMergeTest | independentEditsInEitherOrderAndClockSkew | Независимые правки двух устройств |
 | shared | data.TaskMergeTest | sameSecondTwoFieldsResolveSeparatelyAndReplayOldFile | Повторное чтение конфликта |
 | shared | engine.ChangelogTest | настоящий журнал начинается с текущей версии | Обе локали и версия |

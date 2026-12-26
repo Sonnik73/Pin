@@ -57,9 +57,16 @@ object Updates {
     fun shouldOffer(release: ReleaseInfo?, current: String, skipped: String?): Boolean =
         release != null && isNewer(release.version, current) && parts(release.version) != skipped?.let(::parts)
 
-    /** Текст выпуска без первого заголовка «## 0.35» — он и так в заголовке окна. */
-    fun cleanNotes(body: String): String =
-        body.lines().dropWhile { it.isBlank() || it.trimStart().startsWith("#") }.joinToString("\n").trim()
+    /** В старых выпусках один язык. В новых у GitHub и обоих клиентов общий текст. */
+    fun cleanNotes(body: String, language: Lang = Strings.lang): String {
+        fun clean(text: String) = text.lines().dropWhile { it.isBlank() || it.trimStart().startsWith("#") }
+            .joinToString("\n").trim()
+        val marker = "<!-- pin:en -->"
+        if (marker !in body) return clean(body)
+        val ru = clean(body.substringBefore(marker))
+        val en = clean(body.substringAfter(marker).substringBefore("<!-- pin:end -->"))
+        return if (language.resolve() == Lang.EN) en.ifBlank { ru } else ru.ifBlank { en }
+    }
 
     /** Имя скачанного файла обновления: «v0.85» → «Pin-0.85.apk». Посторонние символы из тега выкидываются. */
     fun apkName(version: String): String {

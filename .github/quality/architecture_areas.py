@@ -39,18 +39,18 @@ AREAS = (
          "CalendarDragTest MonthMarksTest RolloverTest RecurrenceTest RepositoryTest QuadrantDayTest "
          "RecurringRolloverTest LogicalDayTest EditorOvernightTest DayEventTest"),
     Area("Синхронизация и конфликты",
-         "TaskMerge Repository Edits SyncEngine SyncWorker FileSync DriveStore Store PinData SyncConflicts",
+         "TaskMerge RecordMerge ArchiveImport ArchiveWrite Repository Edits SyncEngine SyncWorker FileSync DriveStore Store PinData SyncConflicts",
          "TodayScreen AppRoot SettingsScreen", "MainWindow SettingsPane",
          "TaskMergeTest FileSyncEngineTest PinStoreTest EditsTest EnglishUiTest ArchiveExchangeTest "
          "SyncEngineTest PinDataTest SharedFileStoreTest"),
     Area("Архив и переносимость данных",
          "MdFiles Archive Entities Database AesZip SecretArchive SecretStore SharedFilePassword "
-         "ImportEdits MdDoc IcsExport DriveAuth DriveLogin DriveRest KeystoreSecretStore Import Ics",
+         "ArchiveImport ArchiveWrite ImportEdits MdDoc IcsExport DriveAuth DriveLogin DriveRest KeystoreSecretStore Import ImportCsv ImportPhrases Ics",
          "ImportUi SharedFilePasswordDialog", "ImportExport SettingsPane",
          "MigrationTest ArchiveExchangeTest MdFilesTest SecretArchiveTest FileSyncSecretTest PinFileIoTest "
          "ImportTest ImportEditsTest ArchiveFilesTest ImportUiTest ImportExportTest AesZipTest MdDocTest IcsTest"),
     Area("Люди, семьи и дни рождения",
-         "RecordEdits ContactFields PersonContacts Occasions PeopleFile BirthdayText VCard PeopleShare PeopleFiles",
+         "RecordMerge RecordEdits ContactFields PersonContacts Occasions PeopleFile BirthdayText VCard PeopleShare PeopleFiles",
          "PeopleScreen PersonTasksScreen", "People PeoplePicker",
          "RecordEditsTest PersonContactsTest PeoplePickerTest SpouseSearchTest PersonTasksTest PinProviderTest "
          "BirthdayTextTest PeopleFileTest VCardTest OccasionsTest"),

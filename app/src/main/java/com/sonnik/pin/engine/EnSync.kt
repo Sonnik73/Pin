@@ -2,6 +2,12 @@ package com.sonnik.pin.engine
 
 internal object EnSync {
     val map = mapOf(
+        "Карточка человека" to "Contact",
+        "Текущая версия" to "Current version",
+        "Сравнить версии ({0})" to "Compare versions ({0})",
+        "Версии изменились. Сравните их ещё раз." to "Versions have changed. Please compare them again.",
+        "Правки сделаны одновременно. Выберите, какую версию сохранить." to "These edits have the same timestamp. Choose a version to keep.",
+        "Порядок {0}" to "Order {0}",
         "Сравнить версии задач ({0})" to "Compare task versions ({0})",
         "Какую версию оставить?" to "Which version do you want to keep?",
         "Оба устройства изменили это поле. Остальные изменения сохранятся при любом выборе." to

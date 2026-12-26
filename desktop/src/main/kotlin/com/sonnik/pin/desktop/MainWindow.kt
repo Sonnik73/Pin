@@ -323,11 +323,11 @@ internal fun PinMainWindow(
             }
             store.problem?.let { ProblemBanner(it, onRetry = store::reload, onDismiss = store::dismissProblem) }
             if (activeTab == Tab.TODAY || activeTab == Tab.SETTINGS) store.loaded?.data?.let { data ->
-                val conflicts = remember(data) { data.entries.flatMap(com.sonnik.pin.data.TaskMerge::conflicts) }
+                val conflicts = remember(data) { data.entries.flatMap(com.sonnik.pin.data.TaskMerge::conflicts) + com.sonnik.pin.data.RecordMerge.conflicts(data.people, data.lists) }
                 com.sonnik.pin.ui.SyncConflicts(conflicts, data.people, data.lists) { conflict, index ->
                     store.commit { current ->
                         val saved = Edits.resolveConflict(current, conflict, index, System.currentTimeMillis())
-                        require(saved !== current) { tr("Версии задачи изменились. Сравните их ещё раз.") }
+                        require(saved !== current) { tr("Версии изменились. Сравните их ещё раз.") }
                         saved
                     }
                 }

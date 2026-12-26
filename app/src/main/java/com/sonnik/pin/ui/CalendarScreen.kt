@@ -605,7 +605,7 @@ private fun DayItemRow(item: DayItem, today: Long, day: Long, onOpen: () -> Unit
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Text(com.sonnik.pin.engine.Holidays.kindOf(entry.id).emoji) }
             } else {
                 // Повторное нажатие, пока строка «уходится», игнорируется: желаемое состояние уже отправлено.
-                RoundCheck(completing, { checked -> if (checked && !completing) { completing = true; onToggle(entry.id, true) } }, if (entry.entryPriority == Priority.HIGH) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                RoundCheck(completing, { checked -> if (checked && !completing) { completing = true; onToggle(entry.id, true) } }, if (entry.entryPriority == Priority.HIGH) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, entry.title)
             }
             is DayItem.Done -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 if (entry.entryType == EntryType.HABIT) Text("🔥") else Checkbox(checked = true, onCheckedChange = null, enabled = false)

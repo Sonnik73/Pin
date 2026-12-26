@@ -106,12 +106,13 @@ fun TodayScreen(
     onBodyChange: (String, String) -> Unit = { _, _ -> },
     /** Какие задачи раскрыты сразу (для скриншотов). */
     expandedIds: Set<String> = emptySet(),
-    onResolve: (com.sonnik.pin.data.TaskMerge.Conflict, Int) -> Unit = { _, _ -> },
+    onResolve: (com.sonnik.pin.data.SyncConflict, Int) -> Unit = { _, _ -> },
 ) = TodayWallpaper { backdrop ->
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val fail = failWithConfirm(onFail)
     val options = LocalPlanner.current
     val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
+    val hidden = options["hide"] == "1" && scroll.canScrollBackward && scroll.canScrollForward && scroll.lastScrolledForward
     Scaffold(
         modifier = backdrop,
         containerColor = tabCanvasColor(),
@@ -147,7 +148,6 @@ fun TodayScreen(
             )
         },
         bottomBar = {
-            val hidden = options["hide"] == "1" && scroll.canScrollBackward && scroll.canScrollForward && scroll.lastScrolledForward
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).then(
                 Modifier.layout { measurable, constraints ->
                     val button = measurable.measure(constraints)
@@ -204,9 +204,11 @@ fun TodayScreen(
                 left = padding.calculateLeftPadding(direction),
                 top = padding.calculateTopPadding(),
                 right = padding.calculateRightPadding(direction),
+                // Прозрачная область кнопки не перехватывает текст и меню строки.
+                bottom = if (hidden) 0.dp else padding.calculateBottomPadding(),
             ),
-            // Список проходит под кнопкой, а в конце прокрутки последняя строка видна целиком.
-            contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 8.dp),
+            // При скрытой кнопке оставляем тот же диапазон прокрутки, чтобы список не прыгал.
+            contentPadding = PaddingValues(bottom = 8.dp + if (hidden) padding.calculateBottomPadding() else 0.dp),
         ) {
             if (ui.syncConflicts.isNotEmpty()) item(key = "conflicts") {
                 SyncConflicts(ui.syncConflicts, ui.people, ui.lists, onResolve)
@@ -599,7 +601,7 @@ internal fun TaskRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Место галочки пустое: название стоит там же, где у остальных строк раздела.
-        if (canToggle) RoundCheck(done, onCheck, ring) else Spacer(Modifier.size(48.dp))
+        if (canToggle) RoundCheck(done, onCheck, ring, task.title) else Spacer(Modifier.size(48.dp))
         Column(Modifier.weight(1f).padding(vertical = if (LocalPlanner.current.compact) 1.dp else if (part != null) 6.dp else 8.dp)) {
             TaskTitle(
                 task.title, done,

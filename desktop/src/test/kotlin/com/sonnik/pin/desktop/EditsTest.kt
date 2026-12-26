@@ -974,4 +974,41 @@ class EditsTest {
         assertEquals(JournalEvent.FAILED, back.journal.single { it.event == JournalEvent.FAILED }.event)
         assertTrue("1" in shown(back.board(today + 2)))
     }
+
+    @Test fun sameSecondEditsOfPeopleAndListsKeepLatestThroughZip() {
+        fun state(value: String, ms: Long) = PinData(
+            emptyList(),
+            listOf(com.sonnik.pin.data.PersonEntity("p", "P", "OTHER", note = value, createdAt = 1000, updatedAt = ms)),
+            listOf(com.sonnik.pin.data.ListEntity("l", value, "BLUE", createdAt = 1000, updatedAt = ms)),
+            emptyList(), emptyMap(),
+        )
+        val old = state("first", 2150)
+        val recent = roundTrip(state("last", 2940))
+        for (result in listOf(Edits.merge(old, recent), Edits.merge(recent, old), Edits.merge(roundTrip(old), recent),
+            Edits.reconcile(roundTrip(old), recent))) {
+            assertEquals("last", result.people.single().note)
+            assertEquals("last", result.lists.single().name)
+            assertEquals(2940L, result.people.single().updatedAt)
+        }
+        assertTrue(Edits.reconcile(PinData.EMPTY, recent).people.isEmpty())
+    }
+
+    @Test fun deletingTargetsDuringOfflineEditDetachesOnlyDeletedReferences() {
+        val person = com.sonnik.pin.data.PersonEntity("p", "P", "OTHER", createdAt = 1000, updatedAt = 1000)
+        val list = com.sonnik.pin.data.ListEntity("l", "L", "BLUE", createdAt = 1000, updatedAt = 1000)
+        val e = EntryEntity("e", "ONE_TIME", "New", dueDay = today, originalDay = today, personId = "p",
+            listId = "l", createdAt = 1000, updatedAt = 5000)
+        val local = PinData(listOf(e), listOf(person), listOf(list), emptyList(), emptyMap())
+        val removed = PinData(listOf(e.copy(title = "Old", updatedAt = 1000)),
+            listOf(person.copy(deleted = true, updatedAt = 3000)), listOf(list.copy(deleted = true, updatedAt = 3000)),
+            emptyList(), emptyMap())
+        for (merged in listOf(Edits.merge(local, removed), Edits.merge(removed, local), Edits.reconcile(local, removed),
+            roundTrip(PinData(listOf(e), removed.people, removed.lists, emptyList(), emptyMap())))) {
+            val task = merged.entries.single()
+            assertEquals("New", task.title)
+            assertNull(task.personId)
+            assertNull(task.listId)
+            assertEquals(task, roundTrip(merged).entries.single())
+        }
+    }
 }

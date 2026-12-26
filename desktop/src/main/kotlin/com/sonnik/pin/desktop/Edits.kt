@@ -15,6 +15,9 @@ import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.data.TaskEdits
 import com.sonnik.pin.data.TaskMerge
+import com.sonnik.pin.data.DeletedTargets
+import com.sonnik.pin.data.RecordMerge
+import com.sonnik.pin.data.SyncConflict
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.data.settledToday
 import com.sonnik.pin.engine.Attachment
@@ -399,21 +402,28 @@ object Edits {
         return data.withChange(RecordEdits.toggleHabit(habit, day, today, existing, now) ?: return data)
     }
 
-    fun resolveConflict(data: PinData, conflict: TaskMerge.Conflict, index: Int, now: Long): PinData {
+    fun resolveConflict(data: PinData, conflict: SyncConflict, index: Int, now: Long): PinData {
+        if (conflict is RecordMerge.Conflict) {
+            val change = RecordMerge.resolve(conflict, index, now,
+                data.people.find { it.id == conflict.id }, data.lists.find { it.id == conflict.id }) ?: return data
+            return data.withChange(change)
+        }
+        if (conflict !is TaskMerge.Conflict) return data
         val current = data.byId[conflict.id] ?: return data
-        val resolved = TaskMerge.resolve(current, conflict, index, DesktopPrefs.syncWriter, now) ?: return data
+        val selected = TaskMerge.resolve(current, conflict, index, DesktopPrefs.syncWriter, now) ?: return data
+        val resolved = DeletedTargets(data.people, data.lists).detach(selected)
         return data.with(entries = data.entries.map { if (it.id == current.id) resolved else it })
     }
 
     /**
-     * Диск может заменить файл после успешной записи на ПК. Возвращаем пропущенные правки тех же задач и пар,
+     * Диск может заменить файл после успешной записи на ПК. Возвращаем пропущенные правки тех же задач, людей и списков,
      * не добавляя отсутствующие в новом файле записи из старой копии.
      */
     fun reconcile(file: PinData, previous: PinData): PinData {
         val changed = mutableSetOf<String>()
         val entries = file.entries.map { e ->
             val local = previous.byId[e.id] ?: return@map e
-            if (local.extra == e.extra) return@map e
+            if (local == e) return@map e
             // Диск может прислать и исходную задачу до первой правки. У неё ещё нет версий полей.
             val baseline = TaskMerge.eligible(local) && TaskMerge.eligible(e) && local.updatedAt >= e.updatedAt &&
                 local.extra?.contains(TaskMerge.KEY) == true && e.extra?.contains(TaskMerge.KEY) != true
@@ -423,17 +433,20 @@ object Edits {
             merged
         }
         val oldPeople = previous.people.associateBy { it.id }
-        val people = Spouses.reconcile(file.people.map { person ->
-            val old = oldPeople[person.id] ?: return@map person
-            if (old.spouseUpdatedAt == person.spouseUpdatedAt && old.spouseId == person.spouseId) return@map person
-            if (old.updatedAt > person.updatedAt) Spouses.merge(old, person) else Spouses.merge(person, old)
-        })
-        if (changed.isEmpty()) return if (people == file.people) file else file.with(people = people)
-        val wanted = wantedAttachments(entries).mapTo(HashSet()) { it.path }
+        val oldLists = previous.lists.associateBy { it.id }
+        val people = Spouses.reconcile(file.people.map { RecordMerge.person(oldPeople[it.id], it) })
+        val lists = file.lists.map { RecordMerge.list(oldLists[it.id], it) }
+        val clean = DeletedTargets(people, lists).clean(entries)
+        if (changed.isEmpty()) {
+            if (people == file.people && lists == file.lists && clean == file.entries) return file
+            return file.with(people = people, lists = lists, entries = clean)
+        }
+        val wanted = wantedAttachments(clean).mapTo(HashSet()) { it.path }
         val events = previous.journal.filter { it.entryId in changed }
         return file.with(
-            entries = entries,
+            entries = clean,
             people = people,
+            lists = lists,
             journal = MdFiles.mergeJournal(file.journal + events),
             blobs = (previous.blobs + file.blobs).filterKeys { it in wanted },
         )
@@ -444,34 +457,25 @@ object Edits {
      * у кого `updated` новее; журнал — без дублей и с одним выполнением на повтор; вложения — все нужные живым записям.
      */
     fun merge(local: PinData, file: PinData): PinData {
-        fun <T> pick(a: List<T>, b: List<T>, id: (T) -> String, updated: (T) -> Long): List<T> {
-            val result = LinkedHashMap<String, T>()
-            for (x in a + b) {
-                val prev = result[id(x)]
-                if (prev == null || updated(x) > updated(prev)) result[id(x)] = x
+        fun <T> union(a: List<T>, b: List<T>, id: (T) -> String, combine: (T?, T) -> T): List<T> {
+            val result = a.associateByTo(linkedMapOf(), id)
+            for (incoming in b) {
+                val key = id(incoming)
+                result[key] = combine(result[key], incoming)
             }
             return result.values.toList()
         }
-        val entries = pick(local.entries, file.entries, { it.id }, { it.updatedAt }).map { e ->
-            val a = local.byId[e.id] ?: return@map e
-            val b = file.byId[e.id] ?: return@map e
-            TaskMerge.merge(a, b) ?: e
+        val people = Spouses.reconcile(union(local.people, file.people, { it.id }, RecordMerge::person))
+        val lists = union(local.lists, file.lists, { it.id }, RecordMerge::list)
+        val entries = union(local.entries, file.entries, { it.id }) { a, b ->
+            if (a == null) b else TaskMerge.merge(a, b) ?: if (a.updatedAt >= b.updatedAt) a else b
         }
-        // Вложения удалённых записей в архиве не лежат — здесь они тоже не держатся (до перезапуска они съедали лимит).
-        val wanted = wantedAttachments(entries).mapTo(HashSet()) { it.path }
-        val people = local.people.associateByTo(linkedMapOf()) { it.id }
-        for (incoming in file.people) {
-            val old = people[incoming.id]
-            people[incoming.id] = when {
-                old == null -> incoming
-                incoming.updatedAt > old.updatedAt -> Spouses.merge(incoming, old)
-                else -> Spouses.merge(old, incoming)
-            }
-        }
+        val clean = DeletedTargets(people, lists).clean(entries)
+        val wanted = wantedAttachments(clean).mapTo(HashSet()) { it.path }
         return PinData(
-            entries = entries,
-            people = Spouses.reconcile(people.values.toList()),
-            lists = pick(local.lists, file.lists, { it.id }, { it.updatedAt }),
+            entries = clean,
+            people = people,
+            lists = lists,
             journal = MdFiles.mergeJournal(local.journal + file.journal),
             blobs = (file.blobs + local.blobs).filterKeys { it in wanted },
         )

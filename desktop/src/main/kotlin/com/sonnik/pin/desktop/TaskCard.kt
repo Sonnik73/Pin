@@ -2,6 +2,8 @@ package com.sonnik.pin.desktop
 
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.sonnik.pin.ui.LocalRowHold
 import com.sonnik.pin.ui.LocalPlanner
 import com.sonnik.pin.ui.CompletionTick
@@ -212,10 +214,12 @@ internal fun TaskCard(
                         actions.toggle(entry, !done)
                     }
                 }) else null,
-                    important = part != null && task.priority == Priority.HIGH)
+                    important = part != null && task.priority == Priority.HIGH, label = data.titleOf(entry))
                 Spacer(Modifier.width(14.dp))
                 TaskTitle(
                     data.titleOf(entry), checked,
+                    maxLines = if (expanded) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = if (part != null && !done) {
                         if (LocalStyle.current.illustrated) FontWeight.SemiBold else FontWeight.Medium
@@ -405,7 +409,7 @@ internal fun MoreMenu(items: List<Pair<String, () -> Unit>>) {
 
 /** [spot] — защита от второго щелчка двойного ([ToggleSpot]); своя нужна только тесту — с его часами. */
 @Composable
-internal fun StatusMark(done: Boolean, onClick: (() -> Unit)?, spot: ToggleSpot = toggleSpot, important: Boolean = false) {
+internal fun StatusMark(done: Boolean, onClick: (() -> Unit)?, spot: ToggleSpot = toggleSpot, important: Boolean = false, label: String? = null) {
     // Выполненное — зелёным (успех), красный акцент оставлен важному.
     val (fill, mark) = doneColors(MaterialTheme.colorScheme.background.luminance() < 0.5f)
     // Точка нажатия в окне: после щелчка строка уходит, и на её месте встаёт соседняя — второй щелчок двойного узнают по месту.
@@ -416,6 +420,7 @@ internal fun StatusMark(done: Boolean, onClick: (() -> Unit)?, spot: ToggleSpot 
         Modifier.size(20.dp).clip(RoundedCornerShape(5.dp))
             .then(
                 if (onClick != null) Modifier
+                    .semantics { if (label != null) contentDescription = label }
                     .onGloballyPositioned { origin = it.positionInWindow() }
                     .pointerInput(Unit) { awaitPointerEventScope { while (true) press = awaitFirstDown(requireUnconsumed = false).position } }
                     .toggleable(done, role = Role.Checkbox) { if (spot.admit(origin.x + press.x, origin.y + press.y, radius)) onClick() }

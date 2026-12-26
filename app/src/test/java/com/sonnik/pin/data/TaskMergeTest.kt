@@ -109,4 +109,69 @@ class TaskMergeTest {
         val plan = base.copy(type = EntryType.PLAN.name)
         assertEquals(plan.extra, TaskMerge.edited(plan, plan.copy(title = "Plan"), "a").extra)
     }
+
+    @Test fun clonedWriterRetainsBothTitlesAndResolutionSurvivesReplay() {
+        for (dt in listOf(0L, 1000L)) {
+            val a = cycle(TaskMerge.edited(base, base.copy(title = "A", updatedAt = 2000), "copy"))
+            val b = cycle(TaskMerge.edited(base, base.copy(title = "B", updatedAt = 2000 + dt), "copy"))
+            val both = cycle(merge(a, b))
+            assertEquals(both, cycle(merge(b, a)))
+            assertEquals(both, cycle(merge(both, a)))
+            val choice = TaskMerge.conflicts(both).single()
+            assertEquals(setOf("A", "B"), choice.options.map { it.entry.title }.toSet())
+            for (i in choice.options.indices) {
+                val picked = cycle(TaskMerge.resolve(both, choice, i, "other", 4000)!!)
+                for (stale in listOf(a, b, both)) {
+                    val result = cycle(merge(picked, stale))
+                    assertEquals(choice.options[i].entry.title, result.title)
+                    assertTrue(TaskMerge.conflicts(result).isEmpty())
+                }
+            }
+        }
+    }
+
+    @Test fun snoozeFollowsScheduleNotTitle() {
+        val old = base.copy(timeMinutes = 600, reminders = "0,10", snoozeUntil = 9000L)
+        fun sync(next: EntryEntity) = MdFiles.docToEntry(
+            MdDoc.parse(MdFiles.entryToDoc(next, emptyMap(), ZoneOffset.UTC).render()),
+            old, emptyList(), ZoneOffset.UTC, 0,
+        )!!
+        assertNull(sync(old.copy(timeMinutes = null, reminders = "")).snoozeUntil)
+        assertNull(sync(old.copy(reminders = "")).snoozeUntil)
+        assertNull(sync(old.copy(dueDay = 20001L)).snoozeUntil)
+        assertEquals(9000L, sync(old.copy(title = "Changed")).snoozeUntil)
+    }
+
+    @Test fun equalRecordTimesKeepVariantsAndUserChoiceAcrossArchives() {
+        val zone = ZoneOffset.UTC
+        val extra = MdFiles.encodeExtra(mapOf("custom" to "preserved"))
+        val a = PersonEntity("p", "P", "FRIEND", note = "A", createdAt = 1000, updatedAt = 2000, extra = extra,
+            spouseId = "q", spouseUpdatedAt = 2020)
+        val b = a.copy(note = "B\nText, \"more\"", phone = "111", spouseId = null, spouseUpdatedAt = null)
+        val first = ListEntity("l", "A", "BLUE", createdAt = 1000, updatedAt = 2000)
+        val second = first.copy(name = "B", sortOrder = 2)
+        fun person(p: PersonEntity) = MdFiles.docToPerson(MdDoc.parse(MdFiles.personToDoc(p, zone).render()), null, zone, 0)!!
+        fun list(l: ListEntity) = MdFiles.docToList(MdDoc.parse(MdFiles.listToDoc(l, zone).render()), null, zone, 0)!!
+        val contact = person(RecordMerge.person(a, b))
+        val group = list(RecordMerge.list(first, second))
+        assertEquals(contact, person(RecordMerge.person(b, a)))
+        assertEquals(group, list(RecordMerge.list(second, first)))
+        assertEquals(contact, person(RecordMerge.person(contact, b)))
+        val choices = RecordMerge.conflicts(listOf(contact), listOf(group))
+        assertEquals(2, choices.size)
+        val card = choices.single { it.person }
+        val category = choices.single { !it.person }
+        val pick = card.options.indexOfFirst { it.note == b.note }
+        val chosen = person(RecordMerge.resolve(card, pick, 2000, contact, null)!!.people.getValue("p"))
+        assertEquals("q", chosen.spouseId)
+        assertEquals("111", chosen.phone)
+        assertEquals(extra, chosen.extra)
+        assertEquals(chosen, RecordMerge.person(a, chosen))
+        assertNull(RecordMerge.resolve(card, pick, 3000, chosen, null))
+        val chosenList = list(RecordMerge.resolve(category, 1, 2000, null, group)!!.lists.getValue("l"))
+        assertEquals(chosenList, RecordMerge.list(group, chosenList))
+        assertTrue(RecordMerge.conflicts(listOf(chosen), listOf(chosenList)).isEmpty())
+        assertTrue(RecordMerge.list(first.copy(deleted = true), second).deleted)
+        assertTrue(RecordMerge.person(b, a.copy(deleted = true)).deleted)
+    }
 }

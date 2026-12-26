@@ -41,6 +41,9 @@ object DesktopPrefs {
     private val prefs = pinPreferences()
 
     internal val syncWriter: String by lazy {
+        // Настройки Portable копируются вместе с папкой. Два независимо запущенных
+        // экземпляра не должны нумеровать правки от имени одного автора.
+        if (Portable.enabled) return@lazy "w-" + java.util.UUID.randomUUID()
         prefs.get("syncWriter", null) ?: ("w-" + java.util.UUID.randomUUID()).also {
             prefs.put("syncWriter", it)
             runCatching { prefs.flush() }
