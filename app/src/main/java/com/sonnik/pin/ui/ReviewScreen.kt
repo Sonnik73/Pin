@@ -1,11 +1,13 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.data.ReviewAction
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,15 +50,6 @@ import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.tr
 
-/** Что сделать с перенесённой задачей. */
-sealed interface ReviewAction {
-    data class Keep(val day: Long, val reason: String) : ReviewAction
-    data object Done : ReviewAction
-    data object ToPlans : ReviewAction
-    data object SkipOccurrence : ReviewAction
-    data object Delete : ReviewAction
-}
-
 private const val DAY_MS = 24L * 60 * 60 * 1000
 
 /** Пауза после действия в разборе: за неё карточка успевает смениться, а двойное нажатие не доходит до следующей задачи. */
@@ -71,7 +64,6 @@ internal const val REVIEW_ACT_GAP_MS = 400L
 fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: () -> Unit) {
     val queue = rememberSaveable { ArrayList(ui.board.rolledOver.map { it.id }) }
     var index by rememberSaveable { mutableIntStateOf(0) }
-    var pickDate by rememberSaveable { mutableStateOf(false) }
     BackHandler(onBack = onClose)
 
     // Пропускаем то, что уже не нужно разбирать: удалили в другом месте, выполнили или увели на дату — задачи больше нет
@@ -91,7 +83,12 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
             acting = false
         }
     }
-    val moves = rememberMovePrompt(id)
+    var reason by androidx.compose.runtime.key(id, entry?.commentOccurrence) {
+        rememberSaveable { mutableStateOf("") }
+    }
+    var pickDate by androidx.compose.runtime.key(id, entry?.commentOccurrence) {
+        rememberSaveable { mutableStateOf(false) }
+    }
     fun act(action: ReviewAction?) {
         if (acting) return
         acting = true
@@ -100,11 +97,11 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
     }
 
     fun keep(day: Long) {
-        if (acting || entry == null) return
-        moves.ask(entry, day, entry.timeMinutes) { reason -> act(ReviewAction.Keep(day, reason)) }
+        if (entry != null) act(ReviewAction.Keep(day, reason.trim()))
     }
 
     Scaffold(
+        modifier = Modifier.imePadding(),
         topBar = {
             TopAppBar(
                 title = { Text(tr("Разбор перенесённых"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -142,13 +139,13 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
             }
             val recurring = entry.rule != null
             val card: @Composable (Modifier) -> Unit = { bounds ->
-                androidx.compose.runtime.key(entry.id) {
+                androidx.compose.runtime.key(entry.id, entry.commentOccurrence) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         shape = RoundedCornerShape(20.dp),
                         modifier = bounds.fillMaxWidth().padding(vertical = 8.dp).softCard(20.dp),
                     ) {
-                        Column(Modifier.padding(12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ReviewCardContent(entry, reason, { reason = it }, Modifier.padding(12.dp)) {
                             Text(entry.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                             val meta = buildList {
                                 add(RuText.rollovers(entry.rollovers))
@@ -183,11 +180,11 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
                             PinTonalButton(onClick = { pickDate = true }, modifier = if (stack) Modifier.fillMaxWidth() else Modifier.weight(1f)) { Text(tr("На дату…")) }
                         }
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                            PinOutlinedButton(onClick = { act(ReviewAction.Done) }, modifier = if (stack) Modifier.fillMaxWidth() else Modifier.weight(1f)) { Text(tr("Уже сделано"), textAlign = TextAlign.Center) }
+                            PinOutlinedButton(onClick = { act(ReviewAction.Done(reason.trim())) }, modifier = if (stack) Modifier.fillMaxWidth() else Modifier.weight(1f)) { Text(tr("Уже сделано"), textAlign = TextAlign.Center) }
                             if (recurring) {
-                                PinOutlinedButton(onClick = { act(ReviewAction.SkipOccurrence) }, modifier = if (stack) Modifier.fillMaxWidth() else Modifier.weight(1f)) { Text(tr("Пропустить"), textAlign = TextAlign.Center) }
+                                PinOutlinedButton(onClick = { act(ReviewAction.SkipOccurrence(reason.trim())) }, modifier = if (stack) Modifier.fillMaxWidth() else Modifier.weight(1f)) { Text(tr("Пропустить"), textAlign = TextAlign.Center) }
                             } else {
-                                PinOutlinedButton(onClick = { act(ReviewAction.ToPlans) }, modifier = if (stack) Modifier.fillMaxWidth() else Modifier.weight(1f)) { Text(tr("В планы"), textAlign = TextAlign.Center) }
+                                PinOutlinedButton(onClick = { act(ReviewAction.ToPlans(reason.trim())) }, modifier = if (stack) Modifier.fillMaxWidth() else Modifier.weight(1f)) { Text(tr("В планы"), textAlign = TextAlign.Center) }
                             }
                         }
                         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -211,7 +208,7 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
         }
     }
 
-    if (pickDate) {
+    if (pickDate && entry != null) {
         // Годы для выбора — обычный диапазон, расширенный, если предложенный день выходит за него (иначе выбор даты падает на нём).
         val state = rememberDatePickerState(initialSelectedDateMillis = (ui.today + 2) * DAY_MS, yearRange = pickerYears(ui.today + 2))
         DatePickerDialog(

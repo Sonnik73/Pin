@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.data.ReviewAction
 import com.sonnik.pin.data.removeEvent
 import com.sonnik.pin.data.put
 import com.sonnik.pin.data.Archive
@@ -134,11 +135,14 @@ object Edits {
 
     fun delete(data: PinData, id: String, now: Long): PinData {
         val old = data.byId[id] ?: return data
-        val deleted = data.withChange(TaskEdits.delete(old, now))
+        return data.withChange(TaskEdits.delete(old, now)).dropAttachments(old)
+    }
+
+    private fun PinData.dropAttachments(old: EntryEntity): PinData {
         // Вложения удалённой записи больше никому не нужны: в архив они всё равно не попадают, а в памяти держали бы
         // десятки мегабайт и съедали лимит.
-        val gone = TaskMerge.attachments(old).map { it.path }.filter { it in data.blobs }
-        return if (gone.isEmpty()) deleted else deleted.with(blobs = deleted.blobs - gone)
+        val gone = TaskMerge.attachments(old).map { it.path }.filter { it in blobs }
+        return if (gone.isEmpty()) this else with(blobs = blobs - gone)
     }
 
     /** Второе «Выполнено» по той же записи раньше этого срока после предыдущего — двойной щелчок по галочке, а не новое выполнение (то же правило, что в ядре — `TaskEdits.isDoubleDone`). */
@@ -174,6 +178,15 @@ object Edits {
         val old = if (today != null) rolled(raw, today) else raw
         if (old.deleted || old.disabled || old.entryStatus != TaskStatus.OPEN) return data
         return data.withChange(TaskEdits.reschedule(old, day, now, minute, reason), old)
+    }
+
+    /** Как и в Room, сохраняем решение и его причину одной правкой, включая ещё не записанные ночи. */
+    fun review(data: PinData, id: String, action: ReviewAction, today: Long, now: Long): PinData {
+        val old = rolled(data.byId[id] ?: return data, today)
+        val last = if (action is ReviewAction.Done) lastDone(data, id) else null
+        val change = TaskEdits.review(old, action, today, now, last) ?: return data
+        val result = data.withChange(change, old)
+        return if (action == ReviewAction.Delete) result.dropAttachments(old) else result
     }
 
     /** Задача уходит в планы «когда-нибудь». */

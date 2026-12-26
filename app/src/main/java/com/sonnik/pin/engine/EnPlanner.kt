@@ -2,6 +2,10 @@ package com.sonnik.pin.engine
 
 internal object EnPlanner {
     val map = mapOf(
+        "История переносов" to "Rescheduling history",
+        "Свернуть историю" to "Collapse history",
+        "Все причины ({0})" to "All reasons ({0})",
+        "Почему задача не выполнена?" to "What kept you from finishing this task?",
         "Перенос задачи" to "Reschedule task",
         "Причина (необязательно)" to "Reason (optional)",
         "Сохранится в комментариях к задаче" to "Saved in the task comments",

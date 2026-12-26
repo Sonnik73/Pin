@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.data.ReviewAction
 import androidx.compose.ui.test.assertIsSelected
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
@@ -547,27 +549,48 @@ class TodayLookTest {
     @Test
     @Config(sdk = [34], qualifiers = "ru-rRU-w640dp-h320dp-land-xhdpi")
     fun `при разборе в альбомном окне одновременно видны задача и действия`() {
-        val moves = MovePrompt()
         var result: Pair<String, ReviewAction>? = null
         compose.runOnUiThread {
             compose.activity.setContent {
-                PinTheme {
-                    androidx.compose.runtime.CompositionLocalProvider(LocalMovePrompt provides moves) {
-                        ReviewScreen(ui(entries), { id, action -> result = id to action }, {})
-                    }
-                }
+                PinTheme { ReviewScreen(ui(entries), { id, action -> result = id to action }, {}) }
             }
         }
         compose.onNodeWithText("Помыть машину").assertIsDisplayed()
         compose.onNodeWithText("Удалить").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performScrollTo().assertIsDisplayed().performTextInput("  Занят  ")
         compose.onNodeWithText("Завтра").assertIsDisplayed().performClick()
         compose.waitForIdle()
-        assertEquals(null, result)
-        compose.runOnIdle { moves.cancel() }
-        compose.onNodeWithText("Помыть машину").assertIsDisplayed()
-        compose.onNodeWithText("Завтра").performClick()
-        compose.runOnIdle { moves.confirm("Занят") }
         assertEquals("1" to ReviewAction.Keep(today + 1, "Занят"), result)
+    }
+
+    @Test
+    fun reviewReasonsInlineAndNextCardIsBlank() {
+        val notes = com.sonnik.pin.engine.Comments.format(listOf(
+            com.sonnik.pin.engine.TaskComment(t0, "2026-12-10 → 2026-12-11 · Отпуск", null),
+            com.sonnik.pin.engine.TaskComment(t0 + 1000, "2026-12-11 → 2026-12-12 · Жду поставку", null),
+            com.sonnik.pin.engine.TaskComment(t0 + 2000, "Заметка о заказе", null),
+        ))
+        val batch = listOf(entries.first().copy(comments = notes), entry("b", "Следующая", original = today - 1, rollovers = 1))
+        val actions = mutableListOf<Pair<String, ReviewAction>>()
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                PinTheme { ReviewScreen(ui(batch), { id, action -> actions += id to action }, {}) }
+            }
+        }
+        compose.onNodeWithText("Жду поставку").assertIsDisplayed()
+        compose.onAllNodesWithText("Отпуск").assertCountEquals(0)
+        compose.onNodeWithText("Все причины (2)").performClick()
+        compose.onNodeWithText("Отпуск").performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("Заметка о заказе").assertCountEquals(0)
+        compose.onNode(hasSetTextAction()).assertIsDisplayed().performTextInput("Уточняю сроки")
+        compose.onNodeWithText("Сделаю сегодня").performClick()
+        compose.onNodeWithText("Следующая").assertIsDisplayed()
+        compose.onAllNodesWithText("Уточняю сроки").assertCountEquals(0)
+        compose.onAllNodesWithText("История переносов").assertCountEquals(0)
+        compose.mainClock.advanceTimeBy(REVIEW_ACT_GAP_MS + 100)
+        compose.onNodeWithText("Завтра").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("1" to ReviewAction.Keep(today, "Уточняю сроки"), "b" to ReviewAction.Keep(today + 1, "")), actions)
     }
 
     @Test

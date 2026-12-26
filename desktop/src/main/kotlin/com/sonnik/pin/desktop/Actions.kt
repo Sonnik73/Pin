@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.data.ReviewAction
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.EntryList
@@ -29,6 +30,7 @@ data class Actions(
     val toggleHabit: (String, Long) -> Unit = { _, _ -> },
     /** Открыть разбор перенесённых. */
     val review: () -> Unit = {},
+    val reviewTask: (EntryEntity, ReviewAction) -> Unit = { _, _ -> },
     /** Перейти в поиск с нужным состоянием (архив — «Выполнено»). */
     val search: (SearchState) -> Unit = {},
     /** Запустить фокус-таймер по задаче. */

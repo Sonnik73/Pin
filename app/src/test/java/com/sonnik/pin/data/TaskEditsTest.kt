@@ -1,5 +1,6 @@
 package com.sonnik.pin.data
 
+import com.sonnik.pin.engine.Comments
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.ListColor
 import com.sonnik.pin.engine.Markdown
@@ -838,5 +839,46 @@ class TaskEditsTest {
         assertEquals(today, moved.commentList.single().of)
         assertEquals(today - 10, moved.repeatAnchor)
         assertEquals(moved.shownComments(), moved.commentList)
+    }
+
+    @Test fun reviewStoresOneReasonAndShowsOnlyMovesOfThisOccurrence() {
+        val old = task(day = today - 2).settledToday(today).copy(timeMinutes = 570)
+        val earlier = "2026-10-30 → 2026-11-02 · В командировке"
+        val entry = old.copy(comments = Comments.format(listOf(
+            TaskComment(t0, earlier, null),
+            TaskComment(t0 + 1, "Обычная заметка → без даты", null),
+            TaskComment(t0 + 2, earlier, "Пункт"),
+            TaskComment(t0 + 3, "2026-02-31 → 2026-11-03 · Опечатка", null),
+        )))
+        fun decide(action: ReviewAction) = TaskEdits.review(entry, action, today, t0 + 100)!!.entries.getValue("1")
+        val kept = decide(ReviewAction.Keep(today, "  Жду | файл\nот отдела  "))
+        assertEquals(0, kept.rollovers)
+        assertEquals(today, kept.dueDay)
+        assertEquals(5, kept.commentList.size)
+        assertEquals(listOf(
+            Comments.Move(today - 2, " 09:30", today, " 09:30", "Жду | файл\nот отдела"),
+            Comments.Move(today - 5, "", today - 2, "", "В командировке"),
+        ), Comments.moveHistory(kept.shownComments()))
+        val later = decide(ReviewAction.Keep(today + 4, "Подпись"))
+        assertEquals("2026-11-04 09:30 → 2026-11-08 09:30 · Подпись", later.commentList.last().text)
+        assertEquals(5, later.commentList.size)
+        for (day in listOf(today, today + 1)) {
+            assertEquals(entry.comments, decide(ReviewAction.Keep(day, " \t ")).comments)
+        }
+        assertEquals(EntryType.PLAN, decide(ReviewAction.ToPlans("Пересмотр планов")).entryType)
+        assertEquals("Пересмотр планов", Comments.moveHistory(decide(ReviewAction.ToPlans("Пересмотр планов")).shownComments()).first().reason)
+        assertEquals(entry.comments, decide(ReviewAction.Delete).comments)
+        assertNull(TaskEdits.review(kept, ReviewAction.Done("повторный щелчок"), today, t0 + 200))
+        assertNull(TaskEdits.review(entry.copy(deleted = true), ReviewAction.Keep(today, "Не записывать"), today, t0))
+    }
+
+    @Test fun reviewKeepsClosedOccurrenceReasonsOutOfTheNextOne() {
+        val weekly = task(RepeatRule.Weekly(setOf(java.time.DayOfWeek.MONDAY)), day = today - 2).settledToday(today)
+        for (action in listOf(ReviewAction.Done("Нет связи"), ReviewAction.SkipOccurrence("Нет связи"))) {
+            val next = TaskEdits.review(weekly, action, today, t0 + 1000)!!.entries.getValue("1")
+            assertEquals(today - 2, next.commentList.single().of)
+            assertEquals("Нет связи", Comments.moveHistory(next.commentList).single().reason)
+            assertTrue(Comments.moveHistory(next.shownComments()).isEmpty())
+        }
     }
 }

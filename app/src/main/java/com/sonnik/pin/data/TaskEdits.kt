@@ -1,7 +1,6 @@
 package com.sonnik.pin.data
 
 import com.sonnik.pin.engine.Comments
-import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.Completion
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Markdown
@@ -16,6 +15,16 @@ import com.sonnik.pin.engine.TaskStatus
 
 // Правки задач — одно правило для телефона и Windows: этот файл, как Entities.kt и MdFiles.kt, собирается в оба модуля.
 enum class DateEdit { DEFAULT, OCCURRENCE, SERIES, REOPEN }
+
+/** Одно решение в разборе. Текст сохраняется вместе с действием над показанным повтором. */
+sealed interface ReviewAction {
+    val reason: String
+    data class Keep(val day: Long, override val reason: String) : ReviewAction
+    data class Done(override val reason: String) : ReviewAction
+    data class ToPlans(override val reason: String) : ReviewAction
+    data class SkipOccurrence(override val reason: String) : ReviewAction
+    data object Delete : ReviewAction { override val reason = "" }
+}
 
 /** Поля, которые пользователь задаёт в редакторе. */
 data class TaskDraft(
@@ -124,12 +133,30 @@ object TaskEdits {
     }
 
     /** Вместе со сроком, одной правкой. Формат комментария читается и прежними версиями Pin. */
-    private fun EntryEntity.recordMove(old: EntryEntity, reason: String?, now: Long): EntryEntity {
+    private fun EntryEntity.recordMove(old: EntryEntity, reason: String?, now: Long, fromDay: Long? = old.dueDay): EntryEntity {
         if (reason.isNullOrBlank()) return this
-        fun stamp(day: Long?, minute: Int?) = java.time.LocalDate.ofEpochDay(requireNotNull(day)).toString() +
-            (minute?.let { " " + RuText.time(it) } ?: "")
-        val text = stamp(old.dueDay, old.timeMinutes) + " → " + stamp(dueDay, timeMinutes) + " · " + reason.trim()
+        val text = Comments.moveText(requireNotNull(fromDay), old.timeMinutes, requireNotNull(dueDay), timeMinutes, reason)
         return copy(comments = Comments.with(comments, now, text, of = commentOccurrence))
+    }
+
+    /**
+     * Для новой даты причина описывает ручной перенос. Если оставили задачу на сегодня или закрываем
+     * повтор, объясняем уже случившийся ночной перенос, пока у записи ещё его даты и номер повтора.
+     */
+    fun review(old: EntryEntity, action: ReviewAction, today: Long, now: Long, lastDone: JournalEntity? = null): Change? {
+        if (old.deleted || old.disabled || old.entryStatus != TaskStatus.OPEN || old.dueDay != today || old.rollovers <= 0) return null
+        if (action is ReviewAction.Keep && action.day != today) {
+            return reschedule(old, action.day, now, reason = action.reason)
+        }
+        // После ручного переноса исходный день серии может быть раньше последнего назначенного срока.
+        val noted = old.recordMove(old, action.reason, now, fromDay = today - old.rollovers)
+        return when (action) {
+            is ReviewAction.Keep -> reschedule(noted, today, now)
+            is ReviewAction.Done -> setDone(noted, true, today, now, lastDone)
+            is ReviewAction.ToPlans -> if (old.rule == null) moveToPlans(noted, now) else null
+            is ReviewAction.SkipOccurrence -> skipOccurrence(noted, today, now)
+            ReviewAction.Delete -> delete(old, now)
+        }
     }
 
     /** Первый повтор правила начиная с [day] включительно. */

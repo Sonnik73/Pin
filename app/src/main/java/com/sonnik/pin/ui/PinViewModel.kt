@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.data.ReviewAction
 import com.sonnik.pin.BuildConfig.FDROID
 import com.sonnik.pin.data.habitDesign
 import android.app.Application
@@ -922,13 +923,8 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
 
     fun review(id: String, action: ReviewAction) {
         viewModelScope.launch {
-            when (action) {
-                is ReviewAction.Keep -> movedTask.value = repo.reschedule(id, action.day, reason = action.reason)
-                ReviewAction.Done -> repo.setDone(id, true)
-                ReviewAction.ToPlans -> repo.moveToPlans(id)
-                ReviewAction.SkipOccurrence -> repo.skipOccurrence(id)
-                ReviewAction.Delete -> repo.delete(id)
-            }
+            val move = repo.review(id, action)
+            if (move != null) movedTask.value = move
         }
     }
 

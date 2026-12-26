@@ -1360,4 +1360,22 @@ class RepositoryTest {
         assertEquals(TaskStatus.DONE, done.entryStatus)
         assertNull(done.comments)
     }
+
+    @Test fun reviewReasonSavedWithDecisionAndRevertedWithUndo() = runBlocking {
+        val day = today()
+        val id = repo.create(TaskDraft("Отчёт", day = day - 1))
+        val (original, kept) = repo.review(id, ReviewAction.Keep(day, "Не было данных"))!!
+        assertEquals(0, kept.rollovers)
+        assertEquals("2026-11-01 → 2026-11-02 · Не было данных", repo.get(id)!!.shownComments().single().text)
+        repo.restoreMove(original, kept)
+        assertNull(repo.get(id)!!.comments)
+        assertEquals(1, repo.get(id)!!.rollovers)
+        val (before, after) = repo.review(id, ReviewAction.Keep(day + 1, "  "))!!
+        assertEquals(day + 1, after.dueDay)
+        assertNull(after.comments)
+        repo.restoreMove(before, after)
+        repo.review(id, ReviewAction.Done("Проверили утром"))
+        assertEquals(TaskStatus.DONE, repo.get(id)!!.entryStatus)
+        assertTrue(repo.get(id)!!.shownComments().single().text.endsWith("Проверили утром"))
+    }
 }

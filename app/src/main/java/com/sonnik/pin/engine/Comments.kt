@@ -27,6 +27,34 @@ data class TaskComment(val at: Long, val text: String, val item: String?, val of
  * остаётся текстом комментария.
  */
 object Comments {
+    /** Уже существующий формат Pin. Причины остаются обычными комментариями, доступными старым версиям. */
+    data class Move(val fromDay: Long, val fromTime: String, val toDay: Long, val toTime: String, val reason: String) {
+        fun dates() = RuText.dateWithYear(fromDay) + fromTime + " → " + RuText.dateWithYear(toDay) + toTime
+    }
+
+    private const val STAMP = """[+-]?[0-9]{4,9}-[0-9]{2}-[0-9]{2}(?: (?:[01][0-9]|2[0-3]):[0-5][0-9])?"""
+    private val movePrefix = Regex("^($STAMP) → ($STAMP) · ")
+
+    fun moveText(from: Long, fromMinute: Int?, to: Long, toMinute: Int?, reason: String): String {
+        fun stamp(day: Long, minute: Int?) = LocalDate.ofEpochDay(day).toString() +
+            (minute?.let { " " + RuText.time(it) } ?: "")
+        return stamp(from, fromMinute) + " → " + stamp(to, toMinute) + " · " + reason.trim()
+    }
+
+    /** Только причины указанного повтора, от новых к старым. Экранирование и переносы строк уже разобраны. */
+    // В архиве точность до секунды. При равном времени позднее добавленная запись должна идти первой.
+    fun moveHistory(comments: List<TaskComment>): List<Move> = comments.asReversed().asSequence()
+        .filter { it.item == null && !it.undated }
+        .sortedByDescending { it.at }
+        .mapNotNull { comment ->
+            val prefix = movePrefix.find(comment.text) ?: return@mapNotNull null
+            val (from, to) = prefix.destructured
+            val start = day(from.substringBefore(' ')) ?: return@mapNotNull null
+            val end = day(to.substringBefore(' ')) ?: return@mapNotNull null
+            val reason = comment.text.substring(prefix.value.length).trim()
+            if (reason.isEmpty()) null else Move(start, from.dropWhile { it != ' ' }, end, to.dropWhile { it != ' ' }, reason)
+        }.toList()
+
     /** Разрезов не больше трёх: момент, день повтора, пункт — остальное текст. */
     private const val CUTS = 3
 

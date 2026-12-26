@@ -16,6 +16,11 @@
 | windows | desktop.EditsTest | sameSecondEditsOfPeopleAndListsKeepLatestThroughZip | Точность времени в ZIP и замена облачного файла |
 | windows | desktop.EditsTest | deletingTargetsDuringOfflineEditDetachesOnlyDeletedReferences | Удаление человека и списка во время правки задачи |
 | shared | data.TaskEditsTest | moveWithOptionalReasonKeepsCommentsAndSupportsUndo | Перенос срока с причиной и без неё, сохранность комментариев и отмена |
+| shared | data.TaskEditsTest | reviewStoresOneReasonAndShowsOnlyMovesOfThisOccurrence | История и причины переноса без дублей |
+| android | data.RepositoryTest | reviewReasonSavedWithDecisionAndRevertedWithUndo | Сохранение и отмена решения в Room |
+| android | ui.TodayLookTest | reviewReasonsInlineAndNextCardIsBlank | Раскрытие истории и сброс поля разбора |
+| windows | desktop.ReviewGuardTest | reviewReasonTypedInCardAppliesOnce | Ввод в карточке и перенос одним нажатием |
+| windows | desktop.EditsTest | reviewFromUnsettledArchiveKeepsReasonAndUndo | Ночной перенос, архив и отмена |
 | android | data.RepositoryTest | moveAndReasonAreAtomicAndUndoable | Срок и причина в одной транзакции |
 | windows | desktop.EditsTest | tomorrowScopePersistsInArchive | Перенос повтора или серии с причиной в архиве |
 | shared | data.TaskMergeTest | independentEditsInEitherOrderAndClockSkew | Независимые правки двух устройств |

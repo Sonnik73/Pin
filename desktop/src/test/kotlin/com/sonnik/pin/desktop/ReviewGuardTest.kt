@@ -1,12 +1,19 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.data.ReviewAction
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import java.awt.Canvas
+import java.awt.event.KeyEvent as AwtKeyEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntRect
 import com.sonnik.pin.data.EntryEntity
@@ -91,7 +98,7 @@ class ReviewGuardTest {
      */
     private inner class Review(density: Float) : AutoCloseable {
         val clock = AtomicLong(1_000)
-        val moves = com.sonnik.pin.ui.MovePrompt()
+        val decisions = mutableListOf<ReviewAction>()
         val acted = mutableListOf<String>()
         private val colors = Colors()
         val scene = Scene(560, 620, density) {
@@ -99,12 +106,17 @@ class ReviewGuardTest {
                 colors.background = MaterialTheme.colorScheme.background
                 colors.error = MaterialTheme.colorScheme.error
                 CompositionLocalProvider(
-                    com.sonnik.pin.ui.LocalMovePrompt provides moves,
                     LocalActions provides Actions(
-                        toggle = { e, done -> acted += "отмечено ${e.id} $done" },
-                        reschedule = { e, d, _, _ -> acted += "перенесено ${e.id} на ${d - today}" },
-                        toPlans = { e -> acted += "в планы ${e.id}" },
-                        delete = { e -> acted += "удалено ${e.id}" },
+                        reviewTask = { e, action ->
+                            decisions += action
+                            acted += when (action) {
+                                is ReviewAction.Keep -> "перенесено ${e.id} на ${action.day - today}"
+                                is ReviewAction.Done -> "отмечено ${e.id} true"
+                                is ReviewAction.ToPlans -> "в планы ${e.id}"
+                                is ReviewAction.SkipOccurrence -> "пропуск ${e.id}"
+                                ReviewAction.Delete -> "удалено ${e.id}"
+                            }
+                        },
                     ),
                 ) {
                     ReviewContent(PinData((0..2).map { task("$it") }, emptyList(), emptyList(), emptyList(), emptyMap()), today, LocalActions.current, onClose = {}, now = clock::get)
@@ -166,6 +178,26 @@ class ReviewGuardTest {
         override fun close() = scene.close()
     }
 
+    @OptIn(InternalComposeUiApi::class)
+    @Test
+    fun reviewReasonTypedInCardAppliesOnce() {
+        Review(1f).use { r ->
+            // Поле закреплено внизу карточки над кнопками, пока видны и заголовок, и действия.
+            r.scene.click(120, r.firstRowY() - r.scene.dp(82f))
+            for (ch in "  Жду ответ  ") {
+                val typed = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_TYPED, 0, 0, AwtKeyEvent.VK_UNDEFINED, ch)
+                r.scene.scene.sendKeyEvent(KeyEvent(Key.Unknown, KeyEventType.Unknown, ch.code, nativeEvent = typed))
+            }
+            repeat(2) { r.scene.render() }
+            r.scene.click(r.button(1))
+            assertEquals(ReviewAction.Keep(today + 1, "Жду ответ"), r.decisions.single())
+            r.afterPause()
+            r.scene.click(r.button(0))
+            assertEquals(ReviewAction.Keep(today, ""), r.decisions.last())
+            assertEquals(2, r.decisions.size)
+        }
+    }
+
     /** Двойной щелчок по кнопке разбора действует на одну задачу, а не на две; после паузы кнопка снова работает. */
     @Test
     fun `двойной щелчок в разборе действует на одну задачу`() {
@@ -183,15 +215,10 @@ class ReviewGuardTest {
             Review(density).use { r ->
                 r.scene.click(find(r))
                 r.scene.click(find(r))
-                if (index == 1) {
-                    assertTrue(r.acted.isEmpty())
-                    r.moves.confirm("Жду ответ")
-                    r.scene.render()
-                }
+                assertEquals("", r.decisions.single().reason)
                 assertEquals("$what: второй щелчок двойного сработал по следующей задаче", listOf(once), r.acted)
                 r.afterPause()
                 r.scene.click(find(r))
-                if (index == 1) r.moves.confirm("Нужны данные")
                 assertEquals("$what: после паузы кнопка снова работает", listOf(once, twice), r.acted)
             }
         }

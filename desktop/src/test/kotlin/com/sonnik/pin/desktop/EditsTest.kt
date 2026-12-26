@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.data.ReviewAction
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.RecordEdits
@@ -1030,5 +1031,22 @@ class EditsTest {
         assertTrue(pending(task.copy(deleted = true), emptyList()).isEmpty())
         assertEquals(listOf(earlier), pending(task, listOf(earlier.copy(taskId = "B"))))
         assertTrue(Alerts.dueSnoozed(now).isEmpty())
+    }
+
+    @Test fun reviewFromUnsettledArchiveKeepsReasonAndUndo() {
+        val old = entry("a", "Назначить встречу", today - 2)
+        val raw = data(old)
+        val edited = Edits.review(raw, old.id, ReviewAction.Keep(today, "Не ответили"), today, t0 + 1000)
+        val back = PinData.read(Edits.toBytes(edited, zone), zone)
+        val result = back.byId.getValue(old.id)
+        assertEquals(0, result.rollovers)
+        assertEquals(today, result.dueDay)
+        assertEquals("2026-11-02 → 2026-11-04 · Не ответили", result.shownComments().single().text)
+        val undone = Edits.undoTask(back, old, result, emptyList(), t0 + 2000)
+        assertEquals(old.dueDay, undone.byId.getValue(old.id).dueDay)
+        assertTrue(undone.byId.getValue(old.id).shownComments().isEmpty())
+        val blank = Edits.review(raw, old.id, ReviewAction.Keep(today + 1, " "), today, t0 + 3000)
+        assertEquals(today + 1, blank.byId.getValue(old.id).dueDay)
+        assertTrue(blank.byId.getValue(old.id).shownComments().isEmpty())
     }
 }

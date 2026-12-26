@@ -1023,6 +1023,27 @@ class PinRepository(
         return moved
     }
 
+    /** Поле разбора, действие и журнал применяются в одной транзакции. Для переноса возвращаем пару для отмены. */
+    suspend fun review(id: String, action: ReviewAction): Pair<EntryEntity, EntryEntity>? {
+        // Сразу после ввода прошедшей даты карточка уже видна, а фоновый пересчёт мог ещё не записать ночь.
+        val day = logicalDay().today()
+        if ((entries.get(id)?.dueDay ?: day) < day) rollover()
+        val result = db.withTransaction {
+            val old = entries.get(id) ?: return@withTransaction null
+            val today = logicalDay().today()
+            val done = action is ReviewAction.Done
+            val at = if (done) markAt(id, today) else now()
+            val change = TaskEdits.review(old, action, today, at, if (done) journal.lastDone(id) else null)
+                ?: return@withTransaction null
+            val saved = apply(change)[id] ?: return@withTransaction null
+            touch(at)
+            old to saved
+        } ?: return null
+        if (action is ReviewAction.Keep || action is ReviewAction.Done) rollover()
+        onChanged?.invoke()
+        return result.takeIf { action is ReviewAction.Keep }
+    }
+
     /** Задача уходит в планы «когда-нибудь». */
     suspend fun moveToPlans(id: String) {
         db.withTransaction {

@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.data.ReviewAction
 import com.sonnik.pin.ui.motionShift
 import com.sonnik.pin.ui.LocalPaneVisible
 import com.sonnik.pin.ui.tertiaryInk
@@ -277,6 +278,11 @@ internal fun PinMainWindow(
             setBody = { e, body -> store.commit { Edits.setBody(it, e.id, body, currentDay(), System.currentTimeMillis()) } },
             toggleHabit = { id, day -> store.commit { Edits.toggleHabit(it, id, day, currentDay(), System.currentTimeMillis()) } },
             review = { reviewing = true },
+            reviewTask = { entry, action ->
+                val edit = { data: PinData -> Edits.review(data, entry.id, action, currentDay(), System.currentTimeMillis()) }
+                if (action is ReviewAction.Keep || action is ReviewAction.Done) reversible(entry.id, edit)
+                else store.commit(edit)
+            },
             search = { state -> archive = state == SearchState.DONE; searchKey++; tab = Tab.SEARCH },
             focus = { e -> focusTimer.start(e.id); tab = Tab.FOCUS },
             print = { e ->

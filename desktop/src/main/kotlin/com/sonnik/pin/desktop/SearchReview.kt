@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.data.ReviewAction
+import com.sonnik.pin.ui.ReviewCardContent
 import com.sonnik.pin.ui.tertiaryInk
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -670,35 +672,30 @@ internal fun ReviewContent(
     now: () -> Long = System::currentTimeMillis,
 ) {
     // Очередь фиксируется при открытии: разобранное уходит, новое не добавляется.
-    val queue = remember { data.board(today).rolledOver.map { it.id } }
+    val rolled = remember(data, today) { data.board(today).rolledOver.mapTo(LinkedHashSet()) { it.id } }
+    val queue = remember { rolled.toList() }
     var index by remember { mutableIntStateOf(0) }
     var dateText by remember { mutableStateOf(DateText.format(today + 1)) }
     // Действие и переход — один щелчок, и следующая карточка встаёт на то же место за кадр: второй щелчок двойного попадал
     // в ту же кнопку уже следующей задачи — дважды «Сделано» выполняли две, «Удалить» удалял две. Щелчок раньше паузы после
     // предыдущего действия ([DoubleClickGuard]) игнорируется; «Удалить» — с вопросом.
     val guard = remember { DoubleClickGuard() }
-    var confirmDelete by remember { mutableStateOf(false) }
-    val position = (index until queue.size).firstOrNull { data.byId[queue[it]]?.let { e -> !e.deleted } == true } ?: queue.size
+    val position = (index until queue.size).firstOrNull { queue[it] in rolled } ?: queue.size
     val entry = queue.getOrNull(position)?.let { data.byId[it]?.let { e -> Edits.rolled(e, today) } }
-    val moves = com.sonnik.pin.ui.rememberMovePrompt(entry?.id)
+    var confirmDelete by remember(entry?.id) { mutableStateOf(false) }
+    var reason by remember(entry?.id, entry?.commentOccurrence) { mutableStateOf("") }
     /** Следующая задача; вопрос об удалении к ней не переходит. */
     fun next() {
         index = position + 1
         confirmDelete = false
     }
     /** Действие над показанной задачей и переход к следующей; щелчок слишком скоро после предыдущего действия или вопроса не срабатывает. */
-    fun act(action: () -> Unit) {
-        if (!guard.admit(now())) return
-        action()
+    fun act(action: ReviewAction?) {
+        if (entry == null || !guard.admit(now())) return
+        if (action != null) actions.reviewTask(entry, action)
         next()
     }
-    fun keep(day: Long) {
-        if (entry == null || !guard.admit(now())) return
-        moves.ask(entry, day, entry.timeMinutes) { reason ->
-            actions.reschedule(entry, day, null, reason)
-            next()
-        }
-    }
+    fun keep(day: Long) = act(ReviewAction.Keep(day, reason.trim()))
     val error = MaterialTheme.colorScheme.error
 
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -721,30 +718,32 @@ internal fun ReviewContent(
             return@Column
         }
         Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().weight(1f).softCard(20.dp)) {
-            Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(entry.title, style = MaterialTheme.typography.headlineSmall)
-                val meta = buildList {
-                    add(RuText.rollovers(entry.rollovers))
-                    entry.originalDay?.let { add(tr("изначально на {0}", RuText.relativeDayWithDate(it, today))) }
-                    entry.rule?.let { add("↻ " + RepeatRule.describe(it)) }
+            androidx.compose.runtime.key(entry.id, entry.commentOccurrence) {
+                ReviewCardContent(entry, reason, { reason = it }, Modifier.padding(20.dp), fill = true) {
+                    Text(entry.title, style = MaterialTheme.typography.headlineSmall)
+                    val meta = buildList {
+                        add(RuText.rollovers(entry.rollovers))
+                        entry.originalDay?.let { add(tr("изначально на {0}", RuText.relativeDayWithDate(it, today))) }
+                        entry.rule?.let { add("↻ " + RepeatRule.describe(it)) }
+                    }
+                    Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiaryInk)
+                    if (entry.body.isNotBlank()) MarkdownText(entry.body, today = today)
                 }
-                Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiaryInk)
-                if (entry.body.isNotBlank()) MarkdownText(entry.body, today = today)
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PinButton(onClick = { keep(today) }) { Text(tr("Оставить на сегодня")) }
             PinOutlinedButton(onClick = { keep(today + 1) }) { Text(tr("На завтра")) }
-            PinOutlinedButton(onClick = { act { actions.toggle(entry, true) } }) { Text(tr("Сделано")) }
+            PinOutlinedButton(onClick = { act(ReviewAction.Done(reason.trim())) }) { Text(tr("Сделано")) }
             if (entry.rule != null) {
-                PinOutlinedButton(onClick = { act { actions.skip(entry) } }) { Text(tr("Пропустить повтор")) }
+                PinOutlinedButton(onClick = { act(ReviewAction.SkipOccurrence(reason.trim())) }) { Text(tr("Пропустить повтор")) }
             } else {
-                PinOutlinedButton(onClick = { act { actions.toPlans(entry) } }) { Text(tr("В планы")) }
+                PinOutlinedButton(onClick = { act(ReviewAction.ToPlans(reason.trim())) }) { Text(tr("В планы")) }
             }
             if (confirmDelete) {
                 // Вопрос длиннее кнопки «Удалить»: на её месте не оказывается «Да, удалить».
                 Text(tr("Удалить эту задачу?"), modifier = Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodyMedium)
-                PinTextButton(onClick = { act { actions.delete(entry) } }) { Text(tr("Да, удалить"), color = error) }
+                PinTextButton(onClick = { act(ReviewAction.Delete) }) { Text(tr("Да, удалить"), color = error) }
                 PinTextButton(onClick = { confirmDelete = false }) { Text(tr("Нет")) }
             } else {
                 PinTextButton(onClick = { confirmDelete = true; guard.admit(now()) }) { Text(tr("Удалить"), color = error) }
@@ -765,7 +764,7 @@ internal fun ReviewContent(
                 modifier = Modifier.padding(top = 8.dp),
             ) { Text(tr("Перенести")) }
             Spacer(Modifier.weight(1f))
-            PinTextButton(onClick = { act {} }, modifier = Modifier.padding(top = 8.dp)) { Text(tr("Пропустить →")) }
+            PinTextButton(onClick = { act(null) }, modifier = Modifier.padding(top = 8.dp)) { Text(tr("Пропустить →")) }
         }
     }
 }
