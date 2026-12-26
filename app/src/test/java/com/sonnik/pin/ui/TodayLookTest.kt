@@ -557,7 +557,8 @@ class TodayLookTest {
         }
         compose.onNodeWithText("Помыть машину").assertIsDisplayed()
         compose.onNodeWithText("Удалить").assertIsDisplayed()
-        compose.onNode(hasSetTextAction()).performScrollTo().assertIsDisplayed().performTextInput("  Занят  ")
+        // Поле закреплено внизу, прокручивается только описание над ним.
+        compose.onNode(hasSetTextAction()).assertIsDisplayed().performTextInput("  Занят  ")
         compose.onNodeWithText("Завтра").assertIsDisplayed().performClick()
         compose.waitForIdle()
         assertEquals("1" to ReviewAction.Keep(today + 1, "Занят"), result)
