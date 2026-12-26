@@ -1049,4 +1049,29 @@ class EditsTest {
         assertEquals(today + 1, blank.byId.getValue(old.id).dueDay)
         assertTrue(blank.byId.getValue(old.id).shownComments().isEmpty())
     }
+
+    @Test fun untimedReminderWorksThroughZipAndUsesWindowsClock() {
+        val (created, id) = Edits.create(data(), Draft("Отчёт", day = today + 3, reminders = listOf(4320)), t0)
+        val restored = roundTrip(created)
+        val entry = restored.byId.getValue(id)
+        assertNull(entry.timeMinutes)
+        assertEquals(listOf(4320), Draft.of(entry, today).reminders)
+        val snapshots = restored.openSnapshots(today)
+        fun at(hour: Int) = LocalDate.ofEpochDay(today).atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
+        val oldTime = DesktopReminders.untimedMinutes
+        val oldEnabled = DesktopReminders.enabled
+        try {
+            DesktopReminders.switch(true)
+            DesktopReminders.setUntimed(11 * 60)
+            assertEquals(at(11), DesktopReminders.nextAt(restored, today, at(10), zone, 240))
+            DesktopReminders.setUntimed(12 * 60)
+            assertEquals(at(12), DesktopReminders.nextAt(restored, today, at(10), zone, 240))
+            assertEquals(at(9), com.sonnik.pin.engine.Reminders.nextReminder(snapshots, at(8), zone, 240))
+            val off = Edits.update(restored, id, Draft.of(entry, today).copy(reminders = emptyList()), today, t0 + 1000)
+            assertTrue(roundTrip(off).byId.getValue(id).activeReminders.isEmpty())
+        } finally {
+            DesktopReminders.setUntimed(oldTime)
+            DesktopReminders.switch(oldEnabled)
+        }
+    }
 }

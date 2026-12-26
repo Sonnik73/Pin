@@ -153,6 +153,17 @@ internal fun ReminderSettings() {
                     modifier = Modifier.width(110.dp),
                 )
             }
+            var untimed by remember { mutableStateOf(RuText.time(DesktopReminders.untimedMinutes)) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(tr("Напоминания для задач без времени"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                OutlinedTextField(
+                    untimed,
+                    { v -> untimed = v; DateText.parseTime(v)?.let(DesktopReminders::setUntimed) },
+                    textStyle = fieldTextStyle, singleLine = true,
+                    isError = DateText.parseTime(untimed) == null, modifier = Modifier.width(110.dp),
+                )
+            }
+            Hint(tr("{0} — только если в задаче добавлено напоминание", RuText.time(DesktopReminders.untimedMinutes)))
             SwitchLine(tr("Закрывать в трей"), tr("Крестик прячет окно, Pin остаётся в области уведомлений; выйти — правой кнопкой по значку"), TrayMode.onClose) {
                 TrayMode.set(it)
             }

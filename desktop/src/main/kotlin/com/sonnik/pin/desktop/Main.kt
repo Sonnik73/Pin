@@ -498,7 +498,7 @@ private fun App(
         }
     }
     // Напоминания о задачах, привычках и утренняя сводка — уведомлениями Windows.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(DesktopReminders.untimedMinutes) {
         looping {
             var wakeAt: Long? = null
             val data = store.loaded?.data

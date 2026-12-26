@@ -110,8 +110,14 @@ data class EntryEntity(
      * за прошедшие повторы остаётся в записи. null — комментариев нет.
      */
     val comments: String? = null,
+    /** В прежних задачах без времени хранилось «0» даже без выбора напоминания. */
+    val untimedReminders: Boolean = false,
 ) : java.io.Serializable {
     val reminderList: List<Int> get() = com.sonnik.pin.engine.Reminders.parse(reminders, remindBefore)
+
+    /** Не включать скрытые напоминания старых задач при обновлении, импорте и редактировании. */
+    val activeReminders: List<Int>
+        get() = if (timeMinutes != null || untimedReminders) reminderList else emptyList()
 
     /** Все комментарии записи по порядку добавления — всех повторов ([comments]). */
     val commentList: List<com.sonnik.pin.engine.TaskComment> get() = com.sonnik.pin.engine.Comments.parse(comments)
@@ -172,7 +178,7 @@ data class EntryEntity(
             rollovers = rollovers,
             createdAt = createdAt,
             title = title,
-            reminders = reminderList,
+            reminders = activeReminders,
             snoozeUntil = snoozeUntil,
         )
     }
@@ -487,4 +493,6 @@ data class SettingsEntity(
      * файл не читаем и не хэшируем вовсе. null или нули в данных — провайдер не отдаёт, сверяем как раньше.
      */
     val fileSyncStat: String? = null,
+    /** Локальное время отсчёта для задач без времени на этом устройстве. */
+    val untimedMinutes: Int = com.sonnik.pin.engine.Reminders.DEFAULT_UNTIMED_MINUTES,
 )

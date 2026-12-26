@@ -881,4 +881,33 @@ class TaskEditsTest {
             assertTrue(Comments.moveHistory(next.shownComments()).isEmpty())
         }
     }
+
+    @Test fun untimedTasksStaySilentUntilAnExplicitReminder() {
+        val plain = task()
+        assertNull(plain.timeMinutes)
+        assertTrue(plain.toSnapshot()!!.reminders.isEmpty())
+        assertEquals(listOf(0), TaskDraft.of(plain, today).remindersFor(540))
+        assertEquals(emptyList<Int>(), TaskDraft("Время", day = today, timeMinutes = 600).remindersFor(null))
+        assertEquals(listOf(4320), TaskDraft("Время", day = today, timeMinutes = 600, reminders = listOf(4320)).remindersFor(null))
+        for (raw in listOf(null, "0", "0,60")) {
+            val old = plain.copy(reminders = raw)
+            val draft = TaskDraft.of(old, today)
+            assertTrue(draft.reminders.isEmpty())
+            assertTrue(old.toSnapshot()!!.reminders.isEmpty())
+            val renamed = TaskEdits.update(old, draft.copy(title = "Правка"), today, t0 + 1).entries.getValue("1")
+            assertEquals(raw, renamed.reminders)
+            assertTrue(renamed.activeReminders.isEmpty())
+            val enabled = TaskEdits.update(old, draft.copy(reminders = listOf(0)), today, t0 + 2).entries.getValue("1")
+            assertTrue(enabled.untimedReminders)
+            assertEquals(listOf(0), enabled.toSnapshot()!!.reminders)
+            assertNull(enabled.timeMinutes)
+            val cleared = TaskEdits.update(enabled, draft, today, t0 + 3).entries.getValue("1")
+            assertFalse(cleared.untimedReminders)
+            assertTrue(cleared.activeReminders.isEmpty())
+        }
+        val added = TaskEdits.create(TaskDraft("Отчёт", day = today, reminders = listOf(4320)), t0, "1").entries.getValue("1")
+        assertNull(added.timeMinutes)
+        assertEquals(listOf(4320), TaskDraft.of(added, today).reminders)
+        assertEquals(listOf(4320), TaskEdits.reschedule(added, today + 1, t0 + 1).entries.getValue("1").activeReminders)
+    }
 }

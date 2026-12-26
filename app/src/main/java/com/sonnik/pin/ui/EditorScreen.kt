@@ -81,7 +81,7 @@ internal fun startDraft(entry: EntryEntity?, draft: TaskDraft?, today: Long, new
         personIds = personIds.filter { id -> people.any { it.id == id } },
     )
     if (draft != null) return draft.shown()
-    if (entry == null) return TaskDraft("", day = newDay, reminders = listOf(0))
+    if (entry == null) return TaskDraft("", day = newDay)
     return TaskDraft.of(entry, today).shown()
 }
 
@@ -191,6 +191,7 @@ fun EditorScreen(
     onFocus: ((TaskDraft?) -> Unit)? = null,
     onAttach: ((android.net.Uri) -> Unit)? = null,
     onRemoveAttachment: (String) -> Unit = {},
+    untimedMinutes: Int = Reminders.DEFAULT_UNTIMED_MINUTES,
 ) {
     val base = rememberEditorEntry(entry, draft)
     val start = startDraft(base, draft, today, newDay, lists, people)
@@ -202,7 +203,8 @@ fun EditorScreen(
     var pickRepeat by rememberSaveable { mutableStateOf(false) }
     var time by rememberSaveable { mutableStateOf(start.timeMinutes) }
     // Напоминания строками: «Напомнить за 2 часа», «за день»… до пяти. У новой задачи — одно «в срок», как раньше.
-    var reminders by rememberSaveable { mutableStateOf(start.reminders) }
+    var editedReminders by rememberSaveable { mutableStateOf<List<Int>?>(null) }
+    val reminders = editedReminders ?: start.remindersFor(time)
     var priority by rememberSaveable { mutableStateOf(start.priority) }
     var tags by rememberSaveable { mutableStateOf(start.tags.joinToString(", ")) }
     var listId by rememberSaveable { mutableStateOf(start.listId) }
@@ -313,13 +315,10 @@ fun EditorScreen(
 
         RemindersSection(
             reminders = reminders,
-            hasTime = time != null,
+            untimedMinutes = untimedMinutes.takeIf { time == null },
             onEdit = { pickAdvance = it },
-            onRemove = { i -> reminders = reminders.filterIndexed { j, _ -> j != i } },
-            onAdd = {
-                reminders = reminders + Reminders.suggestNext(reminders)
-                pickAdvance = reminders.lastIndex
-            },
+            onRemove = { i -> editedReminders = reminders.filterIndexed { j, _ -> j != i } },
+            onAdd = { pickAdvance = reminders.size },
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -445,13 +444,15 @@ fun EditorScreen(
         )
     }
 
-    reminders.getOrNull(pickAdvance)?.let { current ->
+    if (pickAdvance in 0..reminders.size) {
         val index = pickAdvance
+        // Новая строка появляется только после выбора. Отмена не включает напоминания.
         AdvanceDialog(
-            current,
+            reminders.getOrNull(index) ?: Reminders.nextOption(reminders, time != null),
             onPick = { m ->
-                // Такое напоминание уже есть — строка просто сливается с ним.
-                reminders = reminders.mapIndexed { j, v -> if (j == index) m else v }.distinct()
+                val updated = if (index == reminders.size) reminders + m
+                    else reminders.mapIndexed { j, v -> if (j == index) m else v }
+                editedReminders = updated.distinct()
                 pickAdvance = -1
             },
             onDismiss = { pickAdvance = -1 },
@@ -500,7 +501,7 @@ private fun Label(text: String) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AdvanceDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    val presets = Reminders.ADVANCE_OPTIONS + listOf(2 * 60, 3 * 60, 24 * 60)
+    val presets = Reminders.ADVANCE_OPTIONS + listOf(2 * 60, 3 * 60, 24 * 60, 3 * 24 * 60)
     var custom by rememberSaveable { mutableStateOf(current !in presets) }
     var days by rememberSaveable { mutableStateOf((current / (24 * 60)).takeIf { it > 0 }?.toString() ?: "") }
     var hours by rememberSaveable { mutableStateOf((current % (24 * 60) / 60).takeIf { it > 0 }?.toString() ?: "") }
@@ -511,7 +512,7 @@ private fun AdvanceDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> 
         onDismissRequest = onDismiss,
         title = { Text(tr("Напомнить")) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     presets.forEach { m ->
                         PinFilterChip(selected = !custom && m == current, onClick = { onPick(m) }, label = { Text(Reminders.describeAdvance(m)) })
@@ -548,47 +549,40 @@ private fun AdvanceDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> 
     )
 }
 
-/**
- * Напоминания задачи: строка на каждое, крестик убирает строку, «Добавить напоминание» — новую (до пяти).
- * Без времени задачи — только подсказка: не от чего считать, и нерабочие строки с крестиками были бы пустым местом.
- */
+/** Время отсчёта показываем и до выбора первого напоминания. */
 @Composable
 private fun RemindersSection(
     reminders: List<Int>,
-    hasTime: Boolean,
+    untimedMinutes: Int?,
     onEdit: (Int) -> Unit,
     onRemove: (Int) -> Unit,
     onAdd: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Label(tr("Напоминания"))
-        if (!hasTime) {
+        if (untimedMinutes != null) {
             Text(
-                tr("Укажите время задачи — напоминания считаются от него."),
+                tr("Отсчёт от {0}. Время можно изменить в настройках.", RuText.time(untimedMinutes)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        // Строки и кнопка — только когда время есть: прежде они стояли недоступными, и у новой задачи без времени
-        // раздел занимал четверть экрана серым.
-        if (hasTime) {
-            reminders.forEachIndexed { i, minutes ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PinTextButton(onClick = { onEdit(i) }, modifier = Modifier.weight(1f)) {
-                        Text(
-                            "🔔 " + reminderLine(minutes),
-                            modifier = Modifier.fillMaxWidth(),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                    }
-                    IconButton(onClick = { onRemove(i) }) {
-                        Icon(Icons.Filled.Close, contentDescription = tr("Убрать напоминание"))
-                    }
+        reminders.forEachIndexed { i, minutes ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PinTextButton(onClick = { onEdit(i) }, modifier = Modifier.weight(1f)) {
+                    Text(
+                        "🔔 " + reminderLine(minutes),
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+                IconButton(onClick = { onRemove(i) }) {
+                    Icon(Icons.Filled.Close, contentDescription = tr("Убрать напоминание"))
                 }
             }
-            if (reminders.size < Reminders.MAX_REMINDERS) {
-                PinTextButton(onClick = onAdd) { Text(tr("+ Добавить напоминание")) }
-            }
+        }
+        if (reminders.size < Reminders.MAX_REMINDERS) {
+            PinTextButton(onClick = onAdd) { Text(tr("+ Добавить напоминание")) }
         }
     }
 }

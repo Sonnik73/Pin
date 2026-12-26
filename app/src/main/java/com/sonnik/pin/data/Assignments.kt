@@ -171,7 +171,7 @@ object Assignments {
         rollovers = 0,
         createdAt = e.createdAt,
         title = e.title,
-        reminders = e.reminderList,
+        reminders = e.activeReminders,
         snoozeUntil = e.snoozeUntil,
     )
 

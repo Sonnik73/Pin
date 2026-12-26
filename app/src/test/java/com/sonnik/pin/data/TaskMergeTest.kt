@@ -174,4 +174,18 @@ class TaskMergeTest {
         assertTrue(RecordMerge.list(first.copy(deleted = true), second).deleted)
         assertTrue(RecordMerge.person(b, a.copy(deleted = true)).deleted)
     }
+
+    @Test fun untimedReminderSurvivesLegacyZeroAndOfflineTitleEdit() {
+        val old = base.copy(reminders = "0")
+        assertTrue(cycle(old).activeReminders.isEmpty())
+        val phone = TaskMerge.edited(old, old.copy(untimedReminders = true, updatedAt = 2000), "phone")
+        val pc = TaskMerge.edited(old, old.copy(title = "На четверг", updatedAt = 3000), "windows")
+        val both = cycle(merge(cycle(phone), cycle(pc)))
+        assertEquals("На четверг", both.title)
+        assertNull(both.timeMinutes)
+        assertEquals(listOf(0), both.activeReminders)
+        assertEquals("preserved", MdFiles.decodeExtra(both.extra)["custom"])
+        val off = TaskMerge.edited(both, both.copy(reminders = "", untimedReminders = false, updatedAt = 4000), "windows")
+        assertTrue(merge(cycle(off), phone).activeReminders.isEmpty())
+    }
 }

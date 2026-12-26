@@ -17,23 +17,38 @@ data class HabitAlarm(val habit: HabitInfo, val title: String, val timeMinutes: 
  * Будильник ставится один — на ближайшее событие; при срабатывании показывается всё, что наступило.
  */
 object Reminders {
+    /** Только для явно выбранных напоминаний задач без времени. Не меняет срок и сортировку. */
+    const val DEFAULT_UNTIMED_MINUTES = 9 * 60
+
     /**
      * Момент напоминания задачи: время на календарную дату её дня. Если время раньше границы дня
      * (задача на 01:00 при границе 04:00), это уже следующая календарная дата — та же логическая ночь.
      */
-    fun reminderAt(task: TaskSnapshot, zone: ZoneId, boundaryMinutes: Int): Long? =
-        moments(task, zone, boundaryMinutes).minOfOrNull { it.first }
+    fun reminderAt(task: TaskSnapshot, zone: ZoneId, boundaryMinutes: Int, untimedMinutes: Int = DEFAULT_UNTIMED_MINUTES): Long? =
+        moments(task, zone, boundaryMinutes, untimedMinutes).minOfOrNull { it.first }
 
     /**
      * Все моменты напоминаний задачи: по одному на каждое «напомнить за…» (момент и за сколько минут).
      * «Отложить» из уведомления: напоминания раньше назначенного момента молчат, вместо них — одно в этот момент.
      * Если все напоминания позже (задачу перенесли на другой день), отложенное уже ни при чём.
      */
-    fun moments(task: TaskSnapshot, zone: ZoneId, boundaryMinutes: Int): List<Pair<Long, Int?>> {
-        val base: List<Pair<Long, Int?>> = task.timeMinutes?.let { minutes ->
-            val at = dayAt(task.currentDay, minutes, zone, boundaryMinutes)
-            task.reminders.distinct().sortedDescending().map { before -> at - before * 60_000L to before }
-        } ?: emptyList()
+    fun moments(task: TaskSnapshot, zone: ZoneId, boundaryMinutes: Int, untimedMinutes: Int = DEFAULT_UNTIMED_MINUTES): List<Pair<Long, Int?>> {
+        val base: List<Pair<Long, Int?>> = when {
+            task.reminders.isEmpty() -> emptyList()
+            task.timeMinutes != null -> {
+                val at = dayAt(task.currentDay, task.timeMinutes, zone, boundaryMinutes)
+                task.reminders.distinct().sortedDescending().map { before -> at - before * 60_000L to before }
+            }
+            task.type == EntryType.ONE_TIME || task.type == EntryType.RECURRING -> {
+                // «За N дней» сохраняет местный час и в неделю перевода часов.
+                val time = untimedMinutes.takeIf { it in 0 until 1440 } ?: DEFAULT_UNTIMED_MINUTES
+                task.reminders.distinct().sortedDescending().map { before ->
+                    val at = dayAt(task.currentDay - before / 1440, time, zone, boundaryMinutes)
+                    at - (before % 1440) * 60_000L to before
+                }
+            }
+            else -> emptyList()
+        }
         val snooze = task.snoozeUntil ?: return base
         val later = base.filter { it.first >= snooze }
         if (later.size == base.size && base.isNotEmpty() || later.firstOrNull()?.first == snooze) return later
@@ -54,13 +69,18 @@ object Reminders {
     /** Без повторов, в пределах недели, не больше [MAX_REMINDERS], по возрастанию. */
     fun normalize(list: List<Int>): List<Int> = list.map { it.coerceIn(0, MAX_ADVANCE) }.distinct().sorted().take(MAX_REMINDERS)
 
+    /** В первой строке без времени предлагаем напомнить в назначенный день, остальные — заранее. */
+    fun nextOption(current: List<Int>, hasTime: Boolean): Int =
+        if (!hasTime && current.isEmpty()) 0 else suggestNext(current)
+
     /** Какое «напомнить за…» предложить в новой строке: первое из привычных, которого ещё нет. */
     fun suggestNext(current: List<Int>): Int =
         listOf(60, 120, 24 * 60, 30, 15, 0, 3 * 60, 2 * 24 * 60).firstOrNull { it !in current } ?: 60
 
-    /** Текст уведомления: «В 18:00 — через 2 часа» или «Пора: на 18:00»; по-английски — «At 18:00 — in 2 hours». */
+    /** Для задачи без времени сообщаем срок, не приписывая ей час из настроек. */
     fun noticeText(before: Int?, timeMinutes: Int?): String? {
-        if (timeMinutes == null || before == null) return null
+        if (before == null) return null
+        if (timeMinutes == null) return if (before == 0) tr("Задача на сегодня") else tr("Задача через {0}", advanceText(before))
         val time = RuText.time(timeMinutes)
         return if (before <= 0) tr("Пора: на {0}", time) else tr("В {0} — через {1}", time, advanceText(before))
     }
@@ -125,19 +145,19 @@ object Reminders {
     }
 
     /** Напоминания, наступившие в полуинтервале ([after], [now]]: ровно один раз каждое. */
-    fun due(tasks: List<TaskSnapshot>, after: Long, now: Long, zone: ZoneId, boundaryMinutes: Int): List<Reminder> =
+    fun due(tasks: List<TaskSnapshot>, after: Long, now: Long, zone: ZoneId, boundaryMinutes: Int, untimedMinutes: Int = DEFAULT_UNTIMED_MINUTES): List<Reminder> =
         tasks.asSequence()
             .filter { it.status == TaskStatus.OPEN }
-            .flatMap { t -> moments(t, zone, boundaryMinutes).map { (at, before) -> Reminder(t.id, at, t.title, before) } }
+            .flatMap { t -> moments(t, zone, boundaryMinutes, untimedMinutes).map { (at, before) -> Reminder(t.id, at, t.title, before) } }
             .filter { it.at > after && it.at <= now }
             .sortedBy { it.at }
             .toList()
 
     /** Ближайшее напоминание после [now]. */
-    fun nextReminder(tasks: List<TaskSnapshot>, now: Long, zone: ZoneId, boundaryMinutes: Int): Long? =
+    fun nextReminder(tasks: List<TaskSnapshot>, now: Long, zone: ZoneId, boundaryMinutes: Int, untimedMinutes: Int = DEFAULT_UNTIMED_MINUTES): Long? =
         tasks.asSequence()
             .filter { it.status == TaskStatus.OPEN }
-            .flatMap { t -> moments(t, zone, boundaryMinutes).map { it.first } }
+            .flatMap { t -> moments(t, zone, boundaryMinutes, untimedMinutes).map { it.first } }
             .filter { it > now }
             .minOrNull()
 

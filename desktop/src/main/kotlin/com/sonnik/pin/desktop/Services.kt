@@ -160,6 +160,19 @@ object DesktopReminders {
         prefs.putBoolean("remind_sticky", on)
         flush()
     }
+    var untimedMinutes by mutableStateOf(
+        prefs.getInt("untimed_minutes", Reminders.DEFAULT_UNTIMED_MINUTES)
+            .takeIf { it in 0 until 1440 } ?: Reminders.DEFAULT_UNTIMED_MINUTES,
+    )
+        private set
+
+    fun setUntimed(minutes: Int) {
+        if (minutes !in 0 until 1440 || minutes == untimedMinutes) return
+        untimedMinutes = minutes
+        prefs.putInt("untimed_minutes", minutes)
+        flush()
+    }
+
     var morningMinutes by mutableStateOf(prefs.getInt("morning_minutes", 9 * 60))
         private set
 
@@ -181,7 +194,7 @@ object DesktopReminders {
         // После долгого перерыва (программа была закрыта) старые напоминания не вываливаем: только последние 15 минут.
         val last = prefs.getLong("remind_last", 0L).let { if (it == 0L || now - it > 15 * 60_000L || it > now) now - 15 * 60_000L else it }
         val result = ArrayList<Alert>()
-        for (r in Reminders.due(data.openSnapshots(today), last, now, zone, boundary)) {
+        for (r in Reminders.due(data.openSnapshots(today), last, now, zone, boundary, untimedMinutes)) {
             val notice = Reminders.noticeText(r.before, data.byId[r.taskId]?.timeMinutes)
             val e = data.byId[r.taskId]
             result += Alert(notice?.let { "Pin · $it" } ?: tr("Pin — пора"), r.title, r.taskId, Alert.Kind.TASK, e?.let { Alert.Stamp(it.updatedAt, it.dueDay, it.originalDay) })
@@ -234,7 +247,7 @@ object DesktopReminders {
     fun nextAt(data: PinData, today: Long, now: Long, zone: ZoneId, boundary: Int): Long? {
         if (!enabled) return null
         return listOfNotNull(
-            Reminders.nextReminder(data.openSnapshots(today), now, zone, boundary),
+            Reminders.nextReminder(data.openSnapshots(today), now, zone, boundary, untimedMinutes),
             if (com.sonnik.pin.engine.Feature.HABITS.on()) {
                 val alarms = data.entries.filter { !it.deleted && !it.disabled && it.entryType == EntryType.HABIT && it.timeMinutes != null }
                     .map { HabitAlarm(data.habitInfo(it, today), it.title, it.timeMinutes!!) }

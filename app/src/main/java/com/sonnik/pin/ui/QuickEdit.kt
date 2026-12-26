@@ -74,7 +74,7 @@ fun QuickEditContent(entry: EntryEntity, today: Long, onSave: (TaskDraft) -> Uni
         repeat = base.rule,
         listId = base.listId,
         personIds = base.personIdList,
-        reminders = base.reminderList,
+        reminders = TaskDraft.of(base, today).remindersFor(time),
     )
 
     val confirmDate = dateConfirmation(base, today)

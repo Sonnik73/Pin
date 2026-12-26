@@ -9,6 +9,11 @@
 | shared | data.TaskMergeTest | clonedWriterRetainsBothTitlesAndResolutionSurvivesReplay | Совпадение автора, номера и времени правки |
 | shared | data.TaskMergeTest | equalRecordTimesKeepVariantsAndUserChoiceAcrossArchives | Выбор версии человека и списка |
 | shared | data.TaskMergeTest | snoozeFollowsScheduleNotTitle | Сброс отсрочки при смене расписания |
+| shared | engine.RemindersTest | explicitUntimedRemindersFollowLocalTimeAndAdvance | Выбранное время отсчёта и напоминание за три дня |
+| shared | data.TaskEditsTest | untimedTasksStaySilentUntilAnExplicitReminder | Старые и новые задачи без неявного уведомления |
+| android | ui.EditorDraftTest | untimedEditorOffersThreeDaysAndCancelDoesNotOptIn | Выбор и отмена напоминания без времени |
+| android | notify.NotifierTest | untimedThreeDaysUsesSettingWithoutNotifyingOtherTasks | Показ и снятие уведомления Android |
+| windows | desktop.EditsTest | untimedReminderWorksThroughZipAndUsesWindowsClock | Локальное время Windows после обмена архивами |
 | shared | engine.RemindersTest | sameInstantSnoozePreservesOtherTasksAndLaterReminders | Один сигнал при совпадении моментов |
 | shared | engine.UpdatesTest | localizedNotesPreserveOlderReleasesAndSkipSharedFooter | Язык примечаний выпуска |
 | android | data.RepositoryTest | importKeepsExactTimesChoicesAndLocalSnoozeOnlyForSameSchedule | Обмен с Room и повторный импорт после выбора |
@@ -27,7 +32,7 @@
 | shared | data.TaskMergeTest | sameSecondTwoFieldsResolveSeparatelyAndReplayOldFile | Повторное чтение конфликта |
 | shared | engine.ChangelogTest | настоящий журнал начинается с текущей версии | Обе локали и версия |
 | shared | ui.PaletteContrastTest | readableControls | Контраст текста, меток и кнопок |
-| android | data.MigrationTest | миграция 1 → 21 | Открытие старой базы с данными и настройками |
+| android | data.MigrationTest | миграция 1 → 22 | Открытие старой базы с данными и настройками |
 | android | data.RepositoryTest | tomorrowOnCompletedTaskRequiresExplicitReopen | Перенос выполненной задачи |
 | android | sync.FileSyncEngineTest | offlineFieldEditsAndResolutionRoundTrip | Сохранение выбора при конфликте |
 | android | ecosystem.PinProviderTest | семьи требуют отдельного согласия, отзыв и отключение двора скрывают пары | Приватность двора |

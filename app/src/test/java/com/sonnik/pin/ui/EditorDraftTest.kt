@@ -358,4 +358,21 @@ class EditorDraftTest {
         assertEquals(0, steps.closed)
         title().assertTextContains("Поправка")
     }
+
+    @Test fun untimedEditorOffersThreeDaysAndCancelDoesNotOptIn() {
+        var saved: TaskDraft? = null
+        show { EditorScreen(entry(), today, onSave = { saved = it }, onDelete = {}, onClose = {}, untimedMinutes = 11 * 60 + 15) }
+        compose.onNodeWithText("Отсчёт от 11:15. Время можно изменить в настройках.").performScrollTo().assertIsDisplayed()
+        fun add() = compose.onNodeWithText("+ Добавить напоминание").performScrollTo().performClick()
+        add()
+        compose.onNodeWithText("Отмена").performClick()
+        compose.onAllNodesWithText("🔔 Напомнить в срок").assertCountEquals(0)
+        add()
+        compose.onNodeWithText("за 3 дня").performScrollTo().performClick()
+        compose.onNodeWithText("🔔 Напомнить за 3 дня").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Сохранить").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(4320), saved?.reminders)
+        assertNull(saved?.timeMinutes)
+    }
 }

@@ -119,8 +119,12 @@ object Edits {
 
     /** Правка — поверх записи на сегодня: смена даты или правила повтора — новый план (исходный день и счётчик переносов сбрасываются). */
     fun update(data: PinData, id: String, draft: Draft, today: Long, now: Long): PinData {
-        val old = rolled(data.byId[id] ?: return data, today)
-        return data.withChange(TaskEdits.update(old, draft, today, now), old)
+        val raw = data.byId[id] ?: return data
+        val old = rolled(raw, today)
+        val change = TaskEdits.update(old, draft, today, now)
+        // Окно пережило ночь. Даже без правок сохранить досчитанный день, не меняя время правки и версию полей.
+        if (change.isEmpty && old != raw) change.put(old)
+        return data.withChange(change, old)
     }
 
     /**

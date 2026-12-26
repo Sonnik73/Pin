@@ -35,7 +35,7 @@ object MdFiles {
         "id", "type", "title", "due", "original", "time", "priority", "tags", "rollovers", "status", "completed",
         "completed_day", "repeat", "repeat_from", "person", "person_id", "people", "people_id", "birth_year", "remind", "gift_status", "price",
         "link", "occasion", "plan", "disabled", "deleted", "created", "updated", "remind_before", "list", "list_id", "attachments",
-        "reminders", "date", "end", "group", "ongoing", "remind_every", "completed_body", "comments",
+        "reminders", "untimed_reminders", "date", "end", "group", "ongoing", "remind_every", "completed_body", "comments",
     )
 
     /** Служебный ключ в [EntryEntity.extra]: тип, которого эта версия не знает (файл из более новой) — пишется обратно вместо выведенного. */
@@ -79,6 +79,7 @@ object MdFiles {
         e.timeMinutes?.let { f["time"] = RuText.time(it) }
         if (e.remindBefore > 0) f["remind_before"] = e.remindBefore
         // Несколько напоминаний; «remind_before» остаётся для старых версий. Пустой список — «не напоминать».
+        if (e.untimedReminders) f["untimed_reminders"] = "true"
         e.reminders?.let { f["reminders"] = com.sonnik.pin.engine.Reminders.parse(it, 0) }
         if (e.entryType != EntryType.HOLIDAY && e.entryType != EntryType.GIFT && e.entryType != EntryType.MOMENT) f["priority"] = priorityName(e.priority)
         if (e.tagList.isNotEmpty()) f["tags"] = e.tagList
@@ -214,6 +215,7 @@ object MdFiles {
                 null,
                 base.reminders,
             ),
+            untimedReminders = field("untimed_reminders", { doc.bool("untimed_reminders") == true }, false, base.untimedReminders),
             remindBefore = field("remind_before", { doc.int("remind_before")?.coerceIn(0, com.sonnik.pin.engine.Reminders.MAX_ADVANCE) ?: 0 }, 0, base.remindBefore),
             // Приоритет у праздников и подарков не пишется — тогда прежний.
             priority = if (has("priority")) Priority.parse(doc.string("priority")).level else base.priority,

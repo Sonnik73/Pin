@@ -140,4 +140,32 @@ class RemindersTest {
         assertEquals(3, Reminders.moments(t.copy(snoozeUntil = at - 1), zone, boundary).size)
         assertEquals(2, Reminders.moments(t.copy(snoozeUntil = at + 1), zone, boundary).size)
     }
+
+    @Test fun explicitUntimedRemindersFollowLocalTimeAndAdvance() {
+        val task = task("a", null, dueDay = day + 3).copy(reminders = listOf(0, 4320, 4320))
+        val tasks = listOf(task)
+        assertEquals(at(2, 9), Reminders.nextReminder(tasks, at(2, 8), zone, boundary))
+        assertEquals(listOf(at(2, 9) to 4320, at(5, 9) to 0), Reminders.moments(task, zone, boundary))
+        val time = 11 * 60 + 15
+        assertEquals(at(2, 11, 15), Reminders.nextReminder(tasks, at(2, 8), zone, boundary, time))
+        assertTrue(Reminders.due(tasks, at(2, 8), at(2, 9), zone, boundary, time).isEmpty())
+        assertEquals(4320, Reminders.due(tasks, at(2, 9), at(2, 11, 15), zone, boundary, time).single().before)
+        assertEquals(at(5, 11, 15), Reminders.nextReminder(tasks, at(2, 11, 15), zone, boundary, time))
+        assertEquals(at(2, 16), Reminders.reminderAt(task.copy(timeMinutes = 960), zone, boundary, time))
+        assertEquals(at(3, 1), Reminders.reminderAt(task, zone, boundary, 60))
+        assertNull(Reminders.reminderAt(task.copy(reminders = emptyList()), zone, boundary, time))
+        assertNull(Reminders.reminderAt(task.copy(type = EntryType.BIRTHDAY), zone, boundary, time))
+        assertNull(Reminders.nextReminder(listOf(task.copy(status = TaskStatus.DONE)), at(2, 8), zone, boundary))
+        assertEquals(at(2, 12), Reminders.reminderAt(task.copy(snoozeUntil = at(2, 12)), zone, boundary))
+        assertEquals("Задача через 3 дня", Reminders.noticeText(4320, null))
+        assertEquals("Задача на сегодня", Reminders.noticeText(0, null))
+    }
+
+    @Test fun untimedAdvanceKeepsLocalHourAcrossClockChange() {
+        val berlin = ZoneId.of("Europe/Berlin")
+        val date = LocalDate.of(2026, 3, 30)
+        val recurring = task("a", null, dueDay = date.toEpochDay()).copy(type = EntryType.RECURRING, reminders = listOf(4320))
+        val expected = date.minusDays(3).atTime(9, 0).atZone(berlin).toInstant().toEpochMilli()
+        assertEquals(expected, Reminders.reminderAt(recurring, berlin, boundary))
+    }
 }

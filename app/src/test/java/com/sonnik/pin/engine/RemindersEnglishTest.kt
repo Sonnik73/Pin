@@ -75,7 +75,7 @@ class RemindersEnglishTest {
         assertEquals("At 18:00 — in 2 h 30 min", Reminders.noticeText(150, 18 * 60))
         assertEquals("Time: at 18:00", Reminders.noticeText(0, 18 * 60))
         assertNull(Reminders.noticeText(null, 18 * 60))
-        assertNull(Reminders.noticeText(15, null))
+        assertEquals("Task due in 15 minutes", Reminders.noticeText(15, null))
     }
 
     @Test

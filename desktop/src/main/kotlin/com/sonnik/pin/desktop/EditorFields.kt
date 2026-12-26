@@ -165,18 +165,15 @@ internal fun WhenFields(
 }
 
 /**
- * «Напоминания»: по строке на каждое («за сколько» и снять), пока есть место — добавить; без времени задачи ([timeKnown] = false)
- * — только пояснение: напоминания считаются от времени задачи и без него никогда не срабатывают, а сохранялись. Прежде строки
- * и кнопка стояли недоступными — как на телефоне до 1.18, там их убрали первыми.
+ * Время задачи не обязательно. До первого выбора выводим время отсчёта из настроек.
  * [tabs] — остановки Tab: последняя строка напоминаний или «+ Добавить напоминание» передаёт фокус правой колонке.
  */
 @Composable
 internal fun ReminderFields(reminders: () -> List<Int>, onChange: (List<Int>) -> Unit, timeKnown: Boolean, tabs: EditorTabs) {
     Label(tr("Напоминания"))
     if (!timeKnown) {
-        Text(tr("Укажите время задачи — напоминания считаются от него."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        // Строк и кнопки нет — значит, нет и их остановок Tab: левую колонку замыкает последний быстрый выбор дня ([EditorTabs.lastLeft]).
-        return
+        Text(tr("Отсчёт от {0}. Время можно изменить в настройках.", RuText.time(DesktopReminders.untimedMinutes)),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     val shown = reminders()
     shown.forEachIndexed { i, minutes ->
@@ -196,7 +193,7 @@ internal fun ReminderFields(reminders: () -> List<Int>, onChange: (List<Int>) ->
     }
     if (shown.size < Reminders.MAX_REMINDERS) {
         PinTextButton(
-            onClick = { onChange(reminders() + Reminders.suggestNext(reminders())) },
+            onClick = { onChange(reminders() + Reminders.nextOption(reminders(), timeKnown)) },
             // Добавить напоминание — последняя остановка левой колонки: дальше по Tab — правая.
             modifier = Modifier.focusRequester(tabs.add).focusProperties { next = tabs.low },
         ) { Text(tr("+ Добавить напоминание")) }

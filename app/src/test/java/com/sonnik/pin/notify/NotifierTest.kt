@@ -146,4 +146,30 @@ class NotifierTest {
             repo.delete(task)
         }
     }
+
+    @Test fun untimedThreeDaysUsesSettingWithoutNotifyingOtherTasks() = runBlocking {
+        val now = repo.now()
+        val day = repo.logicalDay()
+        val previous = repo.settings()
+        // В том числе если при выполнении теста только что сменилась логическая дата.
+        val target = day.dayOf(now - 5 * 60_000L) + 3
+        val reminder = repo.create(TaskDraft("Отчёт", day = target, reminders = listOf(4320)))
+        val silent = repo.create(TaskDraft("Без напоминания", day = day.today()))
+        val id = Notifier.notificationId(reminder)
+        try {
+            repo.updateSettings { it.copy(untimedMinutes = minutesAgo5(now), remindersEnabled = true) }
+            shownUntil(now)
+            Notifier.deliver(app, repo)
+            assertNotNull(notifications.getNotification(id))
+            assertNull(notifications.getNotification(Notifier.notificationId(silent)))
+            assertNull(repo.get(reminder)!!.timeMinutes)
+            repo.update(reminder, TaskDraft("Отчёт", day = target))
+            Notifier.deliver(app, repo)
+            assertNull(notifications.getNotification(id))
+        } finally {
+            repo.delete(reminder)
+            repo.delete(silent)
+            repo.updateSettings { it.copy(untimedMinutes = previous.untimedMinutes, remindersEnabled = previous.remindersEnabled) }
+        }
+    }
 }

@@ -223,7 +223,7 @@ internal fun EditorContent(
     var personIds by remember(target) { mutableStateOf(initial.personIds) }
     var tags by remember(target) { mutableStateOf(initial.tags.joinToString(", ")) }
     // Новая задача — одно напоминание «в срок», как на телефоне.
-    var reminders by remember(target) { mutableStateOf(if (entry == null) listOf(0) else initial.reminders) }
+    var editedReminders by remember(target) { mutableStateOf<List<Int>?>(null) }
     var body by remember(target) { mutableStateOf(TextFieldValue(initial.body)) }
     // Описание не правили — как в записи на сегодня (ночной перенос начинает новый повтор с чистым списком).
     var bodyEdited by remember(target) { mutableStateOf(false) }
@@ -274,13 +274,12 @@ internal fun EditorContent(
 
     val day = draftDay(dateEdited, dateText, settled, today)
     val time = if (timeText.isBlank()) null else DateText.parseTime(timeText)
+    val reminders = editedReminders ?: initial.remindersFor(time)
     val editable = entry == null || entry.entryType == EntryType.ONE_TIME || entry.entryType == EntryType.RECURRING
 
     // Порядок Tab в двух колонках — по границам ([EditorTabs]); какая остановка левой колонки последняя, решают показанные напоминания.
     val tabs = remember(target) { EditorTabs() }
     tabs.lastLeft = when {
-        // Без времени задачи строк напоминаний нет — левую колонку замыкает последний быстрый выбор дня.
-        time == null -> tabs.week
         reminders.size < Reminders.MAX_REMINDERS -> tabs.add
         reminders.isNotEmpty() -> tabs.remove[reminders.lastIndex]
         else -> tabs.week
@@ -388,7 +387,7 @@ internal fun EditorContent(
                         inColumn = two,
                         tabs = tabs,
                     )
-                    ReminderFields({ reminders }, onChange = { reminders = it }, timeKnown = time != null, tabs = tabs)
+                    ReminderFields({ reminders }, onChange = { editedReminders = it }, timeKnown = time != null, tabs = tabs)
                 }
                 val priorityFields: @Composable () -> Unit = { PriorityFields(priority, { priority = it }, tabs) }
                 val listFields: @Composable () -> Unit = {
@@ -527,7 +526,7 @@ internal fun Label(text: String) {
     Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** Кнопка с выпадающим списком вариантов; [enabled] = false — не нажимается (напоминание без времени задачи). */
+/** Кнопка с выпадающим списком вариантов. */
 @Composable
 internal fun Choice(current: String, options: List<Pair<String, () -> Unit>>, enabled: Boolean = true) {
     var open by remember { mutableStateOf(false) }

@@ -79,7 +79,7 @@ data class TaskSnapshot(
     val createdAt: Long = 0L,
     val title: String = "",
     /** Напоминания: за сколько минут до времени задачи (0 — в само время); пусто — не напоминать. */
-    val reminders: List<Int> = listOf(0),
+    val reminders: List<Int> = if (timeMinutes == null) emptyList() else listOf(0),
     /** «Отложить» из уведомления: напомнить снова не раньше этого момента (epoch millis). */
     val snoozeUntil: Long? = null,
 )

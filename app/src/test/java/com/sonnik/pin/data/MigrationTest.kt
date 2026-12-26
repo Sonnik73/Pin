@@ -41,7 +41,7 @@ class MigrationTest {
     )
 
     @Test
-    fun `миграция 1 → 21`() = runBlocking {
+    fun `миграция 1 → 22`() = runBlocking {
         val name = "migration-test.db"
         context.deleteDatabase(name)
         SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name).apply { parentFile?.mkdirs() }, null).use { db ->
@@ -66,6 +66,8 @@ class MigrationTest {
             assertEquals(180, settings.dayBoundaryMinutes)
             assertTrue(settings.morningEnabled)
             assertEquals(480, settings.morningMinutes)
+            assertEquals(540, settings.untimedMinutes)
+            assertEquals(false, entry.untimedReminders)
             assertNull(room.journal().between(99, 99).single().occurrenceDay)
             assertNull(room.journal().between(99, 99).single().itemsDone)
             assertNull(room.journal().between(99, 99).single().itemsTotal)
@@ -99,7 +101,7 @@ class MigrationTest {
 
     /** 1.20: у записи появляется поле комментариев; строки, бывшие до обновления, остаются на месте. */
     @Test
-    fun `миграция 19 → 21 — записи с новой колонкой comments`() = runBlocking {
+    fun `миграция 19 → 22 — записи с новой колонкой comments`() = runBlocking {
         val name = "migration-test-19.db"
         context.deleteDatabase(name)
         // База версии 19 без Room: схема 0.1 и те же миграции по одной, до 19-й включительно.
@@ -141,7 +143,7 @@ class MigrationTest {
 
     /** 1.17: у людей и списков появляется extra для неизвестных полей файла; строки, бывшие до обновления, остаются на месте. */
     @Test
-    fun `миграция 18 → 21 — люди, контакты и списки`() = runBlocking {
+    fun `миграция 18 → 22 — люди, контакты и списки`() = runBlocking {
         val name = "migration-test-18.db"
         context.deleteDatabase(name)
         // База версии 18 без Room: схема 0.1 и те же миграции по одной, до 18-й включительно.

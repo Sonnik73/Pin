@@ -13,7 +13,7 @@ import kotlinx.serialization.json.Json
 internal fun EntryEntity.withLocalSnooze(local: EntryEntity): EntryEntity {
     val until = local.snoozeUntil?.takeIf {
         !deleted && type == local.type && status == local.status && dueDay == local.dueDay &&
-            timeMinutes == local.timeMinutes && reminderList == local.reminderList &&
+            timeMinutes == local.timeMinutes && activeReminders == local.activeReminders &&
             repeatRule == local.repeatRule && repeatAnchor == local.repeatAnchor
     }
     return if (until == snoozeUntil) this else copy(snoozeUntil = until)
@@ -54,7 +54,7 @@ object TaskMerge {
                 completedAt = from.completedAt, completedDay = from.completedDay, completedBody = from.completedBody,
             )
             TIME -> into.copy(timeMinutes = from.timeMinutes)
-            REMINDERS -> into.copy(reminders = from.reminders, remindBefore = from.remindBefore)
+            REMINDERS -> into.copy(reminders = from.reminders, remindBefore = from.remindBefore, untimedReminders = from.untimedReminders)
             PRIORITY -> into.copy(priority = from.priority)
             TAGS -> into.copy(tags = from.tags)
             LIST -> into.copy(listId = from.listId)
@@ -104,7 +104,8 @@ object TaskMerge {
         if (old == null || !eligible(old) || !eligible(next)) return next
         val changes = Field.entries.filter {
             // Старое единственное напоминание и его современная запись списком означают одно и то же.
-            if (it == Field.REMINDERS) next.reminderList != old.reminderList else it.put(next, old) != old
+            if (it == Field.REMINDERS) next.reminderList != old.reminderList || next.untimedReminders != old.untimedReminders
+            else it.put(next, old) != old
         }
         var state = read(old) ?: State()
         if (changes.isEmpty()) return if (state.fields.isEmpty() || old.updatedAt == next.updatedAt) next else save(next, state)

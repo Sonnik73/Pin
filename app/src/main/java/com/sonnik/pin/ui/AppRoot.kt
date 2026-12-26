@@ -355,6 +355,7 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                         editorState.SaveableStateProvider(editorKey) {
                             EditorScreen(
                                 entry = entry,
+                                untimedMinutes = state.settings.untimedMinutes,
                                 history = history?.collectAsStateWithLifecycle()?.value,
                                 today = state.today,
                                 newDay = if (newDay == Long.MIN_VALUE) state.today else newDay,

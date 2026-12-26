@@ -98,6 +98,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     var boundaryDialog by rememberSaveable { mutableStateOf(false) }
     var morningDialog by rememberSaveable { mutableStateOf(false) }
+    var untimedDialog by rememberSaveable { mutableStateOf(false) }
     // Разрешения могут поменять в системных настройках — перечитываем при возврате.
     var resumes by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
@@ -273,12 +274,17 @@ fun SettingsScreen(
             )
             SwitchRow(
                 title = tr("Напоминания по времени"),
-                subtitle = tr("для задач, у которых указано время"),
+                subtitle = tr("Для задач и привычек с напоминаниями"),
                 checked = settings.remindersEnabled,
                 onCheckedChange = { on ->
                     // Включили — прошедшие напоминания не догоняем.
                     onChange { it.copy(remindersEnabled = on, lastReminderAt = System.currentTimeMillis()) }
                 },
+            )
+            SettingRow(
+                title = tr("Напоминания для задач без времени"),
+                subtitle = tr("{0} — только если в задаче добавлено напоминание", RuText.time(settings.untimedMinutes)),
+                onClick = { untimedDialog = true },
             )
             if (!canNotify) {
                 SettingRow(
@@ -428,20 +434,26 @@ fun SettingsScreen(
             onDismiss = { boundaryDialog = false },
         )
     }
-    if (morningDialog) {
-        val state = rememberTimePickerState(settings.morningMinutes / 60, settings.morningMinutes % 60, is24Hour = true)
+    if (morningDialog || untimedDialog) {
+        val current = if (untimedDialog) settings.untimedMinutes else settings.morningMinutes
+        val state = rememberTimePickerState(current / 60, current % 60, is24Hour = true)
+        fun dismiss() {
+            morningDialog = false
+            untimedDialog = false
+        }
         AlertDialog(
-            onDismissRequest = { morningDialog = false },
-            title = { Text(tr("Время сводки")) },
-            text = { TimePicker(state = state) },
+            onDismissRequest = ::dismiss,
+            title = { Text(if (untimedDialog) tr("Задачи без времени") else tr("Время сводки")) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) { TimePicker(state = state) } },
             confirmButton = {
                 PinTextButton(onClick = {
                     val minutes = state.hour * 60 + state.minute
-                    onChange { it.copy(morningMinutes = minutes) }
-                    morningDialog = false
+                    if (untimedDialog) onChange { it.copy(untimedMinutes = minutes) }
+                    else onChange { it.copy(morningMinutes = minutes) }
+                    dismiss()
                 }) { Text(tr("Готово")) }
             },
-            dismissButton = { PinTextButton(onClick = { morningDialog = false }) { Text(tr("Отмена")) } },
+            dismissButton = { PinTextButton(onClick = ::dismiss) { Text(tr("Отмена")) } },
         )
     }
 }

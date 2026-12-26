@@ -121,7 +121,7 @@ object Notifier {
         var settings = repo.settings()
         val day = repo.logicalDay()
         val today = day.today()
-        val open = repo.openDated().mapNotNull { it.toSnapshot() }
+        val open = repo.openDated().filterNot { it.disabled }.mapNotNull { it.toSnapshot() }
         val habitsOn = (context.applicationContext as? com.sonnik.pin.PinApp)?.featureSettings?.isOn(com.sonnik.pin.engine.Feature.HABITS) ?: true
         val habits = if (habitsOn) repo.habitAlarms() else emptyList()
 
@@ -141,7 +141,7 @@ object Notifier {
         // Первый запуск или напоминания только что включили — прошлое не догоняем.
         val after = maxOf(if (settings.lastReminderAt == 0L) now else settings.lastReminderAt, now - STALE_MS)
         if (settings.remindersEnabled) {
-            val due = Reminders.due(open, after, now, day.zone, day.boundaryMinutes)
+            val due = Reminders.due(open, after, now, day.zone, day.boundaryMinutes, settings.untimedMinutes)
             if (canNotify(context)) due.forEach { r ->
                 val item = byId[r.taskId] ?: return@forEach
                 showReminder(context, r.taskId, r.title, r.at, item.timeMinutes, r.before, day.zone, item.reminderKey)
@@ -183,7 +183,7 @@ object Notifier {
         settings = repo.settings()
 
         val next = listOfNotNull(
-            if (settings.remindersEnabled) Reminders.nextReminder(open, now, day.zone, day.boundaryMinutes) else null,
+            if (settings.remindersEnabled) Reminders.nextReminder(open, now, day.zone, day.boundaryMinutes, settings.untimedMinutes) else null,
             if (settings.remindersEnabled) Reminders.nextHabit(habits, today, now, day.zone, day.boundaryMinutes) else null,
             if (settings.morningEnabled) {
                 Reminders.nextMorning(today, settings.lastMorningDay, now, settings.morningMinutes, day.zone, day.boundaryMinutes)

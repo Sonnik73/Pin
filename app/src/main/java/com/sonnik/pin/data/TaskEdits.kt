@@ -43,13 +43,20 @@ data class TaskDraft(
     /** Ответственные за задачу — люди из «Людей», в порядке выбора; пусто — ответственных нет. */
     val personIds: List<String> = emptyList(),
     /** Напоминания: за сколько минут до времени задачи, до пяти; пусто — не напоминать. */
-    val reminders: List<Int> = listOf(remindBefore),
+    val reminders: List<Int> = if (timeMinutes == null && remindBefore == 0) emptyList() else listOf(remindBefore),
     val dateEdit: DateEdit = DateEdit.DEFAULT,
     /** Снимок полей на момент открытия формы. Не попадает в базу и в файлы. */
     val opened: EntryEntity? = null,
     /** Только для данного сохранения. Непустая причина останется в комментариях нужного повтора. */
     val moveReason: String? = null,
 ) {
+    /** Пока список не правили, «в срок» предлагается только при назначении времени. */
+    fun remindersFor(time: Int?): List<Int> = when {
+        time == null && timeMinutes != null && reminders == listOf(0) -> emptyList()
+        time != null && timeMinutes == null && reminders.isEmpty() -> listOf(0)
+        else -> reminders
+    }
+
     /** Неправленные поля берём из текущей записи внутри транзакции, включая начало серии. */
     fun rebased(current: EntryEntity): TaskDraft {
         val base = opened?.takeIf { it.id == current.id } ?: return this
@@ -102,7 +109,7 @@ data class TaskDraft(
             listId = e.listId,
             personIds = e.personIdList,
             remindBefore = e.remindBefore,
-            reminders = e.reminderList,
+            reminders = e.activeReminders,
         )
     }
 }
@@ -117,7 +124,7 @@ object TaskEdits {
     fun beforeDateEdit(before: EntryEntity, after: EntryEntity) = before.copy(
         title = after.title, body = after.body, priority = after.priority, tags = after.tags,
         personId = after.personId, personIds = after.personIds, listId = after.listId,
-        reminders = after.reminders, remindBefore = after.remindBefore,
+        reminders = after.reminders, remindBefore = after.remindBefore, untimedReminders = after.untimedReminders,
     )
 
     /** Установка первого срока, снятие времени и «Оставить на сегодня» не переносят задачу. */
@@ -184,6 +191,7 @@ object TaskEdits {
                 repeatAnchor = rule?.let { draft.day },
                 remindBefore = Reminders.normalize(draft.reminders).firstOrNull() ?: 0,
                 reminders = Reminders.format(draft.reminders),
+                untimedReminders = draft.timeMinutes == null && draft.reminders.isNotEmpty(),
                 listId = draft.listId,
                 personId = person,
                 personIds = people,
@@ -215,6 +223,9 @@ object TaskEdits {
      */
     fun update(old: EntryEntity, draft: TaskDraft, today: Long, now: Long): Change {
         val moved = isReschedule(old, draft)
+        // Открытие старой задачи без времени не должно будить скрытый «0» или переписывать архив.
+        val preserveHidden = old.timeMinutes == null && !old.untimedReminders &&
+            draft.timeMinutes == null && draft.reminders.isEmpty()
         val rule = draft.repeat
         val ruleText = rule?.let { RepeatRule.format(it) }
         val oldStart = if (old.repeatRule != null) old.repeatAnchor ?: old.dueDay else old.dueDay
@@ -254,8 +265,9 @@ object TaskEdits {
             tags = Tags.normalize(draft.tags),
             repeatRule = ruleText,
             repeatAnchor = if (single) old.repeatAnchor else rule?.let { start },
-            remindBefore = Reminders.normalize(draft.reminders).firstOrNull() ?: 0,
-            reminders = Reminders.format(draft.reminders),
+            remindBefore = if (preserveHidden) old.remindBefore else Reminders.normalize(draft.reminders).firstOrNull() ?: 0,
+            reminders = if (preserveHidden) old.reminders else Reminders.format(draft.reminders),
+            untimedReminders = draft.timeMinutes == null && draft.reminders.isNotEmpty(),
             snoozeUntil = null,
             listId = draft.listId,
             personId = person,
@@ -400,6 +412,9 @@ object TaskEdits {
             dueDay = day,
             originalDay = if (old.schedule != null) old.originalDay else day,
             timeMinutes = minute ?: old.timeMinutes,
+            reminders = if (minute != null && old.timeMinutes == null && !old.untimedReminders) "0" else old.reminders,
+            remindBefore = if (minute != null && old.timeMinutes == null && !old.untimedReminders) 0 else old.remindBefore,
+            untimedReminders = minute == null && old.untimedReminders,
             snoozeUntil = null,
             rollovers = 0,
             updatedAt = now,

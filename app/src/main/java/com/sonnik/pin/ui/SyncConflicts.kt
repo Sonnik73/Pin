@@ -155,7 +155,7 @@ private fun Field.display(e: EntryEntity, people: List<PersonEntity>, lists: Lis
         e.completedBody?.let { add(it) }
     }.joinToString("\n")
     Field.TIME -> e.timeMinutes?.let(RuText::time).orEmpty()
-    Field.REMINDERS -> e.reminderList.joinToString(transform = Reminders::describeAdvance).ifBlank { tr("Без напоминания") }
+    Field.REMINDERS -> e.activeReminders.joinToString(transform = Reminders::describeAdvance).ifBlank { tr("Без напоминания") }
     Field.PRIORITY -> when (Priority.ofLevel(e.priority)) {
         Priority.HIGH -> tr("Важный")
         Priority.NORMAL -> tr("Обычный")

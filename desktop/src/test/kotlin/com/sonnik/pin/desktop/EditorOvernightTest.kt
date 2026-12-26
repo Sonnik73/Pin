@@ -63,6 +63,9 @@ class EditorOvernightTest {
             assertEquals(morning, saved.dueDay)
             assertEquals(opened, saved.originalDay)
             assertEquals("перенос не посчитан вторым лишним разом", 1, saved.rollovers)
+            assertEquals(stored.updatedAt, saved.updatedAt)
+            assertEquals(stored.reminders, saved.reminders)
+            assertTrue(saved.activeReminders.isEmpty())
         }
     }
 

@@ -138,7 +138,7 @@ object Alerts {
         return due.filter { alert ->
             val id = alert.taskId ?: return@filter true
             val task = data.byId[id] ?: return@filter false
-            if (alert.kind == Alert.Kind.TASK && (task.timeMinutes == null || task.reminderList.isEmpty())) return@filter false
+            if (alert.kind == Alert.Kind.TASK && task.activeReminders.isEmpty()) return@filter false
             !alert.staleIn(data, today) && shown.add(id)
         }
     }

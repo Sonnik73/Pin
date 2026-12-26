@@ -2,6 +2,13 @@ package com.sonnik.pin.engine
 
 internal object EnPlanner {
     val map = mapOf(
+        "Задача на сегодня" to "Task due today",
+        "Задача через {0}" to "Task due in {0}",
+        "Напоминания для задач без времени" to "Reminders for tasks without a time",
+        "Задачи без времени" to "Tasks without a time",
+        "Для задач и привычек с напоминаниями" to "For tasks and habits with reminders",
+        "{0} — только если в задаче добавлено напоминание" to "{0} — only for tasks with a reminder",
+        "Отсчёт от {0}. Время можно изменить в настройках." to "Reminders count back from {0}. Change this time in Settings.",
         "История переносов" to "Rescheduling history",
         "Свернуть историю" to "Collapse history",
         "Все причины ({0})" to "All reasons ({0})",
