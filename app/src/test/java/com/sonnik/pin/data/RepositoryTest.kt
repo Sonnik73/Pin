@@ -58,12 +58,12 @@ class RepositoryTest {
         val id = repo.create(TaskDraft("Отчёт", day = day))
         repo.setDone(id, true)
         val draft = TaskDraft.of(repo.get(id)!!, day)
-        repo.update(id, draft.copy(day = day + 1))
+        repo.update(id, draft.copy(moveReason = "Жду ответ", day = day + 1))
         assertEquals(day + 1, repo.get(id)!!.dueDay)
         assertEquals(TaskStatus.DONE, repo.get(id)!!.entryStatus)
         assertTrue(openByDay(repo.allEntries.first(), day + 1, day + 1).isEmpty())
         assertEquals(id, repo.doneBetween(day, day).first().single().entryId)
-        val moved = repo.update(id, draft.copy(day = day + 2, dateEdit = DateEdit.REOPEN))!!
+        val moved = repo.update(id, draft.copy(moveReason = "Жду ответ", day = day + 2, dateEdit = DateEdit.REOPEN))!!
         assertEquals(TaskStatus.OPEN, moved.second.entryStatus)
         assertNull(moved.second.completedDay)
         assertEquals(id, openByDay(repo.allEntries.first(), day + 2, day + 2).getValue(day + 2).single().entry.id)
@@ -80,7 +80,7 @@ class RepositoryTest {
         val weekly = repo.create(TaskDraft("По понедельникам", day = day, repeat = RepeatRule.Weekly(setOf(java.time.DayOfWeek.MONDAY))))
         for (id in listOf(once, daily, weekly)) {
             val draft = TaskDraft.of(repo.get(id)!!, day)
-            repo.update(id, draft.copy(day = day + 1))
+            repo.update(id, draft.copy(moveReason = "Жду ответ", day = day + 1))
         }
         fun placed(entries: List<EntryEntity>) = openByDay(entries, day, day + 7)
         val calendar = placed(repo.allEntries.first())
@@ -90,7 +90,7 @@ class RepositoryTest {
         assertEquals(day + 7, repo.get(weekly)!!.dueDay)
         // «На завтра» для исходной серии, до изменения её расписания.
         val another = repo.create(TaskDraft("Отдельный перенос", day = day, repeat = repo.get(weekly)!!.rule))
-        repo.reschedule(another, day + 1)
+        repo.reschedule(another, day + 1, reason = "Жду ответ")
         val moved = placed(repo.allEntries.first())
         assertTrue(moved.getValue(day + 1).any { it.entry.id == another && !it.projected })
         assertTrue(moved.getValue(day + 7).any { it.entry.id == another && it.projected })
@@ -172,7 +172,7 @@ class RepositoryTest {
         val id = repo.create(TaskDraft("Отчёт", day = day0))
         now = now.plusDays(2)
         repo.rollover()
-        repo.update(id, TaskDraft("Отчёт", day = day0 + 5, tags = listOf("#Работа", "работа", " дом ")))
+        repo.update(id, TaskDraft("Отчёт", moveReason = "Жду ответ", day = day0 + 5, tags = listOf("#Работа", "работа", " дом ")))
         val entry = repo.get(id)!!
         assertEquals(day0 + 5, entry.originalDay)
         assertEquals(0, entry.rollovers)
@@ -658,7 +658,7 @@ class RepositoryTest {
         assertEquals(0, repo.get(a)!!.rollovers)
         assertEquals(today, repo.get(a)!!.originalDay)
 
-        repo.reschedule(b, today + 3)
+        repo.reschedule(b, today + 3, reason = "Жду ответ")
         assertEquals(today + 3, repo.get(b)!!.dueDay)
 
         repo.moveToPlans(c)
@@ -1340,5 +1340,19 @@ class RepositoryTest {
         assertEquals(9000L, repo.get("e")!!.snoozeUntil)
         send(task.copy(timeMinutes = null, reminders = "", updatedAt = 4000))
         assertNull(repo.get("e")!!.snoozeUntil)
+    }
+
+    @Test fun moveAndReasonAreAtomicAndUndoable() = runBlocking {
+        val day = today()
+        val id = repo.create(TaskDraft("Отчёт", day = day))
+        val old = repo.get(id)!!
+        assertNull(repo.reschedule(id, day + 1, reason = " \t "))
+        repo.saveAndToggle(id, TaskDraft.of(old, day).copy(day = day + 1), true)
+        assertEquals(old, repo.get(id))
+        val (before, after) = repo.reschedule(id, day + 1, reason = "Нет данных")!!
+        assertTrue(repo.get(id)!!.shownComments().single().text.endsWith("Нет данных"))
+        repo.restoreMove(before, after)
+        assertEquals(day, repo.get(id)!!.dueDay)
+        assertNull(repo.get(id)!!.comments)
     }
 }

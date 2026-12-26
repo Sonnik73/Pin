@@ -53,6 +53,7 @@ class EditorDraftTest {
     @get:Rule
     val compose: AndroidComposeTestRule<ActivityScenarioRule<QuickAddActivity>, QuickAddActivity> = createAndroidComposeRule()
 
+    private val moves = MovePrompt()
     private val today = 20_750L
     private val day = today + 1L
 
@@ -70,7 +71,7 @@ class EditorDraftTest {
 
     private fun show(content: @Composable () -> Unit) {
         compose.runOnUiThread {
-            compose.activity.setContent { PinTheme { content() } }
+            compose.activity.setContent { PinTheme { androidx.compose.runtime.CompositionLocalProvider(LocalMovePrompt provides moves) { content() } } }
         }
         compose.waitForIdle()
     }
@@ -170,6 +171,10 @@ class EditorDraftTest {
         compose.onNodeWithText("Сохранить").performClick()
         assertNull(saved)
         compose.onNodeWithText("Вернуть в работу").performClick()
+        compose.runOnIdle { moves.confirm("   ") }
+        assertNull(saved)
+        compose.runOnIdle { moves.confirm("  Жду ответ  ") }
+        assertEquals("Жду ответ", saved?.moveReason)
         assertEquals(com.sonnik.pin.data.DateEdit.REOPEN, saved?.dateEdit)
         assertEquals(day, saved?.day)
     }
@@ -209,6 +214,10 @@ class EditorDraftTest {
         compose.onNodeWithText("Сохранить").performClick()
         assertNull(saved)
         compose.onNodeWithText("Только этот повтор").performClick()
+        compose.runOnIdle { moves.confirm("   ") }
+        assertNull(saved)
+        compose.runOnIdle { moves.confirm("  Жду ответ  ") }
+        assertEquals("Жду ответ", saved?.moveReason)
         assertEquals(com.sonnik.pin.data.DateEdit.OCCURRENCE, saved?.dateEdit)
         assertEquals(day, saved?.day)
     }
@@ -322,5 +331,27 @@ class EditorDraftTest {
         compose.onNodeWithText(RuText.relativeDayWithDate(far, today)).performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Готово").assertIsDisplayed()
+    }
+
+    @Test fun moveReasonFieldAcceptsText() {
+        val request = MovePrompt.Request(entry(today), day, null) {}
+        val input = mutableStateOf("")
+        show { MoveReasonFields(request, input.value) { input.value = it } }
+        compose.onNodeWithText("Старое название").assertIsDisplayed()
+        compose.onNode(hasSetTextAction() and hasText("Причина переноса")).performTextInput("Нужны данные")
+        assertEquals("Нужны данные", input.value)
+    }
+
+    @Test fun cancelMoveKeepsEditsAndDoesNotCompleteTask() {
+        val steps = Steps()
+        editor(entry(today), steps)
+        title().performTextReplacement("Поправка")
+        compose.onNodeWithText("Завтра").performScrollTo().performClick()
+        compose.onNodeWithText("Отметить выполненной").performScrollTo().performClick()
+        assertEquals(day, moves.pending?.day)
+        compose.runOnIdle { moves.cancel() }
+        assertNull(steps.toggled)
+        assertEquals(0, steps.closed)
+        title().assertTextContains("Поправка")
     }
 }

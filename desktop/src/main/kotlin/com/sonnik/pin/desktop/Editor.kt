@@ -329,8 +329,7 @@ internal fun EditorContent(
             val d = draft()
             // Поля не трогали — перезаписывать нечего, и спрашивать не о чем.
             if (d == settled) onSaveAndToggle(null, done)
-            else if (d.repeat != null) confirmDate(d) { result -> run { onSaveAndToggle(result, done) } }
-            else run { onSaveAndToggle(d, done) }
+            else confirmDate(d) { result -> run { onSaveAndToggle(result, done) } }
         } else {
             error = p
         }

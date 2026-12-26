@@ -547,17 +547,27 @@ class TodayLookTest {
     @Test
     @Config(sdk = [34], qualifiers = "ru-rRU-w640dp-h320dp-land-xhdpi")
     fun `при разборе в альбомном окне одновременно видны задача и действия`() {
+        val moves = MovePrompt()
         var result: Pair<String, ReviewAction>? = null
         compose.runOnUiThread {
             compose.activity.setContent {
-                PinTheme { ReviewScreen(ui(entries), { id, action -> result = id to action }, {}) }
+                PinTheme {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalMovePrompt provides moves) {
+                        ReviewScreen(ui(entries), { id, action -> result = id to action }, {})
+                    }
+                }
             }
         }
         compose.onNodeWithText("Помыть машину").assertIsDisplayed()
         compose.onNodeWithText("Удалить").assertIsDisplayed()
         compose.onNodeWithText("Завтра").assertIsDisplayed().performClick()
         compose.waitForIdle()
-        assertEquals("1" to ReviewAction.Keep(today + 1), result)
+        assertEquals(null, result)
+        compose.runOnIdle { moves.cancel() }
+        compose.onNodeWithText("Помыть машину").assertIsDisplayed()
+        compose.onNodeWithText("Завтра").performClick()
+        compose.runOnIdle { moves.confirm("Занят") }
+        assertEquals("1" to ReviewAction.Keep(today + 1, "Занят"), result)
     }
 
     @Test

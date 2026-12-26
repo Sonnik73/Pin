@@ -128,6 +128,10 @@ object Edits {
      * повтора возвращает его галочки, только если с отметки запись не меняли.
      */
     fun saveAndToggle(data: PinData, id: String, draft: Draft?, done: Boolean, today: Long, now: Long): PinData {
+        if (draft != null && draft.moveReason.isNullOrBlank()) {
+            val current = rolled(data.byId[id] ?: return data, today)
+            if (TaskEdits.needsMoveReason(current, draft)) return data
+        }
         val saved = if (draft == null) data else update(data, id, draft, today, now)
         return setDone(saved, id, done, today, now)
     }
@@ -169,11 +173,11 @@ object Edits {
     }
 
     /** Переносим показанный в календаре повтор, даже если телефон ещё не досчитал ночь. */
-    fun reschedule(data: PinData, id: String, day: Long, now: Long, minute: Int? = null, today: Long? = null): PinData {
+    fun reschedule(data: PinData, id: String, day: Long, now: Long, minute: Int? = null, today: Long? = null, reason: String = ""): PinData {
         val raw = data.byId[id] ?: return data
         val old = if (today != null) rolled(raw, today) else raw
         if (old.deleted || old.disabled || old.entryStatus != TaskStatus.OPEN) return data
-        return data.withChange(TaskEdits.reschedule(old, day, now, minute), old)
+        return data.withChange(TaskEdits.reschedule(old, day, now, minute, reason), old)
     }
 
     /** Задача уходит в планы «когда-нибудь». */

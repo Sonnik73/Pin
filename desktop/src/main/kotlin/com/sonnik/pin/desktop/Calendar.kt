@@ -101,10 +101,14 @@ internal fun CalendarPane(data: PinData, today: Long, jump: androidx.compose.run
 
     val actions = LocalActions.current
     // Новые данные из синхронизации, смена дня или месяца отменяют незавершённый жест.
-    val drag = remember(visible, today, first, actions) {
+    val moves = com.sonnik.pin.ui.rememberMovePrompt(visible)
+    val drag = remember(visible, today, first, actions, moves) {
         CalendarDrag(today) { task, day ->
-            actions.reschedule(task, day)
-            selectDay(day)
+            val shown = Edits.rolled(task, today)
+            moves.ask(shown, day, shown.timeMinutes) { reason ->
+                actions.reschedule(shown, day, null, reason)
+                selectDay(day)
+            }
         }
     }
 

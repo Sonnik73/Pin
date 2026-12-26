@@ -36,7 +36,7 @@ class TaskEditsTest {
     @Test fun moveCurrentOrShiftSeries() {
         val weekly = RepeatRule.Weekly(setOf(java.time.DayOfWeek.WEDNESDAY, java.time.DayOfWeek.FRIDAY))
         val old = task(weekly)
-        val draft = TaskDraft.of(old, today).copy(day = today + 1, title = "Новый отчёт", tags = listOf("дом"))
+        val draft = TaskDraft.of(old, today).copy(moveReason = "Жду ответ", day = today + 1, title = "Новый отчёт", tags = listOf("дом"))
         val single = TaskEdits.update(old, draft.copy(dateEdit = DateEdit.OCCURRENCE), today, t0 + 1).entries.getValue("1")
         assertEquals(today + 1, single.dueDay)
         assertEquals(today, single.originalDay)
@@ -58,7 +58,7 @@ class TaskEditsTest {
         val target = LocalDate.of(2028, 2, 29).toEpochDay()
         for (rule in listOf(RepeatRule.Monthly(4), RepeatRule.Monthly(null), RepeatRule.Yearly(11, 4), RepeatRule.EveryNDays(3))) {
             val old = task(rule)
-            val draft = TaskDraft.of(old, today).copy(day = target).shiftedSeries(old)
+            val draft = TaskDraft.of(old, today).copy(moveReason = "Жду ответ", day = target).shiftedSeries(old)
             val moved = TaskEdits.update(old, draft, today, t0 + 1).entries.getValue("1")
             assertEquals(target, moved.dueDay)
             assertEquals(target, moved.repeatAnchor)
@@ -142,7 +142,7 @@ class TaskEditsTest {
         assertEquals(2, samePlan.rollovers)
         assertEquals(t0 + 1, samePlan.updatedAt)
 
-        val moved = TaskEdits.update(old, TaskDraft("Отчёт", day = today + 7), today, t0 + 1).entries.getValue("1")
+        val moved = TaskEdits.update(old, TaskDraft("Отчёт", moveReason = "Жду ответ", day = today + 7), today, t0 + 1).entries.getValue("1")
         assertEquals(today + 7, moved.dueDay)
         assertEquals(today + 7, moved.originalDay)
         assertEquals(0, moved.rollovers)
@@ -202,7 +202,7 @@ class TaskEditsTest {
         assertEquals(today, one.originalDay)
 
         // А день в поле сменили — новый план с выбранного дня.
-        val moved = TaskEdits.update(daily, TaskDraft.of(daily, today).copy(repeat = RepeatRule.parse("weekly mon"), day = today + 10), today, t0 + 3).entries.getValue("1")
+        val moved = TaskEdits.update(daily, TaskDraft.of(daily, today).copy(repeat = RepeatRule.parse("weekly mon"), moveReason = "Жду ответ", day = today + 10), today, t0 + 3).entries.getValue("1")
         assertEquals(today + 10, moved.repeatAnchor)
         assertEquals(today + 12, moved.dueDay)
 
@@ -443,11 +443,11 @@ class TaskEditsTest {
 
     @Test
     fun `перенос на день — новый план у разовой, тот же повтор у периодической`() {
-        val one = TaskEdits.reschedule(task().copy(rollovers = 3), today + 2, t0 + 1).entries.getValue("1")
+        val one = TaskEdits.reschedule(task().copy(rollovers = 3), today + 2, t0 + 1, reason = "Жду ответ").entries.getValue("1")
         assertEquals(today + 2, one.dueDay)
         assertEquals(today + 2, one.originalDay)
         assertEquals(0, one.rollovers)
-        val recurring = TaskEdits.reschedule(task(RepeatRule.Daily), today + 2, t0 + 1).entries.getValue("1")
+        val recurring = TaskEdits.reschedule(task(RepeatRule.Daily), today + 2, t0 + 1, reason = "Жду ответ").entries.getValue("1")
         assertEquals(today + 2, recurring.dueDay)
         assertEquals(today, recurring.originalDay)
     }
@@ -687,8 +687,8 @@ class TaskEditsTest {
 
         // Смена дня в редакторе открывает; правка названия — нет.
         val draft = TaskDraft.of(closed, today)
-        assertEquals(TaskStatus.OPEN.name, TaskEdits.update(closed, draft.copy(day = today + 5), today, t0 + 6).entries.getValue("1").status)
-        assertEquals(today + 5, TaskEdits.update(closed, draft.copy(day = today + 5), today, t0 + 6).entries.getValue("1").dueDay)
+        assertEquals(TaskStatus.OPEN.name, TaskEdits.update(closed, draft.copy(moveReason = "Жду ответ", day = today + 5), today, t0 + 6).entries.getValue("1").status)
+        assertEquals(today + 5, TaskEdits.update(closed, draft.copy(moveReason = "Жду ответ", day = today + 5), today, t0 + 6).entries.getValue("1").dueDay)
         val edited = TaskEdits.update(closed, draft.copy(title = "Отчёт за квартал"), today, t0 + 6).entries.getValue("1")
         assertEquals(TaskStatus.FAILED.name, edited.status)
         assertEquals("Отчёт за квартал", edited.title)
@@ -772,8 +772,11 @@ class TaskEditsTest {
         assertEquals(listOf(note.copy(of = today)), daily.commentList)
         assertEquals(daily.commentList, daily.shownComments())
         // Новый план (другой день и правило): комментарии без дня уходят первому повтору нового плана.
-        val moved = TaskEdits.update(with, TaskDraft.of(with, today).copy(day = today + 3, repeat = RepeatRule.parse("weekly mon")), today, t0 + 2_000).entries.getValue("1")
-        assertEquals(listOf(note.copy(of = moved.dueDay)), moved.commentList)
+        val moved = TaskEdits.update(with, TaskDraft.of(with, today).copy(moveReason = "Жду ответ", day = today + 3, repeat = RepeatRule.parse("weekly mon")), today, t0 + 2_000).entries.getValue("1")
+        assertEquals(note.copy(of = moved.dueDay), moved.commentList.first())
+        assertEquals(2, moved.commentList.size)
+        assertEquals(moved.dueDay, moved.commentList.last().of)
+        assertTrue(moved.commentList.last().text.endsWith("Жду ответ"))
         // Обратно в разовую: показывают все комментарии, как у всякой разовой.
         val plain = TaskEdits.update(daily, TaskDraft.of(daily, today).copy(repeat = null), today, t0 + 3_000).entries.getValue("1")
         assertEquals(EntryType.ONE_TIME, plain.entryType)
@@ -785,4 +788,45 @@ class TaskEditsTest {
         id = 43, entryId = "1", event = JournalEvent.FAILED, day = day, at = at, kind = EntryType.ONE_TIME.name,
         priority = Priority.NORMAL.level, rollovers = rollovers, occurrenceDay = occurrenceDay,
     )
+
+    @Test fun moveRequiresReasonAndDoesNotMutateTheDraftOnCancel() {
+        val old = task().copy(timeMinutes = 570, rollovers = 3, snoozeUntil = t0 + 5000)
+        val later = TaskDraft.of(old, today).copy(day = today + 1, title = "Заголовок")
+        for (text in listOf("", "  ", "\n\t", "\u00a0")) {
+            assertTrue(TaskEdits.reschedule(old, today + 1, t0, reason = text).isEmpty)
+            assertTrue(TaskEdits.reschedule(old, today, t0, 620, text).isEmpty)
+            assertTrue(TaskEdits.update(old, later.copy(moveReason = text), today, t0).isEmpty)
+        }
+        assertTrue(TaskEdits.update(old, later, today, t0).isEmpty)
+        val saved = TaskEdits.update(old, later.copy(moveReason = "  Жду | файл\nот отдела "), today, t0 + 2000).entries.getValue("1")
+        assertEquals("2026-11-04 09:30 → 2026-11-05 09:30 · Жду | файл\nот отдела", saved.commentList.single().text)
+        assertNull(saved.snoozeUntil)
+        val undo = TaskEdits.beforeDateEdit(old, saved)
+        assertEquals("Заголовок", undo.title)
+        assertNull(undo.comments)
+        assertEquals(old.dueDay, undo.dueDay)
+        val earlier = TaskEdits.reschedule(saved, today, t0 + 4000, reason = "Пришёл ответ").entries.getValue("1")
+        assertEquals(2, earlier.commentList.size)
+        val evening = TaskEdits.reschedule(earlier, today, t0 + 6000, 1080, "После встречи").entries.getValue("1")
+        assertEquals("2026-11-04 09:30 → 2026-11-04 18:00 · После встречи", evening.commentList.last().text)
+        assertEquals(570, TaskEdits.beforeDateEdit(earlier, evening).timeMinutes)
+    }
+
+    @Test fun initialSchedulingAndSameDayNeedNoReason() {
+        val dated = task().copy(rollovers = 3)
+        val initial = dated.copy(dueDay = null, originalDay = null)
+        assertFalse(TaskEdits.needsMoveReason(initial, today + 2, null))
+        assertFalse(TaskEdits.needsMoveReason(dated, today, 600))
+        assertFalse(TaskEdits.needsMoveReason(dated.copy(timeMinutes = 600), today, null))
+        assertTrue(TaskEdits.needsMoveReason(dated.copy(timeMinutes = 600), today, 630))
+        val keep = TaskEdits.reschedule(dated, today, t0).entries.getValue("1")
+        assertEquals(0, keep.rollovers)
+        assertNull(keep.comments)
+        val series = task(RepeatRule.Daily).copy(repeatAnchor = today - 10)
+        assertFalse(TaskEdits.needsMoveReason(series, TaskDraft.of(series, today)))
+        val moved = TaskEdits.reschedule(series, today + 1, t0, reason = "Мастер заболел").entries.getValue("1")
+        assertEquals(today, moved.commentList.single().of)
+        assertEquals(today - 10, moved.repeatAnchor)
+        assertEquals(moved.shownComments(), moved.commentList)
+    }
 }

@@ -42,7 +42,7 @@ class EditorOvernightTest {
     /** Как было: черновик с датой текстом с открытия окна, сохранённый наутро, возвращает задачу на день открытия — новым планом. */
     @Test
     fun `дата с открытия окна уводила разовую задачу на вчерашний день`() {
-        val saved = Edits.update(data(afterNight(oneTime())), "a", evening(oneTime()), morning, t0 + 1).byId["a"]!!
+        val saved = Edits.update(data(afterNight(oneTime())), "a", evening(oneTime()).copy(moveReason = "Старый черновик"), morning, t0 + 1).byId["a"]!!
         assertEquals("задача вернулась на день открытия окна", opened, saved.dueDay)
         assertEquals("исходный день и счётчик переносов — как у нового плана", 0, saved.rollovers)
     }
@@ -73,7 +73,7 @@ class EditorOvernightTest {
         val chosen = draftDay(edited = true, dateText = DateText.format(morning + 3), settled = base, today = morning)
         assertEquals(morning + 3, chosen)
         assertNull("опечатка в дате — не дата", draftDay(edited = true, dateText = "32.13", settled = base, today = morning))
-        val saved = Edits.update(data(afterNight(oneTime())), "a", base.copy(day = chosen!!), morning, t0 + 1).byId["a"]!!
+        val saved = Edits.update(data(afterNight(oneTime())), "a", base.copy(day = chosen!!, moveReason = "Нужны данные"), morning, t0 + 1).byId["a"]!!
         assertEquals(morning + 3, saved.dueDay)
     }
 

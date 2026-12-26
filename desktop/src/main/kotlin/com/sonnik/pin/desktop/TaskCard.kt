@@ -175,8 +175,15 @@ internal fun TaskCard(
     val comments = if (Feature.COMMENTS.on()) shown.rowComments(task) else emptyList()
     // Выполненный повтор периодической задачи — описание на момент отметки; в записи уже чистый список следующего, его не трогаем.
     val body = shown.bodyFor(task)
-    val menu = taskMenu(entry, done, today, actions, focusMenu, canToggle) { confirm = it } +
-        com.sonnik.pin.ui.quickMenu(entry, today, done, actions.quick.takeIf { canToggle }, body)
+    val moves = com.sonnik.pin.ui.rememberMovePrompt(entry.id)
+    fun move(day: Long, minute: Int?) {
+        moves.ask(shown, day, minute ?: shown.timeMinutes) { reason -> actions.reschedule(shown, day, minute, reason) }
+    }
+    val quick = actions.duplicate?.takeIf { canToggle }?.let { duplicate ->
+        com.sonnik.pin.ui.QuickActions(duplicate) { _, day, minute -> move(day, minute) }
+    }
+    val menu = taskMenu(entry, done, today, actions, focusMenu, canToggle, { move(it, null) }) { confirm = it } +
+        com.sonnik.pin.ui.quickMenu(entry, today, done, quick, body)
     // Строка «только посмотреть» (будущий повтор в дне) не правит запись и галочками в описании: они меняли бы текущий повтор.
     val locked = completed || !canToggle
     androidx.compose.foundation.ContextMenuArea(items = { menu.map { (label, act) -> androidx.compose.foundation.ContextMenuItem(label, act) } }) {
@@ -360,6 +367,7 @@ internal fun taskMenu(
     actions: Actions,
     focusMenu: Boolean = true,
     canToggle: Boolean = true,
+    move: (Long) -> Unit = {},
     confirm: ((TaskConfirm) -> Unit)? = null,
 ): List<Pair<String, () -> Unit>> {
     if (entry.entryType != EntryType.ONE_TIME && entry.entryType != EntryType.RECURRING) return emptyList()
@@ -369,9 +377,9 @@ internal fun taskMenu(
             // Без дня отметить нельзя: у правил нет дня, к которому отнести выполнение.
             if (done || entry.dueDay != null) add((if (done) tr("Вернуть в работу") else tr("Выполнено")) to { actions.toggle(entry, !done) })
             if (!done) {
-                add(tr("На сегодня") to { actions.reschedule(entry, today) })
-                add(tr("На завтра") to { actions.reschedule(entry, today + 1) })
-                add(tr("Через неделю") to { actions.reschedule(entry, today + 7) })
+                add(tr("На сегодня") to { move(today) })
+                add(tr("На завтра") to { move(today + 1) })
+                add(tr("Через неделю") to { move(today + 7) })
                 // «Не получилось» — только у задачи на сегодня или раньше: у будущей ещё не было попытки.
                 if ((entry.dueDay ?: Long.MAX_VALUE) <= today) {
                     add(tr("Не получилось выполнить") to { if (confirm != null) confirm(TaskConfirm.FAIL) else actions.fail(entry) })

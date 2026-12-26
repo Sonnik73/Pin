@@ -42,7 +42,7 @@ class FileSyncEngineTest {
         now = now.plusMinutes(5)
         a.setDone(id, true, expected = original)
         a.snooze(id, a.now() + 900_000L, expected = original)
-        a.reschedule(id, day + 3, expected = original)
+        a.reschedule(id, day + 3, expected = original, reason = "Жду ответ")
         assertEquals(next, a.get(id))
     }
 
@@ -235,13 +235,14 @@ class FileSyncEngineTest {
         now = now.plusSeconds(5)
         phone.update(id, TaskDraft("Новый отчёт", day = day))
         now = now.plusSeconds(5)
-        pc.reschedule(id, day + 1)
+        pc.reschedule(id, day + 1, reason = "Жду ответ")
         sync(phone)
         sync(pc)
         sync(phone)
         for (repo in listOf(phone, pc)) {
             val task = repo.get(id)!!
             assertEquals("Новый отчёт", task.title)
+            assertTrue(task.shownComments().single().text.endsWith("Жду ответ"))
             assertEquals(day + 1, task.dueDay)
             assertTrue(TaskMerge.conflicts(task).isEmpty())
         }

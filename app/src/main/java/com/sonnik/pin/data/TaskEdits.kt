@@ -1,5 +1,7 @@
 package com.sonnik.pin.data
 
+import com.sonnik.pin.engine.Comments
+import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.Completion
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Markdown
@@ -36,6 +38,8 @@ data class TaskDraft(
     val dateEdit: DateEdit = DateEdit.DEFAULT,
     /** Снимок полей на момент открытия формы. Не попадает в базу и в файлы. */
     val opened: EntryEntity? = null,
+    /** Только для данного сохранения. В записи причина останется в комментариях нужного повтора. */
+    val moveReason: String? = null,
 ) {
     /** Неправленные поля берём из текущей записи внутри транзакции, включая начало серии. */
     fun rebased(current: EntryEntity): TaskDraft {
@@ -104,8 +108,28 @@ object TaskEdits {
     fun beforeDateEdit(before: EntryEntity, after: EntryEntity) = before.copy(
         title = after.title, body = after.body, priority = after.priority, tags = after.tags,
         personId = after.personId, personIds = after.personIds, listId = after.listId,
-        timeMinutes = after.timeMinutes, reminders = after.reminders, remindBefore = after.remindBefore,
+        reminders = after.reminders, remindBefore = after.remindBefore,
     )
+
+    /** Установка первого срока, снятие времени и «Оставить на сегодня» не переносят задачу. */
+    fun needsMoveReason(old: EntryEntity, day: Long, minute: Int?): Boolean =
+        old.dueDay != null && (old.dueDay != day ||
+            (old.timeMinutes != null && minute != null && old.timeMinutes != minute))
+
+    /** День у нетронутой серии в черновике — якорь, а на экране — текущий повтор. */
+    fun needsMoveReason(old: EntryEntity, draft: TaskDraft): Boolean {
+        val anchor = if (old.repeatRule != null) old.repeatAnchor ?: old.dueDay else old.dueDay
+        val day = if (draft.dateEdit == DateEdit.DEFAULT && draft.day == anchor) old.dueDay else draft.day
+        return day != null && needsMoveReason(old, day, draft.timeMinutes)
+    }
+
+    /** Вместе со сроком, одной правкой. Формат комментария читается и прежними версиями Pin. */
+    private fun EntryEntity.recordMove(old: EntryEntity, reason: String, now: Long): EntryEntity {
+        fun stamp(day: Long?, minute: Int?) = java.time.LocalDate.ofEpochDay(requireNotNull(day)).toString() +
+            (minute?.let { " " + RuText.time(it) } ?: "")
+        val text = stamp(old.dueDay, old.timeMinutes) + " → " + stamp(dueDay, timeMinutes) + " · " + reason.trim()
+        return copy(comments = Comments.with(comments, now, text, of = commentOccurrence))
+    }
 
     /** Первый повтор правила начиная с [day] включительно. */
     private fun firstOccurrence(rule: RepeatRule, day: Long): Long = rule.nextAfter(day - 1, day)
@@ -162,6 +186,8 @@ object TaskEdits {
      * перезаписывался бы от каждого лишнего «Сохранить».
      */
     fun update(old: EntryEntity, draft: TaskDraft, today: Long, now: Long): Change {
+        val moved = needsMoveReason(old, draft)
+        if (moved && draft.moveReason.isNullOrBlank()) return Change()
         val rule = draft.repeat
         val ruleText = rule?.let { RepeatRule.format(it) }
         val oldStart = if (old.repeatRule != null) old.repeatAnchor ?: old.dueDay else old.dueDay
@@ -216,7 +242,7 @@ object TaskEdits {
             // Единственное, что меняет пустое сохранение, — снятое «отложить»: оно и раньше снималось любым сохранением.
             return if (old.snoozeUntil == null) Change() else Change().put(old.copy(snoozeUntil = null))
         }
-        return Change().put(next)
+        return Change().put(if (moved) next.recordMove(old, requireNotNull(draft.moveReason), now) else next)
     }
 
     /**
@@ -340,19 +366,19 @@ object TaskEdits {
      * (история переносов остаётся в журнале). У периодической день повтора не меняется.
      * План дню не подлежит («на завтра» из списка квадранта не должен превращать его в задачу): пустой `Change`.
      */
-    fun reschedule(old: EntryEntity, day: Long, now: Long, minute: Int? = null): Change {
-        if (old.entryType == EntryType.PLAN) return Change()
-        val recurring = old.schedule != null
-        return Change().put(
-            old.copy(
-                dueDay = day,
-                originalDay = if (recurring) old.originalDay else day,
-                timeMinutes = minute ?: old.timeMinutes,
-                snoozeUntil = null,
-                rollovers = 0,
-                updatedAt = now,
-            ),
+    fun reschedule(old: EntryEntity, day: Long, now: Long, minute: Int? = null, reason: String = ""): Change {
+        if (old.entryType == EntryType.PLAN || old.deleted || old.disabled || old.entryStatus != TaskStatus.OPEN) return Change()
+        val moved = needsMoveReason(old, day, minute)
+        if (moved && reason.isBlank()) return Change()
+        val next = old.copy(
+            dueDay = day,
+            originalDay = if (old.schedule != null) old.originalDay else day,
+            timeMinutes = minute ?: old.timeMinutes,
+            snoozeUntil = null,
+            rollovers = 0,
+            updatedAt = now,
         )
+        return Change().put(if (moved) next.recordMove(old, reason, now) else next)
     }
 
     /** Задача уходит в планы «когда-нибудь». План — открытый: закрытая как «не получилось» задача не приносит в планы закрытое состояние. */

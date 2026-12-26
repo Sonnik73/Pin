@@ -316,8 +316,14 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
             val commentActions = remember(viewModel) {
                 CommentActions(add = { e, text, item, of -> viewModel.addComment(e.id, text, item, of) }, delete = { e, gone -> viewModel.deleteComment(e.id, gone) })
             }
+            val moves = rememberMovePrompt(state.today)
+            val quickActions = QuickActions({ viewModel.save(null, it) }) { entry, day, minute ->
+                moves.ask(entry, day, minute ?: entry.timeMinutes) { reason ->
+                    viewModel.moveTask(entry.id, day, minute, reason)
+                }
+            }
             androidx.compose.runtime.CompositionLocalProvider(
-                LocalQuickActions provides QuickActions({ viewModel.save(null, it) }, { e, day, minute -> viewModel.moveTask(e.id, day, minute) }),
+                LocalMovePrompt provides moves, LocalQuickActions provides quickActions,
                 LocalPeople provides lookup, LocalEntryLists provides openList, LocalToday provides state.today, LocalComments provides commentActions,
             ) {
                 /** Задача в редакторе — экраном над тем, откуда её открыли. */
@@ -384,7 +390,7 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                             onReopen = { viewModel.setDone(it, false) },
                             onToggle = viewModel::setDone,
                             onBodyChange = viewModel::setBody,
-                            onTomorrow = { viewModel.review(it, ReviewAction.Keep(state.today + 1)) },
+                            onTomorrow = quickActions.tomorrow(state),
                             onFail = viewModel::fail,
                             snackbar = snackbar,
                         )
@@ -441,7 +447,7 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                                     onOpen = ::open,
                                     onToggle = viewModel::setDone,
                                     onBodyChange = viewModel::setBody,
-                                    onTomorrow = { viewModel.review(it, ReviewAction.Keep(state.today + 1)) },
+                                    onTomorrow = quickActions.tomorrow(state),
                                     onFail = viewModel::fail,
                                     index = peopleIndex,
                                 )
@@ -585,7 +591,7 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                         onOpen = ::open,
                         onToggle = viewModel::setDone,
                         onBodyChange = viewModel::setBody,
-                        onTomorrow = { viewModel.review(it, ReviewAction.Keep(state.today + 1)) },
+                        onTomorrow = quickActions.tomorrow(state),
                         onFail = viewModel::fail,
                         onImportant = viewModel::setImportant,
                     )

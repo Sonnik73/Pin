@@ -249,10 +249,7 @@ internal fun PinMainWindow(
 
     val actions = remember(store, store.path) {
         Actions(
-            quick = com.sonnik.pin.ui.QuickActions(
-                { draft -> store.commit { Edits.create(it, draft, System.currentTimeMillis()).first } },
-                { e, day, minute -> reversible(e.id) { Edits.reschedule(it, e.id, day, System.currentTimeMillis(), minute, currentDay()) } },
-            ),
+            duplicate = { draft -> store.commit { Edits.create(it, draft, System.currentTimeMillis()).first } },
             toggle = { e, done ->
                 if (done) reversible(e.id) { Edits.setDone(it, e.id, true, currentDay(), System.currentTimeMillis()) }
                 else { undo = null; store.commit { Edits.setDone(it, e.id, false, currentDay(), System.currentTimeMillis()) } }
@@ -270,7 +267,9 @@ internal fun PinMainWindow(
             },
             add = { day -> openEditor(EditTarget(null, day)) },
             quickAdd = { draft -> store.commit { Edits.quickAdd(it, draft, System.currentTimeMillis()).first } },
-            reschedule = { e, day -> reversible(e.id) { Edits.reschedule(it, e.id, day, System.currentTimeMillis(), today = currentDay()) } },
+            reschedule = { e, day, minute, reason ->
+                reversible(e.id) { Edits.reschedule(it, e.id, day, System.currentTimeMillis(), minute, currentDay(), reason) }
+            },
             toPlans = { e -> store.commit { Edits.moveToPlans(it, e.id, System.currentTimeMillis()) } },
             skip = { e -> store.commit { Edits.skipOccurrence(it, e.id, currentDay(), System.currentTimeMillis()) } },
             fail = { e -> reversible(e.id) { Edits.fail(it, e.id, currentDay(), System.currentTimeMillis()) } },
@@ -674,8 +673,10 @@ private fun MainWindowWindows(
                             }
                             if (saved && before != null) {
                                 val after = store.loaded?.data?.byId?.get(before.id)
-                                if (after?.dueDay != null && after.dueDay != before.dueDay &&
-                                    after.entryStatus == com.sonnik.pin.engine.TaskStatus.OPEN) onMoved(before, after)
+                                if (after?.dueDay != null && after.entryStatus == com.sonnik.pin.engine.TaskStatus.OPEN &&
+                                    (before.dueDay != after.dueDay || TaskEdits.needsMoveReason(before, after.dueDay, after.timeMinutes))) {
+                                    onMoved(before, after)
+                                }
                             }
                             if (saved) onEditors(editors - open) else onGone(open.key)
                         },

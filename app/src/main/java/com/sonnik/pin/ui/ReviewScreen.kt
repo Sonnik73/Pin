@@ -50,7 +50,7 @@ import com.sonnik.pin.engine.tr
 
 /** Что сделать с перенесённой задачей. */
 sealed interface ReviewAction {
-    data class Keep(val day: Long) : ReviewAction
+    data class Keep(val day: Long, val reason: String) : ReviewAction
     data object Done : ReviewAction
     data object ToPlans : ReviewAction
     data object SkipOccurrence : ReviewAction
@@ -91,11 +91,17 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
             acting = false
         }
     }
+    val moves = rememberMovePrompt(id)
     fun act(action: ReviewAction?) {
         if (acting) return
         acting = true
         if (action != null && id != null) onAction(id, action)
         index = position + 1
+    }
+
+    fun keep(day: Long) {
+        if (acting || entry == null) return
+        moves.ask(entry, day, entry.timeMinutes) { reason -> act(ReviewAction.Keep(day, reason)) }
     }
 
     Scaffold(
@@ -169,11 +175,11 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
                 val stack = width < 285.dp * LocalDensity.current.fontScale
                 val actions: @Composable (Modifier) -> Unit = { bounds ->
                     Column(bounds.verticalScroll(rememberScrollState())) {
-                        PinButton(onClick = { act(ReviewAction.Keep(ui.today)) }, modifier = Modifier.fillMaxWidth()) {
+                        PinButton(onClick = { keep(ui.today) }, modifier = Modifier.fillMaxWidth()) {
                             Text(tr("Сделаю сегодня"))
                         }
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                            PinTonalButton(onClick = { act(ReviewAction.Keep(ui.today + 1)) }, modifier = if (stack) Modifier.fillMaxWidth() else Modifier.weight(1f)) { Text(tr("Завтра")) }
+                            PinTonalButton(onClick = { keep(ui.today + 1) }, modifier = if (stack) Modifier.fillMaxWidth() else Modifier.weight(1f)) { Text(tr("Завтра")) }
                             PinTonalButton(onClick = { pickDate = true }, modifier = if (stack) Modifier.fillMaxWidth() else Modifier.weight(1f)) { Text(tr("На дату…")) }
                         }
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
@@ -212,7 +218,7 @@ fun ReviewScreen(ui: PinUi, onAction: (String, ReviewAction) -> Unit, onClose: (
             onDismissRequest = { pickDate = false },
             confirmButton = {
                 PinTextButton(onClick = {
-                    state.selectedDateMillis?.let { act(ReviewAction.Keep(Math.floorDiv(it, DAY_MS))) }
+                    state.selectedDateMillis?.let { keep(Math.floorDiv(it, DAY_MS)) }
                     pickDate = false
                 }) { Text(tr("Перенести")) }
             },

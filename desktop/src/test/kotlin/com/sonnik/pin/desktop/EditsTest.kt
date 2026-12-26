@@ -73,13 +73,16 @@ class EditsTest {
         val weekly = RepeatRule.Weekly(setOf(java.time.DayOfWeek.WEDNESDAY))
         val (initial, id) = Edits.create(data(), Draft("Отчёт", day = today, repeat = weekly), t0)
         val old = initial.byId.getValue(id)
-        val draft = Edits.draftOf(old, today).copy(day = today + 1, title = "Отчёт за неделю")
+        val draft = Edits.draftOf(old, today).copy(moveReason = "Жду ответ", day = today + 1, title = "Отчёт за неделю")
         for (one in listOf(true, false)) {
             val choice = if (one) draft.copy(dateEdit = com.sonnik.pin.data.DateEdit.OCCURRENCE) else draft.shiftedSeries(old)
             val result = roundTrip(Edits.update(initial, id, choice, today, t0 + 1))
             val items = result.dayItemsBetween(today, today + 8, today)
             assertEquals(listOf(today + 1, if (one) today + 7 else today + 8), items.map { it.day })
             assertEquals("Отчёт за неделю", items.first().entry.title)
+            val note = result.byId.getValue(id).shownComments().single()
+            assertEquals(if (one) today else today + 1, note.of)
+            assertTrue(note.text.endsWith("Жду ответ"))
         }
     }
 
@@ -88,13 +91,13 @@ class EditsTest {
         val weekly = RepeatRule.Weekly(setOf(java.time.DayOfWeek.WEDNESDAY))
         for (rule in listOf(null, RepeatRule.Daily, weekly)) {
             val (initial, id) = Edits.create(data(), Draft("Отчёт", day = today, repeat = rule), t0)
-            val draft = Edits.draftOf(initial.byId.getValue(id), today).copy(day = today + 1)
+            val draft = Edits.draftOf(initial.byId.getValue(id), today).copy(moveReason = "Жду ответ", day = today + 1)
             val saved = roundTrip(Edits.update(initial, id, draft, today, t0 + 1))
             val items = saved.dayItemsBetween(today, today + 7, today)
             val expected = if (rule == weekly) today + 7 else today + 1
             assertEquals(expected, items.single { it.kind == com.sonnik.pin.engine.MarkKind.OPEN }.day)
             assertFalse(items.any { it.day < expected })
-            val moved = roundTrip(Edits.reschedule(initial, id, today + 1, t0 + 2))
+            val moved = roundTrip(Edits.reschedule(initial, id, today + 1, t0 + 2, reason = "Жду ответ"))
             assertEquals(id, moved.dayItemsBetween(today + 1, today + 1, today).single().entry.id)
         }
     }
@@ -133,7 +136,7 @@ class EditsTest {
         assertEquals("Ещё", restored.byId.getValue(id).title)
         assertEquals("OPEN", restored.byId.getValue("a").status)
         assertFalse(restored.journal.any { it.event == "DONE" })
-        val changed = Edits.reschedule(data(original), "a", today + 1, t0 + 2000)
+        val changed = Edits.reschedule(data(original), "a", today + 1, t0 + 2000, reason = "Жду ответ")
         assertTrue(changed === Edits.undoTask(changed, original, after, emptyList(), t0 + 3000))
     }
 
@@ -143,7 +146,7 @@ class EditsTest {
     @Test
     fun `новая задача и правка доезжают через файл`() {
         val (d1, id) = Edits.create(data(), Draft("Позвонить маме", day = today, timeMinutes = 18 * 60, priority = Priority.HIGH, tags = listOf("#Дом")), t0)
-        val d2 = Edits.update(roundTrip(d1), id, Draft("Позвонить маме и папе", day = today + 1, timeMinutes = 19 * 60), today, t0 + 1000)
+        val d2 = Edits.update(roundTrip(d1), id, Draft("Позвонить маме и папе", moveReason = "Жду ответ", day = today + 1, timeMinutes = 19 * 60), today, t0 + 1000)
         val e = roundTrip(d2).byId.getValue(id)
         assertEquals("Позвонить маме и папе", e.title)
         assertEquals(today + 1, e.dueDay)
@@ -573,7 +576,7 @@ class EditsTest {
     @Test
     fun `на завтра, в планы и пропуск повтора`() {
         val d = data(entry("1", "Хвост", today - 3))
-        val tomorrow = Edits.reschedule(d, "1", today + 1, t0 + 1000).byId.getValue("1")
+        val tomorrow = Edits.reschedule(d, "1", today + 1, t0 + 1000, reason = "Жду ответ").byId.getValue("1")
         assertEquals(today + 1, tomorrow.dueDay)
         assertEquals(today + 1, tomorrow.originalDay)
         assertEquals(0, tomorrow.rollovers)
@@ -916,7 +919,7 @@ class EditsTest {
         assertFalse("пока запись та же — карточка в силе", card.staleIn(d, today))
         // Выполнили в окне: периодическая остаётся открытой на следующем повторе — выдаёт его день повтора.
         assertTrue("«Готово» по старой карточке закрывало бы следующий повтор", card.staleIn(Edits.setDone(d, id, true, today, t0 + 1000), today))
-        assertTrue("перенесли", card.staleIn(Edits.reschedule(d, id, today + 3, t0 + 1000), today))
+        assertTrue("перенесли", card.staleIn(Edits.reschedule(d, id, today + 3, t0 + 1000, reason = "Жду ответ"), today))
         assertTrue("правили", card.staleIn(Edits.setPriority(d, id, Priority.HIGH, t0 + 1000), today))
         assertTrue("удалили на другом устройстве", card.staleIn(Edits.delete(d, id, t0 + 1000), today))
         assertTrue("записи нет — другой файл", card.staleIn(data(), today))

@@ -199,7 +199,7 @@ class PinStoreTest {
         val s = store()
         s.tick()
         waitUntil("файл прочитан") { s.loaded?.data != null }
-        s.commit { Edits.reschedule(it, e.id, today + 2, 3000L) }
+        s.commit { Edits.reschedule(it, e.id, today + 2, 3000L, reason = "Жду ответ") }
         waitUntil("срок записан") { !s.unsaved && onDisk().entries.single().dueDay == today + 2 }
         val phone = com.sonnik.pin.data.TaskMerge.edited(e, e.copy(title = "Phone", updatedAt = 2000L), "a-test")
         writeFile(Edits.toBytes(PinData(listOf(phone), emptyList(), emptyList(), emptyList(), emptyMap()), zone))
@@ -608,7 +608,7 @@ class PinStoreTest {
         val written = file.lastModified()
         val shown = s.loaded
         assertFalse("те же данные", s.commit { it })
-        assertFalse("записи нет — правила молча возвращают то же", s.commit { Edits.reschedule(it, "нет-такой", today + 1, 1L) })
+        assertFalse("записи нет — правила молча возвращают то же", s.commit { Edits.reschedule(it, "нет-такой", today + 1, 1L, reason = "Жду ответ") })
         assertFalse(s.unsaved)
         assertSame(shown, s.loaded)
         delay(300)
@@ -626,7 +626,7 @@ class PinStoreTest {
         var asked = 0
         assertFalse("записи нет — правку и не начинают", s.commitEdit("нет-такой") { asked++; it })
         assertEquals(0, asked)
-        assertTrue(s.commitEdit(id) { Edits.reschedule(it, id, today + 1, 2L) })
+        assertTrue(s.commitEdit(id) { Edits.reschedule(it, id, today + 1, 2L, reason = "Жду ответ") })
         waitUntil("правка записана") { !s.unsaved }
         // Ошибка правила (лимит вложений) — кратким сообщением о правке, а не падением программы и не бедой с файлом.
         assertFalse(s.commitEdit(id) { throw IllegalArgumentException("вложения уже занимают 50,0 МБ, а всего в Pin.zip помещается 50 МБ") })
@@ -635,7 +635,7 @@ class PinStoreTest {
         assertFalse(s.unsaved)
         assertTrue(s.commitEdit(id) { Edits.delete(it, id, 3L) })
         waitUntil("удаление записано") { !s.unsaved }
-        assertFalse("удалённую на этом компьютере запись больше не правят", s.commitEdit(id) { asked++; Edits.reschedule(it, id, today + 2, 4L) })
+        assertFalse("удалённую на этом компьютере запись больше не правят", s.commitEdit(id) { asked++; Edits.reschedule(it, id, today + 2, 4L, reason = "Жду ответ") })
         assertEquals(0, asked)
     }
 

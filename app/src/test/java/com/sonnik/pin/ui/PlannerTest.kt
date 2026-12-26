@@ -62,10 +62,10 @@ class PlannerTest {
         assertEquals(today+3,weekend(today))
         assertEquals(today+10,weekend(today+3))
         val old = TaskEdits.create(TaskDraft("Пример", day=today, timeMinutes=500),1000,"a").entries.getValue("a")
-        val moved = TaskEdits.reschedule(old.copy(snoozeUntil=9999),today+3,2000,1080).entries.getValue("a")
+        val moved = TaskEdits.reschedule(old.copy(snoozeUntil=9999),today+3,2000,1080, reason = "Жду ответ").entries.getValue("a")
         assertEquals(1080,moved.timeMinutes)
         assertEquals(today+3,moved.dueDay)
         assertNull(moved.snoozeUntil)
-        assertEquals(500,TaskEdits.reschedule(old,today+1,2000).entries.getValue("a").timeMinutes)
+        assertEquals(500,TaskEdits.reschedule(old,today+1,2000, reason = "Жду ответ").entries.getValue("a").timeMinutes)
     }
 }

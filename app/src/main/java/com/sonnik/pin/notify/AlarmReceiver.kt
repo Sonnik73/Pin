@@ -34,7 +34,11 @@ class AlarmReceiver : BroadcastReceiver() {
                     }
                     ACTION_TOMORROW -> intent.getStringExtra(EXTRA_ID)?.let { id ->
                         val key = intent.getStringExtra(EXTRA_REVISION) ?: return@let
-                        app.repository.reschedule(id, app.repository.logicalDay().today() + 1, expected = key)
+                        val reason = androidx.core.app.RemoteInput.getResultsFromIntent(intent)
+                            ?.getCharSequence(MOVE_REASON)?.toString()?.trim().orEmpty()
+                        if (reason.isNotBlank()) {
+                            app.repository.reschedule(id, app.repository.logicalDay().today() + 1, expected = key, reason = reason)
+                        }
                     }
                     else -> {
                         Notifier.deliver(context, app.repository)
@@ -53,6 +57,7 @@ class AlarmReceiver : BroadcastReceiver() {
         const val ACTION_FIRE = "com.sonnik.pin.action.FIRE"
         const val ACTION_DONE = "com.sonnik.pin.action.DONE"
         const val ACTION_SNOOZE = "com.sonnik.pin.action.SNOOZE"
+        const val MOVE_REASON = "move_reason"
         const val ACTION_TOMORROW = "com.sonnik.pin.action.TOMORROW"
         const val ACTION_HABIT = "com.sonnik.pin.action.HABIT"
         const val EXTRA_MINUTES = "minutes"

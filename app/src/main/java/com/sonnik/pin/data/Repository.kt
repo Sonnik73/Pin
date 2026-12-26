@@ -260,7 +260,8 @@ class PinRepository(
             val c = TaskEdits.update(old, draft.rebased(old), today, at)
             val saved = apply(c, draft.opened)
             saved[id]?.let { next ->
-                if (old.dueDay != next.dueDay && next.entryStatus == TaskStatus.OPEN && next.dueDay != null && next.dueDay >= today) {
+                if (next.entryStatus == TaskStatus.OPEN && next.dueDay != null && next.dueDay >= today &&
+                    (old.dueDay != next.dueDay || TaskEdits.needsMoveReason(old, next.dueDay, next.timeMinutes))) {
                     move = TaskEdits.beforeDateEdit(old, next) to next
                 }
             }
@@ -325,7 +326,9 @@ class PinRepository(
             val occurrenceChanged = opened != null && opened.schedule != null &&
                 (old.schedule == null || (opened.originalDay ?: opened.dueDay) != (old.originalDay ?: old.dueDay))
             if (draft != null) {
-                val c = TaskEdits.update(old, draft.rebased(old), logicalDay().today(), at)
+                val actual = draft.rebased(old)
+                if (TaskEdits.needsMoveReason(old, actual) && actual.moveReason.isNullOrBlank()) return@withTransaction false
+                val c = TaskEdits.update(old, actual, logicalDay().today(), at)
                 if (!c.isEmpty) {
                     apply(c, draft.opened)
                     touch(at)
@@ -1003,14 +1006,14 @@ class PinRepository(
         onChanged?.invoke()
     }
 
-    suspend fun reschedule(id: String, day: Long, minute: Int? = null, expected: String? = null): Pair<EntryEntity, EntryEntity>? {
+    suspend fun reschedule(id: String, day: Long, minute: Int? = null, expected: String? = null, reason: String = ""): Pair<EntryEntity, EntryEntity>? {
         var moved: Pair<EntryEntity, EntryEntity>? = null
         var changed = false
         db.withTransaction {
             val old = entries.get(id) ?: return@withTransaction
             if (expected != null && !old.matchesNotice(expected)) return@withTransaction
             val at = now()
-            val c = TaskEdits.reschedule(old, day, at, minute)
+            val c = TaskEdits.reschedule(old, day, at, minute, reason)
             if (!c.isEmpty) {
                 apply(c)[id]?.let { moved = old to it }
                 touch(at)

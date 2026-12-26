@@ -97,7 +97,7 @@ internal fun TabScreens(
                     onFocus = onFocus,
                     onMatrix = onMatrix,
                     onArchive = onArchive,
-                    onTomorrow = { viewModel.review(it, ReviewAction.Keep(state.today + 1)) },
+                    onTomorrow = LocalQuickActions.current?.tomorrow(state),
                     onFail = viewModel::fail,
                     onBodyChange = viewModel::setBody,
                 )
@@ -248,4 +248,9 @@ internal fun PlansSwitcher(section: PlansSection, onSelect: (PlansSection) -> Un
             label = { Text(tr("Важные даты")) },
         )
     }
+}
+
+/** Свайп и пункт меню ведут к тому же вопросу, что и «На дату…». */
+internal fun QuickActions.tomorrow(state: PinUi): (String) -> Unit = { id ->
+    state.entries[id]?.let { move(it, state.today + 1, null) }
 }

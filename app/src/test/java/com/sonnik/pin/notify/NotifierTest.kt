@@ -95,6 +95,10 @@ class NotifierTest {
             shownUntil(now)
             Notifier.deliver(app, repo)
             val shown = requireNotNull(notifications.getNotification(id))
+            val tomorrow = shown.actions.single { it.remoteInputs?.singleOrNull()?.resultKey == AlarmReceiver.MOVE_REASON }
+            val transfer = shadowOf(tomorrow.actionIntent).savedIntent
+            assertEquals(AlarmReceiver.ACTION_TOMORROW, transfer.action)
+            assertEquals(task, transfer.getStringExtra(AlarmReceiver.EXTRA_ID))
             val intent = shadowOf(shown.actions.first().actionIntent).savedIntent
             val key = requireNotNull(intent.getStringExtra(AlarmReceiver.EXTRA_REVISION))
             repo.setDone(task, true, expected = key)
@@ -104,7 +108,7 @@ class NotifierTest {
             assertEquals(today + 1, next.dueDay)
             // Доставленная с задержкой команда может прийти уже после снятия карточки.
             repo.snooze(task, now + 900_000L, expected = key)
-            repo.reschedule(task, today + 5, expected = key)
+            repo.reschedule(task, today + 5, expected = key, reason = "Жду ответ")
             repo.setDone(task, true, expected = key)
             assertEquals(next, repo.get(task))
         } finally {

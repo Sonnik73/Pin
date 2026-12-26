@@ -12,13 +12,13 @@ data class EditTarget(val id: String?, val day: Long)
 
 /** Действия с задачами из любых экранов; по умолчанию ничего не делают (снимки экранов). */
 data class Actions(
-    internal val quick: com.sonnik.pin.ui.QuickActions? = null,
+    val duplicate: ((com.sonnik.pin.data.TaskDraft) -> Unit)? = null,
     val toggle: (EntryEntity, Boolean) -> Unit = { _, _ -> },
     val open: (EntryEntity) -> Unit = {},
     val add: (Long) -> Unit = {},
     val quickAdd: (QuickDraft) -> Unit = {},
     /** Перенести на день (на завтра, на дату). */
-    val reschedule: (EntryEntity, Long) -> Unit = { _, _ -> },
+    val reschedule: (EntryEntity, Long, Int?, String) -> Unit = { _, _, _, _ -> },
     val toPlans: (EntryEntity) -> Unit = {},
     val skip: (EntryEntity) -> Unit = {},
     /** «Не получилось выполнить»: разовая закрывается «Не выполнено», у периодической закрывается только сегодняшний повтор. */

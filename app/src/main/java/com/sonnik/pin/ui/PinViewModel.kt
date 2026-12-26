@@ -909,8 +909,8 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
 
     val movedTask = MutableStateFlow<Pair<EntryEntity, EntryEntity>?>(null)
 
-    fun moveTask(id: String, day: Long, minute: Int? = null) {
-        viewModelScope.launch { movedTask.value = repo.reschedule(id, day, minute) }
+    fun moveTask(id: String, day: Long, minute: Int?, reason: String) {
+        viewModelScope.launch { movedTask.value = repo.reschedule(id, day, minute, reason = reason) }
     }
 
     fun undoMove(before: EntryEntity, after: EntryEntity) {
@@ -920,7 +920,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
     fun review(id: String, action: ReviewAction) {
         viewModelScope.launch {
             when (action) {
-                is ReviewAction.Keep -> movedTask.value = repo.reschedule(id, action.day)
+                is ReviewAction.Keep -> movedTask.value = repo.reschedule(id, action.day, reason = action.reason)
                 ReviewAction.Done -> repo.setDone(id, true)
                 ReviewAction.ToPlans -> repo.moveToPlans(id)
                 ReviewAction.SkipOccurrence -> repo.skipOccurrence(id)

@@ -680,6 +680,7 @@ internal fun ReviewContent(
     var confirmDelete by remember { mutableStateOf(false) }
     val position = (index until queue.size).firstOrNull { data.byId[queue[it]]?.let { e -> !e.deleted } == true } ?: queue.size
     val entry = queue.getOrNull(position)?.let { data.byId[it]?.let { e -> Edits.rolled(e, today) } }
+    val moves = com.sonnik.pin.ui.rememberMovePrompt(entry?.id)
     /** Следующая задача; вопрос об удалении к ней не переходит. */
     fun next() {
         index = position + 1
@@ -690,6 +691,13 @@ internal fun ReviewContent(
         if (!guard.admit(now())) return
         action()
         next()
+    }
+    fun keep(day: Long) {
+        if (entry == null || !guard.admit(now())) return
+        moves.ask(entry, day, entry.timeMinutes) { reason ->
+            actions.reschedule(entry, day, null, reason)
+            next()
+        }
     }
     val error = MaterialTheme.colorScheme.error
 
@@ -725,8 +733,8 @@ internal fun ReviewContent(
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PinButton(onClick = { act { actions.reschedule(entry, today) } }) { Text(tr("Оставить на сегодня")) }
-            PinOutlinedButton(onClick = { act { actions.reschedule(entry, today + 1) } }) { Text(tr("На завтра")) }
+            PinButton(onClick = { keep(today) }) { Text(tr("Оставить на сегодня")) }
+            PinOutlinedButton(onClick = { keep(today + 1) }) { Text(tr("На завтра")) }
             PinOutlinedButton(onClick = { act { actions.toggle(entry, true) } }) { Text(tr("Сделано")) }
             if (entry.rule != null) {
                 PinOutlinedButton(onClick = { act { actions.skip(entry) } }) { Text(tr("Пропустить повтор")) }
@@ -752,7 +760,7 @@ internal fun ReviewContent(
                 modifier = Modifier.width(200.dp),
             )
             PinOutlinedButton(
-                onClick = { act { actions.reschedule(entry, day!!) } },
+                onClick = { keep(day!!) },
                 enabled = problem == null,
                 modifier = Modifier.padding(top = 8.dp),
             ) { Text(tr("Перенести")) }

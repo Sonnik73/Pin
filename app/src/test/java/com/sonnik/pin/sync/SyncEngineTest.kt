@@ -138,7 +138,7 @@ class SyncEngineTest {
         tick()
         a.update(id, TaskDraft("New", day = day))
         tick()
-        b.reschedule(id, day + 1)
+        b.reschedule(id, day + 1, reason = "Жду ответ")
         tick()
         SyncEngine(b, drive, zone).sync()
         tick()

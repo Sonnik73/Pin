@@ -254,7 +254,7 @@ fun EditorScreen(
             onClose()
         }
         val value = changedDraft()
-        if (value != null && value.repeat != null) confirmDate(value, ::finish) else finish(value)
+        if (value != null) confirmDate(value, ::finish) else finish(value)
     }
 
     /** «Фокус на задаче»: набранное сохраняется, иначе правки, сделанные в редакторе, пропали бы вместе с ним. */

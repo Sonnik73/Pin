@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.app.RemoteInput
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.sonnik.pin.R
@@ -256,12 +257,19 @@ object Notifier {
             notificationId(taskId) * 4 + code,
             Intent(context, AlarmReceiver::class.java).setAction(action)
                 .forTask(taskId, revision).also(extra),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            // Только явный Intent ответа получает текст от системы. ID и версия уже заданы в forTask.
+            PendingIntent.FLAG_UPDATE_CURRENT or when {
+                action != AlarmReceiver.ACTION_TOMORROW -> PendingIntent.FLAG_IMMUTABLE
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> PendingIntent.FLAG_MUTABLE
+                else -> 0
+            },
         )
         val done = action(0, AlarmReceiver.ACTION_DONE)
         val snooze15 = action(1, AlarmReceiver.ACTION_SNOOZE) { it.putExtra(AlarmReceiver.EXTRA_MINUTES, 15) }
         val snooze60 = action(2, AlarmReceiver.ACTION_SNOOZE) { it.putExtra(AlarmReceiver.EXTRA_MINUTES, 60) }
-        val tomorrow = action(3, AlarmReceiver.ACTION_TOMORROW)
+        val reason = RemoteInput.Builder(AlarmReceiver.MOVE_REASON).setLabel(tr("Причина переноса")).build()
+        val tomorrow = NotificationCompat.Action.Builder(0, tr("Завтра"), action(3, AlarmReceiver.ACTION_TOMORROW))
+            .addRemoteInput(reason).setAllowGeneratedReplies(false).setAuthenticationRequired(true).build()
         val text = com.sonnik.pin.engine.Reminders.noticeText(before, timeMinutes) ?: when {
             timeMinutes == null -> tr("Напоминание")
             else -> {
@@ -279,8 +287,8 @@ object Notifier {
             .setContentIntent(openApp(context))
             .addAction(0, tr("Готово"), done)
             .addAction(0, tr("+15 мин"), snooze15)
+            .addAction(tomorrow)
             .addAction(0, tr("+1 ч"), snooze60)
-            .addAction(0, tr("Завтра"), tomorrow)
             // Повторный показ того же напоминания (два пересчёта подряд) не звенит второй раз.
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)

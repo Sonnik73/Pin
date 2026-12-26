@@ -78,7 +78,7 @@ class CalendarDragTest {
         val weekly = RepeatRule.Weekly(setOf(DayOfWeek.WEDNESDAY))
         val (original, id) = Edits.create(PinData.EMPTY, Draft("Отчёт", day = today - 7, timeMinutes = 600, repeat = weekly), now)
         val before = original.byId.getValue(id)
-        val moved = Edits.reschedule(original, id, today + 3, now + 1, today = today)
+        val moved = Edits.reschedule(original, id, today + 3, now + 1, today = today, reason = "Жду ответ")
         val after = moved.byId.getValue(id)
         assertEquals(600, after.timeMinutes)
         assertEquals(today, after.originalDay)
@@ -111,13 +111,18 @@ class CalendarDragTest {
         val data = mutableStateOf(PinData(listOf(a, b), emptyList(), emptyList(), emptyList(), emptyMap()))
         val moves = mutableListOf<Pair<String, Long>>()
         val opened = mutableListOf<String>()
-        val actions = Actions(open = { opened += it.id }, reschedule = { e, day ->
+        val prompt = com.sonnik.pin.ui.MovePrompt()
+        val actions = Actions(open = { opened += it.id }, reschedule = { e, day, minute, reason ->
             moves += e.id to day
-            data.value = Edits.reschedule(data.value, e.id, day, now + moves.size, today = today)
+            data.value = Edits.reschedule(data.value, e.id, day, now + moves.size, minute = minute, today = today, reason = reason)
         })
         Scene(1260, 900, 1f) {
             PinTheme(dark = true) {
-                Surface { CompositionLocalProvider(LocalActions provides actions) { CalendarPane(data.value, today) } }
+                Surface {
+                    CompositionLocalProvider(LocalActions provides actions, com.sonnik.pin.ui.LocalMovePrompt provides prompt) {
+                        CalendarPane(data.value, today)
+                    }
+                }
             }
         }.use { s ->
             s.click(984, 167)
@@ -128,9 +133,21 @@ class CalendarDragTest {
             assertTrue(moves.isEmpty())
             // Из двух одинаковых названий берём второе. 30 декабря → 2 января.
             s.drag(304, 682, 650, 690)
+            assertTrue(moves.isEmpty())
+            prompt.cancel()
+            s.render()
+            assertEquals(today, data.value.byId.getValue("b").dueDay)
+            s.drag(304, 682, 650, 690)
+            prompt.confirm("   ")
+            assertTrue(moves.isEmpty())
+            prompt.confirm("Жду ответ")
+            prompt.confirm("Повторный щелчок")
+            s.render()
+            assertTrue(data.value.byId.getValue("b").shownComments().single().text.endsWith("Жду ответ"))
             assertEquals(listOf("b" to today + 3), moves)
             // Панель переключилась на 2 января. Возвращаем его карточку на 31 декабря в первой неделе.
             s.drag(984, 167, 426, 175)
+            prompt.confirm("Успею раньше")
             assertEquals(listOf("b" to today + 3, "b" to today + 1), moves)
             assertEquals(listOf("a"), opened)
             assertEquals(today, data.value.byId.getValue("a").dueDay)

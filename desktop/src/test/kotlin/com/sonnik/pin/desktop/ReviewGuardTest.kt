@@ -91,6 +91,7 @@ class ReviewGuardTest {
      */
     private inner class Review(density: Float) : AutoCloseable {
         val clock = AtomicLong(1_000)
+        val moves = com.sonnik.pin.ui.MovePrompt()
         val acted = mutableListOf<String>()
         private val colors = Colors()
         val scene = Scene(560, 620, density) {
@@ -98,9 +99,10 @@ class ReviewGuardTest {
                 colors.background = MaterialTheme.colorScheme.background
                 colors.error = MaterialTheme.colorScheme.error
                 CompositionLocalProvider(
+                    com.sonnik.pin.ui.LocalMovePrompt provides moves,
                     LocalActions provides Actions(
                         toggle = { e, done -> acted += "отмечено ${e.id} $done" },
-                        reschedule = { e, d -> acted += "перенесено ${e.id} на ${d - today}" },
+                        reschedule = { e, d, _, _ -> acted += "перенесено ${e.id} на ${d - today}" },
                         toPlans = { e -> acted += "в планы ${e.id}" },
                         delete = { e -> acted += "удалено ${e.id}" },
                     ),
@@ -181,9 +183,15 @@ class ReviewGuardTest {
             Review(density).use { r ->
                 r.scene.click(find(r))
                 r.scene.click(find(r))
+                if (index == 1) {
+                    assertTrue(r.acted.isEmpty())
+                    r.moves.confirm("Жду ответ")
+                    r.scene.render()
+                }
                 assertEquals("$what: второй щелчок двойного сработал по следующей задаче", listOf(once), r.acted)
                 r.afterPause()
                 r.scene.click(find(r))
+                if (index == 1) r.moves.confirm("Нужны данные")
                 assertEquals("$what: после паузы кнопка снова работает", listOf(once, twice), r.acted)
             }
         }

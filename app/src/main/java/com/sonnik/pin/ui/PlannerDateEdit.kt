@@ -22,6 +22,13 @@ private class PendingDate(val draft: TaskDraft, val submit: (TaskDraft) -> Unit)
 @Composable
 internal fun dateConfirmation(entry: EntryEntity?, today: Long): (TaskDraft, (TaskDraft) -> Unit) -> Unit {
     var pending by remember(entry?.id) { mutableStateOf<PendingDate?>(null) }
+    val prompt = rememberMovePrompt(entry?.id)
+    fun confirm(draft: TaskDraft, submit: (TaskDraft) -> Unit) {
+        if (entry == null) submit(draft)
+        else prompt.ask(entry, draft.day, draft.timeMinutes) { reason ->
+            submit(draft.forEditorSave(entry).copy(moveReason = reason.ifEmpty { null }))
+        }
+    }
     val request = pending
     if (request != null && entry != null) {
         val draft = request.draft
@@ -29,7 +36,7 @@ internal fun dateConfirmation(entry: EntryEntity?, today: Long): (TaskDraft, (Ta
         val shifted = if (series) draft.shiftedSeries(entry) else draft
         fun accept(value: TaskDraft) {
             pending = null
-            request.submit(value)
+            confirm(value, request.submit)
         }
         AlertDialog(
             onDismissRequest = { pending = null },
@@ -61,7 +68,7 @@ internal fun dateConfirmation(entry: EntryEntity?, today: Long): (TaskDraft, (Ta
         val series = entry?.entryType == EntryType.RECURRING && draft.repeat != null && draft.repeat == entry.rule
         val completed = entry?.entryStatus == TaskStatus.DONE && draft.repeat == null && draft.day > today
         if (changed && (series || completed)) pending = PendingDate(draft, submit)
-        else submit(draft.forEditorSave(entry))
+        else confirm(draft, submit)
     }
 }
 
