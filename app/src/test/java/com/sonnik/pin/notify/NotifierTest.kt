@@ -95,17 +95,29 @@ class NotifierTest {
             shownUntil(now)
             Notifier.deliver(app, repo)
             val shown = requireNotNull(notifications.getNotification(id))
-            val tomorrow = shown.actions.single { it.remoteInputs?.singleOrNull()?.resultKey == AlarmReceiver.MOVE_REASON }
+            val tomorrow = shown.actions.single { shadowOf(it.actionIntent).savedIntent.action == AlarmReceiver.ACTION_TOMORROW }
+            assertTrue(tomorrow.actionIntent.isActivity)
+            assertTrue(tomorrow.actionIntent.isImmutable)
             val transfer = shadowOf(tomorrow.actionIntent).savedIntent
-            assertEquals(AlarmReceiver.ACTION_TOMORROW, transfer.action)
+            assertEquals(com.sonnik.pin.ui.LauncherIcon.launcherComponent(app), transfer.component)
             assertEquals(task, transfer.getStringExtra(AlarmReceiver.EXTRA_ID))
             val intent = shadowOf(shown.actions.first().actionIntent).savedIntent
             val key = requireNotNull(intent.getStringExtra(AlarmReceiver.EXTRA_REVISION))
+            assertEquals(key, transfer.getStringExtra(AlarmReceiver.EXTRA_REVISION))
+            val request = com.sonnik.pin.ui.NoticeMove(task, key)
+            val prompt = com.sonnik.pin.ui.MovePrompt()
+            var answer: String? = null
+            request.ask(repo.get(task), today + 1, prompt) { answer = it }
+            assertNull(answer)
+            prompt.confirm("")
+            assertEquals("", answer)
             repo.setDone(task, true, expected = key)
             Notifier.deliver(app, repo)
             assertNull(notifications.getNotification(id))
             val next = requireNotNull(repo.get(task))
             assertEquals(today + 1, next.dueDay)
+            request.ask(next, today + 2, prompt) { error("Устаревший запрос") }
+            assertNull(prompt.pending)
             // Доставленная с задержкой команда может прийти уже после снятия карточки.
             repo.snooze(task, now + 900_000L, expected = key)
             repo.reschedule(task, today + 5, expected = key, reason = "Жду ответ")

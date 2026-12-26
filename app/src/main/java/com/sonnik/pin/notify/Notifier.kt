@@ -11,7 +11,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.core.app.RemoteInput
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.sonnik.pin.R
@@ -257,19 +256,19 @@ object Notifier {
             notificationId(taskId) * 4 + code,
             Intent(context, AlarmReceiver::class.java).setAction(action)
                 .forTask(taskId, revision).also(extra),
-            // Только явный Intent ответа получает текст от системы. ID и версия уже заданы в forTask.
-            PendingIntent.FLAG_UPDATE_CURRENT or when {
-                action != AlarmReceiver.ACTION_TOMORROW -> PendingIntent.FLAG_IMMUTABLE
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> PendingIntent.FLAG_MUTABLE
-                else -> 0
-            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val done = action(0, AlarmReceiver.ACTION_DONE)
         val snooze15 = action(1, AlarmReceiver.ACTION_SNOOZE) { it.putExtra(AlarmReceiver.EXTRA_MINUTES, 15) }
         val snooze60 = action(2, AlarmReceiver.ACTION_SNOOZE) { it.putExtra(AlarmReceiver.EXTRA_MINUTES, 60) }
-        val reason = RemoteInput.Builder(AlarmReceiver.MOVE_REASON).setLabel(tr("Причина переноса")).build()
-        val tomorrow = NotificationCompat.Action.Builder(0, tr("Завтра"), action(3, AlarmReceiver.ACTION_TOMORROW))
-            .addRemoteInput(reason).setAllowGeneratedReplies(false).setAuthenticationRequired(true).build()
+        // Системный быстрый ответ нельзя отправить пустым. Открываем такое же окно, как для свайпа.
+        val tomorrow = PendingIntent.getActivity(
+            context, notificationId(taskId) * 4 + 3,
+            com.sonnik.pin.ui.LauncherIcon.launchIntent(context)
+                .setAction(AlarmReceiver.ACTION_TOMORROW).forTask(taskId, revision)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         val text = com.sonnik.pin.engine.Reminders.noticeText(before, timeMinutes) ?: when {
             timeMinutes == null -> tr("Напоминание")
             else -> {
@@ -287,7 +286,7 @@ object Notifier {
             .setContentIntent(openApp(context))
             .addAction(0, tr("Готово"), done)
             .addAction(0, tr("+15 мин"), snooze15)
-            .addAction(tomorrow)
+            .addAction(0, tr("Завтра"), tomorrow)
             .addAction(0, tr("+1 ч"), snooze60)
             // Повторный показ того же напоминания (два пересчёта подряд) не звенит второй раз.
             .setOnlyAlertOnce(true)

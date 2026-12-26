@@ -317,6 +317,15 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                 CommentActions(add = { e, text, item, of -> viewModel.addComment(e.id, text, item, of) }, delete = { e, gone -> viewModel.deleteComment(e.id, gone) })
             }
             val moves = rememberMovePrompt(state.today)
+            val notice by viewModel.pendingMove.collectAsStateWithLifecycle()
+            LaunchedEffect(notice, moves.pending) {
+                val request = notice ?: return@LaunchedEffect
+                if (moves.pending != null || !viewModel.pendingMove.compareAndSet(request, null)) return@LaunchedEffect
+                val tomorrow = state.today + 1
+                request.ask(state.entries[request.id], tomorrow, moves) { reason ->
+                    viewModel.moveTask(request.id, tomorrow, null, reason, expected = request.revision)
+                }
+            }
             val quickActions = QuickActions({ viewModel.save(null, it) }) { entry, day, minute ->
                 moves.ask(entry, day, minute ?: entry.timeMinutes) { reason ->
                     viewModel.moveTask(entry.id, day, minute, reason)

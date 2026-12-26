@@ -32,13 +32,12 @@ class AlarmReceiver : BroadcastReceiver() {
                         val minutes = intent.getIntExtra(EXTRA_MINUTES, 15)
                         app.repository.snooze(id, app.repository.now() + minutes * 60_000L, expected = key)
                     }
+                    // Для уже показанных уведомлений старой версии. Новые открывают окно Pin.
                     ACTION_TOMORROW -> intent.getStringExtra(EXTRA_ID)?.let { id ->
                         val key = intent.getStringExtra(EXTRA_REVISION) ?: return@let
                         val reason = androidx.core.app.RemoteInput.getResultsFromIntent(intent)
                             ?.getCharSequence(MOVE_REASON)?.toString()?.trim().orEmpty()
-                        if (reason.isNotBlank()) {
-                            app.repository.reschedule(id, app.repository.logicalDay().today() + 1, expected = key, reason = reason)
-                        }
+                        app.repository.reschedule(id, app.repository.logicalDay().today() + 1, expected = key, reason = reason)
                     }
                     else -> {
                         Notifier.deliver(context, app.repository)

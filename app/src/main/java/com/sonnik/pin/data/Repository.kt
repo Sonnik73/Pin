@@ -261,7 +261,7 @@ class PinRepository(
             val saved = apply(c, draft.opened)
             saved[id]?.let { next ->
                 if (next.entryStatus == TaskStatus.OPEN && next.dueDay != null && next.dueDay >= today &&
-                    (old.dueDay != next.dueDay || TaskEdits.needsMoveReason(old, next.dueDay, next.timeMinutes))) {
+                    (old.dueDay != next.dueDay || TaskEdits.isReschedule(old, next.dueDay, next.timeMinutes))) {
                     move = TaskEdits.beforeDateEdit(old, next) to next
                 }
             }
@@ -326,9 +326,7 @@ class PinRepository(
             val occurrenceChanged = opened != null && opened.schedule != null &&
                 (old.schedule == null || (opened.originalDay ?: opened.dueDay) != (old.originalDay ?: old.dueDay))
             if (draft != null) {
-                val actual = draft.rebased(old)
-                if (TaskEdits.needsMoveReason(old, actual) && actual.moveReason.isNullOrBlank()) return@withTransaction false
-                val c = TaskEdits.update(old, actual, logicalDay().today(), at)
+                val c = TaskEdits.update(old, draft.rebased(old), logicalDay().today(), at)
                 if (!c.isEmpty) {
                     apply(c, draft.opened)
                     touch(at)

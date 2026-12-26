@@ -12,7 +12,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
@@ -173,9 +173,7 @@ class EditorDraftTest {
         assertNull(saved)
         compose.onNodeWithText("Вернуть в работу").performClick()
         compose.runOnIdle { moves.confirm("   ") }
-        assertNull(saved)
-        compose.runOnIdle { moves.confirm("  Жду ответ  ") }
-        assertEquals("Жду ответ", saved?.moveReason)
+        assertNull(saved?.moveReason)
         assertEquals(com.sonnik.pin.data.DateEdit.REOPEN, saved?.dateEdit)
         assertEquals(day, saved?.day)
     }
@@ -215,7 +213,6 @@ class EditorDraftTest {
         compose.onNodeWithText("Сохранить").performClick()
         assertNull(saved)
         compose.onNodeWithText("Только этот повтор").performClick()
-        compose.runOnIdle { moves.confirm("   ") }
         assertNull(saved)
         compose.runOnIdle { moves.confirm("  Жду ответ  ") }
         assertEquals("Жду ответ", saved?.moveReason)
@@ -339,9 +336,11 @@ class EditorDraftTest {
         var result: String? = null
         show { MoveReasonPanel(request, { result = it }, {}) }
         compose.onNodeWithText("Старое название").assertIsDisplayed()
-        val field = compose.onNode(hasSetTextAction() and hasText("Причина переноса"))
+        val field = compose.onNode(hasSetTextAction() and hasText("Причина (необязательно)"))
+        compose.onNodeWithText("Перенести").assertIsEnabled().performClick()
+        assertEquals("", result)
         field.performTextInput("   ")
-        compose.onNodeWithText("Перенести").assertIsNotEnabled()
+        compose.onNodeWithText("Перенести").assertIsEnabled()
         field.performTextReplacement("Нужны данные")
         compose.onNodeWithText("Перенести").performClick()
         assertEquals("Нужны данные", result)

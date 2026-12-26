@@ -15,7 +15,7 @@
 | windows | desktop.EditsTest | queuedAlertDoesNotDuplicateOrResurrectAnAlarm | Сверка очереди карточек с текущим расписанием |
 | windows | desktop.EditsTest | sameSecondEditsOfPeopleAndListsKeepLatestThroughZip | Точность времени в ZIP и замена облачного файла |
 | windows | desktop.EditsTest | deletingTargetsDuringOfflineEditDetachesOnlyDeletedReferences | Удаление человека и списка во время правки задачи |
-| shared | data.TaskEditsTest | moveRequiresReasonAndDoesNotMutateTheDraftOnCancel | Перенос срока с причиной и отмена |
+| shared | data.TaskEditsTest | moveWithOptionalReasonKeepsCommentsAndSupportsUndo | Перенос срока с причиной и без неё, сохранность комментариев и отмена |
 | android | data.RepositoryTest | moveAndReasonAreAtomicAndUndoable | Срок и причина в одной транзакции |
 | windows | desktop.EditsTest | tomorrowScopePersistsInArchive | Перенос повтора или серии с причиной в архиве |
 | shared | data.TaskMergeTest | independentEditsInEitherOrderAndClockSkew | Независимые правки двух устройств |

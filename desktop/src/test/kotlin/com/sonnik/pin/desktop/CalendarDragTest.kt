@@ -145,15 +145,14 @@ class CalendarDragTest {
             assertEquals(today, data.value.byId.getValue("b").dueDay)
             s.drag(304, 682, 650, 690)
             prompt.confirm("   ")
-            assertTrue(moves.isEmpty())
-            prompt.confirm("Жду ответ")
             prompt.confirm("Повторный щелчок")
             s.render()
-            assertTrue(data.value.byId.getValue("b").shownComments().single().text.endsWith("Жду ответ"))
+            assertTrue(data.value.byId.getValue("b").shownComments().isEmpty())
             assertEquals(listOf("b" to today + 3), moves)
             // Панель переключилась на 2 января. Возвращаем его карточку на 31 декабря в первой неделе.
             s.drag(984, 167, 426, 175)
             prompt.confirm("Успею раньше")
+            assertTrue(data.value.byId.getValue("b").shownComments().single().text.endsWith("Успею раньше"))
             assertEquals(listOf("b" to today + 3, "b" to today + 1), moves)
             assertEquals(listOf("a"), opened)
             assertEquals(today, data.value.byId.getValue("a").dueDay)
@@ -183,10 +182,12 @@ class CalendarDragTest {
                 open()
                 // Центры кнопок «Перенести» и «Отмена» при масштабе 110 %.
                 scene.click(385, 244)
-                assertTrue(accepted.isEmpty())
-                assertNotNull(moves.pending)
+                assertEquals(listOf(""), accepted)
+                assertNull(moves.pending)
+                open()
                 scene.click(273, 244)
                 assertNull(moves.pending)
+                assertEquals(listOf(""), accepted)
                 open()
                 for (ch in "Жду ответ") {
                     val typed = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_TYPED, 0, 0, AwtKeyEvent.VK_UNDEFINED, ch)
@@ -194,7 +195,7 @@ class CalendarDragTest {
                 }
                 repeat(2) { scene.render() }
                 scene.click(385, 244)
-                assertEquals(listOf("Жду ответ"), accepted)
+                assertEquals(listOf("", "Жду ответ"), accepted)
                 assertNull(moves.pending)
             }
         } finally {

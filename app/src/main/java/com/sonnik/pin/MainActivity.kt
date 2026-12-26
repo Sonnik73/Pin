@@ -2,6 +2,8 @@ package com.sonnik.pin
 
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.content.Intent
+import com.sonnik.pin.notify.AlarmReceiver
+import com.sonnik.pin.ui.NoticeMove
 import android.os.Bundle
 import android.graphics.Color
 import androidx.activity.SystemBarStyle
@@ -66,6 +68,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     /** Кнопки уведомлений и виджеты открывают нужный экран. */
     private fun handleIntent(intent: android.content.Intent?) {
+        // Извне можно запросить только показ окна. Перенос выполняется после подтверждения в Pin.
+        if (intent?.action == AlarmReceiver.ACTION_TOMORROW) {
+            val id = intent.getStringExtra(AlarmReceiver.EXTRA_ID) ?: return
+            val revision = intent.getStringExtra(AlarmReceiver.EXTRA_REVISION) ?: return
+            viewModel.pendingMove.value = NoticeMove(id, revision)
+            return
+        }
         // Экран присылают любым приложением (окно экспортировано): открывается только известный, с возможным днём.
         when (val request = LaunchRequest.parse(intent?.getStringExtra(EXTRA_SCREEN))) {
             is LaunchRequest.Screen -> viewModel.pendingScreen.value = request.name

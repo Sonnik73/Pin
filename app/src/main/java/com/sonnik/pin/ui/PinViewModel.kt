@@ -32,6 +32,7 @@ import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.data.TaskMerge
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.reminderKey
 import com.sonnik.pin.engine.TodayBoard
 import com.sonnik.pin.engine.tr
 import android.content.BroadcastReceiver
@@ -909,8 +910,10 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
 
     val movedTask = MutableStateFlow<Pair<EntryEntity, EntryEntity>?>(null)
 
-    fun moveTask(id: String, day: Long, minute: Int?, reason: String) {
-        viewModelScope.launch { movedTask.value = repo.reschedule(id, day, minute, reason = reason) }
+    internal val pendingMove = MutableStateFlow<NoticeMove?>(null)
+
+    fun moveTask(id: String, day: Long, minute: Int?, reason: String, expected: String? = null) {
+        viewModelScope.launch { movedTask.value = repo.reschedule(id, day, minute, expected = expected, reason = reason) }
     }
 
     fun undoMove(before: EntryEntity, after: EntryEntity) {
@@ -955,5 +958,14 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateSettings(change: (SettingsEntity) -> SettingsEntity) {
         viewModelScope.launch { repo.updateSettings(change) }
+    }
+}
+
+/** Уведомление может устареть и до открытия окна, и во время ввода. Вторая проверка — в транзакции Room. */
+internal data class NoticeMove(val id: String, val revision: String) {
+    fun ask(entry: EntryEntity?, day: Long, prompt: MovePrompt, onConfirm: (String) -> Unit) {
+        if (entry == null || entry.id != id || entry.deleted || entry.disabled || entry.entryStatus != TaskStatus.OPEN) return
+        if (entry.dueDay == null || entry.dueDay == day || entry.toSnapshot()?.reminderKey != revision) return
+        prompt.ask(entry, day, entry.timeMinutes, onConfirm)
     }
 }

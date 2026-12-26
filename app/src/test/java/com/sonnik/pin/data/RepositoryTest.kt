@@ -1345,14 +1345,19 @@ class RepositoryTest {
     @Test fun moveAndReasonAreAtomicAndUndoable() = runBlocking {
         val day = today()
         val id = repo.create(TaskDraft("Отчёт", day = day))
-        val old = repo.get(id)!!
-        assertNull(repo.reschedule(id, day + 1, reason = " \t "))
-        repo.saveAndToggle(id, TaskDraft.of(old, day).copy(day = day + 1), true)
-        assertEquals(old, repo.get(id))
+        val (original, noReason) = repo.reschedule(id, day + 1, reason = " \t ")!!
+        assertEquals(day + 1, repo.get(id)!!.dueDay)
+        assertNull(noReason.comments)
+        repo.restoreMove(original, noReason)
         val (before, after) = repo.reschedule(id, day + 1, reason = "Нет данных")!!
         assertTrue(repo.get(id)!!.shownComments().single().text.endsWith("Нет данных"))
         repo.restoreMove(before, after)
         assertEquals(day, repo.get(id)!!.dueDay)
         assertNull(repo.get(id)!!.comments)
+        repo.saveAndToggle(id, TaskDraft.of(repo.get(id)!!, day).copy(day = day + 1), true)
+        val done = repo.get(id)!!
+        assertEquals(day + 1, done.dueDay)
+        assertEquals(TaskStatus.DONE, done.entryStatus)
+        assertNull(done.comments)
     }
 }

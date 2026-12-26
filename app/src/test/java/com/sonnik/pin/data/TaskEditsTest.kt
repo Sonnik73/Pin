@@ -789,18 +789,28 @@ class TaskEditsTest {
         priority = Priority.NORMAL.level, rollovers = rollovers, occurrenceDay = occurrenceDay,
     )
 
-    @Test fun moveRequiresReasonAndDoesNotMutateTheDraftOnCancel() {
+    @Test fun moveWithOptionalReasonKeepsCommentsAndSupportsUndo() {
         val old = task().copy(timeMinutes = 570, rollovers = 3, snoozeUntil = t0 + 5000)
         val later = TaskDraft.of(old, today).copy(day = today + 1, title = "Заголовок")
         for (text in listOf("", "  ", "\n\t", "\u00a0")) {
-            assertTrue(TaskEdits.reschedule(old, today + 1, t0, reason = text).isEmpty)
-            assertTrue(TaskEdits.reschedule(old, today, t0, 620, text).isEmpty)
-            assertTrue(TaskEdits.update(old, later.copy(moveReason = text), today, t0).isEmpty)
+            val quick = TaskEdits.reschedule(old, today + 1, t0, reason = text).entries.getValue("1")
+            val evening = TaskEdits.reschedule(old, today, t0, 620, text).entries.getValue("1")
+            val edited = TaskEdits.update(old, later.copy(moveReason = text), today, t0).entries.getValue("1")
+            assertEquals(today + 1, quick.dueDay)
+            assertEquals(620, evening.timeMinutes)
+            assertEquals(today + 1, edited.dueDay)
+            assertEquals(later.title, edited.title)
+            for (entry in listOf(quick, evening, edited)) {
+                assertNull(entry.comments)
+                assertNull(entry.snoozeUntil)
+            }
         }
-        assertTrue(TaskEdits.update(old, later, today, t0).isEmpty)
+        assertEquals(today + 1, TaskEdits.update(old, later, today, t0).entries.getValue("1").dueDay)
         val saved = TaskEdits.update(old, later.copy(moveReason = "  Жду | файл\nот отдела "), today, t0 + 2000).entries.getValue("1")
         assertEquals("2026-11-04 09:30 → 2026-11-05 09:30 · Жду | файл\nот отдела", saved.commentList.single().text)
         assertNull(saved.snoozeUntil)
+        val again = TaskEdits.reschedule(saved, today + 2, t0 + 3000).entries.getValue("1")
+        assertEquals(saved.comments, again.comments)
         val undo = TaskEdits.beforeDateEdit(old, saved)
         assertEquals("Заголовок", undo.title)
         assertNull(undo.comments)
@@ -815,15 +825,15 @@ class TaskEditsTest {
     @Test fun initialSchedulingAndSameDayNeedNoReason() {
         val dated = task().copy(rollovers = 3)
         val initial = dated.copy(dueDay = null, originalDay = null)
-        assertFalse(TaskEdits.needsMoveReason(initial, today + 2, null))
-        assertFalse(TaskEdits.needsMoveReason(dated, today, 600))
-        assertFalse(TaskEdits.needsMoveReason(dated.copy(timeMinutes = 600), today, null))
-        assertTrue(TaskEdits.needsMoveReason(dated.copy(timeMinutes = 600), today, 630))
+        assertFalse(TaskEdits.isReschedule(initial, today + 2, null))
+        assertFalse(TaskEdits.isReschedule(dated, today, 600))
+        assertFalse(TaskEdits.isReschedule(dated.copy(timeMinutes = 600), today, null))
+        assertTrue(TaskEdits.isReschedule(dated.copy(timeMinutes = 600), today, 630))
         val keep = TaskEdits.reschedule(dated, today, t0).entries.getValue("1")
         assertEquals(0, keep.rollovers)
         assertNull(keep.comments)
         val series = task(RepeatRule.Daily).copy(repeatAnchor = today - 10)
-        assertFalse(TaskEdits.needsMoveReason(series, TaskDraft.of(series, today)))
+        assertFalse(TaskEdits.isReschedule(series, TaskDraft.of(series, today)))
         val moved = TaskEdits.reschedule(series, today + 1, t0, reason = "Мастер заболел").entries.getValue("1")
         assertEquals(today, moved.commentList.single().of)
         assertEquals(today - 10, moved.repeatAnchor)

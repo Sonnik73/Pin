@@ -25,7 +25,7 @@ internal class MovePrompt {
 
     fun ask(entry: EntryEntity, day: Long, minute: Int?, submit: (String) -> Unit) {
         if (pending != null) return
-        if (TaskEdits.needsMoveReason(entry, day, minute)) pending = Request(entry, day, minute, submit)
+        if (TaskEdits.isReschedule(entry, day, minute)) pending = Request(entry, day, minute, submit)
         else submit("")
     }
 
@@ -33,7 +33,6 @@ internal class MovePrompt {
 
     fun confirm(reason: String) {
         val request = pending ?: return
-        if (reason.isBlank()) return
         pending = null
         request.submit(reason.trim())
     }
@@ -69,12 +68,12 @@ internal fun MoveReasonPanel(request: MovePrompt.Request, onConfirm: (String) ->
                 Modifier.padding(if (compact) 12.dp else 22.dp),
                 verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 12.dp),
             ) {
-                if (!tight) Text(tr("Почему переносим?"),
+                if (!tight) Text(tr("Перенос задачи"),
                     style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall)
                 MoveReasonFields(request, reason, { reason = it }, Modifier.weight(1f, fill = false), compact, tight)
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     PinTextButton(onClick = onCancel) { Text(tr("Отмена")) }
-                    PinButton(onClick = { onConfirm(reason) }, enabled = reason.isNotBlank()) { Text(tr("Перенести")) }
+                    PinButton(onClick = { onConfirm(reason) }) { Text(tr("Перенести")) }
                 }
             }
         }
@@ -101,7 +100,7 @@ private fun MoveReasonFields(
         if (!tight) details()
         OutlinedTextField(
             value = reason, onValueChange = onChange, modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            label = { Text(tr("Причина переноса")) }, maxLines = if (compact) 2 else 3,
+            label = { Text(tr("Причина (необязательно)")) }, maxLines = if (compact) 2 else 3,
         )
         if (tight) details()
         Text(tr("Сохранится в комментариях к задаче"), style = MaterialTheme.typography.bodySmall,

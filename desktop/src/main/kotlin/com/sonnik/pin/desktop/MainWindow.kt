@@ -674,7 +674,7 @@ private fun MainWindowWindows(
                             if (saved && before != null) {
                                 val after = store.loaded?.data?.byId?.get(before.id)
                                 if (after?.dueDay != null && after.entryStatus == com.sonnik.pin.engine.TaskStatus.OPEN &&
-                                    (before.dueDay != after.dueDay || TaskEdits.needsMoveReason(before, after.dueDay, after.timeMinutes))) {
+                                    (before.dueDay != after.dueDay || TaskEdits.isReschedule(before, after.dueDay, after.timeMinutes))) {
                                     onMoved(before, after)
                                 }
                             }

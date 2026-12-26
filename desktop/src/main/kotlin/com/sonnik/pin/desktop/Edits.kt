@@ -128,10 +128,6 @@ object Edits {
      * повтора возвращает его галочки, только если с отметки запись не меняли.
      */
     fun saveAndToggle(data: PinData, id: String, draft: Draft?, done: Boolean, today: Long, now: Long): PinData {
-        if (draft != null && draft.moveReason.isNullOrBlank()) {
-            val current = rolled(data.byId[id] ?: return data, today)
-            if (TaskEdits.needsMoveReason(current, draft)) return data
-        }
         val saved = if (draft == null) data else update(data, id, draft, today, now)
         return setDone(saved, id, done, today, now)
     }
