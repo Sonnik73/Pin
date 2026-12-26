@@ -14,6 +14,7 @@
 | android | ui.EditorDraftTest | untimedEditorOffersThreeDaysAndCancelDoesNotOptIn | Выбор и отмена напоминания без времени |
 | android | ui.EditorDraftTest | nextNoticeFollowsUntimedSettingWithoutChangingTask | Смена часа ближайшего напоминания на экране «Сегодня» |
 | android | notify.NotifierTest | untimedThreeDaysUsesSettingWithoutNotifyingOtherTasks | Показ и снятие уведомления Android |
+| windows | desktop.DesktopEnglishTextTest | calendarDatesFollowPinLanguage | Названия месяцев и дней недели при английском языке Windows |
 | windows | desktop.EditsTest | untimedReminderWorksThroughZipAndUsesWindowsClock | Локальное время Windows после обмена архивами |
 | shared | engine.RemindersTest | sameInstantSnoozePreservesOtherTasksAndLaterReminders | Один сигнал при совпадении моментов |
 | shared | engine.UpdatesTest | localizedNotesPreserveOlderReleasesAndSkipSharedFooter | Язык примечаний выпуска |
@@ -66,4 +67,4 @@
 | exchange | data.ArchiveExchangeTest | phoneArchive | Импорт файла Windows в Room |
 | exchange | desktop.ArchiveExchangeTest | desktopArchive | Импорт файла Room в PinData |
 
-Проверку обновления подписанного APK выполняет `.github/emulator/launch.sh`. Перенос готовой программы между папками и сохранность ярлыков MSI проверяют `desktop/windows/Test-Portable.ps1` и `Test-ShortcutUpgrade.ps1`. Их сбои прерывают сборку независимо от JUnit.
+Проверку обновления подписанного APK выполняет `.github/emulator/launch.sh`. Перенос готовой программы между папками и сохранность ярлыков MSI проверяют `desktop/windows/Test-Portable.ps1` и `Test-ShortcutUpgrade.ps1`. Оба сценария проверяют русские календарные данные в поставляемой среде Java через `Test-RussianLocale.ps1`. Их сбои прерывают сборку независимо от JUnit.

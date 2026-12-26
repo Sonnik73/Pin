@@ -19,6 +19,7 @@ Expand-Archive -LiteralPath $Archive -DestinationPath $testRoot
 $settings = Join-Path $first 'data\settings.properties'
 if (Test-Path (Join-Path $first 'data')) { throw 'User data in the distribution.' }
 if (!(Test-Path (Join-Path $first 'runtime\bin\server\jvm.dll'))) { throw 'Missing runtime.' }
+& "$PSScriptRoot\Test-RussianLocale.ps1" -Root $first
 if (!(Select-String -LiteralPath (Join-Path $first 'app\Pin.cfg') -SimpleMatch 'java-options=-Dpin.portable=true' -Quiet)) {
     throw 'Missing portable flag.'
 }

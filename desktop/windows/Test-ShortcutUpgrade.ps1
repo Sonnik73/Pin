@@ -39,6 +39,7 @@ Assert-Shortcut $menu $legacy
 $copy = Join-Path $env:RUNNER_TEMP 'Pin preserved.lnk'
 Copy-Item -LiteralPath $menu -Destination $copy
 Install-Pin $After
+& "$PSScriptRoot\Test-RussianLocale.ps1" -Root (Split-Path $exe)
 if ((Get-Item $exe).VersionInfo.FileBuildPart -le $version) { throw 'Pin.exe was not upgraded.' }
 Assert-Shortcut $desktop
 Assert-Shortcut $menu

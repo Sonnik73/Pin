@@ -1,5 +1,6 @@
 import org.gradle.api.tasks.JavaExec
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
 plugins {
@@ -117,7 +118,8 @@ compose.desktop {
             // Только латиница: WiX собирает установщик в кодовой странице 1252.
             description = "Pin - tasks, birthdays and plans"
             vendor = "Sonnik"
-            modules("java.prefs", "java.desktop", "java.net.http")
+            // Без данных локалей java.time выдаёт «Dec» и «Sat» даже при явном выборе русского языка.
+            modules("java.prefs", "java.desktop", "java.net.http", "jdk.localedata")
             windows {
                 // Постоянный код обновления: новая версия ставится поверх старой, а не рядом.
                 upgradeUuid = "3251eb79-fbe8-4753-8106-858bf6ff3367"
@@ -130,6 +132,11 @@ compose.desktop {
             }
         }
     }
+}
+
+// В общей среде MSI и Portable оставляем данные только для языков Pin.
+tasks.withType<AbstractJLinkTask>().configureEach {
+    freeArgs.add("--include-locales=en,ru")
 }
 
 // jpackage не задаёт свойства ярлыков. Добавляем их в пакет при сборке, до подписания и вычисления SHA-256.

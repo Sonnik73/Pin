@@ -5,6 +5,7 @@ import com.sonnik.pin.engine.Lang
 import com.sonnik.pin.engine.Strings
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -144,7 +145,7 @@ class DesktopEnglishTextTest {
     }
 
     @Test
-    fun `заголовки-геттеры следуют языку — вкладки, подсказка, названия месяцев и дней недели`() {
+    fun `заголовки-геттеры следуют языку — вкладки и подсказка`() {
         bothList(
             listOf("Сегодня", "Календарь", "Люди", "Планы", "Даты", "Привычки", "Итоги", "Матрица", "Фокус", "Поиск", "Настройки"),
             listOf("Today", "Calendar", "People", "Plans", "Dates", "Habits", "Statistics", "Matrix", "Focus", "Search", "Settings"),
@@ -153,9 +154,21 @@ class DesktopEnglishTextTest {
             "День не поставлен — отметить нельзя. Откройте задачу и выберите день или правой кнопкой мыши: «На сегодня», «На завтра».",
             "No day set — it can't be checked off. Open the task and pick a day, or right-click: “For today”, “For tomorrow”.",
         ) { NO_DATE_HINT }
-        // Названия месяцев и дней недели — от языка интерфейса, а не от языка системы.
-        Strings.setLang(Lang.EN)
-        assertEquals("November 2026", monthTitle(LocalDate.of(2026, 11, 1)))
-        assertTrue(longDate(LocalDate.of(2026, 11, 4).toEpochDay()), longDate(LocalDate.of(2026, 11, 4).toEpochDay()).startsWith("Wednesday, "))
+    }
+
+    @Test
+    fun calendarDatesFollowPinLanguage() {
+        val system = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.US)
+            val months = (1..12).map { LocalDate.of(2026, it, 1) }
+            bothList(
+                "Январь Февраль Март Апрель Май Июнь Июль Август Сентябрь Октябрь Ноябрь Декабрь".split(' ').map { "$it 2026" },
+                "January February March April May June July August September October November December".split(' ').map { "$it 2026" },
+            ) { months.map(::monthTitle) }
+            both("Суббота, 26 декабря", "Saturday, December 26") { longDate(LocalDate.of(2026, 12, 26).toEpochDay()) }
+        } finally {
+            Locale.setDefault(system)
+        }
     }
 }
