@@ -186,6 +186,7 @@ internal fun PlanEditorScreen(
             }
         }
         TagField(tags, { tags = it }, allTags, Modifier.fillMaxWidth())
+        plan?.let { DocumentLinks("plans/" + it.id) }
         MarkdownField(body = body, onChange = { body = it }, modifier = Modifier.fillMaxWidth())
         if (plan != null) {
             PinTextButton(enabled = canSave, onClick = { pickDay = true }) { Text(tr("Превратить в задачу…")) }

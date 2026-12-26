@@ -33,8 +33,11 @@ class ArchiveExchangeTest {
             }
             if (!s.exchange) {
                 repo.setBody("task1", s.phone)
+                repo.saveNote(s.editNote(requireNotNull(repo.get("n1")), s.phone))
                 s.save(Archive.toBytes(repo.exportFiles(includeDeleted = true), repo.exportBlobs()))
             }
+            repo.removeAttachment("task1", s.file.id)
+            org.junit.Assert.assertArrayEquals(s.bytes, repo.attachmentFile(s.file)?.readBytes())
         } finally {
             db.close()
         }

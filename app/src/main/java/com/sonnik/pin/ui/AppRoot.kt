@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
@@ -48,6 +49,7 @@ internal enum class Tab(val icon: ImageVector, val feature: com.sonnik.pin.engin
     TODAY(Icons.Filled.Home, com.sonnik.pin.engine.Feature.TODAY),
     CALENDAR(Icons.Filled.DateRange, com.sonnik.pin.engine.Feature.CALENDAR),
     PEOPLE(Icons.Filled.Person, com.sonnik.pin.engine.Feature.PEOPLE),
+    NOTES(Icons.AutoMirrored.Filled.List, com.sonnik.pin.engine.Feature.NOTES),
     PLANS(Icons.Filled.Star, com.sonnik.pin.engine.Feature.PLANS),
     STATS(PinIcons.Chart, com.sonnik.pin.engine.Feature.STATS),
     /** Встаёт на место «Итогов», когда их выключили, а привычки — нет. */
@@ -58,6 +60,7 @@ internal enum class Tab(val icon: ImageVector, val feature: com.sonnik.pin.engin
         TODAY -> tr("Сегодня")
         CALENDAR -> tr("Календарь")
         PEOPLE -> tr("Люди")
+        NOTES -> tr("Заметки")
         PLANS -> tr("Планы")
         STATS -> tr("Итоги")
         HABITS -> tr("Привычки")
@@ -171,6 +174,14 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                 lists = emptyList()
             }
 
+            val noteNav = remember {
+                NoteNavigation {
+                    coverEditor()
+                    quickEditId = null
+                    screen = null
+                    tab = Tab.NOTES
+                }
+            }
             fun restoreCovered() {
                 coveredEditor?.let { editorId = it }
                 lists = coveredLists
@@ -263,30 +274,12 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                 when (e.entryType) {
                     EntryType.BIRTHDAY, EntryType.GIFT -> screen = SCREEN_PERSON + (e.personId ?: "")
                     EntryType.HOLIDAY -> screen = SCREEN_HOLIDAYS
+                    EntryType.NOTE -> noteNav.show(entryId)
                     EntryType.PLAN -> { tab = Tab.PLANS; plansSection = PlansSection.PLANS; screen = null }
                     EntryType.MOMENT -> { tab = Tab.PLANS; plansSection = PlansSection.MOMENTS; screen = null }
                     EntryType.HABIT -> screen = SCREEN_HABIT + entryId
                     EntryType.ONE_TIME -> quickEditId = entryId
                     else -> editorId = TASK_EDITOR + entryId
-                }
-            }
-            quickEditId?.let { qid ->
-                val entry = state.entries[qid]
-                if (entry == null) {
-                    quickEditId = null
-                } else {
-                    QuickEditSheet(
-                        entry,
-                        state.today,
-                        onSave = { viewModel.save(qid, it) },
-                        onExpand = { draft ->
-                            // Полный редактор начинает с набранного в панели, а не с сохранённой записи.
-                            viewModel.editorDraft = draft
-                            quickEditId = null
-                            editorId = TASK_EDITOR + qid
-                        },
-                        onDismiss = { quickEditId = null },
-                    )
                 }
             }
             // Люди — разметке описания («[[Имя]]») и карточке задачи: метка человека открывает его карточку.
@@ -332,9 +325,41 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                 }
             }
             androidx.compose.runtime.CompositionLocalProvider(
+                LocalNotes provides noteNav.takeIf { Tab.NOTES.visible(disabled) },
+                LocalDocuments provides if (!Tab.NOTES.visible(disabled)) null else DocumentAccess(
+                    remember(state, disabled) { com.sonnik.pin.data.Documents(state.entries.values, state.people, state.lists, disabled) }
+                ) { doc ->
+                    quickEditId = null
+                    when (doc.kind) {
+                        "notes" -> noteNav.show(doc.id)
+                        "people" -> openPerson(doc.id)
+                        "lists" -> openList(com.sonnik.pin.data.EntryList(com.sonnik.pin.data.EntryList.Kind.LIST, doc.id).code())
+                        "plans" -> editorId = PLAN_EDITOR + doc.id
+                        else -> open(doc.id)
+                    }
+                },
                 LocalMovePrompt provides moves, LocalQuickActions provides quickActions,
                 LocalPeople provides lookup, LocalEntryLists provides openList, LocalToday provides state.today, LocalComments provides commentActions,
             ) {
+                quickEditId?.let { qid ->
+                    val entry = state.entries[qid]
+                    if (entry == null) {
+                        quickEditId = null
+                    } else {
+                        QuickEditSheet(
+                            entry,
+                            state.today,
+                            onSave = { viewModel.save(qid, it) },
+                            onExpand = { draft ->
+                                // Полный редактор начинает с набранного в панели, а не с сохранённой записи.
+                                viewModel.editorDraft = draft
+                                quickEditId = null
+                                editorId = TASK_EDITOR + qid
+                            },
+                            onDismiss = { quickEditId = null },
+                        )
+                    }
+                }
                 /** Задача в редакторе — экраном над тем, откуда её открыли. */
                 @Composable
                 fun taskEditor(editorKey: String) {

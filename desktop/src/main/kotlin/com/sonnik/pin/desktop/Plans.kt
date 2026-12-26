@@ -50,6 +50,14 @@ import java.time.LocalDate
 internal fun PlansPane(data: PinData, today: Long, store: PinStore?) {
     var editing by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
+    val nav = com.sonnik.pin.ui.LocalNotes.current
+    val visible = com.sonnik.pin.ui.LocalPaneVisible.current
+    androidx.compose.runtime.LaunchedEffect(nav?.plan, visible) {
+        if (visible && nav?.plan != null && editing == null && !creating) {
+            editing = nav.plan
+            nav.plan = null
+        }
+    }
     val plans = remember(data) {
         data.entries.filter { !it.deleted && it.entryType == EntryType.PLAN }
             .groupBy { PlanScope.parse(it.planScope) }
@@ -200,7 +208,9 @@ internal fun PlanContent(
             minLines = if (plan == null) 11 else 6,
             modifier = Modifier.fillMaxWidth(),
         )
+        com.sonnik.pin.ui.WikiSuggestions(body, { body = it })
         if (plan != null) {
+            com.sonnik.pin.ui.DocumentLinks("plans/" + plan.id)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             FieldLabel(tr("Сделать задачей"))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

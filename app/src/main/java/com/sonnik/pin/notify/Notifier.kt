@@ -103,6 +103,10 @@ object Notifier {
             .setSilent(true)
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .apply {
+                if ((context.applicationContext as? com.sonnik.pin.PinApp)?.featureSettings?.isOn(com.sonnik.pin.engine.Feature.NOTES) == true)
+                    addAction(0, tr("Заметка"), com.sonnik.pin.widget.NoteWidget.open(context))
+            }
             .setContentIntent(openApp(context))
             .build()
         try { nm.notify(PINNED_ID, notification) } catch (_: SecurityException) { /* Разрешение отозвано. */ }

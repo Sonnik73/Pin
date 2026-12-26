@@ -13,7 +13,8 @@ enum class EntryType {
     HABIT,
 
     /** Важная дата или период («пришла награда», «отпуск на 17 дней»): не задача, а отметка в памяти со счётчиком. */
-    MOMENT;
+    MOMENT,
+    NOTE;
 
     /** Значение `kind` для контракта с Крепостью. */
     val contractKind: String get() = name.lowercase()

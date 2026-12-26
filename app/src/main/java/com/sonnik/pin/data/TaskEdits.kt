@@ -320,6 +320,7 @@ object TaskEdits {
      * задним числом. Праздник — событие дня, а не задача: не выполняется; день рождения — только в свой день.
      */
     fun setDone(old: EntryEntity, done: Boolean, today: Long, now: Long, lastDone: JournalEntity?): Change? {
+        if (old.entryType == EntryType.NOTE) return null
         val schedule = old.schedule
         return when {
             // Праздник не задача: отметка писала бы в журнал событие DONE и уводила запись на следующий год.

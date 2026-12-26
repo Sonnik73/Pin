@@ -20,7 +20,12 @@ internal class WindowHelp {
     var open by mutableStateOf(false)
     var appearance by mutableStateOf(false)
 
+    var quickNote: (() -> Unit)? = null
     fun onKey(event: KeyEvent): Boolean {
+        if (event.isCtrlPressed && event.isShiftPressed && event.key == Key.N && quickNote != null) {
+            if (event.type == KeyEventType.KeyDown) quickNote?.invoke()
+            return true
+        }
         if (event.key != Key.F1) return false
         if (event.type == KeyEventType.KeyDown) open = true
         return true
@@ -47,6 +52,7 @@ internal fun Tab.helpTopic(archive: Boolean, welcome: Boolean, appearance: Boole
         Tab.TODAY -> HelpTopic.TODAY
         Tab.CALENDAR -> HelpTopic.CALENDAR
         Tab.PEOPLE -> HelpTopic.PEOPLE
+        Tab.NOTES -> HelpTopic.NOTES
         Tab.PLANS -> HelpTopic.PLANS
         Tab.MOMENTS -> HelpTopic.MOMENTS
         Tab.HABITS -> HelpTopic.HABITS

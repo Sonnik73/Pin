@@ -186,6 +186,8 @@ class PinRepository(
 
     /** Применить общее правило в транзакции: записи, люди, списки, снятые события журнала, новые события. */
     private suspend fun apply(c: Change, opened: EntryEntity? = null): Map<String, EntryEntity> {
+        if ((c.added + c.removed).any { it.event == JournalEvent.DONE && it.kind == EntryType.ONE_TIME.name })
+            Notebook.reflect(c, entries.linkedNotes())
         val ids = c.entries.values.filter(TaskMerge::eligible).map { it.id }
         val previous = ids.chunked(500).flatMap { entries.byIds(it) }.associateBy { it.id }
         val saved = c.entries.mapValues { (id, e) -> TaskMerge.edited(previous[id], e, writer, opened) }
@@ -538,6 +540,20 @@ class PinRepository(
         onChanged?.invoke()
     }
 
+    suspend fun saveNote(edit: NoteEdit) {
+        db.withTransaction {
+            val at = now()
+            val old = entries.get(edit.id)
+            val change = Notebook.save(old, edit, at)
+            if (!change.isEmpty) {
+                val opened = edit.opened(old)
+                apply(change, opened)
+                touch(at)
+            }
+        }
+        onChanged?.invoke()
+    }
+
     suspend fun savePlan(id: String?, title: String, body: String, scope: PlanScope, tags: List<String>): String {
         val at = now()
         val planId = id ?: UUID.randomUUID().toString()
@@ -692,7 +708,7 @@ class PinRepository(
                     }
                 }
                 val g = gone ?: return@withLock
-                if (entries.get(entryId)?.let { TaskMerge.attachments(it).contains(g) } != true) {
+                if (entries.all().none { e -> TaskMerge.attachments(e).any { it.id == g.id } }) {
                     attachmentFile(g)?.parentFile?.deleteRecursively()
                 }
                 onChanged?.invoke()
@@ -706,7 +722,7 @@ class PinRepository(
     /** Вложения неудалённых записей для архива: путь и файл (читаются потоком при записи архива). */
     suspend fun blobFiles(): List<Pair<String, java.io.File>> {
         if (attachmentsDir == null) return emptyList()
-        return entries.all().flatMap(TaskMerge::attachments)
+        return entries.all().flatMap(TaskMerge::attachments).distinctBy { it.path }
             .mapNotNull { a -> attachmentFile(a)?.takeIf { it.isFile }?.let { a.path to it } }
     }
 

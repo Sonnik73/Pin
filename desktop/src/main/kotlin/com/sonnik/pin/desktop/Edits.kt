@@ -27,6 +27,7 @@ import com.sonnik.pin.engine.GiftStatus
 import com.sonnik.pin.engine.PeopleImport
 import com.sonnik.pin.engine.SharedPerson
 import com.sonnik.pin.engine.ListColor
+import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.QuickDraft
@@ -56,8 +57,10 @@ object Edits {
      * Применить общее правило: записи, люди и списки, снятые события журнала с «надгробиями», новые события.
      * Пустое изменение — те же данные: время записи не двигается, файл не переписывается, «не сохранено» не загорается.
      */
-    private fun PinData.withChange(c: Change, settled: EntryEntity? = null): PinData {
+    private fun PinData.withChange(c: Change, settled: EntryEntity? = null, opened: EntryEntity? = null): PinData {
         if (c.isEmpty) return this
+        if ((c.added + c.removed).any { it.event == JournalEvent.DONE && it.kind == EntryType.ONE_TIME.name })
+            com.sonnik.pin.data.Notebook.reflect(c, entries)
         // Новое встаёт на место прежнего с тем же id или в конец; нетронутое не копируется.
         fun <T> List<T>.replaced(fresh: Map<String, T>, id: (T) -> String): List<T> {
             if (fresh.isEmpty()) return this
@@ -81,7 +84,7 @@ object Edits {
         val saved = live.mapValues { (id, e) ->
             // Досчёт на сегодня сам по себе не является правкой поля «Срок».
             val before = settled?.takeIf { it.id == id } ?: byId[id]
-            TaskMerge.edited(before, e, DesktopPrefs.syncWriter)
+            TaskMerge.edited(before, e, DesktopPrefs.syncWriter, opened)
         }
         return with(
             entries = entries.replaced(saved) { it.id },
@@ -143,9 +146,9 @@ object Edits {
     }
 
     private fun PinData.dropAttachments(old: EntryEntity): PinData {
-        // Вложения удалённой записи больше никому не нужны: в архив они всё равно не попадают, а в памяти держали бы
-        // десятки мегабайт и съедали лимит.
+        // Один и тот же файл может оставаться в заметке после удаления задачи.
         val gone = TaskMerge.attachments(old).map { it.path }.filter { it in blobs }
+            .filterNot { path -> entries.any { e -> !e.deleted && TaskMerge.attachments(e).any { it.path == path } } }
         return if (gone.isEmpty()) this else with(blobs = blobs - gone)
     }
 
@@ -270,7 +273,7 @@ object Edits {
         val (c, gone) = RecordEdits.removeAttachment(old, attachmentId, now)
         if (gone == null) return data
         val next = data.withChange(c)
-        return if (gone in TaskMerge.attachments(next.byId.getValue(id))) next else next.with(blobs = data.blobs - gone.path)
+        return if (next.entries.any { !it.deleted && gone in TaskMerge.attachments(it) }) next else next.with(blobs = data.blobs - gone.path)
     }
 
     // ---------- Люди и дни рождения ----------
@@ -380,6 +383,12 @@ object Edits {
     }
 
     // ---------- Планы ----------
+
+    fun saveNote(data: PinData, edit: com.sonnik.pin.data.NoteEdit, now: Long): PinData {
+        val old = data.byId[edit.id]
+        val opened = edit.opened(old)
+        return data.withChange(com.sonnik.pin.data.Notebook.save(old, edit, now), opened = opened)
+    }
 
     fun savePlan(data: PinData, id: String?, title: String, body: String, scope: PlanScope, tags: List<String>, now: Long): Pair<PinData, String> {
         val planId = id ?: UUID.randomUUID().toString()

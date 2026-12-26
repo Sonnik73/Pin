@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -76,7 +77,9 @@ internal fun TabScreens(
         }
         return
     }
-    Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars).motionShift(activeTab.ordinal.toLong())) {
+    val fullScreen = activeTab == Tab.NOTES && LocalNotes.current?.fullScreen == true
+    val insets = if (fullScreen) Modifier.navigationBarsPadding() else Modifier.consumeWindowInsets(WindowInsets.navigationBars)
+    Box(Modifier.weight(1f).then(insets).motionShift(activeTab.ordinal.toLong())) {
         // Состояние вкладки держится отдельным держателем над экранами: вкладки уходят из композиции и при открытии
         // экрана поверх, а вернуться нужно туда же — на тот же месяц, с тем же запросом поиска.
         tabState.SaveableStateProvider(activeTab.name) {
@@ -141,6 +144,17 @@ internal fun TabScreens(
                     onFocus = { viewModel.focusTask.value = null; onFocus() },
                     onSettings = onSettings,
                 )
+                Tab.NOTES -> {
+                    val events by viewModel.noteEvents.collectAsStateWithLifecycle(initialValue = emptyList())
+                    NotesPane(state.entries.values, state.people, events, state.today, false, viewModel::saveNote,
+                        back = { enabled, onBack -> androidx.activity.compose.BackHandler(enabled, onBack) },
+                        voice = { insert -> if (com.sonnik.pin.engine.Feature.VOICE.on()) NoteVoice(insert) },
+                        files = { e ->
+                            if (com.sonnik.pin.engine.Feature.ATTACHMENTS.on()) AttachmentsSection(
+                                com.sonnik.pin.engine.Attachments.parse(e.attachments), { viewModel.addAttachment(e.id, it) },
+                                viewModel::openAttachment, { viewModel.removeAttachment(e.id, it.id) })
+                        })
+                }
                 Tab.PLANS -> {
                     val plansOn = com.sonnik.pin.engine.Feature.PLANS !in disabled
                     val momentsOn = com.sonnik.pin.engine.Feature.MOMENTS !in disabled
@@ -173,7 +187,7 @@ internal fun TabScreens(
         }
     }
     SnackbarHost(snackbar, Modifier.fillMaxWidth())
-    PinNavigationBar(activeTab, onTab)
+    if (!fullScreen) PinNavigationBar(activeTab, onTab)
     }
 }
 
@@ -253,4 +267,22 @@ internal fun PlansSwitcher(section: PlansSection, onSelect: (PlansSection) -> Un
 /** Свайп и пункт меню ведут к тому же вопросу, что и «На дату…». */
 internal fun QuickActions.tomorrow(state: PinUi): (String) -> Unit = { id ->
     state.entries[id]?.let { move(it, state.today + 1, null) }
+}
+
+@Composable
+internal fun NoteVoice(insert: (String) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(insert)
+    }
+    PinTextButton({
+        val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        try { launcher.launch(intent) } catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(context, tr("Голосовой ввод недоступен"), android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }) { Text(tr("Голосовой ввод")) }
 }

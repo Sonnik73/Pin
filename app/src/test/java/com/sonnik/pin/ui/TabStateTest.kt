@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -56,6 +57,29 @@ class TabStateTest {
     /** Кнопка «Сегодня» в календаре: появляется, только когда календарь ушёл с сегодняшнего месяца или дня. */
     private fun backToToday(compose: AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>) =
         compose.onAllNodes(hasText("Сегодня") and SemanticsMatcher("не выбираемый") { !it.config.contains(SemanticsProperties.Selected) })
+
+    @Test
+    fun notesArchiveAndRestore() {
+        assumeTrue(onDemand)
+        val compose = requireNotNull(screen)
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText("Заметки") and selectable).fetchSemanticsNodes().isNotEmpty() }
+        tab(compose, "Заметки").performClick()
+        compose.onNodeWithText("+ Заметка").performClick()
+        val fields = compose.onAllNodes(hasSetTextAction())
+        fields[0].performTextReplacement("Покупки")
+        fields[1].performTextReplacement("- [ ] Краска")
+        compose.onNodeWithText("Просмотр").performClick()
+        compose.onNodeWithText("Краска").assertIsDisplayed()
+        compose.onNodeWithText("Ещё").performClick()
+        compose.onNodeWithText("В архив").performClick()
+        compose.onNodeWithText("Архив").performScrollTo().performClick()
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText("Покупки")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Покупки").performClick()
+        compose.onNodeWithText("Ещё").performClick()
+        compose.onNodeWithText("Из архива").performClick()
+        compose.onNodeWithText("Все").performScrollTo().performClick()
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText("Покупки")).fetchSemanticsNodes().isNotEmpty() }
+    }
 
     @Test
     fun `план открывается целым экраном с полями той же ширины, что у задачи`() {

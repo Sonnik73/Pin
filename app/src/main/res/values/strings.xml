@@ -33,4 +33,5 @@
     <string name="crash_restart">Открыть Pin заново</string>
     <string name="crash_close">Закрыть</string>
     <string name="crash_no_report">Отчёта о падении нет: экран открыт без падения.</string>
+    <string name="quick_note">Pin · Заметка</string>
 </resources>

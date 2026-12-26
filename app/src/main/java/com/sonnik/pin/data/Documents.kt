@@ -1,0 +1,131 @@
+package com.sonnik.pin.data
+
+import com.sonnik.pin.engine.*
+
+/** В файле остаётся обычная wiki-ссылка. Тип документа задаёт каталог, подпись можно менять независимо. */
+data class DocumentRef(
+    val target: String, val label: String, val heading: String, val embed: Boolean, val range: IntRange,
+) {
+    companion object {
+        private val token = Regex("""(!?)\[\[([^\[\]|\r\n]+)(?:\|([^\[\]\r\n]*))?]]""")
+        fun parse(text: String): List<DocumentRef> {
+            if ("[[" !in text) return emptyList()
+            val found = mutableListOf<DocumentRef>()
+            var fence = ""
+            var offset = 0
+            for (row in text.lineSequence()) {
+                val line = row.trimStart()
+                if (fence.isNotEmpty()) {
+                    if (line.startsWith(fence)) fence = ""
+                } else if (line.startsWith("~~~") || line.startsWith("```")) {
+                    fence = line.take(3)
+                } else {
+                    var cursor = 0
+                    var code = false
+                    for (m in token.findAll(row)) {
+                        while (cursor < m.range.first) if (row[cursor++] == '`') code = !code
+                        if (code || row.getOrNull(m.range.first - 1) == '\\') continue
+                        val (_, raw, alias) = m.destructured
+                        val target = raw.substringBefore('#').trim().removeSuffix(".md")
+                        found += DocumentRef(target, alias.ifBlank { target.substringAfterLast('/') },
+                            raw.substringAfter('#', "").trim(), m.value.startsWith("!"),
+                            (offset + m.range.first)..(offset + m.range.last))
+                    }
+                }
+                offset += row.length + 1
+            }
+            return found
+        }
+
+        /** Короткая подпись карточки без адресов и служебной разметки. */
+        fun excerpt(body: String): String {
+            val text = body.take(512)
+            val readable = StringBuilder(text)
+            for (ref in parse(text).asReversed()) readable.replace(ref.range.first, ref.range.last + 1, ref.label)
+            return readable.toString().lineSequence().map { it.trim() }
+                .filter { it.isNotBlank() && !it.all { c -> c in "|- :" } }
+                .take(3).joinToString("\n") { row ->
+                    row.trimStart('#', '>', '|', ' ').trimEnd('|', ' ')
+                        .replace("- [ ] ", "☐ ").replace("- [x] ", "☑ ", ignoreCase = true)
+                        .replace("**", "")
+                }.take(180)
+        }
+
+        fun link(folder: String, id: String, title: String): String {
+            val label = title.replace('[', '(').replace(']', ')').replace('\n', ' ').replace('\r', ' ').replace('|', '·')
+            return "[[$folder/$id|$label]]"
+        }
+
+        fun section(body: String, heading: String): String {
+            if (heading.isBlank()) return body
+            val lines = body.lines()
+            val start = lines.indexOfFirst { it.startsWith("#") && Markdown.sameName(it.trimStart('#').trim(), heading) }
+            if (start < 0) return ""
+            val level = lines[start].takeWhile { it == '#' }.length
+            return lines.drop(start + 1).takeWhile { it.takeWhile { c -> c == '#' }.length !in 1..level }.joinToString("\n")
+        }
+    }
+}
+
+data class PinDocument(
+    val kind: String, val id: String, val title: String, val body: String, val typeName: String,
+    val tags: List<String> = emptyList(), val note: NoteDraft? = null, val related: List<String> = emptyList(),
+    val aliases: List<String> = emptyList(),
+) {
+    val key get() = "$kind/$id"
+    val archived get() = note?.archived == true
+    fun link() = DocumentRef.link(kind, id, title)
+}
+
+class Documents(
+    entries: Collection<EntryEntity>, people: List<PersonEntity>, lists: List<ListEntity>, disabled: Set<Feature> = emptySet(),
+) {
+    val attachments = Feature.ATTACHMENTS !in disabled
+    val tags = Feature.TAGS !in disabled
+    val all: List<PinDocument> by lazy { buildList {
+        for (e in entries) {
+            if (e.deleted || e.disabled || !Feature.visible(e.entryType, disabled)) continue
+            val note = if (e.entryType == EntryType.NOTE) NoteDraft.of(e) else null
+            if (note?.trashed == true) continue
+            val related = e.personIdList.map { "people/$it" } + listOfNotNull(e.listId?.let { "lists/$it" })
+            val oldTitles = if (e.extra?.contains("pin_aliases") == true)
+                MdFiles.decodeExtra(e.extra)["pin_aliases"].orEmpty().lines() else emptyList()
+            add(PinDocument(MdFiles.folderOf(e.entryType), e.id, e.title, e.body,
+                Search.typeTitle(e.entryType), e.tagList, note, related, oldTitles))
+        }
+        if (Feature.PEOPLE !in disabled) for (p in people) if (!p.deleted)
+            add(PinDocument("people", p.id, p.name, p.note, tr("Человек")))
+        if (Feature.LISTS !in disabled) for (l in lists) if (!l.deleted)
+            add(PinDocument("lists", l.id, l.name, "", tr("Список")))
+    } }
+    val byKey by lazy { all.associateBy { it.key } }
+    private val byName by lazy { all.groupBy { Search.normalize(it.title) } }
+    private val aliases by lazy { all.flatMap { doc -> doc.aliases.map { Search.normalize(it) to doc } }.groupBy({ it.first }, { it.second }) }
+
+    fun resolve(target: String, source: PinDocument? = null): PinDocument? {
+        byKey[target]?.let { return it }
+        if (target.isBlank()) return source
+        val kind = target.substringBefore('/', "")
+        val name = Search.normalize(target.substringAfterLast('/'))
+        val matches = byName[name].orEmpty().ifEmpty { aliases[name].orEmpty() }
+        if (kind.isNotBlank()) return matches.singleOrNull { it.kind == kind }
+        // Старые [[Имя]] в поручениях обозначают человека. При совпадении новая заметка выбирается по id.
+        return matches.singleOrNull { it.kind == "people" } ?: matches.singleOrNull()
+    }
+
+    fun suggestions(query: String): List<PinDocument> = all.asSequence().filter {
+        !it.archived && Search.matchesAll(query, listOf(it.title, it.typeName, it.note?.folder))
+    }.sortedBy { !it.title.startsWith(query, true) }.take(12).toList()
+
+    val edges by lazy {
+        buildSet<Pair<String, String>> {
+            for (doc in all) {
+                val raw = DocumentRef.parse(doc.body).mapNotNull { resolve(it.target, doc)?.key }
+                for (other in raw + doc.related) if (other != doc.key && other in byKey) add(doc.key to other)
+            }
+        }
+    }
+    fun related(key: String, incoming: Boolean) = edges.mapNotNull { (a, b) ->
+        if (incoming && b == key) byKey[a] else if (!incoming && a == key) byKey[b] else null
+    }
+}

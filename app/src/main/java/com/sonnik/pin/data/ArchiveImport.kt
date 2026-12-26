@@ -31,7 +31,7 @@ internal class ArchiveImport(private val db: PinDatabase) {
         fun changed() = added + updated + journalAdded + detached > 0
         // Разбор текстов не требует блокировки Room. Применение остаётся одной транзакцией.
         val (docs, rows) = withContext(Dispatchers.Default) {
-            val parsed = files.map { (path, text) -> Triple(path, text, runCatching { MdDoc.parse(text) }.getOrNull()) }
+            val parsed = files.map { (path, text) -> Triple(path, text, runCatching { MdFiles.parseFile(path, text) }.getOrNull()) }
             val events = parsed.filter { (path, _, doc) -> doc != null && MdFiles.isJournal(path, doc) }
                 .flatMap { (_, text, _) -> JournalTable.parse(text, zone) }.map(MdFiles::journalEntity)
             parsed to events

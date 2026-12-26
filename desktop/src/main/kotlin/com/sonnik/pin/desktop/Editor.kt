@@ -442,6 +442,7 @@ internal fun EditorContent(
                 )
             }
 
+            entry?.let { com.sonnik.pin.ui.DocumentLinks("tasks/" + it.id) }
             if (com.sonnik.pin.engine.Feature.ATTACHMENTS.on()) AttachmentsFields(
                 entry?.takeIf { !it.deleted }, data, pickFile,
                 onAttach, onRemoveAttachment, onError = { error = it },

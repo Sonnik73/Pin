@@ -83,6 +83,7 @@ import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.ListEntity
 import com.sonnik.pin.data.doneLabel
+import com.sonnik.pin.data.inOrdinarySearch
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.Priority
@@ -101,7 +102,7 @@ import kotlinx.coroutines.delay
 /** Записи для поиска: с именем человека, поводом и списком (как на телефоне). Задачи показываются карточкой задачи ([TaskCard]). */
 internal fun PinData.searchItems(): List<SearchItem> {
     val names = people.associate { it.id to it.name }
-    return entries.filter { !it.deleted && !it.disabled }.map { e ->
+    return entries.filter { !it.deleted && !it.disabled && it.inOrdinarySearch }.map { e ->
         val extra = listOfNotNull(
             e.personIdList.mapNotNull(names::get).joinToString(" ").takeIf { it.isNotEmpty() },
             e.occasionId?.let { byId[it]?.title },
@@ -121,6 +122,7 @@ private fun typeLabel(e: EntryEntity): String = when (e.entryType) {
     EntryType.GIFT -> tr("подарок")
     EntryType.HOLIDAY -> tr("праздник")
     EntryType.HABIT -> tr("привычка")
+    EntryType.NOTE -> tr("Заметки")
     EntryType.MOMENT -> tr("важная дата")
 }
 
@@ -466,7 +468,7 @@ internal fun DateFilterPanel(
 }
 
 /** Типы в фильтре — как в строке типов раньше: привычки сюда не входят. */
-private val FILTER_TYPES = listOf(EntryType.ONE_TIME, EntryType.RECURRING, EntryType.PLAN, EntryType.MOMENT, EntryType.BIRTHDAY, EntryType.GIFT, EntryType.HOLIDAY)
+private val FILTER_TYPES = listOf(EntryType.ONE_TIME, EntryType.RECURRING, EntryType.PLAN, EntryType.NOTE, EntryType.MOMENT, EntryType.BIRTHDAY, EntryType.GIFT, EntryType.HOLIDAY)
 
 /** Пауза после знака в строке поиска, прежде чем фильтровать: на каждую букву иначе шёл полный проход по всем записям. */
 internal const val SEARCH_DEBOUNCE_MS = 250L

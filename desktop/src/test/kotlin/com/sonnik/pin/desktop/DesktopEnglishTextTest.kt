@@ -147,8 +147,8 @@ class DesktopEnglishTextTest {
     @Test
     fun `заголовки-геттеры следуют языку — вкладки и подсказка`() {
         bothList(
-            listOf("Сегодня", "Календарь", "Люди", "Планы", "Даты", "Привычки", "Итоги", "Матрица", "Фокус", "Поиск", "Настройки"),
-            listOf("Today", "Calendar", "People", "Plans", "Dates", "Habits", "Statistics", "Matrix", "Focus", "Search", "Settings"),
+            listOf("Сегодня", "Календарь", "Люди", "Планы", "Заметки", "Даты", "Привычки", "Итоги", "Матрица", "Фокус", "Поиск", "Настройки"),
+            listOf("Today", "Calendar", "People", "Plans", "Notes", "Dates", "Habits", "Statistics", "Matrix", "Focus", "Search", "Settings"),
         ) { Tab.entries.map { it.title } }
         both(
             "День не поставлен — отметить нельзя. Откройте задачу и выберите день или правой кнопкой мыши: «На сегодня», «На завтра».",

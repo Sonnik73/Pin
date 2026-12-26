@@ -44,6 +44,7 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
         for ((k, v) in fields) {
             append(k).append(": ")
             when (v) {
+                is Boolean -> append(v)
                 is List<*> -> append(v.joinToString(", ", "[", "]") { quoteIfNeeded(it.toString(), inList = true) })
                 else -> append(quoteIfNeeded(v.toString(), inList = false))
             }

@@ -135,6 +135,11 @@ private fun Field.label() = when (this) {
     Field.ASSIGNEES -> tr("Ответственные")
     Field.COMMENTS -> tr("Комментарии")
     Field.ATTACHMENTS -> tr("Вложения")
+    Field.NOTE_ARCHIVE -> tr("Архив")
+    Field.NOTE_PIN -> tr("Закреплено")
+    Field.NOTE_FOLDER -> tr("Папка")
+    Field.NOTE_TRASH -> tr("Корзина")
+    Field.NOTE_TEMPLATE -> tr("Шаблон")
 }
 
 private fun Field.display(e: EntryEntity, people: List<PersonEntity>, lists: List<ListEntity>): String = when (this) {
@@ -165,5 +170,16 @@ private fun Field.display(e: EntryEntity, people: List<PersonEntity>, lists: Lis
     Field.LIST -> e.listId?.let { id -> lists.find { it.id == id }?.name ?: id }.orEmpty()
     Field.ASSIGNEES -> e.personIdList.joinToString { id -> people.find { it.id == id }?.name ?: id }
     Field.COMMENTS -> e.commentList.joinToString("\n") { listOfNotNull(it.item, it.text).joinToString(" — ") }
+    Field.NOTE_FOLDER -> com.sonnik.pin.data.NoteDraft.of(e).let { it.icon + " " + it.folder.ifBlank { tr("Входящие") } }
+    Field.NOTE_ARCHIVE, Field.NOTE_PIN, Field.NOTE_TEMPLATE, Field.NOTE_TRASH -> {
+        val n = com.sonnik.pin.data.NoteDraft.of(e)
+        val yes = when (this) {
+            Field.NOTE_ARCHIVE -> n.archived
+            Field.NOTE_PIN -> n.pinned
+            Field.NOTE_TEMPLATE -> n.template
+            else -> n.trashed
+        }
+        if (yes) tr("Да") else tr("Нет")
+    }
     Field.ATTACHMENTS -> Attachments.parse(e.attachments).joinToString("\n") { it.name }
 }

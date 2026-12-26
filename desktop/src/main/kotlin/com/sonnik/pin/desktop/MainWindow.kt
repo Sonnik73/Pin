@@ -72,6 +72,11 @@ import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Feature
+import com.sonnik.pin.ui.LocalDocuments
+import com.sonnik.pin.ui.DocumentAccess
+import com.sonnik.pin.ui.LocalNotes
+import com.sonnik.pin.ui.NoteNavigation
+import com.sonnik.pin.ui.NotesPane
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.SearchState
 import com.sonnik.pin.engine.TaskComment
@@ -248,6 +253,13 @@ internal fun PinMainWindow(
         offerUndo(before, after, added, after.dueDay.takeIf { added.isEmpty() && it != before.dueDay })
     }
 
+    val noteNav = remember(store.path) { NoteNavigation { select(Tab.NOTES) } }
+    val shortcuts = LocalMainHelp.current
+    val enabledNotes = Feature.NOTES.on() && store.loaded != null
+    androidx.compose.runtime.DisposableEffect(shortcuts, enabledNotes, noteNav) {
+        shortcuts?.quickNote = if (enabledNotes) ({ noteNav.show() }) else null
+        onDispose { shortcuts?.quickNote = null }
+    }
     val actions = remember(store, store.path) {
         Actions(
             duplicate = { draft -> store.commit { Edits.create(it, draft, System.currentTimeMillis()).first } },
@@ -259,7 +271,8 @@ internal fun PinMainWindow(
                 // Задачи — в окне правки; остальное — на своей вкладке, как на телефоне.
                 when (e.entryType) {
                     EntryType.ONE_TIME, EntryType.RECURRING -> openEditor(EditTarget(e.id, e.dueDay ?: currentDay()))
-                    EntryType.PLAN -> tab = Tab.PLANS
+                    EntryType.NOTE -> noteNav.show(e.id)
+                    EntryType.PLAN -> { noteNav.plan = e.id; tab = Tab.PLANS }
                     EntryType.MOMENT -> tab = Tab.MOMENTS
                     EntryType.HABIT -> tab = Tab.HABITS
                     EntryType.BIRTHDAY, EntryType.GIFT -> tab = Tab.PEOPLE
@@ -315,6 +328,19 @@ internal fun PinMainWindow(
 
     val activeTab = if (tab.feature?.on() != false || (tab == Tab.SEARCH && archive && Feature.ARCHIVE.on())) tab
         else Tab.entries.first { it.feature?.on() != false }
+    val dataForNotes = store.loaded?.data
+    val access = if (enabledNotes && dataForNotes != null) DocumentAccess(
+        remember(dataForNotes, DesktopFeatures.disabled) {
+            com.sonnik.pin.data.Documents(dataForNotes.entries, dataForNotes.people, dataForNotes.lists, DesktopFeatures.disabled)
+        }
+    ) { doc ->
+        when (doc.kind) {
+            "people" -> actions.openPerson(doc.id)
+            "lists" -> actions.openEntryList(EntryList(EntryList.Kind.LIST, doc.id))
+            else -> dataForNotes.byId[doc.id]?.let(actions.open)
+        }
+    } else null
+    CompositionLocalProvider(LocalNotes provides noteNav.takeIf { enabledNotes }, LocalDocuments provides access) {
     MainWindowLayout(
         activeTab, onTab = { select(it) }, offline = store.offline, unsaved = store.unsaved,
         archive = archive, welcome = store.path == null,
@@ -397,6 +423,7 @@ internal fun PinMainWindow(
         onGone = { goneKey = it },
         closeEditors = ::closeEditors,
     )
+    }
 
     // «Печать листа задачи»: лист с комментариями печатают после выбора, печатать ли их; выбор помнят до конца работы.
     printChoice.pending?.let { job ->
@@ -449,6 +476,7 @@ private fun MainWindowRail(tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, uns
                         when (t) {
                             Tab.TODAY -> Icons.Default.Home
                             Tab.CALENDAR -> Icons.Default.DateRange
+                            Tab.NOTES -> Icons.AutoMirrored.Filled.List
                             Tab.PLANS -> Icons.AutoMirrored.Filled.List
                             Tab.MOMENTS -> Icons.Default.Star
                             Tab.HABITS -> Icons.Default.CheckCircle
@@ -498,7 +526,7 @@ private fun MainWindowRail(tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, uns
  * запрос и фильтры.
  */
 internal enum class Pane(val tab: Tab, val archive: Boolean = false) {
-    TODAY(Tab.TODAY), CALENDAR(Tab.CALENDAR), PEOPLE(Tab.PEOPLE), PLANS(Tab.PLANS), MOMENTS(Tab.MOMENTS), HABITS(Tab.HABITS),
+    TODAY(Tab.TODAY), CALENDAR(Tab.CALENDAR), PEOPLE(Tab.PEOPLE), PLANS(Tab.PLANS), NOTES(Tab.NOTES), MOMENTS(Tab.MOMENTS), HABITS(Tab.HABITS),
     STATS(Tab.STATS), MATRIX(Tab.MATRIX), SEARCH(Tab.SEARCH), ARCHIVE(Tab.SEARCH, archive = true);
 
     companion object {
@@ -620,6 +648,19 @@ private fun PaneBody(pane: Pane, i: PaneInputs, store: PinStore, calendarJump: a
         Pane.TODAY -> TodayPane(i.data, i.today)
         Pane.CALENDAR -> CalendarPane(i.data, i.today, calendarJump)
         Pane.PEOPLE -> PeoplePane(i.data, i.today, store, openId = i.personToOpen, onOpened = i.onPersonOpened, onOpenTasks = i.onOpenTasks, index = i.assignments)
+        Pane.NOTES -> NotesPane(i.data.entries, i.data.people, i.data.journal, i.today, true,
+            save = { edit -> store.commit { Edits.saveNote(it, edit, System.currentTimeMillis()) } },
+            back = { _, _ -> },
+            files = { e ->
+                var problem by remember { mutableStateOf<String?>(null) }
+                if (Feature.ATTACHMENTS.on()) AttachmentsFields(e, i.data, pickFile = {
+                    val dialog = FileDialog(null as java.awt.Frame?, tr("Приложить файл"), FileDialog.LOAD).apply { isVisible = true }
+                    dialog.file?.let { File(dialog.directory, it) }
+                }, onAttach = { id, name, bytes -> store.commit { Edits.addAttachment(it, id, name, bytes, System.currentTimeMillis()) } },
+                    onRemoveAttachment = { id, aid -> store.commit { Edits.removeAttachment(it, id, aid, System.currentTimeMillis()) } },
+                    onError = { problem = it })
+                problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            })
         Pane.PLANS -> PlansPane(i.data, i.today, store)
         Pane.MOMENTS -> MomentsPane(i.data, i.today, store)
         Pane.STATS -> StatsPane(i.data, i.today, onFocus = i.onFocus)

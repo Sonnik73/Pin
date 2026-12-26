@@ -227,7 +227,7 @@ class PinData(
         }
 
         fun fromFiles(files: List<Pair<String, String>>, blobs: List<Pair<String, ByteArray>>, zone: ZoneId, now: Long): PinData {
-            val docs = files.map { (path, text) -> Triple(path, text, runCatching { MdDoc.parse(text) }.getOrNull()) }
+            val docs = files.map { (path, text) -> Triple(path, text, runCatching { MdFiles.parseFile(path, text) }.getOrNull()) }
             val people = LinkedHashMap<String, PersonEntity>()
             val lists = LinkedHashMap<String, ListEntity>()
             val entries = LinkedHashMap<String, EntryEntity>()

@@ -293,6 +293,7 @@ internal fun BodyField(
     onComment: ((Int) -> Unit)? = null,
 ) {
     val shown = body()
+    com.sonnik.pin.ui.WikiSuggestions(shown, onBody)
     val focus = remember { FocusRequester() }
     fun insertItem(checkbox: Boolean) {
         val current = body()

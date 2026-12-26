@@ -89,6 +89,7 @@ fun QuickEditContent(entry: EntryEntity, today: Long, onSave: (TaskDraft) -> Uni
     ) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DocumentLinks("tasks/" + entry.id)
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },

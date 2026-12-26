@@ -11,9 +11,12 @@ class ArchiveExchangeTest {
         val data = PinData.read(zip, s.zone, s.now)
         val merged = Edits.merge(data, PinData.read(zip, s.zone, s.now))
         s.verify(merged.entries, merged.blob(s.file), if (s.exchange) s.phone else "Описание")
+        val detached = Edits.removeAttachment(merged, "task1", s.file.id, s.now)
+        org.junit.Assert.assertArrayEquals(s.bytes, detached.blob(s.file))
         if (!s.exchange) {
             val edited = Edits.setBody(merged, "task1", s.pc, s.day, s.now)
-            s.save(Edits.toBytes(edited, s.zone))
+            val notes = Edits.saveNote(edited, s.editNote(edited.byId.getValue("n1"), s.pc), s.now)
+            s.save(Edits.toBytes(notes, s.zone))
         }
     }
 }

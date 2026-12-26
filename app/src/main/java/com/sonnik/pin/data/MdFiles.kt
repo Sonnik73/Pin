@@ -26,6 +26,21 @@ object MdFiles {
         val name: String get() = path.substringAfterLast('/')
     }
 
+    /** Вручную добавленный файл .md из notes/ без шапки получает один id на обоих устройствах. */
+    fun parseFile(path: String, text: String): MdDoc {
+        val doc = MdDoc.parse(text)
+        if (!path.startsWith("notes/") || !path.endsWith(".md", true)) return doc
+        if (doc.string("type")?.let { it != "note" } == true) return doc
+        val title = path.substringAfterLast('/').dropLast(3)
+        val fields = LinkedHashMap(doc.fields)
+        fields.putIfAbsent("type", "note")
+        fields.putIfAbsent("id", UUID.nameUUIDFromBytes(("Pin/" + path).toByteArray()).toString())
+        fields.putIfAbsent("title", doc.body.lineSequence().firstOrNull { it.startsWith("# ") }?.drop(2)?.trim() ?: title)
+        val folder = path.substringAfter("notes/").substringBeforeLast('/', "")
+        if (folder.isNotEmpty()) fields.putIfAbsent("folder", folder)
+        return MdDoc(fields, doc.body)
+    }
+
     fun entryKey(id: String) = "e:$id"
     fun personKey(id: String) = "p:$id"
     fun journalKey(month: String) = "j:$month"
@@ -54,6 +69,7 @@ object MdFiles {
         EntryType.GIFT -> "gifts"
         EntryType.HABIT -> "habits"
         EntryType.MOMENT -> "moments"
+        EntryType.NOTE -> "notes"
     }
 
     private fun priorityName(level: Int) = when (Priority.ofLevel(level)) {
@@ -81,7 +97,7 @@ object MdFiles {
         // Несколько напоминаний; «remind_before» остаётся для старых версий. Пустой список — «не напоминать».
         if (e.untimedReminders) f["untimed_reminders"] = "true"
         e.reminders?.let { f["reminders"] = com.sonnik.pin.engine.Reminders.parse(it, 0) }
-        if (e.entryType != EntryType.HOLIDAY && e.entryType != EntryType.GIFT && e.entryType != EntryType.MOMENT) f["priority"] = priorityName(e.priority)
+        if (e.entryType != EntryType.NOTE && e.entryType != EntryType.HOLIDAY && e.entryType != EntryType.GIFT && e.entryType != EntryType.MOMENT) f["priority"] = priorityName(e.priority)
         if (e.tagList.isNotEmpty()) f["tags"] = e.tagList
         com.sonnik.pin.engine.Attachments.parse(e.attachments).takeIf { it.isNotEmpty() }?.let { list ->
             f["attachments"] = list.map { "${it.id}/${it.name}" }
@@ -122,6 +138,7 @@ object MdFiles {
         if (e.deleted) f["deleted"] = "true"
         f["created"] = MdDoc.formatInstant(e.createdAt)
         f["updated"] = MdDoc.formatInstant(e.updatedAt)
+        if (e.entryType == EntryType.NOTE && extra["archived"] == "true") f["archived"] = true
         extra.filterKeys { it != UNKNOWN_TYPE }.forEach { (k, v) -> if (k !in f) f[k] = v }
         return MdDoc(f, e.body)
     }
@@ -175,7 +192,7 @@ object MdFiles {
         val named = (doc.list("people") + listOfNotNull(doc.string("person"))).map { it.removePrefix("[[").removeSuffix("]]").trim() }
             .mapNotNull { name -> people.firstOrNull { it.name == name }?.id }
         val (onePerson, manyPeople) = responsibleFields(personIds.ifEmpty { named })
-        val due = field("due", { doc.day("due") }, null, base.dueDay)
+        val due = if (type == EntryType.NOTE) null else field("due", { doc.day("due") }, null, base.dueDay)
         val imported = base.copy(
             type = type.name,
             title = title,
@@ -411,6 +428,7 @@ object MdFiles {
 
     /** Имя файла записи до очистки знаков: у одноразовой задачи с днём и у важной даты с днём впереди стоит дата, иначе — заголовок. */
     fun entryName(e: EntryEntity): String = when {
+        e.entryType == EntryType.NOTE -> e.id
         e.entryType == EntryType.ONE_TIME && e.dueDay != null -> "${MdDoc.formatDay(e.dueDay)} ${e.title}"
         e.entryType == EntryType.MOMENT && e.momentDay != null -> "${MdDoc.formatDay(e.momentDay)} ${e.title}"
         else -> e.title

@@ -314,6 +314,18 @@ class QuickAddActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxWidth().clickable(enabled = false) {},
                         ) {
                             Column(Modifier.padding(20.dp)) {
+                                var noteMode by androidx.compose.runtime.saveable.rememberSaveable {
+                                    mutableStateOf(intent?.getBooleanExtra("quick_note", false) == true || intent?.type?.startsWith("image/") == true)
+                                }
+                                if (com.sonnik.pin.engine.Feature.NOTES !in disabledFeatures) {
+                                    NoteStrip {
+                                        PinFilterChip(!noteMode, { noteMode = false }, { Text(tr("Задача")) })
+                                        PinFilterChip(noteMode, { noteMode = true }, { Text(tr("Заметка")) })
+                                    }
+                                }
+                                if (noteMode && com.sonnik.pin.engine.Feature.NOTES !in disabledFeatures) {
+                                    QuickNote(intent, repo, this@QuickAddActivity)
+                                } else {
                                 HelpTitle(
                                     if (shared != null) tr("📌 Задача из «Поделиться»") else tr("📌 Новая задача"),
                                     HelpTopic.QUICK,
@@ -342,6 +354,7 @@ class QuickAddActivity : ComponentActivity() {
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 3,
                                     )
+                                }
                                 }
                             }
                         }

@@ -1,0 +1,135 @@
+package com.sonnik.pin.data
+
+import com.sonnik.pin.engine.*
+import java.time.ZoneOffset
+import org.junit.Assert.*
+import org.junit.Test
+
+class NotebookTest {
+    private val now = 1760000000000L
+    private val note = NoteDraft("Смета", "## Краска\nДве банки\n## Свет\nЛампа", "дом", "Дом/Ремонт", "★", 2)
+    private fun create(draft: NoteDraft = note, id: String = "n") =
+        Notebook.save(null, NoteEdit(id, null, draft), now).entries.getValue(id)
+    private fun save(old: EntryEntity, next: NoteDraft, author: String, delta: Long = 1000): EntryEntity {
+        val edited = Notebook.save(old, NoteEdit(old.id, NoteDraft.of(old), next), now + delta)
+        return TaskMerge.edited(old, edited.entries.getValue(old.id), author)
+    }
+    private fun roundtrip(e: EntryEntity): EntryEntity {
+        val file = MdFiles.export(listOf(e), emptyList(), emptyList(), ZoneOffset.UTC, true).single()
+        assertEquals("notes/n.md", file.path)
+        return MdFiles.docToEntry(MdDoc.parse(file.text), null, emptyList(), ZoneOffset.UTC, now)!!
+    }
+
+    @Test fun plainMarkdownInNotesHasStableId() {
+        val doc = MdFiles.parseFile("notes/Дом/Смета.md", "Краска")
+        assertEquals("note", doc.string("type"))
+        assertEquals("Дом", doc.string("folder"))
+        assertEquals("Смета", doc.string("title"))
+        assertEquals(doc.string("id"), MdFiles.parseFile("notes/Дом/Смета.md", "Другой текст").string("id"))
+        assertNull(MdFiles.parseFile("plans/Дом.md", "# План").string("type"))
+    }
+
+    @Test fun archiveTrashRestoreAndHistorySurviveSync() {
+        val original = create().copy(attachments = "abc/Краска.png", extra = MdFiles.encodeExtra(note.metadata() + ("custom" to "kept")))
+        val edited = save(original, note.copy(body = "Новый текст"), "a")
+        val archived = roundtrip(save(edited, NoteDraft.of(edited).copy(archived = true), "a", 2000))
+        assertTrue(MdFiles.entryToDoc(archived, emptyMap(), ZoneOffset.UTC).render().contains("archived: true"))
+        assertFalse(archived.inOrdinarySearch)
+        assertFalse(archived.deleted)
+        assertNull(archived.toSnapshot())
+        val trash = roundtrip(save(archived, NoteDraft.of(archived).copy(trashed = true), "b", 3000))
+        assertTrue(Documents(listOf(trash), emptyList(), emptyList()).all.isEmpty())
+        val restored = roundtrip(save(trash, note.copy(body = "Новый текст"), "b", 4000))
+        assertTrue(restored.inOrdinarySearch)
+        assertEquals(note.folder, NoteDraft.of(restored).folder)
+        assertEquals(original.attachments, restored.attachments)
+        assertEquals(note.body, Notebook.history(restored).first().body)
+        assertEquals("kept", MdFiles.decodeExtra(restored.extra)["custom"])
+    }
+
+    @Test fun parallelArchiveKeepsBodyAndConflictOffersBothEdits() {
+        val a = create()
+        val left = roundtrip(save(a, note.copy(archived = true, body = "Телефон"), "phone"))
+        val right = roundtrip(save(a, note.copy(pinned = true, body = "ПК"), "desktop"))
+        val both = roundtrip(TaskMerge.merge(left, right)!!)
+        assertTrue(NoteDraft.of(both).archived && NoteDraft.of(both).pinned)
+        val conflict = TaskMerge.conflicts(both).single()
+        assertEquals(TaskMerge.Field.BODY, conflict.field)
+        assertEquals(setOf("Телефон", "ПК"), conflict.options.map { it.entry.body }.toSet())
+        val resolved = TaskMerge.resolve(both, conflict, 1, "desktop", now + 2000)!!
+        assertTrue(TaskMerge.conflicts(roundtrip(resolved)).isEmpty())
+    }
+
+    @Test fun linksAreTypedAndPeopleKeepAssignments() {
+        val person = PersonEntity("p", "Смета", "other", createdAt = now, updatedAt = now)
+        val task = EntryEntity("t", "ONE_TIME", "Покрасить", "- [ ] [[Смета]] [[notes/n|Смета]]", createdAt = now, updatedAt = now)
+        val docs = Documents(listOf(task, create()), listOf(person), emptyList())
+        assertEquals("people/p", docs.resolve("Смета")?.key)
+        assertEquals("notes/n", docs.resolve("notes/n")?.key)
+        assertEquals(2, docs.suggestions("Смета").size)
+        assertEquals("t", docs.related("notes/n", true).single().id)
+        assertEquals(1, Assignments.of(person, listOf(person), listOf(task)).size)
+        assertEquals("- [ ] [[notes/n|Смета]]", Markdown.setMention(task.body, 0, null))
+        assertNull(Markdown.renameMention("[[notes/n|Смета]]", "n", "Б"))
+        val renamed = save(create(), note.copy(title = "Закупки", folder = "Дом"), "a")
+        val index = Documents(listOf(roundtrip(renamed)), emptyList(), emptyList())
+        assertEquals("n", index.resolve("Смета")?.id)
+        assertEquals("Закупки", index.resolve("notes/n")?.title)
+        val ref = DocumentRef.parse("![[Смета#Краска|Купить]] `[[код]]`\n```\n[[код]]\n```").single()
+        assertTrue(ref.embed)
+        assertEquals("Купить", ref.label)
+        assertEquals("Две банки", DocumentRef.section(note.body, ref.heading))
+    }
+
+    @Test fun linkedCheckReflectsDoneUndoAndOrdinaryCheckIsLocal() {
+        val before = note.copy(body = "- [ ] Купить краску\n- [x] Список")
+        val draft = TaskDraft("Купить краску", day = 20000, reminders = listOf(4320), personIds = listOf("p"))
+        val edit = Notebook.task("n", before, 9, 9, draft, "t")
+        val change = Notebook.save(create(before), edit, now)
+        val t = change.entries.getValue("t")
+        assertEquals(20000L, t.dueDay)
+        assertEquals(listOf(4320), t.activeReminders)
+        assertEquals("p", t.personId)
+        val body = change.entries.getValue("n").body
+        val done = Notebook.checkedBody(body, mapOf("t" to t.copy(status = TaskStatus.DONE.name)))
+        assertEquals("- [x] [[tasks/t|Купить краску]]\n- [x] Список", done)
+        assertEquals(body, Notebook.checkedBody(done, mapOf("t" to t)))
+        assertEquals("n", Documents(change.entries.values, emptyList(), emptyList()).related("tasks/t", true).single().id)
+    }
+
+    @Test fun linkCaptionsAndNonDestructiveSelection() {
+        val raw = note.copy(body = "Нужно купить банку краски.")
+        val edit = Notebook.task("n", raw, 6, 12, TaskDraft("Купить", day = 20000), "t")
+        assertEquals("Нужно [[tasks/t|Купить]] банку краски.", edit.after.body)
+        assertEquals("Нужно Купить банку краски.", DocumentRef.excerpt(edit.after.body))
+        val archived = create(note.copy(archived = true))
+        val docs = Documents(listOf(archived), emptyList(), emptyList())
+        assertTrue(docs.suggestions("Смета").isEmpty())
+        assertEquals(archived.id, docs.resolve("Смета")?.id)
+        assertTrue(Documents(listOf(archived), emptyList(), emptyList(), setOf(Feature.NOTES)).all.isEmpty())
+    }
+
+    @Test fun simultaneousFolderMovesCanBeResolved() {
+        val a = create()
+        val left = roundtrip(save(a, note.copy(folder = "Дом/Бюджет"), "phone"))
+        val right = roundtrip(save(a, note.copy(folder = "Финансы", color = 1), "desktop"))
+        val merged = roundtrip(TaskMerge.merge(left, right)!!)
+        val conflict = TaskMerge.conflicts(merged).single()
+        assertEquals(TaskMerge.Field.NOTE_FOLDER, conflict.field)
+        assertEquals(setOf("Дом/Бюджет", "Финансы"), conflict.options.map { NoteDraft.of(it.entry).folder }.toSet())
+    }
+
+    @Test fun dailyJournalUsesSelectedLogicalDay() {
+        val task = EntryEntity("t", "ONE_TIME", "Подготовить", createdAt = now, updatedAt = now,
+            comments = Comments.with(null, now, Comments.moveText(20000, null, 20002, null, "Жду ответ")))
+        val habit = task.copy(type = "HABIT", id = "h", comments = null, title = "Зарядка")
+        val event = JournalEntity(entryId = "h", event = JournalEvent.DONE, day = 20000, at = now, kind = "HABIT", priority = 1, rollovers = 0)
+        val date = java.time.LocalDate.ofEpochDay(20000)
+        val birthday = task.copy(type = "BIRTHDAY", id = "b", title = "Именинник", dueDay = date.plusYears(1).toEpochDay(),
+            repeatRule = RepeatRule.format(RepeatRule.Yearly(date.monthValue, date.dayOfMonth)), comments = null)
+        val journal = Notebook.journal(20000, listOf(task, habit, birthday), listOf(event))
+        assertTrue("Именинник" in journal)
+        assertTrue("Зарядка" in journal && "Жду ответ" in journal)
+        assertFalse("Зарядка" in Notebook.journal(20001, listOf(habit), listOf(event)))
+    }
+}

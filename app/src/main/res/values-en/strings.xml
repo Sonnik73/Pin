@@ -27,4 +27,5 @@
     <string name="crash_restart">Open Pin again</string>
     <string name="crash_close">Close</string>
     <string name="crash_no_report">There is no crash report: this screen was opened without a crash.</string>
+    <string name="quick_note">Pin · Note</string>
 </resources>

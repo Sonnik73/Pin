@@ -255,6 +255,7 @@ fun CalendarScreen(
             // над списком панели: виден, как только панель открылась, каким бы длинным ни был день. Счётчик считает то же
             // правило, что панель и список; без задач строки нет.
             val openList = LocalEntryLists.current
+            JournalButton(selected)
             val dayTasks = remember(ui, selected) { EntryList(EntryList.Kind.DAY, "$selected").rows(ui.entries.values, ui.today).size }
             if (dayTasks > 0) {
                 Row(

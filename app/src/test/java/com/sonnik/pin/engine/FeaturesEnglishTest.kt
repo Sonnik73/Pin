@@ -75,11 +75,11 @@ class FeaturesEnglishTest {
         )
         assertEnglish(EntryType.entries.map(Search::typeTitle) + EntryType.entries.map(Stats::kindTitle))
         assertEquals(
-            listOf("Tasks", "Recurring", "Birthdays", "Holidays", "Plans", "Gifts", "Habits", "Important dates"),
+            listOf("Tasks", "Recurring", "Birthdays", "Holidays", "Plans", "Gifts", "Habits", "Important dates", "Notes"),
             EntryType.entries.map(Search::typeTitle),
         )
         assertEquals(
-            listOf("One-time", "Recurring", "Birthdays", "Holidays", "Plans", "Gifts", "Habits", "Important dates"),
+            listOf("One-time", "Recurring", "Birthdays", "Holidays", "Plans", "Gifts", "Habits", "Important dates", "Notes"),
             EntryType.entries.map(Stats::kindTitle),
         )
 

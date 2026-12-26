@@ -67,7 +67,7 @@ data class StatBucket(val label: String, val from: Long, val to: Long, val done:
 
 object Stats {
     /** Не задачи: праздники — события, привычки считаются отдельно ([Habits]). */
-    val NOT_TASKS = setOf(EntryType.HOLIDAY, EntryType.HABIT)
+    val NOT_TASKS = setOf(EntryType.HOLIDAY, EntryType.HABIT, EntryType.NOTE)
 
     /** Сколько строк показывают в «Итогах» на телефоне и на Windows — одни числа, чтобы экраны не расходились. */
     const val STUCK_SHOWN = 5
@@ -202,5 +202,6 @@ object Stats {
         EntryType.GIFT -> tr("Подарки")
         EntryType.HABIT -> tr("Привычки")
         EntryType.MOMENT -> tr("Важные даты")
+        EntryType.NOTE -> tr("Заметки")
     }
 }

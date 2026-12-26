@@ -10,6 +10,12 @@ Pin is a personal planner for Windows and Android. You can use it offline withou
 - On Windows, a service such as Google Drive for desktop may sync the chosen folder independently of Pin. The provider's privacy policy applies. Exporting, printing or sharing data sends it to the destination you choose.
 - Reminders can display planner content on your device. Review your system notification settings if other people can see the screen.
 
+## Notes and revisions
+
+Archived notes and notes in Trash stay in your planner file until you change their status. The file also holds earlier versions of note text, titles and tags for recovery. Anyone with access to the planner contents can read these versions. Consider this before sharing an archive or a Markdown export.
+
+Android voice input opens the speech recognizer on your device. Pin requests offline recognition. Your speech provider determines whether it uses a network connection.
+
 ## Update traffic
 
 The F-Droid build has no built-in updater. The GitHub builds of Pin check [GitHub Releases](https://github.com/Sonnik73/Pin/releases) automatically and may download updates from GitHub and its delivery network. Requests disclose the network address and HTTP request metadata, including a Pin user agent and, on Windows, the app version. Update requests do not include planner records. See the [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).

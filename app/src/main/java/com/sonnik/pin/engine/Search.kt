@@ -148,7 +148,7 @@ object Search {
     /** Подходит ли запись под состояние фильтра: открытая, выполненная, закрытая как «Не получилось», без дня или просроченная. */
     private fun inState(item: SearchItem, state: SearchState, today: Long, rolloversOf: (String) -> Int): Boolean = when (state) {
         SearchState.ALL -> true
-        SearchState.OPEN -> item.status == TaskStatus.OPEN && item.type != EntryType.MOMENT
+        SearchState.OPEN -> item.status == TaskStatus.OPEN && item.type != EntryType.MOMENT && item.type != EntryType.NOTE
         SearchState.DONE -> item.status == TaskStatus.DONE && item.type != EntryType.MOMENT
         SearchState.FAILED -> item.status == TaskStatus.FAILED
         SearchState.NO_DATE -> item.dueDay == null
@@ -165,5 +165,6 @@ object Search {
         EntryType.GIFT -> tr("Подарки")
         EntryType.HABIT -> tr("Привычки")
         EntryType.MOMENT -> tr("Важные даты")
+        EntryType.NOTE -> tr("Заметки")
     }
 }

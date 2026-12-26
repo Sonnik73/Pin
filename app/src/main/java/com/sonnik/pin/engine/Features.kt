@@ -31,6 +31,7 @@ enum class Feature {
     TAGS,
     HOLIDAYS,
     PRINT,
+    NOTES,
     ;
 
     /** Название в Настройках — на языке интерфейса; геттер, потому что язык меняется при работающем приложении. */
@@ -49,6 +50,7 @@ enum class Feature {
             MATRIX -> tr("Матрица")
             FOCUS -> tr("Фокус-таймер")
             PEOPLE -> tr("Люди и подарки")
+            NOTES -> tr("Заметки")
             PLANS -> tr("Планы")
             MOMENTS -> tr("Важные даты")
             STATS -> tr("Итоги")
@@ -80,6 +82,7 @@ enum class Feature {
             MATRIX -> tr("Значок матрицы Эйзенхауэра на «Сегодня»")
             FOCUS -> tr("Помодоро: кнопка в задаче, карточка в «Итогах»")
             PEOPLE -> tr("Вкладка «Люди»")
+            NOTES -> tr("Заметки, дневник и граф связей")
             PLANS -> tr("Вкладка «Планы»")
             MOMENTS -> tr("События и периоды со счётчиком «прошло…»: награда, отпуск, переезд. На телефоне — во вкладке «Планы»")
             STATS -> tr("Вкладка со статистикой; если выключить, на её месте будет вкладка «Привычки»")
@@ -101,6 +104,7 @@ enum class Feature {
             EntryType.HOLIDAY -> HOLIDAYS !in disabled
             EntryType.BIRTHDAY, EntryType.GIFT -> PEOPLE !in disabled
             EntryType.MOMENT -> MOMENTS !in disabled
+            EntryType.NOTE -> NOTES !in disabled
             EntryType.PLAN -> PLANS !in disabled
             else -> true
         }

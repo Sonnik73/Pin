@@ -363,6 +363,7 @@ fun EditorScreen(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        entry?.let { DocumentLinks("tasks/" + it.id) }
         MarkdownField(body = body, onChange = { body = it }, people = who, listButtonsInPreview = true)
 
         // Комментарии — задача и её подпункты; у плана и прочих записей их нет.

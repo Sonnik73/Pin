@@ -446,6 +446,7 @@ internal fun PersonContent(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
+        person?.let { com.sonnik.pin.ui.DocumentLinks("people/" + it.id) }
         OutlinedTextField(note, { note = it }, label = { Text(tr("Заметка: что любит, размеры…")) }, minLines = 3, modifier = Modifier.fillMaxWidth())
         ContactFields(data.people, id, contacts, spouse, textStyle = fieldTextStyle) { contacts = it }
         if (person != null) {

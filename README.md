@@ -84,6 +84,17 @@ Open **Settings → Appearance**. Use **Themes** to choose Enamel, North, Notebo
 </details>
 
 <details>
+<summary><strong>Notes, links and daily journal in version 1.39</strong></summary>
+
+- Open Notes and start a note. Pin saves edits automatically. Use Properties to file it in a folder, add tags, pin it or turn it into a template.
+- Type `[[` to choose a record by type. Try `[[Budget#Supplies|Costs]]` to link to a heading or `![[Budget]]` to embed the note in preview. Links shows both incoming and outgoing references.
+- Select a phrase or place the cursor in a checklist item and choose Make task. Completing the task checks the linked item.
+- Open Journal in the calendar to start a blank page or a daily summary. Use the Android widget or Share menu, or press `Ctrl+Shift+N` in the Pin window on Windows.
+- On small screens, choose More → Archive note. Archived notes remain available through links and the Archive filter. Update both apps to 1.39 before sharing a planner file.
+
+</details>
+
+<details>
 <summary><strong>Habits, focus and planning</strong></summary>
 
 - Habits with streaks and a month heatmap.

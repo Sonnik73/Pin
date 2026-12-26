@@ -632,23 +632,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val app = getApplication<Application>()
             val result = runCatching {
-                val name = withContext(Dispatchers.IO) {
-                    app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-                } ?: uri.lastPathSegment?.substringAfterLast('/') ?: tr("файл")
-                val bytes = withContext(Dispatchers.IO) {
-                    app.contentResolver.openInputStream(uri)?.use { input ->
-                        val out = java.io.ByteArrayOutputStream()
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            out.write(buf, 0, n)
-                            if (out.size() > com.sonnik.pin.engine.Attachments.MAX_BYTES) error(tr("файл больше 10 МБ"))
-                        }
-                        out.toByteArray()
-                    } ?: error(tr("не удалось открыть файл"))
-                }
+                val (name, bytes) = readNoteAttachment(app, uri)
                 repo.addAttachment(entryId, name, bytes)
             }
             result.exceptionOrNull()?.let { message.value = tr("Не удалось приложить файл: {0}", it.message) }
@@ -825,6 +809,17 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.saveMoment(id, title, body, day, end, tags, group, ongoing, remind) }
     }
 
+    val noteEvents = repo.journalAll
+    private val noteWrites = kotlinx.coroutines.sync.Mutex()
+    fun saveNote(edit: com.sonnik.pin.data.NoteEdit) {
+        viewModelScope.launch {
+            noteWrites.lock()
+            try { repo.saveNote(edit) }
+            catch (e: Exception) { message.value = tr("Не удалось сохранить заметку") }
+            finally { noteWrites.unlock() }
+        }
+    }
+
     fun savePlan(id: String?, title: String, body: String, scope: PlanScope, tags: List<String>) {
         viewModelScope.launch { repo.savePlan(id, title, body, scope, tags) }
     }
@@ -964,4 +959,26 @@ internal data class NoticeMove(val id: String, val revision: String) {
         if (entry.dueDay == null || entry.dueDay == day || entry.toSnapshot()?.reminderKey != revision) return
         prompt.ask(entry, day, entry.timeMinutes, onConfirm)
     }
+}
+
+
+internal suspend fun readNoteAttachment(app: Application, uri: Uri): Pair<String, ByteArray> {
+    val name = withContext(Dispatchers.IO) {
+        app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    } ?: uri.lastPathSegment?.substringAfterLast('/') ?: tr("файл")
+    val bytes = withContext(Dispatchers.IO) {
+        app.contentResolver.openInputStream(uri)?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                out.write(buf, 0, n)
+                if (out.size() > com.sonnik.pin.engine.Attachments.MAX_BYTES) error(tr("файл больше 10 МБ"))
+            }
+            out.toByteArray()
+        } ?: error(tr("не удалось открыть файл"))
+    }
+    return name to bytes
 }

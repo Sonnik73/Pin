@@ -440,6 +440,7 @@ fun PersonScreen(
                 }
                 HorizontalDivider()
             }
+            person?.let { DocumentLinks("people/" + it.id) }
             OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text(tr("Заметка")) }, minLines = 2, modifier = Modifier.fillMaxWidth(), keyboardOptions = SENTENCES)
             ContactFields(ui.people, personId, contacts, spouse, dial = { number ->
                 context.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", number, null)))

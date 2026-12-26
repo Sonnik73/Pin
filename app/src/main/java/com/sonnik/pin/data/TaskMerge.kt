@@ -43,7 +43,17 @@ object TaskMerge {
     // Поля, которые имеет смысл выбирать только вместе, образуют одну версию. В частности,
     // нельзя соединить текущий повтор с правилом и отметкой выполнения от другого повтора.
     enum class Field {
-        TITLE, BODY, SCHEDULE, TIME, REMINDERS, PRIORITY, TAGS, LIST, ASSIGNEES, COMMENTS, ATTACHMENTS;
+        TITLE, BODY, SCHEDULE, TIME, REMINDERS, PRIORITY, TAGS, LIST, ASSIGNEES, COMMENTS, ATTACHMENTS,
+        NOTE_FOLDER, NOTE_PIN, NOTE_ARCHIVE, NOTE_TRASH, NOTE_TEMPLATE;
+
+        private fun metadata() = when (this) {
+            NOTE_FOLDER -> setOf("folder", "folder_icon", "folder_color")
+            NOTE_PIN -> setOf("pinned")
+            NOTE_ARCHIVE -> setOf("archived")
+            NOTE_TRASH -> setOf("trashed")
+            NOTE_TEMPLATE -> setOf("template")
+            else -> emptySet()
+        }
 
         fun put(from: EntryEntity, into: EntryEntity): EntryEntity = when (this) {
             TITLE -> into.copy(title = from.title)
@@ -61,6 +71,15 @@ object TaskMerge {
             ASSIGNEES -> into.copy(personId = from.personId, personIds = from.personIds)
             COMMENTS -> into.copy(comments = from.comments)
             ATTACHMENTS -> into.copy(attachments = from.attachments)
+            NOTE_FOLDER, NOTE_PIN, NOTE_ARCHIVE, NOTE_TRASH, NOTE_TEMPLATE -> {
+                if (from.entryType != EntryType.NOTE && into.entryType != EntryType.NOTE) into
+                else {
+                    val keys = metadata()
+                    val original = MdFiles.decodeExtra(into.extra)
+                    val extra = original - keys + MdFiles.decodeExtra(from.extra).filterKeys { it in keys }
+                    if (extra == original) into else into.copy(extra = MdFiles.encodeExtra(extra))
+                }
+            }
         }
 
         // В alt попадает только спорное поле, без чужих данных и без рекурсивных копий extra.
@@ -77,7 +96,7 @@ object TaskMerge {
     data class Option(val writer: String, val at: Long, val entry: EntryEntity)
     data class Conflict(val id: String, val field: Field, val options: List<Option>) : SyncConflict
 
-    fun eligible(e: EntryEntity) = !e.deleted && (e.type == EntryType.ONE_TIME.name || e.type == EntryType.RECURRING.name)
+    fun eligible(e: EntryEntity) = !e.deleted && (e.type == EntryType.ONE_TIME.name || e.type == EntryType.RECURRING.name || e.type == EntryType.NOTE.name)
 
     private fun read(e: EntryEntity): State? {
         if (e.extra?.contains(KEY) != true) return null
@@ -101,6 +120,14 @@ object TaskMerge {
 
     /** Новая запись — общая исходная версия, отметки нужны только с первой правки. */
     fun edited(old: EntryEntity?, next: EntryEntity, writer: String, opened: EntryEntity? = null): EntryEntity {
+        if (old == null || next.entryType != EntryType.NOTE || old.title == next.title || old.title.isBlank()) return editedFields(old, next, writer, opened)
+        val fields = MdFiles.decodeExtra(next.extra)
+        val aliases = (fields["pin_aliases"].orEmpty().lines() + old.title).filter(String::isNotBlank).distinct()
+        val renamed = next.copy(extra = MdFiles.encodeExtra(fields + ("pin_aliases" to aliases.joinToString("\n"))))
+        return editedFields(old, renamed, writer, opened)
+    }
+
+    private fun editedFields(old: EntryEntity?, next: EntryEntity, writer: String, opened: EntryEntity?): EntryEntity {
         if (old == null || !eligible(old) || !eligible(next)) return next
         val changes = Field.entries.filter {
             // Старое единственное напоминание и его современная запись списком означают одно и то же.
@@ -149,6 +176,7 @@ object TaskMerge {
     /** null — старый формат, удаление или другой вид записи, для них остаётся правило платформы. */
     fun merge(a: EntryEntity, b: EntryEntity): EntryEntity? {
         if (a === b || a.extra == null || b.extra == null || a.id != b.id || !eligible(a) || !eligible(b) || a == b) return null
+        if ((a.entryType == EntryType.NOTE) != (b.entryType == EntryType.NOTE)) return null
         val left = read(a) ?: return null
         val right = read(b) ?: return null
         // Редактор .md или старая версия могли поменять updated и оставить прежнюю служебную строку.
@@ -184,7 +212,7 @@ object TaskMerge {
                 dot.copy(alt = alt)
             }
         }
-        return save(result.copy(updatedAt = maxOf(a.updatedAt, b.updatedAt)), State(seen, fields)).withLocalSnooze(a)
+        return save(Notebook.mergeHistory(a, b, result).copy(updatedAt = maxOf(a.updatedAt, b.updatedAt)), State(seen, fields)).withLocalSnooze(a)
     }
 
     fun conflicts(e: EntryEntity): List<Conflict> {

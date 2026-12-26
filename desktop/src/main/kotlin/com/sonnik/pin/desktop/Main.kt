@@ -59,6 +59,7 @@ internal enum class Tab(val feature: Feature? = null) {
     CALENDAR(Feature.CALENDAR),
     PEOPLE(Feature.PEOPLE),
     PLANS(Feature.PLANS),
+    NOTES(Feature.NOTES),
     MOMENTS(Feature.MOMENTS),
     HABITS(Feature.HABITS),
     STATS(Feature.STATS),
@@ -72,6 +73,7 @@ internal enum class Tab(val feature: Feature? = null) {
         TODAY -> tr("Сегодня")
         CALENDAR -> tr("Календарь")
         PEOPLE -> tr("Люди")
+        NOTES -> tr("Заметки")
         PLANS -> tr("Планы")
         MOMENTS -> tr("Даты")
         HABITS -> tr("Привычки")

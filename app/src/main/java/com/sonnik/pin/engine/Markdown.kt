@@ -22,7 +22,7 @@ object Markdown {
         data class Link(override val text: String, val url: String) : Inline
 
         /** Человек в тексте — «[[Аня]]», как ссылка Obsidian; [text] — имя без скобок. */
-        data class Mention(override val text: String) : Inline
+        data class Mention(override val text: String, val label: String = text) : Inline
     }
 
     sealed interface Block {
@@ -164,6 +164,10 @@ object Markdown {
      */
     private const val MENTION_PATTERN = """\[\[([^\[\]|]+)(?:\|[^\[\]]*)?]]"""
     private val MENTION = Regex(MENTION_PATTERN)
+    private fun documentTarget(target: String) = target.substringBefore('/', "") in DOCUMENT_PATHS
+    private val DOCUMENT_PATHS = setOf(
+        "notes", "tasks", "plans", "lists", "moments", "habits", "gifts", "holidays", "birthdays",
+    )
 
     /**
      * Выражение без ссылки «[текст](адрес)», без курсива и без жирного «__текст__»: их ищут [LinkScan], [ItalicScan]
@@ -233,7 +237,9 @@ object Markdown {
                         g[3].isNotEmpty() -> Inline.Strike(g[3])
                         g[4].isNotEmpty() -> Inline.Code(g[4])
                         g[5].isNotEmpty() -> Inline.Link(g[5], g[5])
-                        else -> Inline.Mention(mentionName(g[6]))
+                        else -> if (documentTarget(g[6])) {
+                            Inline.Mention(g[6], match.value.removeSuffix("]]").substringAfter('|', g[6]))
+                        } else Inline.Mention(mentionName(g[6]))
                     }
                     end = match.range.last + 1
                 }
@@ -480,7 +486,7 @@ object Markdown {
         var changed = false
         val out = MENTION.replace(text) { m ->
             val target = m.groupValues[1]
-            if (!sameName(mentionName(target), from)) return@replace m.value
+            if (documentTarget(target) || !sameName(mentionName(target), from)) return@replace m.value
             changed = true
             val nameStart = target.lastIndexOf('/').let { if (it < 0) 0 else it + 1 }
             val rest = target.substring(nameStart)
@@ -590,13 +596,13 @@ object Markdown {
      */
     private fun mentioned(line: String, name: String?): String? {
         val who = name?.trim()?.takeIf(String::isNotEmpty)
-        val found = MENTION.findAll(line).toList()
+        val found = MENTION.findAll(line).filterNot { documentTarget(it.groupValues[1]) }.toList()
         // Уже упомянут в тексте пункта — вторая ссылка не нужна.
         if (who != null && found.size > 1 && found.any { sameName(mentionName(it.groupValues[1]), who) }) return line
         val mark = DONE_MARK.find(line)?.value.orEmpty()
         val body = line.substring(0, line.length - mark.length)
         // Снятое упоминание не должно оставлять двойных пробелов; отступ строки слева — не трогаем.
-        val bare = (if (who == null || found.size <= 1) MENTION.replace(body, "") else body).trimEnd().replace(MANY_SPACES, " ")
+        val bare = (if (who == null || found.size <= 1) MENTION.replace(body) { if (documentTarget(it.groupValues[1])) it.value else "" } else body).trimEnd().replace(MANY_SPACES, " ")
         if (!TASK.matches(bare)) return null
         return bare + (who?.let { " [[$it]]" } ?: "") + mark
     }
@@ -756,7 +762,7 @@ object Markdown {
         parse(text).filterIsInstance<Block.Task>().firstOrNull { it.line == line }?.let { plain(it.inlines).trim() }
 
     /** Строка как текст: разметка снята, у ссылки — её подпись, у человека — имя. */
-    fun plain(inlines: List<Inline>): String = inlines.joinToString("") { it.text }
+    fun plain(inlines: List<Inline>): String = inlines.joinToString("") { if (it is Inline.Mention) it.label else it.text }
 
     private val SAFE_SCHEMES = setOf("http", "https", "mailto", "tel")
     private val SITE_HOST = Regex("""[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?""")

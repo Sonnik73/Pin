@@ -25,7 +25,7 @@ val sharedSources = tasks.register<Sync>("sharedSources") {
     from("$rootDir/app/src/main/java") {
         include("com/sonnik/pin/engine/**")
         include(
-            "com/sonnik/pin/data/Entities.kt", "com/sonnik/pin/data/MdFiles.kt", "com/sonnik/pin/data/Archive.kt",
+            "com/sonnik/pin/data/Notebook.kt", "com/sonnik/pin/data/Documents.kt", "com/sonnik/pin/data/Entities.kt", "com/sonnik/pin/data/MdFiles.kt", "com/sonnik/pin/data/Archive.kt",
             "com/sonnik/pin/data/Change.kt", "com/sonnik/pin/data/TaskEdits.kt", "com/sonnik/pin/data/TaskMerge.kt", "com/sonnik/pin/data/RecordEdits.kt", "com/sonnik/pin/data/RecordMerge.kt", "com/sonnik/pin/data/PersonContacts.kt", "com/sonnik/pin/data/Printout.kt",
             "com/sonnik/pin/data/Assignments.kt", "com/sonnik/pin/data/EntryLists.kt", "com/sonnik/pin/data/AesZip.kt", "com/sonnik/pin/data/SecretArchive.kt",
             "com/sonnik/pin/data/ImportEdits.kt", "com/sonnik/pin/data/IcsExport.kt",
@@ -43,7 +43,7 @@ val sharedTestSources = tasks.register<Sync>("sharedTestSources") {
             "com/sonnik/pin/ui/PaletteContrastTest.kt")
         include("com/sonnik/pin/engine/**")
         include(
-            "com/sonnik/pin/data/LoadData.kt", "com/sonnik/pin/data/TaskEditsTest.kt", "com/sonnik/pin/data/TaskMergeTest.kt", "com/sonnik/pin/data/RecordEditsTest.kt", "com/sonnik/pin/data/PersonContactsTest.kt",
+            "com/sonnik/pin/data/NotebookTest.kt", "com/sonnik/pin/data/LoadData.kt", "com/sonnik/pin/data/TaskEditsTest.kt", "com/sonnik/pin/data/TaskMergeTest.kt", "com/sonnik/pin/data/RecordEditsTest.kt", "com/sonnik/pin/data/PersonContactsTest.kt",
             "com/sonnik/pin/data/PrintoutTest.kt", "com/sonnik/pin/data/AssignmentsTest.kt", "com/sonnik/pin/data/SettleTest.kt", "com/sonnik/pin/data/MdFilesTest.kt",
             "com/sonnik/pin/data/AesZipTest.kt", "com/sonnik/pin/data/SecretArchiveTest.kt",
             "com/sonnik/pin/data/ImportEditsTest.kt", "com/sonnik/pin/data/IcsExportTest.kt",

@@ -21,6 +21,9 @@ interface EntryDao {
     @Query("SELECT * FROM entries WHERE deleted = 0")
     fun observeAll(): Flow<List<EntryEntity>>
 
+    @Query("SELECT * FROM entries WHERE type = 'NOTE' AND deleted = 0 AND instr(body, '[[tasks/') > 0")
+    suspend fun linkedNotes(): List<EntryEntity>
+
     @Query("SELECT * FROM entries WHERE deleted = 0")
     suspend fun all(): List<EntryEntity>
 

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/note_add"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:drawable/dialog_holo_dark_frame"
+    android:contentDescription="@string/quick_note"
+    android:gravity="center"
+    android:text="✎ +"
+    android:textColor="#FFFFFFFF"
+    android:textSize="21sp" />

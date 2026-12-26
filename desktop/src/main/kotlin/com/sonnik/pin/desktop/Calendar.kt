@@ -341,6 +341,7 @@ internal fun DayDetails(data: PinData, day: Long, today: Long, events: List<Cale
         Surface(modifier.softCard(20.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
             LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {
+                    com.sonnik.pin.ui.JournalButton(day)
                     Text(longDate(day), style = MaterialTheme.typography.titleLarge)
                     val rel = RuText.relativeDay(day, today)
                     if (day - today in -1L..2L) Text(rel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

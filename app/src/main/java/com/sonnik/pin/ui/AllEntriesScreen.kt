@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.doneLabel
+import com.sonnik.pin.data.inOrdinarySearch
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.GiftStatus
 import com.sonnik.pin.engine.PlanScope
@@ -65,7 +66,7 @@ import java.time.ZoneId
 /** Записи в виде, удобном для поиска: с именем человека и названием повода. */
 fun PinUi.searchItems(): List<SearchItem> {
     val names = people.associate { it.id to it.name }
-    return entries.values.filter { !it.disabled }.map { e ->
+    return entries.values.filter { !it.disabled && it.inOrdinarySearch }.map { e ->
         val extra = listOfNotNull(
             e.personIdList.mapNotNull(names::get).joinToString(" ").takeIf { it.isNotEmpty() },
             e.occasionId?.let { entries[it]?.title },
@@ -168,7 +169,7 @@ fun AllEntriesScreen(
                     }
                     ChipRow {
                         PinFilterChip(selected = important, onClick = { important = !important }, label = { Text(tr("Важные")) })
-                        listOf(EntryType.ONE_TIME, EntryType.RECURRING, EntryType.PLAN, EntryType.MOMENT, EntryType.BIRTHDAY, EntryType.GIFT, EntryType.HOLIDAY)
+                        listOf(EntryType.ONE_TIME, EntryType.RECURRING, EntryType.PLAN, EntryType.NOTE, EntryType.MOMENT, EntryType.BIRTHDAY, EntryType.GIFT, EntryType.HOLIDAY)
                             .forEach { t ->
                                 PinFilterChip(selected = type == t, onClick = { type = if (type == t) null else t }, label = { Text(Search.typeTitle(t)) })
                             }
@@ -268,6 +269,7 @@ private fun typeLabel(e: EntryEntity): String = when (e.entryType) {
     EntryType.PLAN -> tr("план · {0}", PlanScope.describe(PlanScope.parse(e.planScope)))
     EntryType.GIFT -> tr("🎁 подарок · {0}", GiftStatus.parse(e.giftStatus).title)
     EntryType.HABIT -> tr("🔥 привычка")
+    EntryType.NOTE -> tr("Заметки")
     EntryType.MOMENT -> "📍 " + (e.momentDay?.let { com.sonnik.pin.engine.Moments.describe(it, e.momentEnd, e.momentOngoing) } ?: tr("важная дата"))
 }
 

@@ -6,6 +6,13 @@
 
 | Прогон | Класс | Метод | Что защищаем |
 |---|---|---|---|
+| shared | data.NotebookTest | simultaneousFolderMovesCanBeResolved | Выбор папки при одновременном переносе заметки |
+| shared | data.NotebookTest | linkedCheckReflectsDoneUndoAndOrdinaryCheckIsLocal | Связь галочки с выполнением задачи и отменой |
+| shared | data.NotebookTest | archiveTrashRestoreAndHistorySurviveSync | Архив и корзина сохраняют папку, историю, вложения и неизвестные поля |
+| shared | data.NotebookTest | parallelArchiveKeepsBodyAndConflictOffersBothEdits | Архивирование при параллельной правке заметки |
+| shared | data.NotebookTest | linksAreTypedAndPeopleKeepAssignments | Одноимённые документы и поручения |
+| windows | desktop.NotesPaneTest | commitAndCheckFromWindows | Задача из заметки, её выполнение и отмена |
+| ui | ui.TabStateTest | notesArchiveAndRestore | Заметка, предпросмотр, архив и возврат |
 | shared | engine.HelpTopicTest | allTopicsAreLocalized | Справка на обоих языках с учётом платформы |
 | android | ui.EditorDraftTest | helpKeepsDraftAndOpensCalendarFromIndex | Справка и оглавление поверх незаписанного черновика |
 | windows | desktop.WindowHelpTest | contextAndF1 | Выбор статьи и F1 в активном окне |

@@ -151,6 +151,7 @@ fun MarkdownField(
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
+            WikiSuggestions(value, ::update)
             if (focusAfterInsert) LaunchedEffect(Unit) {
                 focus.requestFocus()
                 keyboard?.show()

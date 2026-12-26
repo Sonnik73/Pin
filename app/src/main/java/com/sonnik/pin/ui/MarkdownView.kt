@@ -100,10 +100,13 @@ fun MarkdownView(
         }
     }
     /** Метка человека в строке чекбокса [line] (null — строка не чекбокс): в редакторе — кому поручена, иначе — открыть человека. */
+    val documents = com.sonnik.pin.ui.LocalDocuments.current
     fun personLink(line: Int?): (String) -> LinkAnnotation? = { name ->
+        val doc = documents?.documents?.resolve(name.substringBefore('#'))
         val id = people.idOf(name)
         when {
             // Нет такого человека или это не строка чекбокса — текст как набран.
+            doc != null && (id == null || line == null) -> LinkAnnotation.Clickable(doc.key, personStyle) { documents.open(doc) }
             id == null || line == null -> null
             onAssign != null -> LinkAnnotation.Clickable("assign:$line", personStyle) { onAssign(line) }
             else -> LinkAnnotation.Clickable("person:$id", personStyle) { people.open(id) }
@@ -215,7 +218,9 @@ private fun annotated(inlines: List<Inline>, linkColor: Color, codeBg: Color, pe
                 is Inline.Link -> safeLinkUrl(i.url)?.let { url ->
                     withLink(LinkAnnotation.Clickable("link:$url", TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))) { openLink(url) }) { append(i.text) }
                 } ?: append(i.text)
-                is Inline.Mention -> person(i.text)?.let { withLink(it) { append("👤 " + i.text) } } ?: append("[[${i.text}]]")
+                is Inline.Mention -> person(i.text)?.let {
+                    withLink(it) { append((if (it is LinkAnnotation.Clickable && it.tag.startsWith("person:")) "👤 " else "") + i.label) }
+                } ?: append("[[" + i.label + "]]")
             }
         }
     }

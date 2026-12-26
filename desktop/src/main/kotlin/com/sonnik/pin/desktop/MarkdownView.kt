@@ -82,18 +82,21 @@ internal fun MarkdownText(
         }
     }
     /** Метка человека в строке чекбокса [line]; null — показать текст как набран. */
+    val documents = com.sonnik.pin.ui.LocalDocuments.current
     fun personLink(line: Int?): (String) -> LinkAnnotation? = { name ->
+        val doc = documents?.documents?.resolve(name.substringBefore('#'))
         val id = Assignments.personIdFor(name, people)
-        if (id == null || line == null || onOpenPerson == null) null else LinkAnnotation.Clickable("person:$id", personStyle) { onOpenPerson(id) }
+        if (doc != null && (id == null || line == null)) LinkAnnotation.Clickable(doc.key, link) { documents.open(doc) }
+        else if (id == null || line == null || onOpenPerson == null) null else LinkAnnotation.Clickable("person:$id", personStyle) { onOpenPerson(id) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (b in blocks) {
             when (b) {
-                is Markdown.Block.Heading -> Text(inlines(b.inlines, link, open = open), style = if (b.level <= 2) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall)
-                is Markdown.Block.Paragraph -> Text(inlines(b.inlines, link, open = open), style = MaterialTheme.typography.bodyMedium)
+                is Markdown.Block.Heading -> Text(inlines(b.inlines, link, personLink(null), open), style = if (b.level <= 2) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall)
+                is Markdown.Block.Paragraph -> Text(inlines(b.inlines, link, personLink(null), open), style = MaterialTheme.typography.bodyMedium)
                 is Markdown.Block.Item -> Row(Modifier.padding(start = (b.indent * 16).dp)) {
                     Text(b.marker + " ", style = MaterialTheme.typography.bodyMedium)
-                    Text(inlines(b.inlines, link, open = open), style = MaterialTheme.typography.bodyMedium)
+                    Text(inlines(b.inlines, link, personLink(null), open), style = MaterialTheme.typography.bodyMedium)
                 }
                 is Markdown.Block.Task -> {
                     val line = inlines(b.inlines, link, personLink(b.line), open)
@@ -139,7 +142,7 @@ internal fun MarkdownText(
                     ) { row() }
                 }
                 is Markdown.Block.Quote -> Text(
-                    inlines(b.inlines, link, open = open),
+                    inlines(b.inlines, link, personLink(null), open),
                     style = MaterialTheme.typography.bodyMedium,
                     fontStyle = FontStyle.Italic,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -175,7 +178,9 @@ internal fun inlines(
                 is Markdown.Inline.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(i.text) }
                 // Ссылка — своя кнопка со своим обработчиком ([openLink]), а не системная: схему проверяем сами.
                 is Markdown.Inline.Link -> withLink(LinkAnnotation.Clickable("link:${i.url}", link) { open(i.url) }) { append(i.text) }
-                is Markdown.Inline.Mention -> person(i.text)?.let { withLink(it) { append("👤 " + i.text) } } ?: append("[[${i.text}]]")
+                is Markdown.Inline.Mention -> person(i.text)?.let {
+                    withLink(it) { append((if (it is LinkAnnotation.Clickable && it.tag.startsWith("person:")) "👤 " else "") + i.label) }
+                } ?: append("[[" + i.label + "]]")
             }
         }
     }

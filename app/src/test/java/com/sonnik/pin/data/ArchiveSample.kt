@@ -65,13 +65,34 @@ created: 2026-11-01T12:00:00Z
 updated: 2026-11-05T12:00:00Z
 ---
 """.toByteArray())
+            put("notes/n1.md", """---
+id: n1
+type: note
+title: Поездка
+folder: Дом/Лето
+archived: true
+tags: [отдых]
+attachments: [abc-123/План.txt]
+created: 2026-11-01T12:00:00Z
+updated: 2026-11-05T12:00:00Z
+---
+[[tasks/task1|Отчёт]]
+""".toByteArray())
             put(file.path, bytes)
         }
         return out.toByteArray()
     }
 
     fun verify(entries: List<EntryEntity>, blob: ByteArray?, body: String) {
-        assertEquals(3, entries.size)
+        assertEquals(4, entries.size)
+        val note = entries.single { it.id == "n1" }
+        assertTrue(NoteDraft.of(note).archived)
+        assertFalse(note.inOrdinarySearch)
+        assertEquals("Дом/Лето", NoteDraft.of(note).folder)
+        val suffix = if (exchange) "\n$body" else ""
+        assertEquals("[[tasks/task1|Отчёт]]$suffix", note.body)
+        if (exchange) assertEquals("[[tasks/task1|Отчёт]]", Notebook.history(note).first().body)
+        assertEquals("abc-123/План.txt", note.attachments)
         val untimed = entries.single { it.id == "task2" }
         assertNull(untimed.timeMinutes)
         assertEquals(listOf(4320), untimed.activeReminders)
@@ -87,6 +108,11 @@ updated: 2026-11-05T12:00:00Z
         assertEquals("сохранить", MdFiles.decodeExtra(task.extra)["other_app"])
         assertEquals("abc-123/План.txt", task.attachments)
         assertArrayEquals(bytes, blob)
+    }
+
+    fun editNote(e: EntryEntity, text: String): NoteEdit {
+        val n = NoteDraft.of(e)
+        return NoteEdit(e.id, n, n.copy(body = n.body + "\n" + text))
     }
 
     fun save(zip: ByteArray) {

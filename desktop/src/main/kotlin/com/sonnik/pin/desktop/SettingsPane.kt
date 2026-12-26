@@ -252,7 +252,7 @@ internal val DESKTOP_FEATURES = listOf(
     Feature.TAGS, Feature.HOLIDAYS,
     Feature.COMMENTS, Feature.ATTACHMENTS, Feature.PRINT,
     Feature.QUICK_ADD, Feature.REVIEW, Feature.UPCOMING, Feature.HABITS, Feature.LISTS,
-    Feature.MATRIX, Feature.FOCUS, Feature.PEOPLE, Feature.PLANS, Feature.MOMENTS, Feature.STATS,
+    Feature.MATRIX, Feature.FOCUS, Feature.PEOPLE, Feature.PLANS, Feature.MOMENTS, Feature.NOTES, Feature.STATS,
 )
 
 @OptIn(ExperimentalLayoutApi::class)
