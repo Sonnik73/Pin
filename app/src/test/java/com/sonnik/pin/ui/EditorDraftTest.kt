@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
@@ -335,11 +336,15 @@ class EditorDraftTest {
 
     @Test fun moveReasonFieldAcceptsText() {
         val request = MovePrompt.Request(entry(today), day, null) {}
-        val input = mutableStateOf("")
-        show { MoveReasonFields(request, input.value) { input.value = it } }
+        var result: String? = null
+        show { MoveReasonPanel(request, { result = it }, {}) }
         compose.onNodeWithText("Старое название").assertIsDisplayed()
-        compose.onNode(hasSetTextAction() and hasText("Причина переноса")).performTextInput("Нужны данные")
-        assertEquals("Нужны данные", input.value)
+        val field = compose.onNode(hasSetTextAction() and hasText("Причина переноса"))
+        field.performTextInput("   ")
+        compose.onNodeWithText("Перенести").assertIsNotEnabled()
+        field.performTextReplacement("Нужны данные")
+        compose.onNodeWithText("Перенести").performClick()
+        assertEquals("Нужны данные", result)
     }
 
     @Test fun cancelMoveKeepsEditsAndDoesNotCompleteTask() {

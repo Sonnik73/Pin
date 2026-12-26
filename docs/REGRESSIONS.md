@@ -38,6 +38,7 @@
 | windows | desktop.SoftDepthTest | в напоминании читаются заголовок, основной текст и все кнопки | Контраст кнопок уведомления |
 | windows | desktop.PaneLayoutTest | Tab в узком окне задачи идёт через ответственного к тегам и обратно | Работа с клавиатуры |
 | windows | desktop.EditorTagsTest | выбор тегов открывается, применяется по Готово и отменяется щелчком мимо | Сбой выбора тегов, YuyW |
+| windows | desktop.CalendarDragTest | moveDialogAcceptsKeyboardInputInShortWindow | Ввод причины переноса и отмена в низком окне |
 | windows | desktop.CalendarDragTest | мышь переносит заголовок и карточку между годами, обычный щелчок открывает и не переносит | Перенос мышью |
 | windows | desktop.PortableTest | settingsAndOfflineEditsFollowAMovedFolder | Перенос профиля и вложения |
 | windows | desktop.PortableTest | zipUpdateRequiresPublishedAssetFromThisRelease | Обновление из ZIP |

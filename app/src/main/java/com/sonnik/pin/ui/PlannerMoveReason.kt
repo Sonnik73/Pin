@@ -10,6 +10,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.TaskEdits
 import com.sonnik.pin.engine.RuText
@@ -46,35 +47,65 @@ internal fun rememberMovePrompt(key: Any? = Unit): MovePrompt {
     LocalMovePrompt.current?.let { return it }
     val prompt = remember(key) { MovePrompt() }
     prompt.pending?.let { request ->
-        var reason by remember(request) { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = prompt::cancel,
-            title = { Text(tr("Почему переносим?")) },
-            text = { MoveReasonFields(request, reason) { reason = it } },
-            confirmButton = {
-                PinButton(onClick = { prompt.confirm(reason) }, enabled = reason.isNotBlank()) { Text(tr("Перенести")) }
-            },
-            dismissButton = { PinTextButton(onClick = prompt::cancel) { Text(tr("Отмена")) } },
-        )
+        Dialog(onDismissRequest = prompt::cancel) {
+            MoveReasonPanel(request, prompt::confirm, prompt::cancel)
+        }
     }
     return prompt
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun MoveReasonFields(request: MovePrompt.Request, reason: String, onChange: (String) -> Unit) {
+internal fun MoveReasonPanel(request: MovePrompt.Request, onConfirm: (String) -> Unit, onCancel: () -> Unit) {
+    var reason by remember(request) { mutableStateOf("") }
+    Surface(
+        modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        BoxWithConstraints {
+            val compact = maxHeight < 360.dp
+            val tight = maxHeight < 240.dp
+            Column(
+                Modifier.padding(if (compact) 12.dp else 22.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 12.dp),
+            ) {
+                if (!tight) Text(tr("Почему переносим?"),
+                    style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall)
+                MoveReasonFields(request, reason, { reason = it }, Modifier.weight(1f, fill = false), compact, tight)
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    PinTextButton(onClick = onCancel) { Text(tr("Отмена")) }
+                    PinButton(onClick = { onConfirm(reason) }, enabled = reason.isNotBlank()) { Text(tr("Перенести")) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoveReasonFields(
+    request: MovePrompt.Request, reason: String, onChange: (String) -> Unit, modifier: Modifier,
+    compact: Boolean, tight: Boolean,
+) {
     val focus = remember { FocusRequester() }
     val entry = request.entry
     fun label(day: Long, time: Int?) = RuText.dateWithYear(day) + (time?.let { " " + RuText.time(it) } ?: "")
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+    @Composable fun details() {
+        Text(entry.title, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleMedium)
         Text(label(requireNotNull(entry.dueDay), entry.timeMinutes) + " → " + label(request.day, request.minute),
-            style = MaterialTheme.typography.bodyMedium)
+            style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 8.dp)) {
+        if (!tight) details()
         OutlinedTextField(
             value = reason, onValueChange = onChange, modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            label = { Text(tr("Причина переноса")) },
-            supportingText = { Text(tr("Сохранится в комментариях к задаче")) },
-            minLines = 1, maxLines = 3,
+            label = { Text(tr("Причина переноса")) }, maxLines = if (compact) 2 else 3,
         )
+        if (tight) details()
+        Text(tr("Сохранится в комментариях к задаче"), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     LaunchedEffect(request) { focus.requestFocus() }
 }

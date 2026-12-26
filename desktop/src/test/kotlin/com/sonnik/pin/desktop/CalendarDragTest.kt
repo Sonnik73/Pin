@@ -5,6 +5,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import java.awt.Canvas
+import java.awt.event.KeyEvent as AwtKeyEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -151,6 +157,49 @@ class CalendarDragTest {
             assertEquals(listOf("b" to today + 3, "b" to today + 1), moves)
             assertEquals(listOf("a"), opened)
             assertEquals(today, data.value.byId.getValue("a").dueDay)
+        }
+    }
+
+    @Test
+    @OptIn(InternalComposeUiApi::class)
+    fun moveDialogAcceptsKeyboardInputInShortWindow() {
+        val scale = Appearance.uiScale
+        val language = com.sonnik.pin.engine.Strings.lang
+        try {
+            Appearance.changeUiScale(110)
+            com.sonnik.pin.engine.Strings.setLang(com.sonnik.pin.engine.Lang.RU)
+            lateinit var moves: com.sonnik.pin.ui.MovePrompt
+            val accepted = mutableListOf<String>()
+            Scene(580, 310, 1f) {
+                PinTheme(dark = true, palette = ThemePalette.CRYSTAL, style = PinStyle.HACKER) {
+                    moves = com.sonnik.pin.ui.rememberMovePrompt()
+                }
+            }.use { scene ->
+                val old = task("a").copy(timeMinutes = 660)
+                fun open() {
+                    moves.ask(old, today + 1, 660) { accepted += it }
+                    repeat(3) { scene.render() }
+                }
+                open()
+                // Центры кнопок «Перенести» и «Отмена» при масштабе 110 %.
+                scene.click(385, 244)
+                assertTrue(accepted.isEmpty())
+                assertNotNull(moves.pending)
+                scene.click(273, 244)
+                assertNull(moves.pending)
+                open()
+                for (ch in "Жду ответ") {
+                    val typed = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_TYPED, 0, 0, AwtKeyEvent.VK_UNDEFINED, ch)
+                    scene.scene.sendKeyEvent(KeyEvent(Key.Unknown, KeyEventType.Unknown, ch.code, nativeEvent = typed))
+                }
+                repeat(2) { scene.render() }
+                scene.click(385, 244)
+                assertEquals(listOf("Жду ответ"), accepted)
+                assertNull(moves.pending)
+            }
+        } finally {
+            Appearance.changeUiScale(scale)
+            com.sonnik.pin.engine.Strings.setLang(language)
         }
     }
 }
