@@ -375,4 +375,15 @@ class EditorDraftTest {
         assertEquals(listOf(4320), saved?.reminders)
         assertNull(saved?.timeMinutes)
     }
+
+    @Test fun nextNoticeFollowsUntimedSettingWithoutChangingTask() {
+        val today = LocalDate.now().toEpochDay()
+        val task = requireNotNull(entry(today + 5).copy(untimedReminders = true, reminders = "4320").toSnapshot())
+        val minutes = mutableStateOf(9 * 60)
+        show { NextNotice(listOf(task), today, 240, emptyList(), minutes.value, phone = true) }
+        compose.onNodeWithText("09:00 · Старое название", substring = true).assertIsDisplayed()
+        compose.runOnIdle { minutes.value = 11 * 60 + 15 }
+        compose.onNodeWithText("11:15 · Старое название", substring = true).assertIsDisplayed()
+        compose.onAllNodesWithText("09:00 · Старое название", substring = true).assertCountEquals(0)
+    }
 }

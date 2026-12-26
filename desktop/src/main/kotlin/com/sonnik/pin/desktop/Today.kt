@@ -143,7 +143,8 @@ private fun TodayContent(data: PinData, today: Long) = TodayWallpaper { backdrop
     } else emptyList()
     fun LazyListScope.notice() {
         item(key = "notice") {
-            NextNotice(remember(data, today) { data.openSnapshots(today) }, today, DesktopPrefs.boundaryMinutes, alarms)
+            NextNotice(remember(data, today) { data.openSnapshots(today) }, today, DesktopPrefs.boundaryMinutes, alarms,
+                untimedMinutes = DesktopReminders.untimedMinutes)
         }
     }
     // Набранная строка быстрого добавления живёт здесь, а не в самом поле: шапка «Сегодня» — первый элемент списка, и далеко

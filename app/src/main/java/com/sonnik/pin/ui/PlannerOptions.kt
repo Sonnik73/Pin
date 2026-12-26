@@ -145,12 +145,19 @@ internal fun DragHandle(id: String, tasks: List<TaskSnapshot>, task: TaskSnapsho
 }
 
 @Composable
-internal fun NextNotice(tasks: List<TaskSnapshot>, today: Long, boundary: Int, alarms: List<HabitAlarm>, phone: Boolean = false) {
+internal fun NextNotice(
+    tasks: List<TaskSnapshot>,
+    today: Long,
+    boundary: Int,
+    alarms: List<HabitAlarm>,
+    untimedMinutes: Int,
+    phone: Boolean = false,
+) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30000); now = System.currentTimeMillis() } }
     val zone = ZoneId.systemDefault()
-    val next = remember(tasks, today, boundary, alarms, now) {
-        (tasks.filter { it.status == TaskStatus.OPEN }.flatMap { task -> Reminders.moments(task, zone, boundary).map { Reminder(task.id, it.first, task.title) } } +
+    val next = remember(tasks, today, boundary, alarms, untimedMinutes, now, zone) {
+        (tasks.filter { it.status == TaskStatus.OPEN }.flatMap { task -> Reminders.moments(task, zone, boundary, untimedMinutes).map { Reminder(task.id, it.first, task.title) } } +
             alarms.flatMap { Reminders.habitMoments(it, today, zone, boundary) })
             .filter { it.at > now }.minByOrNull { it.at }
     } ?: return

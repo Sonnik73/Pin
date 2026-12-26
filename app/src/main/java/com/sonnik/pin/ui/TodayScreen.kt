@@ -243,7 +243,8 @@ fun TodayScreen(
                 val open = remember(ui.entries) { ui.entries.values.filter { !it.deleted && !it.disabled &&
                     it.entryType in setOf(EntryType.ONE_TIME, EntryType.RECURRING) }.mapNotNull { it.toSnapshot() } }
                 NextNotice(open, ui.today, ui.settings.dayBoundaryMinutes,
-                    if (!habitsOn) emptyList() else ui.habits.mapNotNull { h -> ui.entries[h.id]?.let { e -> e.timeMinutes?.let { com.sonnik.pin.engine.HabitAlarm(h, e.title, it) } } }, phone = true)
+                    if (!habitsOn) emptyList() else ui.habits.mapNotNull { h -> ui.entries[h.id]?.let { e -> e.timeMinutes?.let { com.sonnik.pin.engine.HabitAlarm(h, e.title, it) } } },
+                    untimedMinutes = ui.settings.untimedMinutes, phone = true)
             }
             for (id in blocks) {
                 val folded = folds[id] == true

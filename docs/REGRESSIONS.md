@@ -12,6 +12,7 @@
 | shared | engine.RemindersTest | explicitUntimedRemindersFollowLocalTimeAndAdvance | Выбранное время отсчёта и напоминание за три дня |
 | shared | data.TaskEditsTest | untimedTasksStaySilentUntilAnExplicitReminder | Старые и новые задачи без неявного уведомления |
 | android | ui.EditorDraftTest | untimedEditorOffersThreeDaysAndCancelDoesNotOptIn | Выбор и отмена напоминания без времени |
+| android | ui.EditorDraftTest | nextNoticeFollowsUntimedSettingWithoutChangingTask | Смена часа ближайшего напоминания на экране «Сегодня» |
 | android | notify.NotifierTest | untimedThreeDaysUsesSettingWithoutNotifyingOtherTasks | Показ и снятие уведомления Android |
 | windows | desktop.EditsTest | untimedReminderWorksThroughZipAndUsesWindowsClock | Локальное время Windows после обмена архивами |
 | shared | engine.RemindersTest | sameInstantSnoozePreservesOtherTasksAndLaterReminders | Один сигнал при совпадении моментов |

@@ -202,7 +202,7 @@ fun EditorScreen(
     var repeat by rememberSaveable { mutableStateOf(if (draft != null) draft.repeat?.let(RepeatRule::format) else entry?.repeatRule) }
     var pickRepeat by rememberSaveable { mutableStateOf(false) }
     var time by rememberSaveable { mutableStateOf(start.timeMinutes) }
-    // Напоминания строками: «Напомнить за 2 часа», «за день»… до пяти. У новой задачи — одно «в срок», как раньше.
+    // Напоминания строками: «Напомнить за 2 часа», «за день»… до пяти. «В срок» по умолчанию только при заданном времени.
     var editedReminders by rememberSaveable { mutableStateOf<List<Int>?>(null) }
     val reminders = editedReminders ?: start.remindersFor(time)
     var priority by rememberSaveable { mutableStateOf(start.priority) }

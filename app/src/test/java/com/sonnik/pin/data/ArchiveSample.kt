@@ -43,6 +43,18 @@ updated: 2026-11-05T12:00:00Z
 ---
 Описание
 """.toByteArray())
+            put("tasks/Встреча.md", """---
+id: task2
+type: one_time
+title: Встреча
+due: 2026-11-15
+original: 2026-11-15
+reminders: [4320]
+untimed_reminders: true
+created: 2026-11-01T12:00:00Z
+updated: 2026-11-05T12:00:00Z
+---
+""".toByteArray())
             put("tasks/Удалено.md", """---
 id: gone
 type: one_time
@@ -59,10 +71,14 @@ updated: 2026-11-05T12:00:00Z
     }
 
     fun verify(entries: List<EntryEntity>, blob: ByteArray?, body: String) {
-        assertEquals(2, entries.size)
+        assertEquals(3, entries.size)
+        val untimed = entries.single { it.id == "task2" }
+        assertNull(untimed.timeMinutes)
+        assertEquals(listOf(4320), untimed.activeReminders)
         assertTrue(entries.single { it.id == "gone" }.deleted)
         val task = entries.single { it.id == "task1" }
         assertFalse(task.deleted)
+        assertTrue(task.activeReminders.isEmpty())
         assertEquals("Отчёт", task.title)
         assertEquals(body, task.body.trimEnd())
         assertEquals(day, task.dueDay)
