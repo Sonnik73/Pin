@@ -7,6 +7,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.TextDecoration
@@ -19,7 +21,7 @@ private val bulletPrefix = Regex("""^(?:[-+*]|\d{1,3}[.)])\s+""")
 private val tableRule = Regex("""^[| :\-]+$""")
 
 @Composable
-internal fun NotePreview(body: String, path: Set<String>, embeds: Int = 24, toggle: ((Int) -> Unit)? = null) {
+internal fun NotePreview(body: String, path: Set<String>, embeds: Int = 24, anchor: ((Int, Int) -> Unit)? = null, toggle: ((Int) -> Unit)? = null) {
     val access = LocalDocuments.current ?: return
     val nav = LocalNotes.current
     val uri = LocalUriHandler.current
@@ -91,14 +93,21 @@ internal fun NotePreview(body: String, path: Set<String>, embeds: Int = 24, togg
             }
             render(content.substring(cursor))
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        val position = if (heading != null && anchor != null) Modifier.onGloballyPositioned {
+            anchor(line, it.positionInParent().y.toInt())
+        } else Modifier
+        Row(position.padding(top = if (heading == null) 0.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (check != null) Checkbox(check.checked, toggle?.let { action -> { action(line) } })
             Text(formatted, style = when (heading?.trim()?.length) {
                 1 -> MaterialTheme.typography.headlineSmall
                 2 -> MaterialTheme.typography.titleLarge
                 null -> MaterialTheme.typography.bodyLarge
                 else -> MaterialTheme.typography.titleMedium
-            }, color = if (raw.startsWith("> ")) ink else MaterialTheme.colorScheme.onSurface)
+            }, color = when {
+                raw.startsWith("> ") -> ink
+                check?.checked == true -> MaterialTheme.colorScheme.onSurfaceVariant
+                else -> MaterialTheme.colorScheme.onSurface
+            }, textDecoration = if (check?.checked == true) TextDecoration.LineThrough else null)
         }
         for (ref in refs.filter { it.embed }) {
             val doc = access.documents.resolve(ref.target, access.documents.byKey[path.last()]) ?: continue

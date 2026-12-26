@@ -21,7 +21,12 @@ internal class WindowHelp {
     var appearance by mutableStateOf(false)
 
     var quickNote: (() -> Unit)? = null
+    var switchNote: (() -> Unit)? = null
     fun onKey(event: KeyEvent): Boolean {
+        if (event.isCtrlPressed && !event.isShiftPressed && !event.isAltPressed && event.key == Key.O && switchNote != null) {
+            if (event.type == KeyEventType.KeyDown) switchNote?.invoke()
+            return true
+        }
         if (event.isCtrlPressed && event.isShiftPressed && event.key == Key.N && quickNote != null) {
             if (event.type == KeyEventType.KeyDown) quickNote?.invoke()
             return true

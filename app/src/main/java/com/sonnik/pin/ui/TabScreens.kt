@@ -277,12 +277,12 @@ internal fun NoteVoice(insert: (String) -> Unit) {
     ) { result ->
         result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(insert)
     }
-    PinTextButton({
+    NoteAction(PinIcons.Mic, tr("Голосовой ввод")) {
         val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         try { launcher.launch(intent) } catch (_: android.content.ActivityNotFoundException) {
             android.widget.Toast.makeText(context, tr("Голосовой ввод недоступен"), android.widget.Toast.LENGTH_SHORT).show()
         }
-    }) { Text(tr("Голосовой ввод")) }
+    }
 }

@@ -262,7 +262,11 @@ internal fun PinMainWindow(
     }
     androidx.compose.runtime.DisposableEffect(shortcuts, enabledNotes, noteNav) {
         shortcuts?.quickNote = if (enabledNotes) ({ noteNav.show() }) else null
-        onDispose { shortcuts?.quickNote = null }
+        shortcuts?.switchNote = if (enabledNotes) noteNav::switch else null
+        onDispose {
+            shortcuts?.quickNote = null
+            shortcuts?.switchNote = null
+        }
     }
     val actions = remember(store, store.path) {
         Actions(

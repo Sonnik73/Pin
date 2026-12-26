@@ -77,7 +77,7 @@ class TabStateTest {
             model.ui.value?.entries?.values?.any { it.title == "Смета" && it.body.endsWith("Краска") } == true
         }
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        compose.onNodeWithText("‹ Заметки").performClick()
+        compose.onNodeWithContentDescription("К списку заметок").performClick()
         compose.onNodeWithText("+ Заметка").performClick()
         fields[0].performTextReplacement("Ремонт")
         fields[1].performTextReplacement("См. [[Смет")
@@ -91,6 +91,32 @@ class TabStateTest {
         compose.onNodeWithText("▸ Связи · 1").performClick()
         compose.onNodeWithText("↙ Заметки · Ремонт").performClick()
         compose.onNodeWithText("См. Смета").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Назад").performClick()
+        compose.onNodeWithText("Краска").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Быстрый переход").performClick()
+        compose.onNodeWithText("Название или папка").performTextReplacement("Ремо")
+        compose.onNodeWithText("Ремонт").performClick()
+        compose.onNodeWithText("См. Смета").assertIsDisplayed()
+    }
+
+    @Test
+    fun jumpToHeadingAndReturnFromProperties() {
+        assumeTrue(onDemand)
+        val compose = requireNotNull(screen)
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText("Заметки") and selectable).fetchSemanticsNodes().isNotEmpty() }
+        tab(compose, "Заметки").performClick()
+        compose.onNodeWithText("+ Заметка").performClick()
+        val fields = compose.onAllNodes(hasSetTextAction())
+        fields[0].performTextReplacement("Сад")
+        fields[1].performTextReplacement("# Весна\n" + "Строка\n".repeat(54) + "## Лето\nПолив")
+        compose.onNodeWithText("Просмотр").performClick()
+        compose.onNodeWithContentDescription("Оглавление").performClick()
+        compose.onAllNodes(hasText("Лето"))[1].performClick()
+        compose.onNodeWithText("Полив").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Ещё").performClick()
+        compose.onNodeWithText("Свойства").performClick()
+        compose.onNodeWithText("Готово").performClick()
+        compose.onNodeWithText("Полив").assertIsDisplayed()
     }
 
     @Test
@@ -105,14 +131,16 @@ class TabStateTest {
         fields[1].performTextReplacement("- [ ] Краска")
         compose.onNodeWithText("Просмотр").performClick()
         compose.onNodeWithText("Краска").assertIsDisplayed()
-        compose.onNodeWithText("Ещё").performClick()
+        compose.onNodeWithContentDescription("Ещё").performClick()
         compose.onNodeWithText("В архив").performClick()
+        compose.onNodeWithContentDescription("Разделы и папки").performClick()
         compose.onNodeWithText("Архив").performScrollTo().performClick()
         compose.waitUntil(15_000) { compose.onAllNodes(hasText("Покупки")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Покупки").performClick()
-        compose.onNodeWithText("Ещё").performClick()
+        compose.onNodeWithContentDescription("Ещё").performClick()
         compose.onNodeWithText("Из архива").performClick()
-        compose.onNodeWithText("Все").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Разделы и папки").performClick()
+        compose.onNodeWithText("Все заметки").performScrollTo().performClick()
         compose.waitUntil(15_000) { compose.onAllNodes(hasText("Покупки")).fetchSemanticsNodes().isNotEmpty() }
     }
 

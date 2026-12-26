@@ -3,8 +3,15 @@ package com.sonnik.pin.desktop
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.input.key.*
+import java.awt.Canvas
+import java.awt.event.KeyEvent as AwtKeyEvent
 import com.sonnik.pin.data.*
 import com.sonnik.pin.ui.*
 import java.io.File
@@ -28,19 +35,70 @@ class NotesPaneTest {
         assertEquals(created.byId.getValue("n").body, undone.byId.getValue("n").body)
     }
 
+    @Test fun compactLinksKeepEveryVisibleCursorPosition() {
+        val text = "## [[notes/n|Смета]]\r\n![[people/p|Анна]] и `[[notes/a|код]]`"
+        val compact = NoteMarkup(Color.Red, TextRange(text.length)).filter(AnnotatedString(text))
+        assertEquals("## [[Смета]]\r\n![[Анна]] и `[[notes/a|код]]`", compact.text.text)
+        val map = compact.offsetMapping
+        for (i in 0..compact.text.length) assertEquals(i, map.originalToTransformed(map.transformedToOriginal(i)))
+        for (i in 1..text.length) assertTrue(map.originalToTransformed(i) >= map.originalToTransformed(i - 1))
+        val inside = NoteMarkup(Color.Red, TextRange(text.indexOf("Смета"))).filter(AnnotatedString(text))
+        assertTrue(inside.text.text.startsWith("## [[notes/n|Смета]]"))
+    }
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test fun quickSwitchShortcutAndSidebarCreation() {
+        val navigation = NoteNavigation {}
+        val help = WindowHelp()
+        val native = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_PRESSED, 0, AwtKeyEvent.CTRL_DOWN_MASK, AwtKeyEvent.VK_O, 'o')
+        val event = KeyEvent(Key.O, KeyEventType.KeyDown, 'o'.code, isCtrlPressed = true, nativeEvent = native)
+        assertFalse(help.onKey(event))
+        help.switchNote = navigation::switch
+        assertTrue(help.onKey(event))
+        assertTrue(navigation.switching)
+        navigation.switching = false
+        val docs = Documents(emptyList(), emptyList(), emptyList())
+        val changes = mutableListOf<NoteEdit>()
+        Scene(1160, 720, 1f) {
+            PinTheme(dark = true) {
+                CompositionLocalProvider(LocalNotes provides navigation, LocalDocuments provides DocumentAccess(docs) {}) {
+                    Surface { NotesPane(emptyList(), emptyList(), emptyList(), 20000, true, changes::add, { _, _ -> }, files = {}) }
+                }
+            }
+        }.use { window ->
+            window.click(75, 276) // шаблоны
+            window.click(360, 686)
+            assertTrue(changes.single().after.template)
+            val edit = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_PRESSED, 0, AwtKeyEvent.CTRL_DOWN_MASK, AwtKeyEvent.VK_E, 'e')
+            assertTrue(window.scene.sendKeyEvent(KeyEvent(Key.E, KeyEventType.KeyDown, 'e'.code, isCtrlPressed = true, nativeEvent = edit)))
+            window.render()
+        }
+    }
+
     @Test fun editorAndGraphAtThreeWidths() {
-        val first = Edits.saveNote(empty, NoteEdit("n", null, draft), now)
-        val data = Edits.saveNote(first, NoteEdit("s", null, NoteDraft("Смета", "| Материал | Цена |\n| --- | --- |\n| Краска | 700 |\n![[Мастерская]]")), now)
+        val examples = listOf(
+            "n" to draft.copy(body = "В субботу собираем стеллаж у окна. На всё есть два дня.\n## План на выходные\n- [x] Снять размеры\n- [ ] Выбрать краску\n- [ ] Забрать доски\n## Материалы\n![[Смета]]", pinned = true),
+            "s" to NoteDraft("Смета", "| Материал | Цена |\n| --- | --- |\n| Краска | 700 ₽ |\n| Сосна | 1 800 ₽ |\n![[Мастерская]]", "покупки", "Дом/Ремонт"),
+            "j" to NoteDraft("Прогулка у реки", "Завтрак на набережной. На обратном пути заехали в мастерскую.", journalDay = 20368),
+            "l" to NoteDraft("Что почитать", "Урсула Ле Гуин, «Волшебник Земноморья»\nСтанислав Лем, «Солярис»", "книги", "Личное"),
+            "m" to NoteDraft("Встреча в пятницу", "Обсудить сроки. Показать новый макет.", "работа"),
+            "a" to NoteDraft("Старые замеры", "Вместо них см. [[Мастерская]].", archived = true),
+        )
+        var data = empty
+        for ((i, pair) in examples.withIndex()) {
+            data = Edits.saveNote(data, NoteEdit(pair.first, null, pair.second), now - i * 86400000L)
+        }
         val docs = Documents(data.entries, data.people, data.lists)
-        for (width in listOf(360, 800, 1160)) for (screen in listOf("preview", "graph", "write", "list")) {
+        for (width in listOf(320, 360, 800, 1160)) for (screen in listOf("preview", "graph", "write", "list", "switch")) {
             val nav = NoteNavigation {}
+            if (screen == "switch") nav.switch()
             if (screen == "preview") nav.show("n") else if (screen == "write") nav.show(draft = NoteDraft("Мастерская"))
-            val scene = ImageComposeScene(width, 720, Density(1f)) {
+            val scene = ImageComposeScene(width, if (width == 320) 360 else 720, Density(1f)) {
                 PinTheme(dark = width != 800) {
                     CompositionLocalProvider(LocalNotes provides nav, LocalDocuments provides DocumentAccess(docs) {}) {
                         Surface {
                             if (screen == "graph") NoteGraph(docs, "", {}, {})
-                            else NotesPane(data.entries, emptyList(), emptyList(), 20000, width != 360, {}, { _, _ -> }, files = {})
+                            else NotesPane(data.entries, emptyList(), emptyList(), 20370, width >= 800, {}, { _, _ -> }, files = {})
                         }
                     }
                 }

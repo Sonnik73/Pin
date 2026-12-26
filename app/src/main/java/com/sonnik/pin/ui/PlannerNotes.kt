@@ -2,15 +2,16 @@ package com.sonnik.pin.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.*
 import com.sonnik.pin.engine.*
@@ -20,6 +21,11 @@ import java.util.UUID
 internal class NoteNavigation(val activate: () -> Unit) {
     // Сброс задержки автосохранения до остановки Activity или смены общего файла.
     var flushEditor: (() -> Unit)? = null
+    var switching by mutableStateOf(false)
+    fun switch() {
+        switching = true
+        activate()
+    }
     var plan by mutableStateOf<String?>(null)
     var fullScreen by mutableStateOf(false)
     var request by mutableStateOf<NoteRequest?>(null)
@@ -69,34 +75,6 @@ internal fun NoteStrip(content: @Composable RowScope.() -> Unit) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), content = content)
 }
 
-private enum class Shelf { ALL, INBOX, PINNED, DAILY, TEMPLATES, ARCHIVE, TRASH, FOLDER }
-
-private fun Shelf.title() = when (this) {
-    Shelf.ALL -> tr("Все")
-    Shelf.INBOX -> tr("Входящие")
-    Shelf.PINNED -> tr("Закреплено")
-    Shelf.DAILY -> tr("Дневник")
-    Shelf.TEMPLATES -> tr("Шаблоны")
-    Shelf.ARCHIVE -> tr("Архив")
-    Shelf.TRASH -> tr("Корзина")
-    Shelf.FOLDER -> tr("Папка")
-}
-
-private fun NoteDraft.visible(page: Shelf, path: String, includeArchive: Boolean): Boolean {
-    if (trashed) return page == Shelf.TRASH
-    if (archived && !includeArchive) return page == Shelf.ARCHIVE
-    return when (page) {
-        Shelf.ALL -> true
-        Shelf.INBOX -> folder.isBlank() && journalDay == null && !template
-        Shelf.PINNED -> pinned
-        Shelf.DAILY -> journalDay != null
-        Shelf.TEMPLATES -> template
-        Shelf.ARCHIVE -> archived
-        Shelf.TRASH -> false
-        Shelf.FOLDER -> folder == path || folder.startsWith(path + "/")
-    }
-}
-
 @Composable
 internal fun folderColor(index: Int): Color = with(MaterialTheme.colorScheme) {
     when (index) { 1 -> secondary; 2 -> tertiary; 3 -> error; else -> primary }
@@ -124,32 +102,53 @@ internal fun NotesPane(
             }
         }.toSortedMap()
     }
-    var page by rememberSaveable { mutableStateOf(Shelf.ALL) }
-    var path by rememberSaveable { mutableStateOf("") }
-    var query by rememberSaveable { mutableStateOf("") }
-    var includeArchive by rememberSaveable { mutableStateOf(false) }
-    var grid by rememberSaveable { mutableStateOf(false) }
-    var foldersShown by rememberSaveable { mutableStateOf(true) }
+    val library = rememberSaveable(saver = NoteLibrary.saver) { NoteLibrary() }
+    val listState = rememberLazyGridState()
+    val page = library.page
+    val path = library.path
+    val query = library.query
+    val order = library.order
+    val includeArchive = library.archive
+    LaunchedEffect(query, page, path, order, includeArchive) { listState.scrollToItem(0) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var heading by rememberSaveable { mutableStateOf("") }
     var graph by rememberSaveable { mutableStateOf<String?>(null) }
     var choosing by remember { mutableStateOf<Long?>(null) }
     var pending by remember { mutableStateOf<Pair<String, NoteDraft>?>(null) }
-    fun open(id: String?, section: String = "") {
+    var trail by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+    var recent by remember { mutableStateOf(listOf<String>()) }
+    val positions = remember { mutableMapOf<String, Int>() }
+    fun open(id: String?, section: String = "", follow: Boolean = false) {
+        val previous = selected
+        if (!follow) trail = emptyList()
+        else if (previous != null && (previous != id || heading != section)) {
+            trail = (trail + (previous to heading)).takeLast(40)
+        }
+        if (id != null) recent = (listOf(id) + (recent - id)).take(40)
         selected = id
         heading = section
         graph = null
+    }
+    fun goBack() {
+        if (graph != null) { graph = null; return }
+        val index = trail.indexOfLast { notes[it.first]?.trashed == false }
+        if (index < 0) { open(null); return }
+        val (id, section) = trail[index]
+        trail = trail.take(index)
+        selected = id
+        heading = section
+        recent = (listOf(id) + (recent - id)).take(40)
     }
     fun create(draft: NoteDraft) {
         val id = UUID.randomUUID().toString()
         val initial = draft.copy(title = draft.title.ifBlank { tr("Без названия") })
         pending = id to initial
         save(NoteEdit(id, null, initial))
-        open(id)
+        open(id, follow = true)
     }
     fun day(date: Long) {
         val existing = notes.entries.firstOrNull { it.value.journalDay == date && !it.value.trashed }
-        if (existing != null) open(existing.key) else choosing = date
+        if (existing != null) open(existing.key, follow = true) else choosing = date
     }
     val active = LocalPaneVisible.current
     LaunchedEffect(nav.request, active) {
@@ -159,7 +158,7 @@ internal fun NotesPane(
         when {
             req.graph != null -> graph = req.graph
             req.day != null -> day(req.day)
-            req.id != null -> open(req.id, req.heading)
+            req.id != null -> open(req.id, req.heading, follow = true)
             else -> create(req.draft ?: NoteDraft())
         }
     }
@@ -180,93 +179,82 @@ internal fun NotesPane(
             onDispose { nav.fullScreen = false }
         }
     }
-    back(graph != null || selected != null) { if (graph != null) graph = null else open(null) }
-    if (graph != null) {
+    val switching = nav.switching && active
+    back(active && (graph != null || selected != null), ::goBack)
+    if (graph != null && !switching) {
         NoteGraph(docs, graph.orEmpty(), { graph = null }) { doc ->
             graph = null
-            if (doc.note != null) open(doc.id) else access.open(doc)
+            if (doc.note != null) open(doc.id, follow = true) else access.open(doc)
         }
         return
     }
-    val filtered = remember(notes, page, query, path, includeArchive) {
-        notes.filter { (_, n) -> n.visible(page, path, includeArchive && query.isNotBlank()) &&
-            (query.isBlank() || Search.matchesAll(query.removePrefix("#"), listOf(n.title, n.body, n.folder, n.tags))) }
-            .keys.let { ids -> entries.filter { it.id in ids } }
-            .sortedWith(compareByDescending<EntryEntity> { notes[it.id]?.pinned }.thenByDescending { it.updatedAt })
+    val filtered = remember(entries, notes, page, query, path, includeArchive, order, docs.tags) {
+        val compare = when (order) {
+            NoteOrder.EDITED -> compareByDescending<EntryEntity> { it.updatedAt }
+            NoteOrder.CREATED -> compareByDescending { it.createdAt }
+            NoteOrder.TITLE -> compareBy { Search.normalize(it.title) }
+        }
+        entries.filter { e ->
+            val n = notes[e.id] ?: return@filter false
+            n.visible(page, path, includeArchive && query.isNotBlank()) && (query.isBlank() ||
+                Search.matchesAll(query.removePrefix("#"), listOf(n.title, n.body, n.folder, n.tags.takeIf { docs.tags })))
+        }.sortedWith(compareByDescending<EntryEntity> { notes[it.id]?.pinned }.then(compare).thenBy { it.id })
     }
+    fun newNote() {
+        val folder = if (page == Shelf.FOLDER) path else ""
+        create(NoteDraft(folder = folder, icon = folders[folder]?.icon.orEmpty(), color = folders[folder]?.color ?: 0,
+            template = page == Shelf.TEMPLATES))
+    }
+    val shelves = remember(notes, folders) { noteShelves(notes.values, folders) }
     val id = selected
     val current = entries.firstOrNull { it.id == id && !it.deleted && it.entryType == EntryType.NOTE }
     val note = notes[id] ?: pending?.takeIf { it.first == id }?.second
-    BoxWithConstraints(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
         val split = desktop && maxWidth >= 740.dp
-        val wide = split && maxWidth >= 960.dp
-        val sidebar = wide && foldersShown
-        val shelves: @Composable () -> Unit = {
-            for (s in Shelf.entries.dropLast(1)) {
-                PinFilterChip(page == s, { page = s }, { Text(s.title()) })
-            }
-            folders.forEach { (folder, n) ->
-                PinFilterChip(page == Shelf.FOLDER && path == folder, { page = Shelf.FOLDER; path = folder },
-                    { Text(n.icon.ifBlank { "▸" } + " " + folder, color = folderColor(n.color), maxLines = 2) })
-            }
-        }
-        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (sidebar) Column(Modifier.width(166.dp).verticalScroll(rememberScrollState())) {
-                Text(tr("Заметки"), style = MaterialTheme.typography.titleLarge)
-                shelves()
-            }
-            if (split || id == null) Column(if (split) Modifier.width(310.dp) else Modifier.weight(1f)) {
-                NoteStrip {
-                    if (!sidebar) Text(tr("Заметки"), style = MaterialTheme.typography.titleLarge)
-                    if (wide) PinTextButton({ foldersShown = !foldersShown }) { Text(tr("Папки")) }
-                    PinTextButton({ graph = "" }) { Text(tr("Граф")) }
-                    PinTextButton({ day(today) }) { Text(tr("Дневник")) }
-                    if (!desktop) HelpButton(HelpTopic.NOTES)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true,
-                        label = { Text(tr("Поиск по заметкам")) }, textStyle = MaterialTheme.typography.bodyLarge)
-                    PinTextButton({ grid = !grid }) { Text(if (grid) tr("Список") else tr("Плитки")) }
-                }
-                if (!sidebar) NoteStrip { shelves() }
-                if (query.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(includeArchive, { includeArchive = it })
-                    Text(tr("Искать и в архиве"))
-                }
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    if (filtered.isEmpty()) Text(if (query.isEmpty()) tr("Здесь пока нет заметок") else tr("Ничего не найдено"),
-                        Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    LazyVerticalGrid(GridCells.Fixed(if (grid) 2 else 1), contentPadding = PaddingValues(top = 8.dp, bottom = 80.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(filtered, key = { it.id }) { e ->
-                            val n = notes.getValue(e.id)
-                            Surface(onClick = { open(e.id) }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-                                color = if (id == e.id) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
-                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text((if (n.pinned) "★ " else "") + n.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    if (n.body.isNotBlank()) Text(remember(n.body) { DocumentRef.excerpt(n.body) }, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                                    val info = listOfNotNull(if (n.archived) tr("Архив") else null, n.folder.takeIf { it.isNotBlank() },
-                                        e.tagList.joinToString(" ") { "#" + it }.takeIf { docs.tags && it.isNotBlank() })
-                                    if (info.isNotEmpty()) Text(info.joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, color = folderColor(n.color))
-                                }
-                            }
-                        }
+        val wide = split && maxWidth >= 980.dp
+        val sidebar = wide && library.showFolders
+        Row(Modifier.fillMaxSize().then(if (switching) Modifier.clearAndSetSemantics {} else Modifier)) {
+            if (sidebar) {
+                Column(Modifier.width(194.dp).padding(horizontal = 10.dp).verticalScroll(rememberScrollState())) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 60.dp)) {
+                        Text(tr("Заметки"), Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleLarge)
+                        NoteAction(Icons.Default.Menu, tr("Скрыть папки")) { library.showFolders = false }
                     }
-                    PinAddButton({
-                        val folder = if (page == Shelf.FOLDER) path else ""
-                        create(NoteDraft(folder = folder, icon = folders[folder]?.icon.orEmpty(), color = folders[folder]?.color ?: 0,
-                            template = page == Shelf.TEMPLATES))
-                    }, Modifier.align(Alignment.BottomEnd).padding(10.dp)) { Text("+ " + tr("Заметка")) }
+                    NoteShelves(shelves, page, path, library::select)
                 }
+                VerticalDivider(color = colors.outlineVariant)
+            }
+            if (split || id == null) {
+                NoteList(if (split) Modifier.width(if (wide) 328.dp else 304.dp) else Modifier.weight(1f),
+                    library, shelves, desktop, split, wide, listState,
+                    filtered, notes, id, today, { open(it) }, ::newNote, { graph = "" }, { day(today) }, nav::switch)
+                if (split) VerticalDivider(color = colors.outlineVariant)
             }
             if (split || id != null) Box(Modifier.weight(1f).fillMaxHeight()) {
                 if (id == null || note == null) {
-                    PinTextButton({ open(null) }, Modifier.align(Alignment.Center)) { Text(tr("Выберите заметку")) }
+                    Column(Modifier.align(Alignment.Center).padding(20.dp).verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(PinIcons.Sheet, null, Modifier.size(40.dp), colors.primary)
+                        Text(tr("Выберите заметку"), style = MaterialTheme.typography.titleLarge)
+                        if (id != null) PinTextButton({ open(null) }) { Text(tr("Назад")) }
+                        PinOutlinedButton(nav::switch) { Text(tr("Быстрый переход") + "   Ctrl+O") }
+                        Text(tr("Новая заметка") + "   Ctrl+Shift+N", color = colors.onSurfaceVariant)
+                    }
                 } else key(id) {
                     NoteEditor(id, note, current, notes, folders, entries, people, today, desktop,
-                        heading, { heading = "" }, { open(null) }, { graph = "notes/" + id }, save, voice, files)
+                        heading, { heading = "" }, ::goBack, { open(null) }, { graph = "notes/" + id }, save, voice, files,
+                        back, positions, trail.isNotEmpty(), split)
                 }
             }
+        }
+        if (switching) {
+            val latest = remember(entries, recent) {
+                (recent + entries.filter { it.entryType == EntryType.NOTE }.sortedByDescending { it.updatedAt }
+                    .take(20).map { it.id }).distinct()
+            }
+            back(true) { nav.switching = false }
+            NoteSwitcher(docs, latest, { nav.switching = false }, { open(it, follow = true) }, { create(NoteDraft(it)) })
         }
     }
 }

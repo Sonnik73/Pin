@@ -64,6 +64,17 @@ data class DocumentRef(
             return "[[$folder/$id|$label]]"
         }
 
+        data class Heading(val title: String, val level: Int, val line: Int, val offset: Int)
+
+        /** Позиции относятся к исходному Markdown, даже с CRLF и повторяющимися заголовками. */
+        fun outline(body: String): List<Heading> = buildList {
+            prose(body) { row, index, offset ->
+                val m = headingLine.matchEntire(row.trimStart()) ?: return@prose
+                val title = m.groupValues[2].trim()
+                if (title.isNotEmpty()) add(Heading(title, m.groupValues[1].length, index, offset))
+            }
+        }
+
         fun section(body: String, heading: String): String {
             if (heading.isBlank()) return body
             var first = -1
@@ -132,6 +143,26 @@ class Documents(
     fun suggestions(query: String): List<PinDocument> = all.asSequence().filter {
         !it.archived && Search.matchesAll(query, listOf(it.title, it.typeName, it.note?.folder))
     }.sortedBy { !it.title.startsWith(query, true) }.take(12).toList()
+
+    /** Пустой запрос открывает недавние. Точное имя важнее старого имени и части пути. */
+    fun quickNotes(query: String, recent: List<String>): List<PinDocument> {
+        val q = Search.normalize(query)
+        val rank = recent.withIndex().associate { it.value to it.index }
+        return all.asSequence().filter { it.note != null && !it.archived && !it.note.trashed }
+            .mapNotNull { doc ->
+                val title = Search.normalize(doc.title)
+                val score = when {
+                    q.isEmpty() || title == q -> 0
+                    title.startsWith(q) -> 1
+                    doc.aliases.any { Search.normalize(it) == q } -> 2
+                    q in title -> 3
+                    Search.matchesAll(q, listOf(doc.title, doc.note?.folder) + doc.aliases) -> 4
+                    else -> return@mapNotNull null
+                }
+                score to doc
+            }.sortedWith(compareBy<Pair<Int, PinDocument>> { it.first }.thenBy { rank[it.second.id] ?: Int.MAX_VALUE })
+            .take(20).map { it.second }.toList()
+    }
 
     val edges by lazy {
         buildSet<Pair<String, String>> {

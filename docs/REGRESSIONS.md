@@ -6,6 +6,8 @@
 
 | Прогон | Класс | Метод | Что защищаем |
 |---|---|---|---|
+| shared | data.NotebookTest | outlineKeepsWindowsOffsetsAndDuplicateHeadings | Оглавление, повтор заголовков и переносы строк Windows |
+| shared | data.NotebookTest | quickSwitchPrioritizesTitleAndSkipsArchivedAndTrashed | Быстрый переход по названию, старому имени и папке |
 | shared | data.NotebookTest | windowsClipboardKeepsLinkOffsets | Позиции ссылок после переноса строк Windows |
 | shared | data.NotebookTest | sectionSkipsFencedHeadingsAndHashesInText | Ссылка на раздел пропускает блоки кода и теги |
 | shared | data.NotebookTest | partialMarkdownEditRetainsArchivedStateAndRevisions | Короткая шапка сохраняет архив и историю, полная снимает флаги |
@@ -18,7 +20,10 @@
 | shared | data.NotebookTest | archiveTrashRestoreAndHistorySurviveSync | Архив и корзина сохраняют папку, историю, вложения и неизвестные поля |
 | shared | data.NotebookTest | parallelArchiveKeepsBodyAndConflictOffersBothEdits | Архивирование при параллельной правке заметки |
 | shared | data.NotebookTest | linksAreTypedAndPeopleKeepAssignments | Одноимённые документы и поручения |
+| windows | desktop.NotesPaneTest | compactLinksKeepEveryVisibleCursorPosition | Положение курсора при компактном показе адресов ссылок |
+| windows | desktop.NotesPaneTest | quickSwitchShortcutAndSidebarCreation | Быстрый переход, создание шаблона и режим чтения |
 | windows | desktop.NotesPaneTest | commitAndCheckFromWindows | Задача из заметки, её выполнение и отмена |
+| ui | ui.TabStateTest | jumpToHeadingAndReturnFromProperties | Оглавление длинной заметки и возврат из свойств |
 | ui | ui.TabStateTest | notesArchiveAndRestore | Заметка, предпросмотр, архив и возврат |
 | shared | engine.HelpTopicTest | allTopicsAreLocalized | Справка на обоих языках с учётом платформы |
 | android | ui.EditorDraftTest | helpKeepsDraftAndOpensCalendarFromIndex | Справка и оглавление поверх незаписанного черновика |

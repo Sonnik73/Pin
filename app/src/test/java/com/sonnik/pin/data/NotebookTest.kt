@@ -20,6 +20,28 @@ class NotebookTest {
         return MdFiles.docToEntry(MdDoc.parse(file.text), null, emptyList(), ZoneOffset.UTC, now)!!
     }
 
+    @Test fun outlineKeepsWindowsOffsetsAndDuplicateHeadings() {
+        val text = "## Утро\r\n#тег\r\n~~~\r\n## Код\r\n~~~\r\n  ### Утро\r\n# Вечер"
+        val headings = DocumentRef.outline(text)
+        assertEquals(listOf("Утро", "Утро", "Вечер"), headings.map { it.title })
+        assertEquals(listOf(0, 5, 6), headings.map { it.line })
+        assertEquals(listOf(2, 3, 1), headings.map { it.level })
+        assertEquals("  ### Утро", text.substring(headings[1].offset).substringBefore('\r'))
+    }
+
+    @Test fun quickSwitchPrioritizesTitleAndSkipsArchivedAndTrashed() {
+        val renamed = save(create(), note.copy(title = "Ремонт"), "test")
+        val docs = Documents(listOf(renamed, create(note.copy(title = "Ёлка"), "tree"),
+            create(note.copy(title = "Смета", archived = true), "old"),
+            create(note.copy(title = "Смета", trashed = true), "trash")), emptyList(), emptyList())
+        val recent = listOf("old", "tree", "n")
+        assertEquals(listOf("tree", "n"), docs.quickNotes("", recent).map { it.id })
+        assertEquals("n", docs.quickNotes("смета", recent).single().id)
+        assertEquals("n", docs.quickNotes("ремонт", recent).first().id)
+        assertEquals("tree", docs.quickNotes("дом ел", recent).single().id)
+        assertTrue(docs.quickNotes("Банки", recent).isEmpty())
+    }
+
     @Test fun shortNoteSurvivesReassignment() {
         val people = listOf("Аня", "Иван")
         val item = "- [ ] Сверить [[Смета#Краска|цены]] [[Аня]]"

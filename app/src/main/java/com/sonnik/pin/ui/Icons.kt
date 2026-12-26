@@ -88,6 +88,46 @@ object PinIcons {
         }
     }
 
+    val Sheet: ImageVector by lazy {
+        stroked("Sheet") {
+            moveTo(5f, 3f); lineTo(14f, 3f); lineTo(19f, 8f); lineTo(19f, 21f); lineTo(5f, 21f); close()
+            moveTo(14f, 3f); lineTo(14f, 8f); lineTo(19f, 8f)
+            moveTo(9f, 12f); lineTo(15f, 12f); moveTo(9f, 16f); lineTo(13f, 16f)
+        }
+    }
+
+    val Archive: ImageVector by lazy {
+        stroked("Archive") {
+            moveTo(3f, 4f); lineTo(21f, 4f); lineTo(21f, 9f); lineTo(3f, 9f); close()
+            moveTo(5f, 9f); lineTo(5f, 20f); lineTo(19f, 20f); lineTo(19f, 9f)
+            moveTo(10f, 13f); lineTo(14f, 13f)
+        }
+    }
+
+    val Outline: ImageVector by lazy {
+        stroked("Outline") {
+            for (y in listOf(6f, 12f, 18f)) {
+                moveTo(3f, y); lineTo(4f, y)
+                moveTo(9f, y); lineTo(21f, y)
+            }
+        }
+    }
+
+    val Jump: ImageVector by lazy {
+        stroked("Jump") {
+            moveTo(14f, 3f); lineTo(20f, 9f); lineTo(14f, 15f)
+            moveTo(20f, 9f); lineTo(10f, 9f); curveTo(5f, 9f, 4f, 12f, 4f, 17f); lineTo(4f, 20f)
+        }
+    }
+
+    val Sort: ImageVector by lazy {
+        stroked("Sort") {
+            moveTo(4f, 6f); lineTo(20f, 6f)
+            moveTo(4f, 12f); lineTo(15f, 12f)
+            moveTo(4f, 18f); lineTo(10f, 18f)
+        }
+    }
+
     /** Папка — группа важных дат. */
     val Folder: ImageVector by lazy {
         stroked("Folder") {
