@@ -312,7 +312,12 @@ class PinStore(
         fileLane = Dispatchers.IO.limitedParallelism(1)
     }
 
+    /** Редактор передаёт последнюю правку в старый профиль до смены пути и до записи при выходе. */
+    internal var flushEditor: (() -> Unit)? = null
+
     fun choose(newPath: String) {
+        flushEditor?.invoke()
+        if (newPath != path) flushEditor = null
         rememberPath(newPath)
         // Несохранённые правки прежнего файла лежат в его копии с момента правки — та и уедет в него, когда его снова откроют.
         // Копия пишется в свою очередь: запись, начатая до смены, заканчивается уже без нас.
@@ -948,6 +953,7 @@ class PinStore(
      * наполовину переписанным), несохранённые правки — в копию. true — всё записано и в файл.
      */
     suspend fun drain(timeoutMs: Long): Boolean {
+        flushEditor?.invoke()
         val deadline = now() + timeoutMs
         fun left() = (deadline - now()).coerceAtLeast(0L)
         locked { closing = true }

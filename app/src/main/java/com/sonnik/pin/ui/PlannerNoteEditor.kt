@@ -69,7 +69,15 @@ internal fun NoteEditor(
     LaunchedEffect(note) { delay(400); buffer.flush() }
     val active = LocalPaneVisible.current
     LaunchedEffect(active) { if (!active) buffer.flush() }
-    DisposableEffect(buffer) { onDispose { buffer.flush() } }
+    val navigation = LocalNotes.current
+    DisposableEffect(buffer, navigation) {
+        val flush = buffer::flush
+        navigation?.flushEditor = flush
+        onDispose {
+            if (navigation != null && navigation.flushEditor === flush) navigation.flushEditor = null
+            buffer.flush()
+        }
+    }
     LaunchedEffect(mode, heading) { scroll.scrollTo(0) }
     fun update(next: TextFieldValue) {
         buffer.text = next

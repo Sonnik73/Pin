@@ -6,6 +6,13 @@
 
 | Прогон | Класс | Метод | Что защищаем |
 |---|---|---|---|
+| shared | data.NotebookTest | windowsClipboardKeepsLinkOffsets | Позиции ссылок после переноса строк Windows |
+| shared | data.NotebookTest | sectionSkipsFencedHeadingsAndHashesInText | Ссылка на раздел пропускает блоки кода и теги |
+| shared | data.NotebookTest | partialMarkdownEditRetainsArchivedStateAndRevisions | Короткая шапка сохраняет архив и историю, полная снимает флаги |
+| shared | data.NotebookTest | shortNoteSurvivesReassignment | Смена ответственного сохраняет короткую ссылку на заметку |
+| windows | desktop.PinStoreTest | lastNoteEditBeforeExitAndProfileSwitch | Последняя правка перед выходом и сменой файла |
+| android | data.RepositoryTest | archivedNoteReflectsTaskAndUndoInRoom | Выполнение связанной задачи и отмена при архивации заметки |
+| ui | ui.TabStateTest | notePauseThenFollowSuggestionAndBacklink | Пауза редактора, вставка ссылки из подсказок, переход туда и обратно |
 | shared | data.NotebookTest | simultaneousFolderMovesCanBeResolved | Выбор папки при одновременном переносе заметки |
 | shared | data.NotebookTest | linkedCheckReflectsDoneUndoAndOrdinaryCheckIsLocal | Связь галочки с выполнением задачи и отменой |
 | shared | data.NotebookTest | archiveTrashRestoreAndHistorySurviveSync | Архив и корзина сохраняют папку, историю, вложения и неизвестные поля |

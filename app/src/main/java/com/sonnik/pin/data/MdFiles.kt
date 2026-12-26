@@ -257,7 +257,12 @@ object MdFiles {
             disabled = field("disabled", { doc.bool("disabled") == true }, false, base.disabled),
             deleted = field("deleted", { doc.bool("deleted") == true }, false, base.deleted),
             updatedAt = doc.instant("updated", zone) ?: now,
-            extra = encodeExtra(unknownFields(doc, declared, knownType == null)),
+            // Укороченная шапка из текстового редактора не снимает архив, папку и историю.
+            // У полного экспорта Pin отсутствующий флаг по-прежнему означает сброс.
+            extra = encodeExtra(
+                (if (type == EntryType.NOTE && !full && base.entryType == EntryType.NOTE) decodeExtra(base.extra) else emptyMap()) +
+                    unknownFields(doc, declared, knownType == null)
+            ),
         )
         return imported.withLocalSnooze(base)
     }

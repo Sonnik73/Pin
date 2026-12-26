@@ -8,31 +8,39 @@ data class DocumentRef(
 ) {
     companion object {
         private val token = Regex("""(!?)\[\[([^\[\]|\r\n]+)(?:\|([^\[\]\r\n]*))?]]""")
-        fun parse(text: String): List<DocumentRef> {
-            if ("[[" !in text) return emptyList()
-            val found = mutableListOf<DocumentRef>()
+        private val headingLine = Regex("""^(#{1,6})[ \t]+(.+)$""")
+
+        /** Код в ограждениях пропускаем одинаково в графе, карточках и переходах к разделу. */
+        private inline fun prose(text: String, visit: (String, Int, Int) -> Unit) {
             var fence = ""
             var offset = 0
-            for (row in text.lineSequence()) {
+            for ((index, row) in text.lineSequence().withIndex()) {
                 val line = row.trimStart()
                 if (fence.isNotEmpty()) {
                     if (line.startsWith(fence)) fence = ""
                 } else if (line.startsWith("~~~") || line.startsWith("```")) {
                     fence = line.take(3)
-                } else {
-                    var cursor = 0
-                    var code = false
-                    for (m in token.findAll(row)) {
-                        while (cursor < m.range.first) if (row[cursor++] == '`') code = !code
-                        if (code || row.getOrNull(m.range.first - 1) == '\\') continue
-                        val (_, raw, alias) = m.destructured
-                        val target = raw.substringBefore('#').trim().removeSuffix(".md")
-                        found += DocumentRef(target, alias.ifBlank { target.substringAfterLast('/') },
-                            raw.substringAfter('#', "").trim(), m.value.startsWith("!"),
-                            (offset + m.range.first)..(offset + m.range.last))
-                    }
+                } else visit(row, index, offset)
+                offset += row.length
+                offset += if (text.startsWith("\r\n", offset)) 2 else 1
+            }
+        }
+
+        fun parse(text: String): List<DocumentRef> {
+            if ("[[" !in text) return emptyList()
+            val found = mutableListOf<DocumentRef>()
+            prose(text) { row, _, offset ->
+                var cursor = 0
+                var code = false
+                for (m in token.findAll(row)) {
+                    while (cursor < m.range.first) if (row[cursor++] == '`') code = !code
+                    if (code || row.getOrNull(m.range.first - 1) == '\\') continue
+                    val (_, raw, alias) = m.destructured
+                    val target = raw.substringBefore('#').trim().removeSuffix(".md")
+                    found += DocumentRef(target, alias.ifBlank { target.substringAfterLast('/') },
+                        raw.substringAfter('#', "").trim(), m.value.startsWith("!"),
+                        (offset + m.range.first)..(offset + m.range.last))
                 }
-                offset += row.length + 1
             }
             return found
         }
@@ -58,11 +66,19 @@ data class DocumentRef(
 
         fun section(body: String, heading: String): String {
             if (heading.isBlank()) return body
-            val lines = body.lines()
-            val start = lines.indexOfFirst { it.startsWith("#") && Markdown.sameName(it.trimStart('#').trim(), heading) }
-            if (start < 0) return ""
-            val level = lines[start].takeWhile { it == '#' }.length
-            return lines.drop(start + 1).takeWhile { it.takeWhile { c -> c == '#' }.length !in 1..level }.joinToString("\n")
+            var first = -1
+            var level = 0
+            prose(body) { row, index, _ ->
+                val match = headingLine.matchEntire(row.trimStart()) ?: return@prose
+                val depth = match.groupValues[1].length
+                if (first < 0 && Markdown.sameName(match.groupValues[2].trim(), heading)) {
+                    first = index + 1
+                    level = depth
+                } else if (first >= 0 && depth <= level) {
+                    return body.lineSequence().drop(first).take(index - first).joinToString("\n")
+                }
+            }
+            return if (first < 0) "" else body.lineSequence().drop(first).joinToString("\n")
         }
     }
 }

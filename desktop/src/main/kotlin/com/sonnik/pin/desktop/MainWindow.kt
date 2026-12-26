@@ -255,7 +255,11 @@ internal fun PinMainWindow(
 
     val noteNav = remember(store.path) { NoteNavigation { select(Tab.NOTES) } }
     val shortcuts = LocalMainHelp.current
-    val enabledNotes = Feature.NOTES.on() && store.loaded != null
+    val enabledNotes = Feature.NOTES.on() && store.loaded?.data != null
+    DisposableEffect(store, noteNav) {
+        store.flushEditor = { noteNav.flushEditor?.invoke() }
+        onDispose { store.flushEditor = null }
+    }
     androidx.compose.runtime.DisposableEffect(shortcuts, enabledNotes, noteNav) {
         shortcuts?.quickNote = if (enabledNotes) ({ noteNav.show() }) else null
         onDispose { shortcuts?.quickNote = null }
@@ -649,7 +653,13 @@ private fun PaneBody(pane: Pane, i: PaneInputs, store: PinStore, calendarJump: a
         Pane.CALENDAR -> CalendarPane(i.data, i.today, calendarJump)
         Pane.PEOPLE -> PeoplePane(i.data, i.today, store, openId = i.personToOpen, onOpened = i.onPersonOpened, onOpenTasks = i.onOpenTasks, index = i.assignments)
         Pane.NOTES -> NotesPane(i.data.entries, i.data.people, i.data.journal, i.today, true,
-            save = { edit -> store.commit { Edits.saveNote(it, edit, System.currentTimeMillis()) } },
+            save = remember(store, store.path) {
+                val path = store.path
+                val write: (com.sonnik.pin.data.NoteEdit) -> Unit = { edit ->
+                    if (store.path == path) store.commit { Edits.saveNote(it, edit, System.currentTimeMillis()) }
+                }
+                write
+            },
             back = { _, _ -> },
             files = { e ->
                 var problem by remember { mutableStateOf<String?>(null) }

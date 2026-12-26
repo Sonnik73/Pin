@@ -165,6 +165,37 @@ class PinStoreTest {
     }
 
     @Test
+    fun lastNoteEditBeforeExitAndProfileSwitch() = runBlocking {
+        start()
+        val s = store()
+        s.tick()
+        waitUntil("открыт первый файл") { s.loaded?.data != null && !s.readingCopy }
+        val first = com.sonnik.pin.data.NoteDraft("Первая", "До правки")
+        fun save(before: com.sonnik.pin.data.NoteDraft?, after: com.sonnik.pin.data.NoteDraft) {
+            assertTrue(s.commit { Edits.saveNote(it, com.sonnik.pin.data.NoteEdit("n", before, after), System.currentTimeMillis()) })
+        }
+        save(null, first)
+        val last = first.copy(body = "Последние символы")
+        // Редактор ещё ждёт задержку автосохранения, пользователь сразу выходит.
+        s.flushEditor = { save(first, last) }
+        assertTrue(s.drain(5000))
+        assertEquals(last.body, onDisk().byId.getValue("n").body)
+
+        val second = File(share, "Второй.zip")
+        writeFile(Edits.toBytes(PinData.EMPTY, zone), second)
+        val changed = last.copy(body = "Перед сменой файла")
+        s.flushEditor = { save(last, changed) }
+        s.choose(second.path)
+        s.tick()
+        waitUntil("открыт второй файл") { s.loaded?.data != null && !s.readingCopy }
+        assertNull(s.flushEditor)
+        assertFalse("заметка осталась в первом файле", s.loaded!!.data!!.byId.containsKey("n"))
+        waitUntil("сохранена копия первого файла") {
+            onDisk().byId["n"]?.body == changed.body || local.load(file.path, zone)?.data?.byId?.get("n")?.body == changed.body
+        }
+    }
+
+    @Test
     fun existingPersonCanBeEditedWithoutTaskWithSameId() = runBlocking {
         start()
         val (original, id) = Edits.savePerson(PinData.EMPTY, null, "Аня", "FRIEND", "Заметка", null, emptyList(), today, 1000)

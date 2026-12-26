@@ -18,6 +18,8 @@ import java.util.UUID
 
 /** Одноразовые запросы из поиска, календаря, быстрых действий и ссылок. */
 internal class NoteNavigation(val activate: () -> Unit) {
+    // Сброс задержки автосохранения до остановки Activity или смены общего файла.
+    var flushEditor: (() -> Unit)? = null
     var plan by mutableStateOf<String?>(null)
     var fullScreen by mutableStateOf(false)
     var request by mutableStateOf<NoteRequest?>(null)

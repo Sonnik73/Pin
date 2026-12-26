@@ -59,6 +59,41 @@ class TabStateTest {
         compose.onAllNodes(hasText("Сегодня") and SemanticsMatcher("не выбираемый") { !it.config.contains(SemanticsProperties.Selected) })
 
     @Test
+    fun notePauseThenFollowSuggestionAndBacklink() {
+        assumeTrue(onDemand)
+        val compose = requireNotNull(screen)
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText("Заметки") and selectable).fetchSemanticsNodes().isNotEmpty() }
+        val model = compose.runOnIdle { ViewModelProvider(compose.activity)[PinViewModel::class.java] }
+        tab(compose, "Заметки").performClick()
+        compose.onNodeWithText("+ Заметка").performClick()
+        val fields = compose.onAllNodes(hasSetTextAction())
+        fields[0].performTextReplacement("Смета")
+        fields[1].performTextReplacement("## Материалы\nКраска")
+        // Сворачивание не уничтожает композицию. В базе уже должна быть последняя правка.
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        compose.waitUntil(15_000) {
+            // На паузе нет перерисовок, Room и ViewModel завершают работу через очередь главного потока.
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            model.ui.value?.entries?.values?.any { it.title == "Смета" && it.body.endsWith("Краска") } == true
+        }
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        compose.onNodeWithText("‹ Заметки").performClick()
+        compose.onNodeWithText("+ Заметка").performClick()
+        fields[0].performTextReplacement("Ремонт")
+        fields[1].performTextReplacement("См. [[Смет")
+        compose.onNodeWithText("Заметки · Смета").performClick()
+        compose.onNodeWithText("Просмотр").performClick()
+        compose.onNodeWithText("См. Смета").assertIsDisplayed()
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText("▸ Связи · 1")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("▸ Связи · 1").performClick()
+        compose.onNodeWithText("↗ Заметки · Смета").performClick()
+        compose.onNodeWithText("Краска").assertIsDisplayed()
+        compose.onNodeWithText("▸ Связи · 1").performClick()
+        compose.onNodeWithText("↙ Заметки · Ремонт").performClick()
+        compose.onNodeWithText("См. Смета").assertIsDisplayed()
+    }
+
+    @Test
     fun notesArchiveAndRestore() {
         assumeTrue(onDemand)
         val compose = requireNotNull(screen)

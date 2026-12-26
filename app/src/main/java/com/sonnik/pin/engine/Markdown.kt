@@ -502,10 +502,10 @@ object Markdown {
      * Поручить строку чекбокса [line] человеку: «[[Имя]]» встаёт в конец текста пункта вместо прежнего (момент отметки, если
      * он есть, остаётся за именем). Имени нет (null) — упоминание снимается. Строка — не чекбокс или менять нечего: тот же текст.
      */
-    fun setMention(text: String, line: Int, name: String?): String {
+    fun setMention(text: String, line: Int, name: String?, isPerson: (String) -> Boolean = { true }): String {
         val current = text.split('\n').getOrNull(line) ?: return text
         val bare = current.removeSuffix("\r")
-        val next = mentioned(bare, name)?.plus(if (bare == current) "" else "\r") ?: return text
+        val next = mentioned(bare, name, isPerson)?.plus(if (bare == current) "" else "\r") ?: return text
         if (next == current) return text
         val lines = text.split('\n').toMutableList()
         lines[line] = next
@@ -569,7 +569,7 @@ object Markdown {
      * «[[Имя]]» встаёт в её конец вместо прежнего. Возвращает новый текст и курсор сразу после имени; null — в имени
      * есть «[», «]» или «|», из них упоминания не собрать.
      */
-    fun insertMention(text: String, cursor: Int, name: String): Pair<String, Int>? {
+    fun insertMention(text: String, cursor: Int, name: String, isPerson: (String) -> Boolean = { true }): Pair<String, Int>? {
         if (nameProblem(name) != null) return null
         val at = cursor.coerceIn(0, text.length)
         val start = if (at == 0) 0 else text.lastIndexOf('\n', at - 1) + 1
@@ -583,7 +583,7 @@ object Markdown {
             // Пустая строка или просто текст — новый пункт «- [ ]».
             else -> if (raw.isBlank()) "- [ ]" else "- [ ] " + raw.trim()
         }
-        val next = mentioned(line, name) ?: return null
+        val next = mentioned(line, name, isPerson) ?: return null
         val cr = if (end > start + raw.length) "\r" else ""
         // Курсор — сразу после имени; момент отметки в конце строки остаётся позади.
         return (text.substring(0, start) + next + cr + text.substring(end)) to (start + next.length - DONE_MARK.find(next)?.value.orEmpty().length)
@@ -594,15 +594,20 @@ object Markdown {
      * в строке — поручение, оно и заменяется (где бы ни стояло). Несколько («Позвонить [[Борис]] и [[Вика]]») — все остаются,
      * новый человек добавляется в конец: раньше новая фамилия стирала их все. Момент отметки в конце строки — после имени.
      */
-    private fun mentioned(line: String, name: String?): String? {
+    private fun mentioned(line: String, name: String?, isPerson: (String) -> Boolean): String? {
         val who = name?.trim()?.takeIf(String::isNotEmpty)
-        val found = MENTION.findAll(line).filterNot { documentTarget(it.groupValues[1]) }.toList()
+        // Короткие ссылки на заметки тоже выглядят как [[Имя]]. Меняем только реальные поручения.
+        fun person(match: MatchResult): Boolean {
+            val target = match.groupValues[1]
+            return !documentTarget(target) && isPerson(mentionName(target))
+        }
+        val found = MENTION.findAll(line).filter(::person).toList()
         // Уже упомянут в тексте пункта — вторая ссылка не нужна.
         if (who != null && found.size > 1 && found.any { sameName(mentionName(it.groupValues[1]), who) }) return line
         val mark = DONE_MARK.find(line)?.value.orEmpty()
         val body = line.substring(0, line.length - mark.length)
         // Снятое упоминание не должно оставлять двойных пробелов; отступ строки слева — не трогаем.
-        val bare = (if (who == null || found.size <= 1) MENTION.replace(body) { if (documentTarget(it.groupValues[1])) it.value else "" } else body).trimEnd().replace(MANY_SPACES, " ")
+        val bare = (if (who == null || found.size <= 1) MENTION.replace(body) { if (person(it)) "" else it.value } else body).trimEnd().replace(MANY_SPACES, " ")
         if (!TASK.matches(bare)) return null
         return bare + (who?.let { " [[$it]]" } ?: "") + mark
     }

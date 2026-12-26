@@ -20,6 +20,46 @@ class NotebookTest {
         return MdFiles.docToEntry(MdDoc.parse(file.text), null, emptyList(), ZoneOffset.UTC, now)!!
     }
 
+    @Test fun shortNoteSurvivesReassignment() {
+        val people = listOf("Аня", "Иван")
+        val item = "- [ ] Сверить [[Смета#Краска|цены]] [[Аня]]"
+        val assigned = Markdown.setMention(item, 0, "Иван", people::contains)
+        assertEquals("- [ ] Сверить [[Смета#Краска|цены]] [[Иван]]", assigned)
+        val cleared = Markdown.setMention(assigned, 0, null, people::contains)
+        assertEquals("- [ ] Сверить [[Смета#Краска|цены]]", cleared)
+        val inserted = Markdown.insertMention(cleared, cleared.length, "Аня", people::contains)!!.first
+        assertEquals(item, inserted)
+    }
+
+    @Test fun windowsClipboardKeepsLinkOffsets() {
+        val text = "Список\r\n\r\n- [ ] [[notes/n|Смета]]\r\n![[notes/n#Краска|Цена]]"
+        val refs = DocumentRef.parse(text)
+        assertEquals("[[notes/n|Смета]]", text.substring(refs[0].range))
+        assertEquals("![[notes/n#Краска|Цена]]", text.substring(refs[1].range))
+        assertEquals("Список\n☐ Смета\nЦена", DocumentRef.excerpt(text))
+    }
+
+    @Test fun sectionSkipsFencedHeadingsAndHashesInText() {
+        val text = "~~~md\n## Краска\nНе раздел\n~~~\n## Краска\n#дом\nДве банки\n```\n## Код\n```\n## Свет"
+        assertEquals("#дом\nДве банки\n```\n## Код\n```", DocumentRef.section(text, "Краска"))
+    }
+
+    @Test fun partialMarkdownEditRetainsArchivedStateAndRevisions() {
+        val edited = save(create(), note.copy(title = "Закупки", archived = true, pinned = true), "phone")
+        val partial = MdFiles.parseFile("notes/n.md", "---\nid: n\ntitle: Закупки\n---\nНовая цена")
+        val updated = MdFiles.docToEntry(partial, edited, emptyList(), ZoneOffset.UTC, now + 2000)!!
+        assertEquals("Новая цена", updated.body)
+        assertEquals(NoteDraft.of(edited).copy(body = "Новая цена"), NoteDraft.of(updated))
+        assertEquals(Notebook.history(edited), Notebook.history(updated))
+        assertEquals("n", Documents(listOf(updated), emptyList(), emptyList()).resolve("Смета")?.id)
+        // Отсутствие поля у полного файла Pin означает, что другая сторона сняла флаг.
+        val restored = save(edited, note.copy(folder = ""), "phone", 3000)
+        val full = MdFiles.entryToDoc(restored, emptyMap(), ZoneOffset.UTC)
+        val imported = MdFiles.docToEntry(MdDoc.parse(full.render()), edited, emptyList(), ZoneOffset.UTC, now + 4000)!!
+        assertFalse(NoteDraft.of(imported).archived)
+        assertEquals("", NoteDraft.of(imported).folder)
+    }
+
     @Test fun plainMarkdownInNotesHasStableId() {
         val doc = MdFiles.parseFile("notes/Дом/Смета.md", "Краска")
         assertEquals("note", doc.string("type"))

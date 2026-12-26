@@ -254,14 +254,16 @@ internal fun EditorContent(
     }
 
     /** Поручить строку под курсором: она станет пунктом «- [ ]», в конец встанет «[[Имя]]»; курсор — сразу после имени. */
+    fun isPerson(name: String) = who.any { Markdown.sameName(it.name, name) }
+
     fun assignAtCursor(name: String) {
-        val (text, cursor) = Markdown.insertMention(body.text, body.selection.end, name) ?: return
+        val (text, cursor) = Markdown.insertMention(body.text, body.selection.end, name, ::isPerson) ?: return
         editBody(TextFieldValue(text, TextRange(cursor)))
     }
 
     /** Поручить строку предпросмотра [line]; имени нет — снять человека со строки. */
     fun assignLine(line: Int, name: String?) {
-        val text = Markdown.setMention(body.text, line, name)
+        val text = Markdown.setMention(body.text, line, name, ::isPerson)
         editBody(TextFieldValue(text, TextRange(text.length)))
     }
 

@@ -162,6 +162,7 @@ fun MarkdownField(
     if (assignLine != -1) {
         val line = assignLine
         val lookup = LocalPeople.current
+        fun isPerson(name: String) = people.any { !it.deleted && Markdown.sameName(it.name, name) }
         PersonPickerDialog(
             people = people,
             title = if (line >= 0) tr("Кто выполняет") else tr("Кому поручить строку"),
@@ -169,10 +170,10 @@ fun MarkdownField(
             onPick = { id ->
                 val name = people.firstOrNull { it.id == id }?.name
                 if (line >= 0) {
-                    update(TextFieldValue(Markdown.setMention(body, line, name)))
+                    update(TextFieldValue(Markdown.setMention(body, line, name, ::isPerson)))
                 } else {
                     // Строка под курсором; курсор — сразу после имени.
-                    Markdown.insertMention(value.text, value.selection.end, name.orEmpty())?.let { (text, cursor) ->
+                    Markdown.insertMention(value.text, value.selection.end, name.orEmpty(), ::isPerson)?.let { (text, cursor) ->
                         update(TextFieldValue(text, TextRange(cursor)))
                     }
                 }

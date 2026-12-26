@@ -53,6 +53,26 @@ class RepositoryTest {
     private suspend fun today() = repo.logicalDay().today()
 
     @Test
+    fun archivedNoteReflectsTaskAndUndoInRoom() = runBlocking {
+        val note = NoteDraft("Мастерская", "- [ ] Краска\n- [x] Кисть", folder = "Дом/Лето")
+        repo.saveNote(NoteEdit("n", null, note))
+        val edit = Notebook.task("n", note, 8, 8, TaskDraft("Краска", day = today()), "t")
+        repo.saveNote(edit)
+        repo.saveNote(NoteEdit("n", edit.after, edit.after.copy(archived = true)))
+        assertEquals(TaskStatus.OPEN, repo.get("t")!!.entryStatus)
+        repo.setDone("t", true)
+        val checked = NoteDraft.of(repo.get("n")!!)
+        assertTrue(checked.archived)
+        assertEquals("- [x] [[tasks/t|Краска]]\n- [x] Кисть", checked.body)
+        repo.setDone("t", false)
+        val restored = NoteDraft.of(repo.get("n")!!)
+        assertEquals(edit.after.copy(archived = true), restored)
+        repo.saveNote(NoteEdit("n", restored, restored.copy(archived = false)))
+        assertEquals(edit.after, NoteDraft.of(repo.get("n")!!))
+        assertTrue(TaskMerge.conflicts(repo.get("n")!!).isEmpty())
+    }
+
+    @Test
     fun tomorrowOnCompletedTaskRequiresExplicitReopen() = runBlocking {
         val day = today()
         val id = repo.create(TaskDraft("Отчёт", day = day))

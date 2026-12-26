@@ -182,6 +182,9 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                     tab = Tab.NOTES
                 }
             }
+            androidx.lifecycle.compose.LifecycleResumeEffect(noteNav) {
+                onPauseOrDispose { noteNav.flushEditor?.invoke() }
+            }
             fun restoreCovered() {
                 coveredEditor?.let { editorId = it }
                 lists = coveredLists
