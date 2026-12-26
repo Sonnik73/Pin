@@ -42,6 +42,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -420,12 +421,16 @@ class TodayLookTest {
     }
 
     @Test
-    fun listExtendsBehindAddButtonAndScrollsLastItemAboveIt() {
+    fun visibleAddButtonLeavesListAndLastItemClear() {
         show((1..25).map { entry(it.toString(), "Дело $it") })
         val list = compose.onNode(hasScrollToIndexAction())
         val add = compose.onNodeWithText("Задача")
         val button = add.fetchSemanticsNode().boundsInRoot
-        assertTrue(list.fetchSemanticsNode().boundsInRoot.bottom >= button.bottom)
+        // Видимая кнопка не накрывает названия, флажки и меню даже в середине длинного списка.
+        val viewport = list.fetchSemanticsNode().boundsInRoot
+        assertTrue(viewport.height > 0 && viewport.bottom <= button.top)
+        list.performScrollToIndex(10)
+        assertTrue(list.fetchSemanticsNode().boundsInRoot.bottom <= add.fetchSemanticsNode().boundsInRoot.top)
 
         list.performScrollToKey("archive")
         val archive = compose.onNodeWithText("Архив выполненных", substring = true).assertIsDisplayed()
@@ -520,7 +525,7 @@ class TodayLookTest {
         compose.onNodeWithText("Первая").performClick()
         compose.onNodeWithText("Вторая").performTouchInput { swipeLeft() }
         compose.waitForIdle()
-        compose.onNode(isToggleable() and hasAnyAncestor(hasText("Третья"))).performClick()
+        compose.onNode(isToggleable() and hasAnyAncestor(hasText("Третья"))).assert(hasContentDescription("Третья")).performClick()
         assertEquals(listOf("1"), opened)
         assertEquals(listOf("2"), moved)
         assertEquals(listOf("3"), toggled)

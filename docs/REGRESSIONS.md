@@ -24,7 +24,7 @@
 | android | sync.FileSyncEngineTest | offlineFieldEditsAndResolutionRoundTrip | Сохранение выбора при конфликте |
 | android | ecosystem.PinProviderTest | семьи требуют отдельного согласия, отзыв и отключение двора скрывают пары | Приватность двора |
 | android | ui.TodayLookTest | todayActionsMatrix | Дата без обрезки и касание кнопки добавления |
-| android | ui.TodayLookTest | listExtendsBehindAddButtonAndScrollsLastItemAboveIt | Последняя строка доступна |
+| android | ui.TodayLookTest | visibleAddButtonLeavesListAndLastItemClear | Кнопка не накрывает список, последняя строка доступна |
 | android | ui.TodayLookTest | addButtonsUseTodayStyleAcrossTabs | Одинаковые кнопки добавления во вкладках |
 | android | ui.TodayLookTest | motionModesAreAccessibleAndRemembered | Сохранение выбора режима анимации |
 | android | ui.TodayLookTest | importantRowKeepsStaticBorderWithoutMotionAndLosesItOnCheck | Отключение анимации важной задачи |
