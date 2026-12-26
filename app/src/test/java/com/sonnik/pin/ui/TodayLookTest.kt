@@ -21,6 +21,7 @@ import com.sonnik.pin.engine.tr
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -155,6 +156,9 @@ class TodayLookTest {
                     selected.value = case
                 }
                 compose.waitForIdle()
+                val label = tr("Справка по разделу «{0}»", tr("Сегодня"))
+                val help = compose.onNode(hasClickAction() and hasContentDescription(label)).assertIsDisplayed()
+                    .fetchSemanticsNode().boundsInWindow
                 compose.runOnUiThread {
                     val view = compose.activity.window.decorView
                     val bitmap = Bitmap.createBitmap(case.width, case.height, Bitmap.Config.ARGB_8888)
@@ -162,7 +166,16 @@ class TodayLookTest {
                     canvas.translate(-frame.left, -frame.top)
                     view.draw(canvas)
                     case.output.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    // На прозрачном фоне значок мог оставаться чёрным даже в ночном режиме.
+                    // Сравниваем штрих вопроса внутри кольца с фоном сразу за его краем.
+                    val x = (help.center.x - frame.left).toInt()
+                    val y = (help.center.y - frame.top).toInt()
+                    val background = ComposeColor(bitmap.getPixel(x + 14, y))
+                    val ratio = (x - 6..x + 6).maxOf { px ->
+                        (y - 6..y + 6).maxOf { py -> contrast(background, ComposeColor(bitmap.getPixel(px, py))) }
+                    }
                     bitmap.recycle()
+                    assertTrue("Контраст справки ${case.name} = $ratio", ratio >= 3f)
                 }
                 val dates = mutableListOf<TextLayoutResult>()
                 compose.onNodeWithText("14", substring = true).assertIsDisplayed()
@@ -176,6 +189,8 @@ class TodayLookTest {
                     !date.isLineEllipsized(0) && date.getLineRight(0) <= date.size.width + 1f)
                 val add = compose.onNode(hasClickAction() and hasText(tr("Задача"))).assertIsDisplayed()
                 val bounds = add.fetchSemanticsNode().boundsInWindow
+                assertTrue(case.name, help.left >= frame.left && help.right <= bounds.left &&
+                    help.top >= frame.top && help.bottom <= frame.bottom)
                 assertTrue(case.name, bounds.width >= 64 && bounds.height >= 32 &&
                     bounds.left >= frame.left && bounds.right <= frame.right &&
                     bounds.top >= frame.top && bounds.bottom <= frame.bottom)

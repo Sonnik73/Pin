@@ -41,7 +41,7 @@
 | android | data.RepositoryTest | tomorrowOnCompletedTaskRequiresExplicitReopen | Перенос выполненной задачи |
 | android | sync.FileSyncEngineTest | offlineFieldEditsAndResolutionRoundTrip | Сохранение выбора при конфликте |
 | android | ecosystem.PinProviderTest | семьи требуют отдельного согласия, отзыв и отключение двора скрывают пары | Приватность двора |
-| android | ui.TodayLookTest | todayActionsMatrix | Дата без обрезки и касание кнопки добавления |
+| android | ui.TodayLookTest | todayActionsMatrix | Дата без обрезки, контраст справки и касание кнопки добавления |
 | android | ui.TodayLookTest | visibleAddButtonLeavesListAndLastItemClear | Кнопка не накрывает список, последняя строка доступна |
 | android | ui.TodayLookTest | addButtonsUseTodayStyleAcrossTabs | Одинаковые кнопки добавления во вкладках |
 | android | ui.TodayLookTest | motionModesAreAccessibleAndRemembered | Сохранение выбора режима анимации |

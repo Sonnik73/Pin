@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -156,7 +157,12 @@ fun TodayScreen(
                 }
             ), contentAlignment = Alignment.CenterEnd) {
                 // В узкой шапке уже три действия. Справка занимает свободный угол рядом с добавлением.
-                Box(Modifier.align(Alignment.CenterStart)) { HelpButton(HelpTopic.TODAY) }
+                Box(Modifier.align(Alignment.CenterStart).wallpaperShadow()) {
+                    // Прозрачный Scaffold не задаёт цвет иконки поверх рисунка.
+                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                        HelpButton(HelpTopic.TODAY)
+                    }
+                }
                 AddEntryButton(tr("Задача"), Modifier.wallpaperShadow(), onClick = onAdd)
             }
         },
