@@ -1,5 +1,16 @@
 # Pin changelog
 
+## 1.38
+
+- When rescheduling a task on Android or Windows, you can leave a reason or skip it. Pin saves the note with the old and new due dates. Undo restores the previous date and comments.
+- Review overdue now shows the latest reason and an optional note field at the bottom of the card. Choose All reasons to see the history. Recurring tasks show notes for the current occurrence.
+- For tasks with a date but no time, add a reminder for the due day or choose how far in advance to be notified. Pin counts back from 09:00 by default. Change Reminders for tasks without a time in Settings on each device. Tasks without a reminder stay silent.
+- Select the question mark for help with the current screen. Choose All sections to explore the other guides. Help works offline in English and Russian. On Windows, you can also press F1.
+- Sync preserves conflicting edits to tasks, people and lists so you can choose which version to keep. Fixed how Pin saves the shared archive on Windows.
+- Fixed duplicate and canceled notifications on Windows, cleared stale snoozes when a schedule changes and corrected the next reminder shown on Today.
+- Russian month and weekday names now appear correctly in both Windows editions when Pin is set to Russian. Fixed release note language selection, scrolling to the last task above the add button and screen reader access to task titles.
+- Developers can explore an interactive map of Android and Windows code, follow links between files and find tests for a change.
+
 ## 1.37
 
 - On Android and Windows, completing a task draws a checkmark and crosses out the title line by line. Pin saves the change immediately. The counter and progress bar animate, and the flame bounces when your habit streak grows.
