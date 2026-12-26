@@ -9,6 +9,7 @@
 | shared | engine.HelpTopicTest | allTopicsAreLocalized | Справка на обоих языках с учётом платформы |
 | android | ui.EditorDraftTest | helpKeepsDraftAndOpensCalendarFromIndex | Справка и оглавление поверх незаписанного черновика |
 | windows | desktop.WindowHelpTest | contextAndF1 | Выбор статьи и F1 в активном окне |
+| windows | desktop.WindowHelpTest | helpStaysAtTopRight | Кнопка справки справа сверху в главном окне, в том числе рядом с уведомлением |
 | shared | data.TaskMergeTest | clonedWriterRetainsBothTitlesAndResolutionSurvivesReplay | Совпадение автора, номера и времени правки |
 | shared | data.TaskMergeTest | equalRecordTimesKeepVariantsAndUserChoiceAcrossArchives | Выбор версии человека и списка |
 | shared | data.TaskMergeTest | snoozeFollowsScheduleNotTitle | Сброс отсрочки при смене расписания |

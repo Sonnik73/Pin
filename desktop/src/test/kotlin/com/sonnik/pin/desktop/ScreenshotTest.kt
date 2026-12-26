@@ -98,8 +98,7 @@ class ScreenshotTest {
             for (dark in listOf(false, true)) {
                 val mode = if (dark) "DARK" else "LIGHT"
                 shot("today_${style.name}_$mode", style = style, dark = dark, width = 1220) {
-                    androidx.compose.foundation.layout.Row {
-                        MainWindowRail(Tab.TODAY, {}, offline = false, unsaved = false)
+                    MainWindowLayout(Tab.TODAY, {}, offline = false, unsaved = false) {
                         TodayPane(data, today)
                     }
                 }
@@ -109,8 +108,7 @@ class ScreenshotTest {
             for (dark in listOf(false, true)) {
                 val mode = if (dark) "DARK" else "LIGHT"
                 shot("soft_${palette.name}_$mode", style = PinStyle.SOFT, dark = dark, palette = palette, width = 1260) {
-                    androidx.compose.foundation.layout.Row {
-                        MainWindowRail(Tab.TODAY, {}, offline = false, unsaved = false)
+                    MainWindowLayout(Tab.TODAY, {}, offline = false, unsaved = false) {
                         TodayPane(data, today)
                     }
                 }
@@ -122,8 +120,7 @@ class ScreenshotTest {
         shot("calendar") { CalendarPane(data, today) }
         for ((w, h) in listOf(680 to 540, 500 to 560, 900 to 600, 1120 to 820)) {
             shot("calendar_${w}_$h", width = w, height = h) {
-                androidx.compose.foundation.layout.Row {
-                    MainWindowRail(Tab.CALENDAR, {}, offline = false, unsaved = false)
+                MainWindowLayout(Tab.CALENDAR, {}, offline = false, unsaved = false) {
                     CalendarPane(data, today)
                 }
             }
@@ -378,8 +375,7 @@ class ScreenshotTest {
                 val mode = if (dark) "DARK" else "LIGHT"
                 for (tab in listOf(Tab.TODAY, Tab.CALENDAR)) {
                     shot("en_${tab.name}_$mode", dark = dark, width = 1260) {
-                        androidx.compose.foundation.layout.Row {
-                            MainWindowRail(tab, {}, offline = false, unsaved = false)
+                        MainWindowLayout(tab, {}, offline = false, unsaved = false) {
                             if (tab == Tab.TODAY) TodayPane(board, today) else CalendarPane(board, today)
                         }
                     }

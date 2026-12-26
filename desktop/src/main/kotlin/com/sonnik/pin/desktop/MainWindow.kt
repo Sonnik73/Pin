@@ -315,10 +315,10 @@ internal fun PinMainWindow(
 
     val activeTab = if (tab.feature?.on() != false || (tab == Tab.SEARCH && archive && Feature.ARCHIVE.on())) tab
         else Tab.entries.first { it.feature?.on() != false }
-    Row(Modifier.fillMaxSize()) {
-        MainWindowRail(activeTab, onTab = { select(it) }, offline = store.offline, unsaved = store.unsaved,
-            archive = archive, welcome = store.path == null)
-        Column(Modifier.weight(1f).fillMaxHeight()) {
+    MainWindowLayout(
+        activeTab, onTab = { select(it) }, offline = store.offline, unsaved = store.unsaved,
+        archive = archive, welcome = store.path == null,
+        notices = {
             undo?.let { action ->
                 val day = moveDay
                 if (day == null) PinTextButton(onClick = action) { Text("↶ " + tr("Отменить")) }
@@ -356,27 +356,26 @@ internal fun PinMainWindow(
                     },
                 )
             }
-            Box(Modifier.weight(1f).fillMaxWidth().motionShift(activeTab.ordinal.toLong())) {
-                MainWindowPane(
-                    calendarJump = calendarJump,
-                    store = store,
-                    data = store.loaded?.data,
-                    today = today,
-                    tab = activeTab,
-                    archive = archive,
-                    searchKey = searchKey,
-                    onTab = { tab = it },
-                    actions = actions,
-                    assignments = assignments,
-                    personToOpen = personToOpen,
-                    onPersonOpened = { personToOpen = null },
-                    onOpenTasks = { id -> val code = PERSON_LAYER + id; listStack = if (listStack.lastOrNull() == code) listStack else listStack + code },
-                    focusTimer = focusTimer,
-                    onChoose = { chooseFile(window, store) },
-                    onCreate = { createNewFile(window, store) },
-                )
-            }
-        }
+        },
+    ) {
+        MainWindowPane(
+            calendarJump = calendarJump,
+            store = store,
+            data = store.loaded?.data,
+            today = today,
+            tab = activeTab,
+            archive = archive,
+            searchKey = searchKey,
+            onTab = { tab = it },
+            actions = actions,
+            assignments = assignments,
+            personToOpen = personToOpen,
+            onPersonOpened = { personToOpen = null },
+            onOpenTasks = { id -> val code = PERSON_LAYER + id; listStack = if (listStack.lastOrNull() == code) listStack else listStack + code },
+            focusTimer = focusTimer,
+            onChoose = { chooseFile(window, store) },
+            onCreate = { createNewFile(window, store) },
+        )
     }
 
     // Разбор перенесённых, окно списков и окна правки — поверх главного окна.
@@ -411,13 +410,27 @@ internal fun PinMainWindow(
     }
 }
 
-/** Левая колонка главного окна — вкладки; под ними тихие отметки о файле. */
+/** Справка остаётся в правом верхнем углу при прокрутке вкладок и появлении уведомлений. */
 @Composable
-internal fun MainWindowRail(
+internal fun MainWindowLayout(
     tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, unsaved: Boolean,
     archive: Boolean = false, welcome: Boolean = false,
+    notices: @Composable () -> Unit = {},
+    content: @Composable () -> Unit,
 ) {
     val help = LocalMainHelp.current ?: remember { WindowHelp() }
+    Row(Modifier.fillMaxSize()) {
+        MainWindowRail(tab, onTab, offline, unsaved)
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            help.Bar(tab.helpTopic(archive, welcome, help.appearance), notices)
+            Box(Modifier.weight(1f).fillMaxWidth().motionShift(tab.ordinal.toLong())) { content() }
+        }
+    }
+}
+
+/** Левая колонка главного окна — вкладки; под ними тихие отметки о файле. */
+@Composable
+private fun MainWindowRail(tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, unsaved: Boolean) {
     val style = LocalStyle.current
     val scheme = MaterialTheme.colorScheme
     NavigationRail(containerColor = scheme.navBackground(style)) {
@@ -452,16 +465,12 @@ internal fun MainWindowRail(
                 label = { Text(t.title) },
             )
         }
-        // Одна строка с булавкой, чтобы справка не вытесняла вкладки в прокрутку.
-        Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-                if (style.illustrated) {
-                    Canvas(Modifier.size(30.dp)) {
-                        illustration(70f, 76f, 36f) { pushPin(scheme.primary, note = false) }
-                    }
-                } else Text("📌", style = MaterialTheme.typography.headlineSmall)
-            }
-            help.Button(tab.helpTopic(archive, welcome, help.appearance))
+        Box(Modifier.padding(vertical = 6.dp).size(40.dp), contentAlignment = Alignment.Center) {
+            if (style.illustrated) {
+                Canvas(Modifier.size(30.dp)) {
+                    illustration(70f, 76f, 36f) { pushPin(scheme.primary, note = false) }
+                }
+            } else Text("📌", style = MaterialTheme.typography.headlineSmall)
         }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()),

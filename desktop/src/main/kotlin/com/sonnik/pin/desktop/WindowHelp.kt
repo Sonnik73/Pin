@@ -27,8 +27,14 @@ internal class WindowHelp {
     }
 
     @Composable
-    fun Button(topic: HelpTopic) {
-        HelpIcon(topic, Modifier.size(40.dp)) { open = true }
+    fun Bar(topic: HelpTopic, notices: @Composable () -> Unit = {}) {
+        Row(Modifier.fillMaxWidth().padding(end = 8.dp)) {
+            Column(Modifier.weight(1f)) { notices() }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("F1", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                HelpIcon(topic, Modifier.size(40.dp)) { open = true }
+            }
+        }
         if (open) HelpDialog(topic, desktop = true) { open = false }
     }
 }
@@ -69,11 +75,7 @@ internal fun FormWindow(
         DarkTitleBar()
         PinTheme {
             if (topic == null) content() else Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text("F1", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                    help.Button(topic)
-                }
+                help.Bar(topic)
                 Box(Modifier.weight(1f).fillMaxWidth()) { content() }
             }
         }
