@@ -20,8 +20,13 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: 21
       - name: Подготовить локальный анализ Kotlin
         run: |
+          ./gradlew --version
           python3 -m venv "$RUNNER_TEMP/architecture-env"
           "$RUNNER_TEMP/architecture-env/bin/python" -m pip install --only-binary=:all: --no-deps -r .github/quality/architecture-requirements.txt
           echo "$RUNNER_TEMP/architecture-env/bin" >> "$GITHUB_PATH"

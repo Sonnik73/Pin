@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import architecture as a
 import architecture_map
+import kotlin_index
 
 PHONE = "app/src/main/java/com/sonnik/pin/"
 PC = "desktop/src/main/kotlin/com/sonnik/pin/desktop/"
@@ -23,7 +24,7 @@ class ArchitectureTests(unittest.TestCase):
         source = PHONE + "ui/Example&<X>.kt"
         files = {source: {"platform": "Android"}, MERGE: {"platform": "Android + Windows"},
                  EDITS: {"platform": "Windows"}}
-        links = [(EDITS, n, "merge", MERGE, "TEXT") for n in (10, 11)]
+        links = [(EDITS, n, "merge", MERGE, "KOTLIN") for n in (10, 11)]
         tracked = set(files) | {"README.md", "gradlew"}
         view = architecture_map.overview(files, links, tracked)
         self.assertEqual(view["edges"], [(8, 7, 2)])
@@ -32,32 +33,6 @@ class ArchitectureTests(unittest.TestCase):
         svg = architecture_map.render({"overview": view, "files": files, "commit": "abc"})
         self.assertIn("Example&amp;&lt;X&gt;.kt", svg)
         self.assertEqual(len(ET.fromstring(svg).findall(".//*[@data-index]")), 3)
-
-    def test_supplement_finds_qualified_calls_and_skips_noise(self):
-        files = {
-            MERGE: "object TaskMerge {\n fun merge() = Unit\n}\nprivate fun internalHelper() = 1",
-            EDITS: '''
-                fun merge() = Unit
-                // TaskMerge.merge()
-                /* TaskMerge.merge()
-                */
-                val message = "TaskMerge.merge()"
-                fun edit() = TaskMerge.merge()
-                fun change() = com.sonnik.pin.data.TaskMerge.merge()
-                fun other() = merge()
-                fun skip() = something.merge()
-                val unrelated = internalHelper()
-            ''',
-            PHONE + "Other.kt": "fun skip() = merge()",
-        }
-        code, names, public = a.declarations(files)
-        raw = {"nodes": [{"id": 1, "label": ".merge()", "source_file": MERGE}],
-               "edges": [{"relation": "calls", "source_file": EDITS, "target": 1,
-                          "source_location": "L7", "confidence": "EXTRACTED"}]}
-        rules = {"main": ["com/sonnik/pin/data/TaskMerge.kt"]}
-        links = a.dependencies(raw, code, names, public, a.catalog(files, rules, {}))
-        self.assertEqual(links, [(EDITS, 7, "merge", MERGE, "EXTRACTED"),
-                                 (EDITS, 8, "merge", MERGE, "TEXT")])
 
     def test_focus_allows_file_or_symbol_and_preserves_deletion(self):
         removed = PHONE + "ui/Old.kt"
@@ -87,7 +62,7 @@ class ArchitectureTests(unittest.TestCase):
 
     def test_audit_counts_unique_production_callers(self):
         test = PC.replace("/main/", "/test/") + "EditsTest.kt"
-        links = [(p, line, "merge", MERGE, "TEXT") for line, p in enumerate([EDITS, EDITS, test])]
+        links = [(p, line, "merge", MERGE, "KOTLIN") for line, p in enumerate([EDITS, EDITS, test])]
         files = {test: {"test": "EditsTest"}, EDITS: {}, MERGE: {}}
         self.assertEqual(a.audit(files, links), [(MERGE, 1)])
 
@@ -111,6 +86,42 @@ class ArchitectureTests(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec("graphify"), "Для интеграции нужен venv карты")
 class ArchitectureIntegration(unittest.TestCase):
+    def test_supplement_finds_qualified_calls_and_skips_noise(self):
+        files = {
+            MERGE: "package com.sonnik.pin.data\nobject TaskMerge {\n fun merge() = Unit\n}\nprivate fun internalHelper() = 1",
+            EDITS: '''package com.sonnik.pin.data
+                fun merge() = Unit
+                // TaskMerge.merge()
+                /* TaskMerge.merge()
+                */
+                val message = "TaskMerge.merge()"
+                fun edit() = TaskMerge.merge()
+                fun change() = com.sonnik.pin.data.TaskMerge.merge()
+                fun other() = merge()
+                fun skip() = something.merge()
+                val unrelated = internalHelper()
+            ''',
+            PHONE + "Other.kt": "fun skip() = merge()",
+        }
+        files[PHONE + "Invalid.kt"] = "object Incomplete { fun open("
+        files[PHONE + "Empty.kt"] = "// no declarations"
+        files[PHONE + "Props.kt"] = "package demo\ninternal val example by lazy { 123 }"
+        files[PHONE + "Uses.kt"] = "package demo\nval message = \"Value $example\""
+        index = kotlin_index.parse(a.ROOT, files)
+        raw = {"nodes": [{"id": 1, "label": ".merge()", "source_file": MERGE}],
+               "edges": [{"relation": "calls", "source_file": EDITS, "target": 1,
+                          "source_location": "L7", "confidence": "EXTRACTED"}]}
+        rules = {"main": ["com/sonnik/pin/data/TaskMerge.kt"]}
+        items = a.catalog(files, rules, {})
+        _, psi = kotlin_index.resolve(index, items)
+        links = a.dependencies(raw, psi, items)
+        self.assertEqual([link for link in links if link[3] == MERGE], [
+            (EDITS, 7, "merge", MERGE, "KOTLIN"), (EDITS, 8, "merge", MERGE, "KOTLIN")])
+        self.assertIn((PHONE + "Uses.kt", 2, "example", PHONE + "Props.kt", "PROPERTY"), links)
+        self.assertTrue(items[PHONE + "Invalid.kt"]["partial"])
+        self.assertTrue(items[PHONE + "Empty.kt"]["noSymbols"])
+        self.assertFalse(a.recovered(items[PHONE + "Invalid.kt"]))
+
     def test_repository_map_and_kotlin_call_sites(self):
         targets = ["TaskMerge.merge", "TaskMerge.edited", "TaskMerge.resolve",
                    "taskRowMotion", "CompletionTick", "TaskTitle", "MotionChoices"]
@@ -142,13 +153,23 @@ class ArchitectureIntegration(unittest.TestCase):
                          set(a.STAGES))
         # Сверка на текущих строках двух платформ, без жёсткой привязки к их номерам.
         sources = {p: (a.ROOT / p).read_text(encoding="utf-8") for p in files if "test" not in files[p]}
-        code, names, _ = a.declarations(sources)
+        self.assertFalse([p for p,f in files.items() if f.get("partial") or f.get("noSymbols")])
+        for caller, symbol, dst in (("Lang", "enParts", "En"),
+                                     ("Prefs", "desktopTypography", "DesktopTypography"),
+                                     ("Editor", "fieldTextStyle", "DesktopTypography"),
+                                     ("EditorFields", "PeopleChoice", "PeoplePicker"),
+                                     ("Editor", "PersonPickerDialog", "PeoplePicker"),
+                                     ("PinData", "merge", "TaskMerge")):
+            self.assertTrue(any(Path(s).stem == caller and n == symbol and Path(d).stem == dst
+                                and proof in ("PROPERTY", "KOTLIN")
+                                for s, _, n, d, proof in model["links"]), (caller, symbol))
+
         actual = {(s, line, name, dst) for s, line, name, dst, _ in review["calls"] if s in sources}
         for target in targets:
             _, _, name = target.rpartition(".")
-            dst, = a.focus([target], sources, names, set())
+            dst, = [p for p, symbols in model["selected"].items() if name in symbols]
             pattern = re.compile(r"\b" + re.escape(target) + r"\s*\(")
-            expected = {(p, i, name, dst) for p, text in code.items() if p != dst
+            expected = {(p, i, name, dst) for p, text in sources.items() if p != dst
                         for i, line in enumerate(text.splitlines(), 1) if pattern.search(line)}
             self.assertTrue(expected, target)
             self.assertFalse(expected - actual, target)

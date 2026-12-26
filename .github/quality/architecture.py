@@ -11,6 +11,7 @@ from pathlib import Path
 
 import architecture_map
 import gate
+import kotlin_index
 from architecture_areas import AREAS
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -65,34 +66,10 @@ def platform(path, rules):
     return "Android"
 
 
-# Дополнение к разбору Kotlin. Сохраняем номера строк, отбрасываем комментарии и литералы.
-NON_CODE = re.compile(r'//[^\n]*|/\*.*?\*/|""".*?"""|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', re.S)
-DECL = re.compile(r'\b(?:fun\s+(?:<[^>]+>\s+)?(?:[\w.<>?]+\.)?|(?:object|class|interface)\s+)(\w+)')
-CALL = re.compile(r'\b(?:([A-Z]\w*)\s*\.\s*)?(\w+)\s*(?=\()')
-
-
-def declarations(files):
-    code = {}
-    names = defaultdict(set)
-    public = defaultdict(set)
-    for path, source in files.items():
-        code[path] = NON_CODE.sub(lambda m: " " + "\n" * m[0].count("\n"), source)
-        if "/src/test/" in path:
-            continue
-        depth = 0
-        for line in code[path].splitlines():
-            for name in DECL.findall(line):
-                names[name].add(path)
-                if depth == 0 and not re.search(r"\bprivate\b", line):
-                    public[name].add(path)
-            depth += line.count("{") - line.count("}")
-    return code, names, public
-
-
-def dependencies(raw, code, names, public, catalog):
-    # Один и тот же вызов должен оставаться одной строкой. Импорт вызовом не считается.
+def dependencies(raw, links, catalog):
+    # PSI даёт точное место обращения. Graphify дополняет связи, например вызовы через экземпляр.
     nodes = {n["id"]: n for n in raw["nodes"]}
-    links = {}
+    links = dict(links)
     for edge in raw["edges"]:
         if edge["relation"] not in ("calls", "indirect_call"):
             continue
@@ -100,26 +77,10 @@ def dependencies(raw, code, names, public, catalog):
         src = str(edge.get("source_file")).replace("\\", "/")
         dst = str(target.get("source_file")).replace("\\", "/")
         line = str(edge.get("source_location") or "").lstrip("L")
-        if src in code and dst in code and src != dst and line.isdigit() and "/src/test/" not in dst:
+        if src in catalog and dst in catalog and src != dst and line.isdigit() and "/src/test/" not in dst:
             name = target["label"].removesuffix("()").split(".")[-1]
-            links[src, int(line), name, dst] = edge["confidence"]
+            links.setdefault((src, int(line), name, dst), edge["confidence"])
 
-    for src, text in code.items():
-        local = set(DECL.findall(text))
-        for number, line in enumerate(text.splitlines(), 1):
-            for m in CALL.finditer(line):
-                owner, name = m.groups()
-                if not owner and (name in local or line[:m.start()].rstrip().endswith(".")):
-                    continue
-                choices = public.get(owner or name, set())
-                if len(choices) != 1:
-                    continue
-                dst = next(iter(choices))
-                if dst == src or (owner and dst not in names.get(name, ())):
-                    continue
-                key = src, number, name, dst
-                if key not in links:
-                    links[key] = "TEXT"
     # Код Android не может вызвать реализацию Windows, а общий исходник — код только телефона.
     platforms = {p: set(meta["platform"].split(" + ")) for p, meta in catalog.items()}
     return sorted((*key, evidence) for key, evidence in links.items()
@@ -216,12 +177,12 @@ def annotate(items, links, nodes):
         path = str(node.get("source_file")).replace("\\", "/")
         if path in items:
             if node.get("partial_extraction"):
-                items[path]["partial"] = True
+                items[path]["graphifyPartial"] = True
             if node["label"] != Path(path).name:
                 symbols.add(path)
     for path, item in items.items():
         if path not in symbols:
-            item["noSymbols"] = True
+            item["graphifyEmpty"] = True
         related = impact({path: set()}, items, incoming[path])
         del related["calls"]
         item.update(related)
@@ -235,13 +196,20 @@ def audit(catalog, links):
     return sorted(((p, len(deps)) for p, deps in users.items()), key=lambda pair: (-pair[1], pair[0]))
 
 
+def recovered(item):
+    return ((item.get("graphifyPartial") or item.get("graphifyEmpty"))
+            and not item.get("partial") and bool(item.get("declarations")))
+
+
 def report(data):
     files, review = data["files"], data["review"]
     partial = sum(1 for f in files.values() if f.get("partial"))
     empty = sum(1 for f in files.values() if f.get("noSymbols"))
+    restored = [p for p, item in files.items() if recovered(item)]
     lines = ["# Карта Pin · " + data["commit"], "",
              f'Исходников и тестовых файлов — {len(files)}. Межфайловых связей — {len(data["links"])}.',
              f"Частичный разбор Kotlin — {partial}. Файлов без распознанных символов — {empty}.",
+             f"Дополнен разбор Graphify с помощью Kotlin PSI — {len(restored)}.",
              "Карта ориентировочная. Сверьте места вызова с исходниками и выполните обязательные проверки.", ""]
     if data["selected"]:
         lines += ["## Изменения и связанные экраны", ""]
@@ -274,6 +242,12 @@ def report(data):
               "Сначала проверьте границы ответственности. Много обращений само по себе не означает дефект.", ""]
     for path, count in data["audit"][:12]:
         lines.append(f'- `{path}` · {count} обращающихся файлов · {files[path]["lines"]} строк')
+    if restored:
+        lines += ["", "## Дополнено через Kotlin PSI", ""]
+        for path in restored:
+            item = files[path]
+            reason = "нет символов" if item.get("graphifyEmpty") else "частичный разбор"
+            lines.append(f'- `{path}` · Graphify — {reason} · объявлений в PSI — {len(item["declarations"])}')
     if partial or empty:
         lines += ["", "## Проверьте вручную", ""]
         for path, item in files.items():
@@ -281,7 +255,8 @@ def report(data):
                 reason = "нет символов" if item.get("noSymbols") else "частичный разбор"
                 lines.append(f'- `{path}` · {reason}')
     lines += ["", "EXTRACTED — связь из разбора кода. INFERRED — предположение Graphify. "
-              "TEXT — дополнительное совпадение в исходнике. Возможны пропуски и ложные совпадения.", ""]
+              "KOTLIN — вызов по синтаксису Kotlin. PROPERTY — обращение к свойству. "
+              "Возможны пропуски и ложные совпадения.", ""]
     return "\n".join(s.rstrip() for s in lines)
 
 
@@ -292,14 +267,14 @@ def generate(args):
         raise ValueError("Исходники Pin не найдены")
     rules = shared_rules((ROOT / "desktop/build.gradle.kts").read_text(encoding="utf-8"))
     required = regressions((ROOT / "docs/REGRESSIONS.md").read_text(encoding="utf-8"))
-    code, names, public = declarations(files)
+    items = catalog(files, rules, required)
+    names, psi_links = kotlin_index.resolve(kotlin_index.parse(ROOT, files), items)
     selected = focus(args.targets, files, names, changes(args.base))
     OUTPUT.mkdir(parents=True, exist_ok=True)
     raw = extract([ROOT / p for p in files], root=ROOT, cache_root=OUTPUT, parallel=False)
     if raw.get("failed_sources") or raw.get("skipped_sources"):
         raise ValueError("Graphify пропустил файлы. Проверьте вывод анализатора.")
-    items = catalog(files, rules, required)
-    links = dependencies(raw, code, names, public, items)
+    links = dependencies(raw, psi_links, items)
     annotate(items, links, raw["nodes"])
     data = {"commit": git("rev-parse", "--short", "HEAD").strip(), "files": items, "links": links,
             "selected": {p: sorted(s) for p, s in sorted(selected.items())},
@@ -317,6 +292,7 @@ def generate(args):
         temp.write_text(content, encoding="utf-8")
         temp.replace(OUTPUT / path)
     print(summary if args.targets else summary.splitlines()[2])
+    print(summary.splitlines()[3], summary.splitlines()[4])
     print("Карта и отчёт — build/architecture/index.html и report.md", flush=True)
 
 

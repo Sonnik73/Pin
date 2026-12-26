@@ -145,6 +145,9 @@ const needsCheck=p=>files[p].partial||files[p].noSymbols;
 const rank=new Map(audit);
 const paths=Object.keys(files).sort((a,b)=>(rank.get(b)||0)-(rank.get(a)||0)||fileName(a).localeCompare(fileName(b)));
 const searchable=new Map(paths.map(p=>[p,new Set([p.toLowerCase()])]));
+for(const p of paths){
+  for(const [,name] of files[p].declarations) searchable.get(p).add(name.toLowerCase());
+}
 for(const [,,name,dst] of links){
   searchable.get(dst).add(name.toLowerCase()).add((fileName(dst).slice(0,-3)+"."+name).toLowerCase());
 }
@@ -213,7 +216,7 @@ function connections(rows,incoming){
     groups.get(p).push(link);
   }
   $("body").append(element("p",groups.size?"Номера строк относятся к вызывающему файлу. Раскройте строку для подробностей.":"Связи не найдены. Проверьте обращения в исходниках.","muted"));
-  const evidence={TEXT:"совпадение в тексте",INFERRED:"предположение",EXTRACTED:"разбор кода"};
+  const evidence={KOTLIN:"вызов Kotlin",PROPERTY:"свойство Kotlin",INFERRED:"предположение",EXTRACTED:"разбор кода"};
   for(const [p,group] of groups){
     const d=detailsFor(p,group.length+" связей"), list=element("ul");
     for(const [src,line,name,dst,proof] of group){
@@ -273,6 +276,13 @@ function draw(){
   }
   if(info.areas.length) hero.append(element("p",info.areas.join(" / ")));
   if(targets.some(p=>files[p]&&needsCheck(p))) hero.append(element("p","Неполный разбор Kotlin. Сверьте связи с исходниками.","warn"));
+  if(current&&info.declarations.length){
+    const d=element("details"), list=element("ul");
+    d.append(element("summary","Объявления Kotlin · "+info.declarations.length));
+    for(const [line,name] of info.declarations) list.append(element("li",name+" · строка "+line));
+    d.append(list);
+    hero.append(d);
+  }
   const incoming=current?links.filter(l=>l[3]===current):review.calls;
   const outgoing=links.filter(l=>targets.includes(l[0]));
   const tabs={plan:"Экраны и тесты",graph:"Схема",in:"Кто вызывает · "+incoming.length,out:"Зависимости файлов · "+outgoing.length,audit:"Аудит"};
@@ -286,8 +296,11 @@ function draw(){
     $("body").append(element("h2","Кандидаты для ревью"),element("p",
       "Рейтинг по числу других файлов приложения, которые обращаются к этому коду. Проверьте границы ответственности и покрытие тестами.","muted"));
     for(const [p,count] of audit.slice(0,20)) $("body").append(detailsFor(p,count+" файлов · "+files[p].lines+" строк"));
-    $("body").append(element("h2","Ручная проверка разбора"));
+    $("body").append(element("h2","Ручная проверка разбора · "+paths.filter(needsCheck).length));
     for(const p of paths.filter(needsCheck)) $("body").append(detailsFor(p,files[p].noSymbols?"нет символов":"частично"));
+    const recovered=paths.filter(p=>!needsCheck(p)&&(files[p].graphifyPartial||files[p].graphifyEmpty));
+    $("body").append(element("h2","Дополнено через Kotlin PSI · "+recovered.length));
+    for(const p of recovered) $("body").append(detailsFor(p,"объявлений "+files[p].declarations.length));
   } else connections(tab==="in"?incoming:outgoing,tab==="in");
 }
 $("query").oninput=filter;
