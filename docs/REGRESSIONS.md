@@ -6,6 +6,27 @@
 
 | Прогон | Класс | Метод | Что защищаем |
 |---|---|---|---|
+| shared | engine.SupportInviteTest | onlyFourthActiveDayCanShowTheInvitation | Три разных дня знакомства, пропуски и повторные запуски, единственный показ |
+| shared | engine.SupportInviteTest | laterWaitsForNextCalendarDateEvenAcrossNewYear | «Позже» переносит на следующую местную дату, в том числе через Новый год |
+| android | ui.SupportInviteUiTest | laterSurvivesRestartThenNeverStopsReminders | Приглашение ждёт свободного окна, «Позже» и «Никогда» сохраняются после перезапуска |
+| android | ui.SupportInviteUiTest | interruptionBeforeShowingDoesNotConsumeInvitation | Если за время паузы пользователь начал работу, показ откладывается |
+| android | ui.SupportInviteUiTest | builtInHolidaysAndDeletedItemsDoNotStartTheCounter | Дни знакомства считаются только при наличии личных записей, людей или списков |
+| android | ui.SupportInviteUiTest | githubStopsReminders | Ошибка открытия GitHub оставляет выбор, успешный переход закрывает приглашение |
+| android | ui.SupportInviteUiTest | telegramStopsReminders | Переход именно в канал Pin отменяет дальнейшие приглашения |
+| android | ui.SupportInviteUiTest | settingsOnlySuppressAfterSuccessfulVisitToRepoOrChannel | Переход из настроек учитывается, чат и ошибка запуска браузера пропускаются |
+| android | ui.SupportInviteUiTest | allActionsFitWithCatHeader | Заголовок с котом и все четыре действия видны на экране 320 × 480 |
+| windows | desktop.SupportInviteDesktopTest | onlyExplicitClicksOpenLinks | Кот виден справа от заголовка, щелчок по нему ничего не открывает, каждая ссылка срабатывает только по своей кнопке |
+| android | ui.NotePreviewTest | holdAndDragIntoNestedFolder | Перенос плитки во вложенную папку только после отпускания |
+| android | ui.NotePreviewTest | currentFolderIsIgnoredAndUnfileKeepsNoteContents | Текущая папка не меняет запись, «Без папки» снимает путь, цвет и значок |
+| android | ui.NotePreviewTest | dragScrollsFoldersAtTheEdge | Прокрутка списка под пальцем и перенос именно в подсвеченную папку |
+| android | ui.NotePreviewTest | cancelledDragAndScrollDoNotMoveOrOpenNotes | Отмена перетаскивания, отпускание вне папок и обычная прокрутка |
+| windows | desktop.NotesPaneTest | mouseDragMovesOnlyOnFolderInSidebarOrCompactPanel | Мышь в широком и узком окне, отмена вне папок и обычный щелчок |
+| shared | data.NotebookTest | archivedTextHidesPinMetadataBeforeCuttingLinks | Подписи ссылок, номера строк и время отметки в архиве |
+| shared | data.NotebookTest | purgeOnlyWhileStillInTrash | Защита восстановленной заметки от запоздалого подтверждения удаления |
+| android | ui.NotePreviewTest | holdMoveArchiveRestoreAndConfirmDeletion | Удержание, перенос, архив, восстановление, отмена и подтверждение удаления |
+| android | data.RepositoryTest | purgeNoteInRoomKeepsLinkedTaskAndBlocksReimport | Удаление в Room сохраняет задачу и блокирует повторный импорт |
+| windows | desktop.NotesPaneTest | rightClickAndPinWithoutOpeningEditor | Щелчок правой кнопкой и закрепление через меню карточки |
+| windows | desktop.NotesPaneTest | emptyFoldersMoveAndDeleteSurviveReopen | Пустые папки, перенос и удаление с повторным чтением файла |
 | shared | data.NotebookTest | previewOnlyCompletesAnUnambiguousDatedTask | Связь галочки по id, повторы, несколько ссылок, блок кода, корзина и переносы строк Windows |
 | android | ui.NotePreviewTest | sectionChecksOnlyItsOwnLineAndKeepsEmbedsReadOnly | Переключение касанием строки в разделе, сохранность соседних и встроенных пунктов |
 | android | ui.NotePreviewTest | linkOpensTaskAndCheckboxStaysInPreview | Переход по ссылке и отметка задачи без выхода из заметки |

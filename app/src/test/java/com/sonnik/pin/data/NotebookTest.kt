@@ -20,6 +20,40 @@ class NotebookTest {
         return MdFiles.docToEntry(MdDoc.parse(file.text), null, emptyList(), ZoneOffset.UTC, now)!!
     }
 
+    @Test fun archivedTextHidesPinMetadataBeforeCuttingLinks() {
+        val id = "11111111-2222-3333-4444-555555555555"
+        val item = "- [x] [[tasks/$id|Позвонить в сервис]] ✅ 2026-12-16T06:30:00Z"
+        val file = MdFiles.export(listOf(create(note.copy(body = item, archived = true))), emptyList(),
+            emptyList(), ZoneOffset.UTC, true).single().text.replace("\n", "\r\n")
+        val shown = DocumentRef.previewBody(file)
+        assertEquals(file.lines().indexOf(item), shown.lines().indexOf(item))
+        assertEquals("☑ Позвонить в сервис", DocumentRef.excerpt(file))
+        val longLine = "а".repeat(500) + " [[tasks/$id|Позвонить в сервис]]"
+        assertFalse(DocumentRef.excerpt(longLine, "сервис").contains("55555"))
+        assertTrue(DocumentRef.excerpt(longLine, "сервис").endsWith("Позвонить в сервис"))
+        val docs = Documents(listOf(create(id = id)), emptyList(), emptyList())
+        assertEquals(note.title, DocumentRef.excerpt("[[notes/$id]]", documents = docs))
+        assertFalse(DocumentRef.excerpt("[[notes/$id]]").contains(id))
+        val manual = "---\nauthor: Алексей\n---\nПример"
+        assertEquals(manual, DocumentRef.previewBody(manual))
+        assertEquals(item, MdDoc.parse(file).body.trimEnd())
+    }
+
+    @Test fun purgeOnlyWhileStillInTrash() {
+        val archived = note.copy(archived = true)
+        val trash = archived.copy(trashed = true)
+        val old = create(trash)
+        val confirm = NoteEdit("n", trash, trash, purge = true)
+        assertTrue(Notebook.save(null, confirm, now).isEmpty)
+        assertTrue(Notebook.save(old, confirm.copy(before = archived), now).isEmpty)
+        val restored = save(old, archived, "other")
+        assertTrue(Notebook.save(restored, confirm, now + 2000).isEmpty)
+        val removed = roundtrip(Notebook.save(old, confirm, now + 3000).entries.getValue("n"))
+        assertTrue(removed.deleted)
+        assertTrue(Documents(listOf(removed), emptyList(), emptyList()).all.isEmpty())
+        assertTrue(Notebook.save(removed, NoteEdit("n", trash, archived), now + 4000).isEmpty)
+    }
+
     @Test fun suggestOtherNotesBeforeTasksEvenWhenManyMatch() {
         val tasks = (1..16).map { create(id = "t$it").copy(type = EntryType.ONE_TIME.name, title = "Смета $it") }
         val docs = Documents(tasks + listOf(create(), create(id = "other"),

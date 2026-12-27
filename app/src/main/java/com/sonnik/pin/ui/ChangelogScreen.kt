@@ -138,7 +138,7 @@ fun WhatsNewDialog(entry: ChangelogEntry, onShowAll: () -> Unit, onDismiss: () -
  * При первой установке окно не показывается — сразу запоминается текущая версия.
  */
 @Composable
-fun WhatsNewOnUpdate(openChangelog: () -> Unit) {
+fun WhatsNewOnUpdate(openChangelog: () -> Unit): Boolean {
     val context = LocalContext.current
     var entry by remember {
         val prefs = context.getSharedPreferences("changelog", Context.MODE_PRIVATE)
@@ -150,6 +150,7 @@ fun WhatsNewOnUpdate(openChangelog: () -> Unit) {
         mutableStateOf(if (show) loadChangelog(context).firstOrNull { it.version == current } else null)
     }
     entry?.let { WhatsNewDialog(it, onShowAll = openChangelog, onDismiss = { entry = null }) }
+    return entry != null
 }
 
 private const val KEY_LAST_SEEN = "last_seen_version"

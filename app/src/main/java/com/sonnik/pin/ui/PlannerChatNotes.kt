@@ -126,6 +126,7 @@ private fun ChatInstructions() {
 
 @Composable
 private fun ChatPreview(notes: List<ChatNote>, canLink: Boolean, include: Boolean, toggle: (Boolean) -> Unit) {
+    val bodies = remember(notes) { notes.map { DocumentRef.readableLinks(DocumentRef.previewBody(it.draft.body)) } }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text(tr("Заметок в ZIP: {0}. Существующие записи останутся без изменений.", notes.size)) }
         if (canLink) item {
@@ -136,14 +137,14 @@ private fun ChatPreview(notes: List<ChatNote>, canLink: Boolean, include: Boolea
                 Text(tr("Добавить ссылки на все задачи, выполненные в Pin в эти дни"))
             }
         }
-        for (note in notes) {
+        for ((index, note) in notes.withIndex()) {
             item {
                 HorizontalDivider()
                 Text(note.draft.title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
                 if (note.draft.folder.isNotEmpty()) Text(note.draft.folder, style = MaterialTheme.typography.labelMedium)
             }
             // Ограничиваем высоту отдельных блоков текста, сохраняя границы абзацев.
-            val body = note.draft.body
+            val body = bodies[index]
             var start = 0
             while (start < body.length) {
                 val cut = minOf(body.length, start + 3000)
@@ -156,7 +157,7 @@ private fun ChatPreview(notes: List<ChatNote>, canLink: Boolean, include: Boolea
                     }
                 }
                 val from = start
-                item { ChatText(body.substring(from, end)) }
+                item { NoteSnapshotText(body.substring(from, end)) }
                 start = end
             }
         }
@@ -165,7 +166,7 @@ private fun ChatPreview(notes: List<ChatNote>, canLink: Boolean, include: Boolea
 
 /** В предпросмотре нет активных ссылок, встраивания и действий с задачами. */
 @Composable
-private fun ChatText(body: String) {
+internal fun NoteSnapshotText(body: String) {
     val ink = MaterialTheme.colorScheme.primaryInk
     val text = remember(body, ink) {
         buildAnnotatedString {

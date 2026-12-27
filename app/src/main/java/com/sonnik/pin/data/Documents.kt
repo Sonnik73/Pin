@@ -6,7 +6,14 @@ import com.sonnik.pin.engine.*
 data class DocumentRef(
     val target: String, val label: String, val heading: String, val embed: Boolean, val range: IntRange,
 ) {
+    /** У старой ссылки может не быть подписи. Не выводим UUID вместо названия документа. */
+    fun displayLabel(document: PinDocument?): String {
+        if ('/' !in target || label != target.substringAfterLast('/')) return label
+        return document?.title?.takeIf { it.isNotBlank() } ?: if (identifier.matches(label)) tr("Ссылка") else label
+    }
+
     companion object {
+        private val identifier = Regex("(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
         private val token = Regex("""(!?)\[\[([^\[\]|\r\n]+)(?:\|([^\[\]\r\n]*))?]]""")
         private val headingLine = Regex("""^(#{1,6})[ \t]+(.+)$""")
 
@@ -58,18 +65,48 @@ data class DocumentRef(
             return found
         }
 
-        /** Короткая подпись карточки без адресов и служебной разметки. */
-        fun excerpt(body: String): String {
-            val text = body.take(512)
-            val readable = StringBuilder(text)
-            for (ref in parse(text).asReversed()) readable.replace(ref.range.first, ref.range.last + 1, ref.label)
-            return readable.toString().lineSequence().map { it.trim() }
-                .filter { it.isNotBlank() && !it.all { c -> c in "|- :" } }
-                .take(3).joinToString("\n") { row ->
-                    row.trimStart('#', '>', '|', ' ').trimEnd('|', ' ')
-                        .replace("- [ ] ", "☐ ").replace("- [x] ", "☑ ", ignoreCase = true)
-                        .replace("**", "")
-                }.take(180)
+        /** Если в текст попал целый экспорт Pin, скрываем только его шапку. Номера строк важны для галочек. */
+        fun previewBody(body: String): String {
+            if (!body.startsWith("---") && !body.startsWith("\uFEFF---")) return body
+            val doc = MdDoc.parse(body)
+            if (doc.string("type") != "note" || doc.string("id") == null ||
+                "created" !in doc.fields || "updated" !in doc.fields) return body
+            return "\n".repeat(body.count { it == '\n' } - doc.body.count { it == '\n' }) + doc.body
+        }
+
+        fun readableLinks(text: String, documents: Documents? = null): String {
+            val refs = parse(text)
+            if (refs.isEmpty()) return text
+            return buildString {
+                var from = 0
+                for (ref in refs) {
+                    append(text, from, ref.range.first)
+                    append(ref.displayLabel(documents?.byKey?.get(ref.target)))
+                    from = ref.range.last + 1
+                }
+                append(text, from, text.length)
+            }
+        }
+
+        /** Сначала разбираем целую строку. Иначе граница фрагмента попадает внутрь адреса ссылки. */
+        fun excerpt(body: String, term: String = "", documents: Documents? = null): String {
+            val first = mutableListOf<String>()
+            for (line in previewBody(body).lineSequence()) {
+                if (line.isBlank() || line.all { it in "|- :" }) continue
+                val readable = readableLinks(Markdown.withoutDoneMarks(line.trim()), documents)
+                    .trimStart('#', '>', '|', ' ').trimEnd('|', ' ')
+                    .replace("- [ ] ", "☐ ").replace("- [x] ", "☑ ", ignoreCase = true)
+                    .replace("**", "")
+                if (readable.isBlank()) continue
+                if (first.size < 3) first.add(readable)
+                if (term.isEmpty()) {
+                    if (first.size == 3) break
+                } else {
+                    val index = readable.indexOf(term, ignoreCase = true)
+                    if (index >= 0) return readable.drop((index - 36).coerceAtLeast(0)).take(180)
+                }
+            }
+            return first.joinToString("\n").take(180)
         }
 
         fun link(folder: String, id: String, title: String): String {

@@ -69,6 +69,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal fun Context.openFeedbackLink(url: String): Boolean {
+    val action = if (url.startsWith("mailto:")) Intent.ACTION_SENDTO else Intent.ACTION_VIEW
+    return runCatching { startActivity(Intent(action, Uri.parse(url))) }.isSuccess
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -394,10 +399,8 @@ fun SettingsScreen(
                         "Android ${Build.VERSION.RELEASE}", palette.title, palette.usesDarkColors(isDarkTheme(mode)), LocalStyle.current, scale,
                     ),
                     modifier = Modifier.padding(horizontal = 8.dp),
-                ) { url ->
-                    val action = if (url.startsWith("mailto:")) Intent.ACTION_SENDTO else Intent.ACTION_VIEW
-                    runCatching { context.startActivity(Intent(action, Uri.parse(url))) }.isSuccess
-                }
+                    open = context::openFeedbackLink,
+                )
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section(tr("О приложении"))

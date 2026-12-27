@@ -23,8 +23,9 @@ internal fun FeedbackSection(info: FeedbackInfo, modifier: Modifier = Modifier, 
     var selected by rememberSaveable { mutableStateOf<FeedbackKind?>(null) }
     var notice by remember { mutableStateOf("") }
     val clipboard = LocalClipboardManager.current
+    val planner = LocalPlanner.current
     fun openWebsite(url: String) {
-        notice = if (open(url)) "" else tr("Не удалось открыть браузер") + "\n" + url
+        notice = if (planner.openSupportLink(url, open)) "" else tr("Не удалось открыть браузер") + "\n" + url
     }
 
     fun copy(value: String): String = try {

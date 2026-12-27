@@ -3,6 +3,8 @@ package com.sonnik.pin.ui
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -39,6 +41,174 @@ class NotePreviewTest {
                 }
             }
         }
+    }
+
+    private fun library(draft: NoteDraft, count: Int = 1, folders: String = "Дом/Ремонт") {
+        val entries = (1..count).map {
+            val n = if (it == 1) draft else NoteDraft("Запись $it")
+            Notebook.save(null, NoteEdit(it.toString(), null, n), 1000L - it).entries.getValue(it.toString())
+        }
+        val options = PlannerOptions().apply { this["noteFolders"] = folders }
+        val access = DocumentAccess(Documents(entries, emptyList(), emptyList())) {}
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                PinTheme {
+                    CompositionLocalProvider(LocalNotes provides navigation, LocalDocuments provides access, LocalPlanner provides options) {
+                        Surface { NotesPane(entries, emptyList(), emptyList(), 20000, false, changes::add, { _, _ -> }, files = {}) }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun holdAndDragIntoNestedFolder() {
+        val draft = NoteDraft("План", "Текст", tags = "дом", pinned = true)
+        library(draft)
+        compose.onNodeWithContentDescription("Плитки").performClick()
+        val root = compose.onRoot()
+        val card = compose.onNodeWithText("План").fetchSemanticsNode().boundsInRoot.center
+        root.performTouchInput {
+            down(card)
+            moveTo(card, delayMillis = 750)
+        }
+        val folder = compose.onNodeWithText("Дом/Ремонт").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center
+        root.performTouchInput { moveTo(folder, delayMillis = 90) }
+        compose.onNodeWithText("→ Дом/Ремонт").assertIsDisplayed()
+        compose.runOnIdle { assertTrue(changes.isEmpty()) }
+        root.performTouchInput { up() }
+        compose.onNodeWithText("Новая папка").assertDoesNotExist()
+        compose.onNodeWithText("Открыть заметку").assertDoesNotExist()
+        compose.runOnIdle {
+            assertNull(navigation.flushEditor)
+            assertEquals(NoteEdit("1", draft, draft.copy(folder = "Дом/Ремонт")), changes.single())
+        }
+    }
+
+    @Test fun currentFolderIsIgnoredAndUnfileKeepsNoteContents() {
+        val draft = NoteDraft("План", "Текст", folder = "Дом/Ремонт", icon = "★", color = 2)
+        library(draft)
+        val root = compose.onRoot()
+        val card = compose.onNodeWithText("План").fetchSemanticsNode().boundsInRoot.center
+        for (destination in listOf("Дом/Ремонт", "Без папки")) {
+            root.performTouchInput {
+                down(card)
+                moveTo(card, delayMillis = 750)
+            }
+            val row = compose.onAllNodesWithText(destination).fetchSemanticsNodes().last().boundsInRoot.center
+            root.performTouchInput { moveTo(row); up() }
+            compose.runOnIdle {
+                if (destination == draft.folder) assertTrue(changes.isEmpty())
+                else assertEquals(draft.copy(folder = "", icon = "", color = 0), changes.single().after)
+            }
+        }
+    }
+
+    @Test fun dragScrollsFoldersAtTheEdge() {
+        library(NoteDraft("План"), folders = (11..35).joinToString("\n") { "Проект $it" })
+        val root = compose.onRoot()
+        val card = compose.onNodeWithText("План").fetchSemanticsNode().boundsInRoot.center
+        root.performTouchInput {
+            down(card)
+            moveTo(card, delayMillis = 750)
+        }
+        compose.onNodeWithText("Проект 11").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        try {
+            root.performTouchInput { moveTo(Offset(centerX, height - 23.dp.toPx())) }
+            compose.mainClock.advanceTimeBy(1600)
+            compose.onNodeWithText("Проект 11").assertIsNotDisplayed()
+            val label = compose.onNodeWithText("→ Проект", substring = true).fetchSemanticsNode()
+                .config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text.removePrefix("→ ")
+            root.performTouchInput { up() }
+            compose.runOnIdle { assertEquals(label, changes.single().after.folder) }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test fun cancelledDragAndScrollDoNotMoveOrOpenNotes() {
+        library(NoteDraft("План"), 18)
+        val card = compose.onNodeWithText("План").fetchSemanticsNode().boundsInRoot.center
+        val root = compose.onRoot()
+        root.performTouchInput {
+            down(card)
+            moveTo(card, delayMillis = 750)
+        }
+        val folder = compose.onNodeWithText("Дом/Ремонт").fetchSemanticsNode().boundsInRoot.center
+        root.performTouchInput { moveTo(folder); cancel() }
+        compose.onNodeWithText("Новая папка").assertDoesNotExist()
+        root.performTouchInput {
+            down(card)
+            moveTo(card, delayMillis = 750)
+            moveTo(card + Offset(0f, 60.dp.toPx()))
+            up()
+        }
+        compose.onNodeWithText("Открыть заметку").assertDoesNotExist()
+        compose.onNodeWithText("Новая папка").assertDoesNotExist()
+        root.performTouchInput { swipeUp(startY = height * .78f, endY = height * .32f) }
+        compose.onNodeWithText("План").assertIsNotDisplayed()
+        compose.runOnIdle {
+            assertNull(navigation.flushEditor)
+            assertTrue(changes.isEmpty())
+        }
+    }
+
+    @Test fun holdMoveArchiveRestoreAndConfirmDeletion() {
+        val draft = NoteDraft("Список", "- [x] [[tasks/11111111-2222-3333-4444-555555555555|Кисть]] ✅ 2026-12-16T06:30:00Z")
+        val entry = mutableStateOf(Notebook.save(null, NoteEdit("n", null, draft), 1000).entries.getValue("n"))
+        val options = PlannerOptions().apply { this["noteFolders"] = "Дом/Ремонт" }
+        fun save(change: NoteEdit) {
+            entry.value = Notebook.save(entry.value, change, entry.value.updatedAt + 1000).entries.getValue("n")
+        }
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                PinTheme {
+                    val entries = listOf(entry.value)
+                    val access = DocumentAccess(Documents(entries, emptyList(), emptyList())) {}
+                    CompositionLocalProvider(LocalNotes provides navigation, LocalDocuments provides access, LocalPlanner provides options) {
+                        Surface { NotesPane(entries, emptyList(), emptyList(), 20000, false, ::save, { _, _ -> }, files = {}) }
+                    }
+                }
+            }
+        }
+        fun menu() = compose.onNodeWithContentDescription("Действия с заметкой").performClick()
+        fun choose(label: String) = compose.onNodeWithText(label).performClick()
+        fun shelf(label: String) {
+            compose.onNodeWithContentDescription("Разделы и папки").performClick()
+            choose(label)
+        }
+        compose.onNodeWithText("+ Папка").assertIsDisplayed()
+        compose.onNodeWithText("Список").performTouchInput { longClick() }
+        choose("Закрепить")
+        compose.runOnIdle { assertTrue(NoteDraft.of(entry.value).pinned) }
+        menu()
+        choose("Переместить в папку")
+        choose("Дом/Ремонт")
+        compose.runOnIdle { assertEquals("Дом/Ремонт", NoteDraft.of(entry.value).folder) }
+        compose.onNodeWithContentDescription("Плитки").performClick()
+        menu()
+        choose("В архив")
+        shelf("Архив")
+        compose.onNodeWithText("☑ Кисть").assertIsDisplayed()
+        menu()
+        choose("В корзину")
+        shelf("Корзина")
+        menu()
+        choose("Восстановить")
+        shelf("Архив")
+        menu()
+        choose("В корзину")
+        shelf("Корзина")
+        menu()
+        choose("Удалить навсегда")
+        compose.onNodeWithText("Удалить заметку навсегда?").assertIsDisplayed()
+        choose("Отмена")
+        compose.runOnIdle { assertFalse(entry.value.deleted) }
+        menu()
+        choose("Удалить навсегда")
+        choose("Удалить навсегда")
+        compose.onNodeWithText("Список").assertDoesNotExist()
+        compose.runOnIdle { assertTrue(entry.value.deleted) }
     }
 
     @Test fun sectionChecksOnlyItsOwnLineAndKeepsEmbedsReadOnly() {

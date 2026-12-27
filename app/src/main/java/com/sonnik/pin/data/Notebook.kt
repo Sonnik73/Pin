@@ -58,7 +58,8 @@ data class NoteCheck(val id: String, val done: Boolean) {
 }
 
 data class NoteEdit(val id: String, val before: NoteDraft?, val after: NoteDraft,
-                    val task: TaskDraft? = null, val taskId: String? = null, val check: NoteCheck? = null) {
+                    val task: TaskDraft? = null, val taskId: String? = null, val check: NoteCheck? = null,
+                    val purge: Boolean = false) {
     /** Сравниваем с сохранённой формой ввода. Пробел в конце названия не создаёт конфликт с самим собой. */
     fun opened(current: EntryEntity?): EntryEntity? {
         val n = before ?: return null
@@ -98,6 +99,11 @@ object Notebook {
     /** Применяем лишь изменённые пользователем поля. Вложения и параллельные правки остаются в текущей записи. */
     fun save(old: EntryEntity?, edit: NoteEdit, now: Long): Change {
         if (old != null && (old.deleted || old.entryType != EntryType.NOTE || old.id != edit.id)) return Change()
+        // Пока открыто подтверждение, заметку могли восстановить на другом устройстве.
+        if (edit.purge) {
+            if (old == null || edit.before?.trashed != true || !NoteDraft.of(old).trashed) return Change()
+            return TaskEdits.delete(old, now)
+        }
         val before = edit.before
         val after = edit.after
         val current = old ?: EntryEntity(edit.id, EntryType.NOTE.name, "", createdAt = now, updatedAt = now)

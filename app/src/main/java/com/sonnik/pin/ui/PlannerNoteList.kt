@@ -92,7 +92,7 @@ internal fun noteShelves(notes: Collection<NoteDraft>, folders: Map<String, Note
 }
 
 @Composable
-internal fun NoteShelves(shelves: List<NoteShelf>, page: Shelf, path: String, select: (NoteShelf) -> Unit) {
+internal fun NoteShelves(shelves: List<NoteShelf>, page: Shelf, path: String, drag: NoteDrag?, select: (NoteShelf) -> Unit) {
     val colors = MaterialTheme.colorScheme
     for ((index, item) in shelves.withIndex()) {
         val folder = item.page == Shelf.FOLDER
@@ -111,7 +111,13 @@ internal fun NoteShelves(shelves: List<NoteShelf>, page: Shelf, path: String, se
             Shelf.TRASH -> Icons.Default.Delete
             Shelf.FOLDER -> PinIcons.Folder
         }
-        Row(Modifier.fillMaxWidth().background(if (current) colors.primary.copy(alpha = .13f) else Color.Transparent,
+        val unfile = item.page == Shelf.INBOX && drag?.id != null
+        val target = when {
+            folder -> Modifier.noteDropTarget(drag, NoteDrop(item.path))
+            unfile -> Modifier.noteDropTarget(drag, NoteDrop(""))
+            else -> Modifier
+        }
+        Row(Modifier.fillMaxWidth().then(target).background(if (current) colors.primary.copy(alpha = .13f) else Color.Transparent,
             MaterialTheme.shapes.medium).clickable { select(item) }.semantics { selected = current }
             .heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -120,10 +126,10 @@ internal fun NoteShelves(shelves: List<NoteShelf>, page: Shelf, path: String, se
             if (depth > 0) Spacer(Modifier.width((depth * 10 - 8).dp))
             if (item.icon.isBlank() || item.icon == "▸") Icon(icon, null, Modifier.size(19.dp), tint)
             else Text(item.icon, Modifier.width(19.dp), color = tint)
-            Text(if (folder) item.path.substringAfterLast('/') else item.page.title(), Modifier.weight(1f),
+            Text(if (folder) item.path.substringAfterLast('/') else if (unfile) tr("Без папки") else item.page.title(), Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium, fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (item.count > 0) Text(item.count.toString(), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            if (!unfile && item.count > 0) Text(item.count.toString(), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         }
     }
 }
@@ -134,7 +140,9 @@ internal fun NoteList(
     desktop: Boolean, split: Boolean, wide: Boolean, state: LazyGridState,
     entries: List<EntryEntity>, notes: Map<String, NoteDraft>,
     selected: String?, today: Long, open: (String) -> Unit, create: () -> Unit,
-    graph: () -> Unit, journal: () -> Unit, jump: () -> Unit, chatTemplate: @Composable () -> Unit,
+    graph: () -> Unit, journal: () -> Unit, jump: () -> Unit, newFolder: () -> Unit,
+    removeFolder: (() -> Unit)?, action: (String, NoteCommand) -> Unit, drag: NoteDrag, drop: (String, NoteDrop) -> Unit,
+    chatTemplate: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val sidebar = wide && library.showFolders
@@ -161,7 +169,7 @@ internal fun NoteList(
                 }
                 DropdownMenu(choose, { choose = false }, Modifier.width(242.dp)) {
                     Column(Modifier.padding(horizontal = 8.dp)) {
-                        NoteShelves(shelves, page, path) { choose = false; library.select(it) }
+                        NoteShelves(shelves, page, path, drag = null) { choose = false; library.select(it) }
                     }
                 }
             }
@@ -200,41 +208,69 @@ internal fun NoteList(
         }
         if (page == Shelf.TEMPLATES) chatTemplate()
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (entries.isEmpty() && (page != Shelf.TEMPLATES || query.isNotBlank())) Text(if (query.isBlank()) tr("Здесь пока нет заметок") else tr("Ничего не найдено"),
-                Modifier.align(Alignment.Center), color = colors.onSurfaceVariant)
-            LazyVerticalGrid(if (grid) GridCells.Adaptive(130.dp) else GridCells.Fixed(1), state = state,
+            if (entries.isEmpty() && (page != Shelf.TEMPLATES || query.isNotBlank())) {
+                Column(Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (query.isBlank()) tr("Здесь пока нет заметок") else tr("Ничего не найдено"), color = colors.onSurfaceVariant)
+                    if (removeFolder != null && query.isBlank()) {
+                        PinTextButton(removeFolder) { Text(tr("Удалить пустую папку")) }
+                    }
+                }
+            } else LazyVerticalGrid(if (grid) GridCells.Adaptive(130.dp) else GridCells.Fixed(1), state = state,
                 contentPadding = PaddingValues(bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(entries, key = { it.id }) { e ->
-                    NoteCard(e, notes.getValue(e.id), query, today, e.id == selected, tags, grid) { open(e.id) }
+                    NoteCard(e, notes.getValue(e.id), query, today, e.id == selected, tags, grid, drag, { drop(e.id, it) },
+                        { open(e.id) }, { action(e.id, it) })
                 }
             }
         }
-        PinAddButton(create, Modifier.fillMaxWidth().padding(vertical = 6.dp)) { Text("+ " + tr("Заметка")) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PinAddButton(create, Modifier.weight(1.3f), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text("+ " + tr("Заметка"))
+            }
+            PinOutlinedButton(newFolder, Modifier.weight(1f).noteDropTarget(if (sidebar) drag else null, NoteDrop(null)),
+                contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text("+ " + tr("Папка"))
+            }
+        }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NoteCard(e: EntryEntity, note: NoteDraft, query: String, today: Long, active: Boolean, tags: Boolean, grid: Boolean, open: () -> Unit) {
+private fun NoteCard(e: EntryEntity, note: NoteDraft, query: String, today: Long, active: Boolean, tags: Boolean,
+    grid: Boolean, drag: NoteDrag, drop: (NoteDrop) -> Unit, open: () -> Unit, action: (NoteCommand) -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val docs = LocalDocuments.current?.documents
+    var menu by remember(e.id) { mutableStateOf(false) }
+    val actionsLabel = tr("Действия с заметкой")
     val term = query.trim().removePrefix("#").substringBefore(' ')
-    val detail = remember(note.body, term) {
-        val line = if (term.isEmpty()) null else note.body.lineSequence().firstOrNull { it.contains(term, true) }
-        DocumentRef.excerpt(line?.drop((line.indexOf(term, ignoreCase = true) - 36).coerceAtLeast(0)) ?: note.body)
-    }
+    val detail = remember(note.body, term, docs) { DocumentRef.excerpt(note.body, term, docs) }
     fun highlight(text: String) = buildAnnotatedString {
         append(text)
         val index = if (term.isBlank()) -1 else text.indexOf(term, ignoreCase = true)
         if (index >= 0) addStyle(SpanStyle(background = colors.primary.copy(alpha = .24f)), index, index + term.length)
     }
-    Surface(onClick = open, modifier = Modifier.fillMaxWidth().semantics { selected = active }, shape = MaterialTheme.shapes.medium,
+    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
         border = if (active) BorderStroke(1.dp, colors.primary.copy(alpha = .65f)) else null,
         color = if (active) colors.primary.copy(alpha = .10f) else colors.surfaceContainer) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        val gestures = if (note.trashed) Modifier.combinedClickable(onClick = open,
+            onLongClickLabel = actionsLabel, onLongClick = { menu = true })
+        else Modifier.clickable(onClick = open).dragNote(drag, e.id, note.folder, actionsLabel, { menu = true }, drop)
+        Column(Modifier.fillMaxWidth().noteContextMenu { menu = true }.then(gestures)
+            .semantics { selected = active }.padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (note.pinned) Icon(Icons.Default.Star, tr("Закреплено"), Modifier.size(17.dp), colors.primary)
                 Text(highlight(note.title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Box {
+                    IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Default.MoreVert, actionsLabel, Modifier.size(20.dp), colors.onSurfaceVariant)
+                    }
+                    if (menu) NoteMenu(note, { menu = false }, open, action)
+                }
             }
             if (detail.isNotBlank()) Text(highlight(detail), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                 maxLines = if (grid) 4 else 2, overflow = TextOverflow.Ellipsis)

@@ -394,6 +394,7 @@ object Edits {
         val old = data.byId[edit.id]
         val change = com.sonnik.pin.data.Notebook.save(old, edit, now)
         if (change.isEmpty) return data
+        if (edit.purge && old != null) return data.withChange(change).dropAttachments(old)
         val check = edit.check
         val task = check?.let { data.byId[it.id]?.takeIf(it::matches)?.let { e -> rolled(e, today) } }
         if (check != null && task != null) {

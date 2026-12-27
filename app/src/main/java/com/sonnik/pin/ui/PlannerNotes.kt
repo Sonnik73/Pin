@@ -12,6 +12,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.*
 import com.sonnik.pin.engine.*
@@ -85,24 +87,16 @@ internal fun NotesPane(
     entries: Collection<EntryEntity>, people: List<PersonEntity>, journal: List<JournalEntity>, today: Long,
     desktop: Boolean, save: (NoteEdit) -> Unit, back: @Composable (Boolean, () -> Unit) -> Unit,
     chatTemplate: @Composable (onAdded: () -> Unit) -> Unit = {},
-    voice: @Composable ((String) -> Unit) -> Unit = {}, files: @Composable (EntryEntity) -> Unit,
+    voice: @Composable ((String) -> Unit) -> Unit = {}, folderKey: String = "noteFolders",
+    files: @Composable (EntryEntity) -> Unit,
 ) {
     val access = LocalDocuments.current ?: return
     val nav = LocalNotes.current ?: return
     val docs = access.documents
     val notes = remember(entries) { entries.filter { !it.deleted && it.entryType == EntryType.NOTE }.associate { it.id to NoteDraft.of(it) } }
-    val folders = remember(notes) {
-        buildMap<String, NoteDraft> {
-            for (n in notes.values.filterNot { it.trashed || it.folder.isBlank() }) {
-                var path = n.folder
-                put(path, n)
-                while ('/' in path) {
-                    path = path.substringBeforeLast('/')
-                    putIfAbsent(path, NoteDraft(folder = path))
-                }
-            }
-        }.toSortedMap()
-    }
+    val options = LocalPlanner.current
+    val local = options[folderKey]
+    val folders = remember(notes, local) { noteFolders(notes.values, local) }
     val library = rememberSaveable(saver = NoteLibrary.saver) { NoteLibrary() }
     val listState = rememberLazyGridState()
     val page = library.page
@@ -210,26 +204,112 @@ internal fun NotesPane(
     val id = selected
     val current = entries.firstOrNull { it.id == id && !it.deleted && it.entryType == EntryType.NOTE }
     val note = notes[id] ?: pending?.takeIf { it.first == id }?.second
+    // В двухпанельном режиме меню слева и ещё не сохранённый редактор справа работают с одним черновиком.
+    val buffer = remember(folderKey, id, note != null) { if (id != null && note != null) NoteBuffer(id, note, save) else null }
+    var moving by rememberSaveable { mutableStateOf<String?>(null) }
+    var addingFolder by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(notes) {
+        if (deleting != null && notes[deleting]?.trashed != true) deleting = null
+        if (moving != null && notes[moving]?.trashed != false) {
+            moving = null
+            addingFolder = false
+        }
+    }
+    val emptyFolder = page == Shelf.FOLDER && path in local.lineSequence() &&
+        folders.keys.none { it.startsWith("$path/") } && notes.values.none { !it.trashed && it.folder == path }
+    fun removeFolder() {
+        options[folderKey] = local.lineSequence().filterNot { it == path }.joinToString("\n")
+        library.select(NoteShelf(Shelf.ALL, 0))
+    }
+    fun change(target: String, edit: (NoteDraft) -> NoteDraft) {
+        if (buffer != null && target == buffer.id) {
+            buffer.value = edit(buffer.value)
+            buffer.flush()
+        } else {
+            val before = notes[target] ?: return
+            save(NoteEdit(target, before, edit(before)))
+        }
+    }
+    fun act(target: String, command: NoteCommand) {
+        when (command) {
+            NoteCommand.PIN -> change(target) { it.copy(pinned = !it.pinned) }
+            NoteCommand.MOVE -> moving = target
+            NoteCommand.DELETE -> deleting = target
+            NoteCommand.ARCHIVE, NoteCommand.TRASH, NoteCommand.RESTORE -> {
+                change(target) {
+                    if (command == NoteCommand.ARCHIVE) it.copy(archived = !it.archived)
+                    else it.copy(trashed = command == NoteCommand.TRASH)
+                }
+                if (id == target) open(null)
+            }
+        }
+    }
+    val drag = remember(folderKey, active, switching, LocalWindowActive.current) { NoteDrag() }
+    fun drop(target: String, to: NoteDrop) {
+        val source = notes[target] ?: return
+        if (source.trashed || source.folder == to.path) return
+        when (val destination = to.path) {
+            null -> { moving = target; addingFolder = true }
+            "" -> change(target) { it.inFolder(null) }
+            else -> folders[destination]?.let { folder -> change(target) { it.inFolder(folder) } }
+        }
+    }
+    val moveId = moving
+    if (addingFolder) {
+        val initial = if (page == Shelf.FOLDER) "$path/" else ""
+        NoteFolderDialog(initial, folders, local, { addingFolder = false; moving = null }) { name ->
+            options[folderKey] = if (local.isEmpty()) name else "$local\n$name"
+            addingFolder = false
+            moving = null
+            if (moveId == null) {
+                library.query = ""
+                library.select(NoteShelf(Shelf.FOLDER, 0, name))
+                open(null)
+            } else change(moveId) { it.inFolder(NoteDraft(folder = name)) }
+        }
+    } else if (moveId != null && moveId in notes) {
+        MoveNoteDialog(notes.getValue(moveId).folder, folders, { moving = null }, { addingFolder = true }) { folder ->
+            moving = null
+            change(moveId) { it.inFolder(folder) }
+        }
+    }
+    deleting?.let { target ->
+        val removed = notes[target]
+        if (removed?.trashed == true) DeleteNoteDialog(removed.title, { deleting = null }) {
+            deleting = null
+            save(NoteEdit(target, removed, removed, purge = true))
+            if (id == target) open(null)
+        }
+    }
     val colors = MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().imePadding().onGloballyPositioned { drag.pane = it }
+        .onPreviewKeyEvent {
+            if (drag.id != null && it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
+                drag.clear()
+                true
+            } else false
+        }) {
         val split = desktop && maxWidth >= 740.dp
         val wide = split && maxWidth >= 980.dp
         val sidebar = wide && library.showFolders
         Row(Modifier.fillMaxSize().then(if (switching) Modifier.clearAndSetSemantics {} else Modifier)) {
             if (sidebar) {
-                Column(Modifier.width(194.dp).padding(horizontal = 10.dp).verticalScroll(rememberScrollState())) {
+                val scroll = rememberScrollState()
+                Column(Modifier.width(194.dp).padding(horizontal = 10.dp).scrollNoteFolders(drag, scroll).verticalScroll(scroll)) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 60.dp)) {
                         Text(tr("Заметки"), Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleLarge)
                         NoteAction(Icons.Default.Menu, tr("Скрыть папки")) { library.showFolders = false }
                     }
-                    NoteShelves(shelves, page, path, library::select)
+                    NoteShelves(shelves, page, path, drag, library::select)
                 }
                 VerticalDivider(color = colors.outlineVariant)
             }
             if (split || id == null) {
                 NoteList(if (split) Modifier.width(if (wide) 328.dp else 304.dp) else Modifier.weight(1f),
                     library, shelves, desktop, split, wide, listState,
-                    filtered, notes, id, today, { open(it) }, ::newNote, { graph = "" }, { day(today) }, nav::switch) {
+                    filtered, notes, id, today, { open(it) }, ::newNote, { graph = "" }, { day(today) }, nav::switch,
+                    { moving = null; addingFolder = true }, if (emptyFolder) ::removeFolder else null, ::act, drag, ::drop) {
                     chatTemplate {
                         library.select(NoteShelf(Shelf.ALL, 0))
                         library.query = ""
@@ -240,7 +320,7 @@ internal fun NotesPane(
                 if (split) VerticalDivider(color = colors.outlineVariant)
             }
             if (split || id != null) Box(Modifier.weight(1f).fillMaxHeight()) {
-                if (id == null || note == null) {
+                if (id == null || note == null || buffer == null) {
                     Column(Modifier.align(Alignment.Center).padding(20.dp).verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(PinIcons.Sheet, null, Modifier.size(40.dp), colors.primary)
@@ -250,12 +330,14 @@ internal fun NotesPane(
                         Text(tr("Новая заметка") + "   Ctrl+Shift+N", color = colors.onSurfaceVariant)
                     }
                 } else key(id) {
-                    NoteEditor(id, note, current, notes, folders, entries, people, today, desktop,
+                    NoteEditor(id, note, buffer, { act(id, it) }, current, notes, folders, entries, people, today, desktop,
                         heading, { heading = "" }, ::goBack, { open(null) }, { graph = "notes/" + id }, save, voice, files,
                         back, positions, trail.isNotEmpty(), split)
                 }
             }
         }
+        back(drag.id != null) { drag.clear() }
+        notes[drag.id]?.let { NoteDragOverlay(drag, it, folders, sidebar, split) }
         if (switching) {
             val latest = remember(entries, recent) {
                 (recent + entries.filter { it.entryType == EntryType.NOTE }.sortedByDescending { it.updatedAt }

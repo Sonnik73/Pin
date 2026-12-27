@@ -77,6 +77,8 @@ import com.sonnik.pin.ui.DocumentAccess
 import com.sonnik.pin.ui.LocalNotes
 import com.sonnik.pin.ui.NoteNavigation
 import com.sonnik.pin.ui.NotesPane
+import com.sonnik.pin.ui.SupportInvitation
+import com.sonnik.pin.ui.hasPersonalContent
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.SearchState
 import com.sonnik.pin.engine.TaskComment
@@ -337,6 +339,17 @@ internal fun PinMainWindow(
     val activeTab = if (tab.feature?.on() != false || (tab == Tab.SEARCH && archive && Feature.ARCHIVE.on())) tab
         else Tab.entries.first { it.feature?.on() != false }
     val dataForNotes = store.loaded?.data
+    val hasContent = remember(dataForNotes) {
+        dataForNotes != null && hasPersonalContent(dataForNotes.entries, dataForNotes.people, dataForNotes.lists)
+    }
+    if (hasContent) {
+        SupportInvitation(ready = tab == Tab.TODAY && store.path != null && !store.unsaved &&
+            store.problem == null && store.copyProblem == null && store.editNotice == null &&
+            editors.isEmpty() && listStack.isEmpty() && !reviewing && goneKey == null && !quitAsk.asking &&
+            !noteNav.switching && printChoice.pending == null && shortcuts?.open != true && undo == null &&
+            focusTimer.state == null && QuickAddLine.text.value.isBlank() && UpdateCheck.available == null
+        ) { openLink(it) == null }
+    }
     val access = if (enabledNotes && dataForNotes != null) DocumentAccess(
         remember(dataForNotes, DesktopFeatures.disabled) {
             com.sonnik.pin.data.Documents(dataForNotes.entries, dataForNotes.people, dataForNotes.lists, DesktopFeatures.disabled)
@@ -657,6 +670,11 @@ private fun PaneBody(pane: Pane, i: PaneInputs, store: PinStore, calendarJump: a
         Pane.CALENDAR -> CalendarPane(i.data, i.today, calendarJump)
         Pane.PEOPLE -> PeoplePane(i.data, i.today, store, openId = i.personToOpen, onOpened = i.onPersonOpened, onOpenTasks = i.onOpenTasks, index = i.assignments)
         Pane.NOTES -> NotesPane(i.data.entries, i.data.people, i.data.journal, i.today, true,
+            folderKey = remember(store.path) {
+                val path = store.path.orEmpty()
+                val profile = Portable.home?.storePath(path) ?: path
+                "noteFolders." + java.util.UUID.nameUUIDFromBytes(profile.toByteArray())
+            },
             save = remember(store, store.path) {
                 val path = store.path
                 val write: (com.sonnik.pin.data.NoteEdit) -> Unit = { edit ->

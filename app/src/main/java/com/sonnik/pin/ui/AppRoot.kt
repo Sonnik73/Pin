@@ -11,7 +11,10 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.DateRange
@@ -117,6 +120,7 @@ fun AppRoot(viewModel: PinViewModel) {
     LockGate(app.appLock, rememberSystemUnlock(app.appLock)) { AppContent(viewModel, app) }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
     val features = app.featureSettings
@@ -128,7 +132,8 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
     PinTheme {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val ui by viewModel.ui.collectAsStateWithLifecycle()
-            val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val appContext = context.applicationContext
             var editorId by rememberSaveable { mutableStateOf<String?>(null) }
             // Быстрая правка разовой задачи — панель снизу поверх экрана.
             var quickEditId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -266,7 +271,7 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                 onShown = { if (it) viewModel.undoDone.value = null else viewModel.undoFail.value = null },
             )
             val focusState by viewModel.focus.collectAsStateWithLifecycle()
-            AppDialogs(viewModel, state) { showChangelog() }
+            val dialogOpen = AppDialogs(viewModel, state) { showChangelog() }
 
             val id = editorId
             val current = screen
@@ -326,6 +331,18 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                 moves.ask(entry, day, minute ?: entry.timeMinutes) { reason ->
                     viewModel.moveTask(entry.id, day, minute, reason)
                 }
+            }
+            val hasContent = remember(state.entries, state.people, state.lists) {
+                hasPersonalContent(state.entries.values, state.people, state.lists)
+            }
+            if (hasContent) {
+                SupportInvitation(
+                    ready = tab == Tab.TODAY && current == null && id == null && quickEditId == null &&
+                        openLists.isEmpty() && coveredEditor == null && pending == null && notice == null && moves.pending == null &&
+                        moved == null && undo == null && undoFail == null && focusState == null && !dialogOpen &&
+                        !noteNav.switching && snackbar.currentSnackbarData == null && !WindowInsets.isImeVisible,
+                    open = context::openFeedbackLink,
+                )
             }
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalNotes provides noteNav.takeIf { Tab.NOTES.visible(disabled) },
@@ -656,7 +673,7 @@ private fun NotificationPermission(asked: Boolean, onAsked: () -> Unit) {
  * обновления и один раз вопрос разрешения на уведомления (Android 13+).
  */
 @Composable
-private fun AppDialogs(viewModel: PinViewModel, state: PinUi, showChangelog: () -> Unit) {
+private fun AppDialogs(viewModel: PinViewModel, state: PinUi, showChangelog: () -> Unit): Boolean {
     val message by viewModel.message.collectAsStateWithLifecycle()
     message?.let { text ->
         AlertDialog(
@@ -694,9 +711,11 @@ private fun AppDialogs(viewModel: PinViewModel, state: PinUi, showChangelog: () 
         )
     }
 
-    WhatsNewOnUpdate(openChangelog = { showChangelog() })
+    val whatsNew = WhatsNewOnUpdate(openChangelog = { showChangelog() })
 
     NotificationPermission(asked = state.settings.notificationsAsked) {
         viewModel.updateSettings { it.copy(notificationsAsked = true) }
     }
+    return message != null || update != null || peopleImport != null || updateCheck != null || whatsNew ||
+        (Build.VERSION.SDK_INT >= 33 && !state.settings.notificationsAsked)
 }

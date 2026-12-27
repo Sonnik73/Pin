@@ -1,5 +1,14 @@
 # Pin changelog
 
+## 1.42
+
+- In Notes, select “+ Folder”. Enter a path such as “Home/Repairs” to create a subfolder. Empty folders stay on your device. Once you add a note, the folder path syncs with it.
+- On Android, press and hold a note, then drag it onto a folder. On Windows, drag it with the mouse. Choose “No folder” to move a note out of its folder.
+- To open the quick menu, press and hold a note and release it in place on Android, right-click on Windows or select ⋮ on either platform. You can pin, move, archive or trash a note.
+- Restore a note from the trash or confirm permanent deletion. Pin cancels deletion if it receives a restore from another device while the confirmation is open.
+- Archived notes and search results now hide internal markup. Links without a label show the title of the linked record when available instead of its ID.
+- On your fourth day using Pin with your own records, the cat from the Hacker theme invites you to star Pin on GitHub or join the Telegram channel. Choose “Later” to see it again from tomorrow. Closing the window, choosing “Never” or following either link stops future invitations on this device.
+
 ## 1.41
 
 - On Android, tap the magnifying glass on Today. On Windows, open Search. Leave the search field blank and select “All tasks” to see tasks across all dates, including undated and completed tasks. Plans, notes and birthdays stay out of this list.

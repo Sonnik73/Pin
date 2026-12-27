@@ -25,7 +25,7 @@ import java.util.UUID
 
 private enum class EditMode { WRITE, PREVIEW, OPTIONS, HISTORY, TASK, FILES }
 
-private class NoteBuffer(val id: String, initial: NoteDraft, val save: (NoteEdit) -> Unit) {
+internal class NoteBuffer(val id: String, initial: NoteDraft, val save: (NoteEdit) -> Unit) {
     var base = initial
     var value by mutableStateOf(initial)
     var text by mutableStateOf(TextFieldValue(initial.body))
@@ -58,7 +58,8 @@ private class NoteBuffer(val id: String, initial: NoteDraft, val save: (NoteEdit
 
 @Composable
 internal fun NoteEditor(
-    id: String, stored: NoteDraft, entry: EntryEntity?, notes: Map<String, NoteDraft>, folders: Map<String, NoteDraft>,
+    id: String, stored: NoteDraft, buffer: NoteBuffer, action: (NoteCommand) -> Unit,
+    entry: EntryEntity?, notes: Map<String, NoteDraft>, folders: Map<String, NoteDraft>,
     entries: Collection<EntryEntity>, people: List<PersonEntity>, today: Long, desktop: Boolean,
     heading: String, clearHeading: () -> Unit, goBack: () -> Unit, close: () -> Unit, graph: () -> Unit, save: (NoteEdit) -> Unit,
     voice: @Composable ((String) -> Unit) -> Unit, files: @Composable (EntryEntity) -> Unit,
@@ -66,7 +67,6 @@ internal fun NoteEditor(
 ) {
     val access = LocalDocuments.current ?: return
     val docs = access.documents
-    val buffer = remember(id) { NoteBuffer(id, stored, save) }
     val note = buffer.value
     val field = buffer.text
     var mode by remember { mutableStateOf(if (heading.isNotBlank() || note.trashed || note.body.isNotBlank()) EditMode.PREVIEW else EditMode.WRITE) }
@@ -124,11 +124,6 @@ internal fun NoteEditor(
         bodyFocus.requestFocus()
         val selected = if (after.isBlank()) "" else field.text.substring(start, end)
         update(TextFieldValue(field.text.replaceRange(start, end, raw + selected + after), TextRange(start + raw.length + selected.length)))
-    }
-    fun leave(next: NoteDraft) {
-        buffer.value = next
-        buffer.flush()
-        close()
     }
     val templates = remember(notes) { notes.values.filter { it.template && !it.archived && !it.trashed } }
     val ranked = remember(entries) { Tags.ranked(entries.filter { !it.deleted && it.inOrdinarySearch }.flatMap { it.tagList }) }
@@ -200,7 +195,8 @@ internal fun NoteEditor(
                     }
                     if (note.trashed) {
                         Spacer(Modifier.weight(1f))
-                        PinButton({ leave(note.copy(trashed = false)) }) { Text(tr("Восстановить")) }
+                        PinButton({ action(NoteCommand.RESTORE) }) { Text(tr("Восстановить")) }
+                        NoteAction(Icons.Default.Delete, tr("Удалить навсегда")) { action(NoteCommand.DELETE) }
                     } else {
                         if (!split) NoteAction(PinIcons.Jump, tr("Быстрый переход")) { navigation?.switch() }
                         if (outline.isNotEmpty()) NoteOutline(outline) { h ->
@@ -239,7 +235,10 @@ internal fun NoteEditor(
                                 DropdownMenuItem({ Text(tr("История")) }, { menu = false; panel(EditMode.HISTORY) })
                                 if (!desktop) DropdownMenuItem({ Text(tr("Справка")) }, { menu = false; help = true })
                                 HorizontalDivider()
-                                DropdownMenuItem({ Text(archiveTitle) }, { menu = false; leave(note.copy(archived = !note.archived)) })
+                                DropdownMenuItem({ Text(tr("Переместить в папку")) }, { menu = false; action(NoteCommand.MOVE) })
+                                DropdownMenuItem({ Text(archiveTitle) }, { menu = false; action(NoteCommand.ARCHIVE) })
+                                DropdownMenuItem({ Text(tr("В корзину"), color = colors.error) },
+                                    { menu = false; action(NoteCommand.TRASH) })
                             }
                         }
                     }
@@ -313,16 +312,18 @@ internal fun NoteEditor(
                         for (tag in ranked.take(40)) PinFilterChip(tag in Tags.selected(note.tags),
                             { buffer.value = note.copy(tags = Tags.toggle(note.tags, tag)) }, { Text("#" + tag) })
                     }
-                    PinTextButton({ leave(note.copy(trashed = true)) }) { Text(tr("В корзину"), color = MaterialTheme.colorScheme.error) }
+                    PinTextButton({ action(NoteCommand.TRASH) }) { Text(tr("В корзину"), color = colors.error) }
                 }
                 EditMode.HISTORY -> {
                     val versions = remember(entry) { entry?.let(Notebook::history).orEmpty() }
                     if (versions.isEmpty()) Text(tr("Здесь появятся предыдущие версии"))
                     for (v in versions) {
                         HorizontalDivider()
-                        Text(MdDoc.formatInstant(v.at), style = MaterialTheme.typography.labelSmall)
+                        Text(RuText.doneTime(v.at, today, java.time.ZoneId.systemDefault()), style = MaterialTheme.typography.labelSmall)
                         Text(v.title, style = MaterialTheme.typography.titleMedium)
-                        Text(v.body)
+                        NoteSnapshotText(remember(v.body, docs) {
+                            DocumentRef.readableLinks(DocumentRef.previewBody(v.body), docs)
+                        })
                         PinOutlinedButton({
                             buffer.replace(note.copy(title = v.title, body = v.body, tags = v.tags))
                             buffer.flush()

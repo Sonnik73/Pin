@@ -71,6 +71,24 @@ class RepositoryTest {
     }
 
     @Test
+    fun purgeNoteInRoomKeepsLinkedTaskAndBlocksReimport() = runBlocking {
+        val notes = ChatNotes.read(ChatNotesTest.archive().inputStream())
+        val original = notes.single()
+        assertEquals(1, repo.importChatNotes(notes))
+        val task = repo.create(TaskDraft("Отчёт", day = today()))
+        val trash = original.draft.copy(trashed = true, body = "- [ ] [[tasks/$task|Отчёт]]")
+        val confirm = NoteEdit(original.id, trash, trash, purge = true)
+        repo.saveNote(confirm)
+        assertFalse(repo.get(original.id)!!.deleted)
+        repo.saveNote(NoteEdit(original.id, original.draft, trash))
+        repo.saveNote(confirm)
+        assertTrue(repo.get(original.id)!!.deleted)
+        assertEquals(0, repo.importChatNotes(notes))
+        assertEquals(TaskStatus.OPEN, repo.get(task)!!.entryStatus)
+        assertFalse(repo.get(task)!!.deleted)
+    }
+
+    @Test
     fun previewCheckAndUndoUpdateAllLinkedNotesInRoom() = runBlocking {
         val n = NoteDraft("Список", "- [ ] [[tasks/t|Краска]]")
         repo.saveNote(NoteEdit("n", null, n, TaskDraft("Краска", day = today()), "t"))

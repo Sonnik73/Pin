@@ -10,6 +10,9 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.scene.ComposeScenePointer
 import java.awt.Canvas
 import java.awt.event.KeyEvent as AwtKeyEvent
 import com.sonnik.pin.data.*
@@ -24,6 +27,88 @@ class NotesPaneTest {
     private val now = 1760000000000L
     private val draft = NoteDraft("Мастерская", "## План на выходные\n- [ ] Выбрать краску\n- [x] Снять размеры\n![[Смета]]", "дом", "Дом/Ремонт")
     private val empty = PinData(emptyList(), emptyList(), emptyList(), emptyList(), emptyMap())
+
+    @Test fun mouseDragMovesOnlyOnFolderInSidebarOrCompactPanel() {
+        val initial = draft.copy(folder = "")
+        val data = Edits.saveNote(empty, NoteEdit("n", null, initial), now)
+        val access = DocumentAccess(Documents(data.entries, data.people, data.lists)) {}
+        for (wide in listOf(true, false)) {
+            val nav = NoteNavigation {}
+            val options = PlannerOptions().apply { this["noteFolders"] = "Дом" }
+            val changes = mutableListOf<NoteEdit>()
+            Scene(if (wide) 1160 else 600, 680, 1f) {
+                PinTheme(dark = true) {
+                    CompositionLocalProvider(LocalNotes provides nav, LocalDocuments provides access, LocalPlanner provides options) {
+                        Surface { NotesPane(data.entries, emptyList(), emptyList(), 20000, true, changes::add, { _, _ -> }, files = {}) }
+                    }
+                }
+            }.use { window ->
+                val start = Offset(if (wide) 315f else 160f, 190f)
+                val folder = if (wide) Offset(70f, 480f) else Offset(190f, 590f)
+                fun send(kind: PointerEventType, point: Offset, pressed: Boolean) {
+                    val pointer = ComposeScenePointer(PointerId(0), point, pressed, PointerType.Mouse)
+                    window.scene.sendPointerEvent(kind, listOf(pointer), buttons = PointerButtons(isPrimaryPressed = pressed))
+                    window.render()
+                }
+                for (destination in listOf(Offset(250f, 360f), folder)) {
+                    send(PointerEventType.Move, start, false)
+                    send(PointerEventType.Press, start, true)
+                    send(PointerEventType.Move, start + Offset(16f, 8f), true)
+                    send(PointerEventType.Move, folder, true)
+                    assertTrue(changes.isEmpty())
+                    send(PointerEventType.Release, destination, false)
+                    assertNull(nav.flushEditor)
+                    if (destination != folder) assertTrue(changes.isEmpty())
+                }
+                assertEquals("wide=$wide", listOf(NoteEdit("n", initial, initial.copy(folder = "Дом"))), changes)
+                window.click(start.x.toInt(), start.y.toInt())
+                assertNotNull(nav.flushEditor)
+            }
+        }
+    }
+
+    @Test fun rightClickAndPinWithoutOpeningEditor() {
+        val data = Edits.saveNote(empty, NoteEdit("n", null, draft), now)
+        val nav = NoteNavigation {}
+        val changes = mutableListOf<NoteEdit>()
+        val access = DocumentAccess(Documents(data.entries, data.people, data.lists)) {}
+        Scene(600, 680, 1f) {
+            PinTheme(dark = true) {
+                CompositionLocalProvider(LocalNotes provides nav, LocalDocuments provides access) {
+                    Surface { NotesPane(data.entries, emptyList(), emptyList(), 20000, true, changes::add, { _, _ -> }, files = {}) }
+                }
+            }
+        }.use { window ->
+            fun pointer(pressed: Boolean) = listOf(ComposeScenePointer(PointerId(0), Offset(85f, 205f), pressed, PointerType.Mouse))
+            window.scene.sendPointerEvent(PointerEventType.Move, pointer(false))
+            window.scene.sendPointerEvent(PointerEventType.Press, pointer(true), buttons = PointerButtons(isSecondaryPressed = true))
+            window.scene.sendPointerEvent(PointerEventType.Release, pointer(false))
+            repeat(5) { window.render() }
+            assertNull(nav.flushEditor)
+            window.click(465, 276)
+            assertEquals(draft.copy(pinned = true), changes.single().after)
+        }
+    }
+
+    @Test fun emptyFoldersMoveAndDeleteSurviveReopen() {
+        assertEquals("Дом/Лето", folderPath(" Дом / Лето "))
+        for (invalid in listOf("", "Дом//Лето", "../Дом", "Дом/.", "Дом\nПапка", "/Дом")) assertNull(folderPath(invalid))
+        val folders = noteFolders(listOf(draft), "Дом/Лето\nПустая")
+        assertEquals(setOf("Дом", "Дом/Ремонт", "Дом/Лето", "Пустая"), folders.keys)
+        assertEquals(0, noteShelves(listOf(draft), folders).single { it.path == "Пустая" }.count)
+        val zone = java.time.ZoneOffset.UTC
+        val data = Edits.saveNote(empty, NoteEdit("n", null, draft), now)
+        val moved = draft.inFolder(folders.getValue("Дом/Лето"))
+        val updated = Edits.saveNote(data, NoteEdit("n", draft, moved), now + 1000)
+        val reopened = PinData.read(Edits.toBytes(updated, zone), zone, now + 2000)
+        assertEquals(moved, NoteDraft.of(reopened.entries.single()))
+        val trash = moved.copy(trashed = true)
+        val confirm = NoteEdit("n", trash, trash, purge = true)
+        assertSame(reopened, Edits.saveNote(reopened, confirm, now + 3000))
+        val removed = Edits.saveNote(reopened, NoteEdit("n", moved, trash), now + 4000)
+        val deleted = Edits.saveNote(removed, confirm, now + 5000)
+        assertTrue(PinData.read(Edits.toBytes(deleted, zone), zone, now + 6000).byId.getValue("n").deleted)
+    }
 
     @Test fun clickChecklistInPreviewAndReopenFile() {
         val note = NoteDraft("Список", "- [ ] Кисть\n- [ ] [[tasks/t|Краска]]")

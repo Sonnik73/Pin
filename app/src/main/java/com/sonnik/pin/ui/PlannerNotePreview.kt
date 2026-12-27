@@ -30,10 +30,11 @@ internal fun NotePreview(body: String, path: Set<String>, embeds: Int = 24, anch
     val ink = MaterialTheme.colorScheme.primary
     val mono = MaterialTheme.colorScheme.surfaceContainerHighest
     val linkStyle = TextLinkStyles(SpanStyle(color = ink, textDecoration = TextDecoration.Underline))
-    val checks = remember(body) { Markdown.parse(body).filterIsInstance<Markdown.Block.Task>().associateBy { it.line } }
+    val visible = remember(body) { DocumentRef.previewBody(body) }
+    val checks = remember(visible) { Markdown.parse(visible).filterIsInstance<Markdown.Block.Task>().associateBy { it.line } }
     var fence = ""
     var left = embeds
-    for ((line, row) in body.lines().withIndex()) {
+    for ((line, row) in visible.lines().withIndex()) {
         val raw = row.trimStart()
         if (fence.isNotEmpty()) {
             if (raw.startsWith(fence)) fence = ""
@@ -87,7 +88,7 @@ internal fun NotePreview(body: String, path: Set<String>, embeds: Int = 24, anch
                         ref.target.isNotBlank() && '/' !in ref.target -> nav?.show(draft = NoteDraft(ref.target))
                     }
                 }) {
-                    append(ref.label)
+                    append(ref.displayLabel(doc))
                     if (doc == null) append(" ?")
                     if (doc?.archived == true) append(" · " + tr("Архив"))
                 }
