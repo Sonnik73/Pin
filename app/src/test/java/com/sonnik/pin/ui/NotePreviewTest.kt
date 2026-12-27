@@ -212,7 +212,6 @@ class NotePreviewTest {
         compose.runOnIdle { assertTrue(entry.value.deleted) }
     }
 
-    @OptIn(ExperimentalTestApi::class)
     @Test fun wideTableScrollsTogetherAndKeepsTaskLine() {
         val body = """
             | Этап | Ответственный | План | Факт | Остаток |
@@ -235,6 +234,7 @@ class NotePreviewTest {
         assertEquals(body.replace("[ ]", "[x]"), changes.single().after.body)
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test fun previewKeepsLastEditInLongNote() {
         val body = "Замеры\n" + "Стена на кухне, 240 см.\n".repeat(120) + "Итог"
         preview(body)
