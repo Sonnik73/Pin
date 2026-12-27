@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sonnik.pin.data.*
@@ -209,6 +210,21 @@ class NotePreviewTest {
         choose("Удалить навсегда")
         compose.onNodeWithText("Список").assertDoesNotExist()
         compose.runOnIdle { assertTrue(entry.value.deleted) }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun previewKeepsLastEditInLongNote() {
+        val body = "Замеры\n" + "Стена на кухне, 240 см.\n".repeat(120) + "Итог"
+        preview(body)
+        val field = compose.onNodeWithContentDescription("Текст заметки · [[ для ссылки")
+        compose.onNodeWithText("Править").performClick()
+        field.assertIsFocused().performTextInputSelection(TextRange(body.length))
+        field.performTextInput(" готов")
+        compose.onNodeWithText("Просмотр").performClick()
+        compose.onNodeWithText("Итог готов").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertEquals(body + " готов", changes.single().after.body) }
+        compose.onNodeWithText("Править").performClick()
+        field.assertIsFocused().assertTextEquals(body + " готов")
     }
 
     @Test fun sectionChecksOnlyItsOwnLineAndKeepsEmbedsReadOnly() {

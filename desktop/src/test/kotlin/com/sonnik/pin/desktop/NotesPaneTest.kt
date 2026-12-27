@@ -2,6 +2,7 @@ package com.sonnik.pin.desktop
 
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.graphics.Color
@@ -27,6 +28,51 @@ class NotesPaneTest {
     private val now = 1760000000000L
     private val draft = NoteDraft("Мастерская", "## План на выходные\n- [ ] Выбрать краску\n- [x] Снять размеры\n![[Смета]]", "дом", "Дом/Ремонт")
     private val empty = PinData(emptyList(), emptyList(), emptyList(), emptyList(), emptyMap())
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test fun previewAfterTypingInLongNote() {
+        val note = NoteDraft("Дневник", "Обмеры\n" + "Стена на кухне, 240 см.\n".repeat(300) + "- [ ] Сверить размеры")
+        val data = mutableStateOf(Edits.saveNote(empty, NoteEdit("n", null, note), now))
+        val nav = NoteNavigation {}.apply { show("n") }
+        var saved = 0
+        fun save(edit: NoteEdit) {
+            saved++
+            data.value = Edits.saveNote(data.value, edit, now + 1000L * saved)
+        }
+        Scene(600, 680, 1f) {
+            PinTheme(dark = true) {
+                val entries = data.value.entries
+                val access = DocumentAccess(Documents(entries, emptyList(), emptyList())) {}
+                CompositionLocalProvider(LocalNotes provides nav, LocalDocuments provides access) {
+                    Surface { NotesPane(entries, emptyList(), emptyList(), 20000, true, ::save, { _, _ -> }, files = {}) }
+                }
+            }
+        }.use { window ->
+            fun ctrlE() {
+                val key = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_PRESSED, 0, AwtKeyEvent.CTRL_DOWN_MASK, AwtKeyEvent.VK_E, 'e')
+                assertTrue(window.scene.sendKeyEvent(KeyEvent(Key.E, KeyEventType.KeyDown, 'e'.code, isCtrlPressed = true, nativeEvent = key)))
+                window.render()
+                window.render()
+            }
+            fun type(ch: Char) {
+                val key = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_TYPED, 0, 0, AwtKeyEvent.VK_UNDEFINED, ch)
+                assertTrue(window.scene.sendKeyEvent(KeyEvent(Key.Unknown, KeyEventType.Unknown, ch.code, nativeEvent = key)))
+                window.render()
+            }
+            ctrlE()
+            type('Ж')
+            window.click(500, 28) // Просмотр сразу после ввода
+            assertEquals("Ж" + note.body, data.value.byId.getValue("n").body)
+            ctrlE()
+            type('Я')
+            ctrlE()
+            ctrlE() // после второго перехода в просмотр клавиатура по-прежнему работает
+        }
+        assertEquals(2, saved)
+        val zone = java.time.ZoneOffset.UTC
+        val reopened = PinData.read(Edits.toBytes(data.value, zone), zone, now + 3000)
+        assertEquals(note.copy(body = "ЖЯ" + note.body), NoteDraft.of(reopened.byId.getValue("n")))
+    }
 
     @Test fun mouseDragMovesOnlyOnFolderInSidebarOrCompactPanel() {
         val initial = draft.copy(folder = "")

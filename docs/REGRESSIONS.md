@@ -63,6 +63,8 @@
 | windows | desktop.NotesPaneTest | compactLinksKeepEveryVisibleCursorPosition | Положение курсора при компактном показе адресов ссылок |
 | windows | desktop.NotesPaneTest | quickSwitchShortcutAndSidebarCreation | Быстрый переход, создание шаблона и режим чтения |
 | windows | desktop.NotesPaneTest | commitAndCheckFromWindows | Задача из заметки, её выполнение и отмена |
+| windows | desktop.NotesPaneTest | previewAfterTypingInLongNote | Просмотр длинной заметки сразу после ввода, повторная правка через Ctrl+E и проверка текста после открытия архива |
+| android | ui.NotePreviewTest | previewKeepsLastEditInLongNote | Последние символы в просмотре длинной заметки и фокус при возврате к правке |
 | ui | ui.TabStateTest | jumpToHeadingAndReturnFromProperties | Оглавление длинной заметки и возврат из свойств |
 | ui | ui.TabStateTest | notesArchiveAndRestore | Заметка, предпросмотр, архив и возврат |
 | shared | engine.HelpTopicTest | allTopicsAreLocalized | Справка на обоих языках с учётом платформы |

@@ -1,5 +1,10 @@
 # Pin changelog
 
+## 1.42.1
+
+- Fixed a Windows crash when switching from editing a long note to Preview. Select Edit to continue typing where you left off. You can also switch modes with Ctrl+E.
+- On Android and Windows, Pin saves your latest changes as soon as you switch to Preview, even if you just finished typing.
+
 ## 1.42
 
 - In Notes, select “+ Folder”. Enter a path such as “Home/Repairs” to create a subfolder. Empty folders stay on your device. Once you add a note, the folder path syncs with it.

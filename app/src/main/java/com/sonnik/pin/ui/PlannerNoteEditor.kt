@@ -86,6 +86,7 @@ internal fun NoteEditor(
     }
     fun done() { mode = previous }
     fun toggleMode() {
+        if (mode == EditMode.WRITE) buffer.flush()
         clearHeading()
         mode = if (mode == EditMode.WRITE) EditMode.PREVIEW else EditMode.WRITE
     }
@@ -165,6 +166,10 @@ internal fun NoteEditor(
         if (heading.isBlank()) DocumentRef.outline(note.body) else emptyList()
     }
     val pageFocus = remember { FocusRequester() }
+    // В Windows узел фокуса страницы должен оставаться на месте, пока исчезает
+    // активное поле ввода. Меняем только доступность страницы для фокуса.
+    val pageModifier = if (desktop) Modifier.focusRequester(pageFocus)
+        .focusProperties { canFocus = mode == EditMode.PREVIEW }.focusable() else Modifier
     LaunchedEffect(mode) { if (desktop && mode == EditMode.PREVIEW) pageFocus.requestFocus() }
     Column(Modifier.fillMaxSize().onPreviewKeyEvent { key ->
         when {
@@ -174,7 +179,7 @@ internal fun NoteEditor(
             main && key.isCtrlPressed && key.key == Key.E && !note.trashed -> { toggleMode(); true }
             else -> false
         }
-    }.focusRequester(pageFocus).focusable(desktop && mode == EditMode.PREVIEW)) {
+    }.then(pageModifier)) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
             val compact = maxWidth < 440.dp
             val archiveTitle = if (note.archived) tr("Из архива") else tr("В архив")
