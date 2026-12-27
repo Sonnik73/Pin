@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -99,22 +100,13 @@ internal fun SupportInviteCard(open: (String) -> Boolean, later: () -> Unit, clo
     Surface(Modifier.widthIn(max = 420.dp).fillMaxWidth().softCard(24.dp), shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             SupportInviteHeader()
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(tr("Звезда на GitHub поможет другим найти Pin. В канале Telegram вы найдёте новости и советы по работе с приложением."),
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(tr("Звезда на GitHub поможет другим найти Pin. В Telegram-канале вы найдёте новости и советы, а в группе сможете задать вопросы и предложить улучшения."),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                PinOutlinedButton({ follow(PIN_REPOSITORY) }, Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)) {
-                    Icon(Icons.Default.Star, null, Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(tr("Поставить звезду на GitHub"), textAlign = TextAlign.Center)
-                }
-                PinOutlinedButton({ follow(TELEGRAM_CHANNEL) }, Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(tr("Подписаться в Telegram"), textAlign = TextAlign.Center)
-                }
+                SupportButton(Icons.Default.Star, tr("Поставить звезду на GitHub")) { follow(PIN_REPOSITORY) }
+                SupportButton(Icons.AutoMirrored.Filled.Send, tr("Подписаться на Telegram-канал")) { follow(TELEGRAM_CHANNEL) }
+                SupportButton(PinIcons.Chat, tr("Вступить в Telegram-группу")) { follow(TELEGRAM_GROUP) }
                 if (failed) Text(tr("Не удалось открыть браузер"), color = MaterialTheme.colorScheme.error)
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -122,11 +114,21 @@ internal fun SupportInviteCard(open: (String) -> Boolean, later: () -> Unit, clo
                     PinTextButton(later, Modifier.weight(1f)) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(tr("Позже"))
-                            Text(tr("Напомнить завтра"), style = MaterialTheme.typography.labelSmall)
+                            Text(tr("Напомнить завтра"), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SupportButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    PinOutlinedButton(onClick, Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+        Icon(icon, null, Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, textAlign = TextAlign.Center)
     }
 }

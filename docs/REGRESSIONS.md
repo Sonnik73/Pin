@@ -12,10 +12,12 @@
 | android | ui.SupportInviteUiTest | interruptionBeforeShowingDoesNotConsumeInvitation | Если за время паузы пользователь начал работу, показ откладывается |
 | android | ui.SupportInviteUiTest | builtInHolidaysAndDeletedItemsDoNotStartTheCounter | Дни знакомства считаются только при наличии личных записей, людей или списков |
 | android | ui.SupportInviteUiTest | githubStopsReminders | Ошибка открытия GitHub оставляет выбор, успешный переход закрывает приглашение |
-| android | ui.SupportInviteUiTest | telegramStopsReminders | Переход именно в канал Pin отменяет дальнейшие приглашения |
+| android | ui.SupportInviteUiTest | telegramStopsReminders | Переход в канал Pin отменяет дальнейшие приглашения |
+| android | ui.SupportInviteUiTest | groupStopsReminders | При ошибке открытия группы можно повторить попытку, после перехода приглашение больше не появляется |
 | android | ui.SupportInviteUiTest | settingsOnlySuppressAfterSuccessfulVisitToRepoOrChannel | Переход из настроек учитывается, чат и ошибка запуска браузера пропускаются |
-| android | ui.SupportInviteUiTest | allActionsFitWithCatHeader | Заголовок с котом и все четыре действия видны на экране 320 × 480 |
+| android | ui.SupportInviteUiTest | allActionsFitWithCatHeader | Заголовок с котом и все пять действий видны на экране 320 × 480 |
 | windows | desktop.SupportInviteDesktopTest | onlyExplicitClicksOpenLinks | Кот виден справа от заголовка, щелчок по нему ничего не открывает, каждая ссылка срабатывает только по своей кнопке |
+| windows | desktop.SupportInviteDesktopTest | smallWindow | Все пять кнопок работают без прокрутки в окне 320 × 480 |
 | android | ui.NotePreviewTest | holdAndDragIntoNestedFolder | Перенос плитки во вложенную папку только после отпускания |
 | android | ui.NotePreviewTest | currentFolderIsIgnoredAndUnfileKeepsNoteContents | Текущая папка не меняет запись, «Без папки» снимает путь, цвет и значок |
 | android | ui.NotePreviewTest | dragScrollsFoldersAtTheEdge | Прокрутка списка под пальцем и перенос именно в подсвеченную папку |

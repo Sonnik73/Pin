@@ -3,10 +3,11 @@ package com.sonnik.pin.engine
 internal object EnFeedback {
     val map = mapOf(
         "Нравится Pin?" to "Enjoying Pin?",
-        "Звезда на GitHub поможет другим найти Pin. В канале Telegram вы найдёте новости и советы по работе с приложением." to
-            "A star on GitHub helps others find Pin. Join our Telegram channel for updates and tips.",
+        "Звезда на GitHub поможет другим найти Pin. В Telegram-канале вы найдёте новости и советы, а в группе сможете задать вопросы и предложить улучшения." to
+            "A star on GitHub helps others find Pin. Follow our Telegram channel for news and tips, or join the group to ask questions and suggest improvements.",
         "Поставить звезду на GitHub" to "Star Pin on GitHub",
-        "Подписаться в Telegram" to "Join the Telegram channel",
+        "Подписаться на Telegram-канал" to "Follow the Telegram channel",
+        "Вступить в Telegram-группу" to "Join the Telegram group",
         "Никогда" to "Never",
         "Напомнить завтра" to "Remind me tomorrow",
         "Обратная связь и поддержка" to "Feedback and support",

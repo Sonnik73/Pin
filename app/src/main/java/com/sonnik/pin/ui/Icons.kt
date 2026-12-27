@@ -8,6 +8,24 @@ import androidx.compose.ui.unit.dp
 
 /** Свои значки, которых нет в material-icons-core. */
 object PinIcons {
+    val Chat: ImageVector by lazy {
+        ImageVector.Builder("Chat", 24.dp, 24.dp, 24f, 24f).apply {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 2f,
+                strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) {
+                moveTo(3f, 4f)
+                lineTo(21f, 4f)
+                lineTo(21f, 17f)
+                lineTo(8f, 17f)
+                lineTo(3f, 21f)
+                close()
+                moveTo(7f, 9f)
+                lineTo(17f, 9f)
+                moveTo(7f, 13f)
+                lineTo(14f, 13f)
+            }
+        }.build()
+    }
+
     /** Не зависит от высоты строки системного шрифта и масштаба текста. */
     val Help: ImageVector by lazy {
         ImageVector.Builder("Help", 24.dp, 24.dp, 24f, 24f).apply {

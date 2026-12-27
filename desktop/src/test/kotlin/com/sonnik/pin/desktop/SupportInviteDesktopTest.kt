@@ -12,11 +12,14 @@ import org.junit.Test
 
 @OptIn(ExperimentalComposeUiApi::class)
 class SupportInviteDesktopTest {
-    @Test fun onlyExplicitClicksOpenLinks() {
+    @Test fun onlyExplicitClicksOpenLinks() = checkActions(810, 550)
+    @Test fun smallWindow() = checkActions(320, 480)
+
+    private fun checkActions(width: Int, height: Int) {
         val opened = mutableListOf<String>()
         var closed = 0
         var later = 0
-        Scene(810, 550, 1f) {
+        Scene(width, height, 1f) {
             PinTheme(dark = true, palette = ThemePalette.CRYSTAL, style = PinStyle.HACKER) {
                 Surface(Modifier.fillMaxSize()) {
                     Dialog(onDismissRequest = {}) {
@@ -32,17 +35,21 @@ class SupportInviteDesktopTest {
             assertTrue(opened.isEmpty())
             assertEquals(0, later)
             assertEquals(0, closed)
-            window.click(500, 431)
+            val center = width / 2
+            val actions = height / 2 + 165
+            window.click(center + 75, actions)
             assertEquals(1, later)
             assertEquals(0, closed)
-            window.click(310, 431)
+            window.click(center - 75, actions)
             assertEquals(1, closed)
             assertTrue(opened.isEmpty())
-            window.click(405, 296)
+            window.click(center, height / 2)
             assertEquals(listOf(PIN_REPOSITORY), opened)
-            window.click(405, 356)
+            window.click(center, height / 2 + 52)
             assertEquals(listOf(PIN_REPOSITORY, TELEGRAM_CHANNEL), opened)
-            assertEquals(3, closed)
+            window.click(center, height / 2 + 104)
+            assertEquals(listOf(PIN_REPOSITORY, TELEGRAM_CHANNEL, TELEGRAM_GROUP), opened)
+            assertEquals(4, closed)
             assertEquals(1, later)
         }
     }

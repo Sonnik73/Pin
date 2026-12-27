@@ -1,5 +1,10 @@
 # Pin changelog
 
+## 1.42.2
+
+- On Android, the system Back button now returns you to the previous note after you follow a link to another note.
+- The “Enjoying Pin?” dialog on Android and Windows now has separate buttons to follow the Telegram channel for news or join the group to ask questions and suggest improvements.
+
 ## 1.42.1
 
 - Fixed a Windows crash when switching from editing a long note to Preview. Select Edit to continue typing where you left off. You can also switch modes with Ctrl+E.

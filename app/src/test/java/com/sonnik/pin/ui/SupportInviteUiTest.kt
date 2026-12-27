@@ -2,6 +2,7 @@ package com.sonnik.pin.ui
 
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -97,7 +98,11 @@ class SupportInviteUiTest {
     fun allActionsFitWithCatHeader() {
         start()
         enter()
-        listOf("Нравится Pin?", "Поставить звезду на GitHub", "Подписаться в Telegram", "Никогда", "Позже", "Напомнить завтра")
+        val scroll = compose.onNode(hasScrollAction() and hasAnyDescendant(hasText("Нравится Pin?")))
+            .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        assertEquals(0f, scroll.maxValue(), 0f)
+        listOf("Нравится Pin?", "Поставить звезду на GitHub", "Подписаться на Telegram-канал",
+            "Вступить в Telegram-группу", "Никогда", "Позже", "Напомнить завтра")
             .forEach { compose.onNodeWithText(it).assertIsDisplayed() }
         assertTrue(opened.isEmpty())
     }
@@ -140,7 +145,8 @@ class SupportInviteUiTest {
     }
 
     @Test fun githubStopsReminders() = follow("Поставить звезду на GitHub", "https://github.com/Sonnik73/Pin")
-    @Test fun telegramStopsReminders() = follow("Подписаться в Telegram", "https://t.me/PinPlannerApp")
+    @Test fun telegramStopsReminders() = follow("Подписаться на Telegram-канал", "https://t.me/PinPlannerApp")
+    @Test fun groupStopsReminders() = follow("Вступить в Telegram-группу", "https://t.me/PinPlannerChat")
 
     @Test fun settingsOnlySuppressAfterSuccessfulVisitToRepoOrChannel() {
         for (url in listOf(PIN_REPOSITORY, TELEGRAM_CHANNEL)) {
