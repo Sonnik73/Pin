@@ -1,5 +1,8 @@
 package com.sonnik.pin.ui
 
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -22,6 +25,7 @@ import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sonnik.pin.MainActivity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -57,6 +61,36 @@ class TabStateTest {
     /** Кнопка «Сегодня» в календаре: появляется, только когда календарь ушёл с сегодняшнего месяца или дня. */
     private fun backToToday(compose: AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>) =
         compose.onAllNodes(hasText("Сегодня") and SemanticsMatcher("не выбираемый") { !it.config.contains(SemanticsProperties.Selected) })
+
+    @Test
+    fun notesRespectSystemBars() {
+        assumeTrue(onDemand)
+        val compose = requireNotNull(screen)
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText("Заметки") and selectable).fetchSemanticsNodes().isNotEmpty() }
+        tab(compose, "Заметки").performClick()
+        // У Robolectric по умолчанию системные панели могут иметь нулевую высоту.
+        val top = 108
+        val side = 72
+        fun checkHeader(action: String) {
+            compose.runOnIdle {
+                val root = compose.activity.findViewById<android.view.View>(android.R.id.content)
+                val bars = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, top, 0, 0))
+                    .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(side, 0, 0, 0))
+                    .build()
+                ViewCompat.dispatchApplyWindowInsets(root, bars)
+            }
+            val bounds = compose.onNodeWithContentDescription(action).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("$action: $bounds", bounds.top >= top && bounds.left >= side)
+        }
+        checkHeader("Разделы и папки")
+        compose.onNodeWithText("Граф").performClick()
+        checkHeader("Назад")
+        compose.onNodeWithText("Фильтры графа").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Назад").performClick()
+        compose.onNodeWithText("+ Заметка").performClick()
+        checkHeader("К списку заметок")
+    }
 
     @Test
     fun notePauseThenFollowSuggestionAndBacklink() {

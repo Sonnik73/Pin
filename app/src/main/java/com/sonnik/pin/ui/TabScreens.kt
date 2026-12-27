@@ -12,6 +12,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
@@ -78,8 +82,13 @@ internal fun TabScreens(
         return
     }
     val fullScreen = activeTab == Tab.NOTES && LocalNotes.current?.fullScreen == true
+    // У заметок своя шапка без TopAppBar, в том числе в редакторе и на графе.
+    // Боковой вырез и навигацию учитываем до поглощения отступа нижней панели.
+    val safeNotes = if (activeTab == Tab.NOTES) Modifier.windowInsetsPadding(
+        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+    ) else Modifier
     val insets = if (fullScreen) Modifier.navigationBarsPadding() else Modifier.consumeWindowInsets(WindowInsets.navigationBars)
-    Box(Modifier.weight(1f).then(insets).motionShift(activeTab.ordinal.toLong())) {
+    Box(Modifier.weight(1f).then(safeNotes).then(insets).motionShift(activeTab.ordinal.toLong())) {
         // Состояние вкладки держится отдельным держателем над экранами: вкладки уходят из композиции и при открытии
         // экрана поверх, а вернуться нужно туда же — на тот же месяц, с тем же запросом поиска.
         tabState.SaveableStateProvider(activeTab.name) {

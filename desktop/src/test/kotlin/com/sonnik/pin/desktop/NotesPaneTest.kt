@@ -75,6 +75,24 @@ class NotesPaneTest {
         }
     }
 
+    @Test fun centeredGraphOpensDocumentAfterZoomAndReset() {
+        val data = Edits.saveNote(empty, NoteEdit("n", null, draft), now)
+        val docs = Documents(data.entries, data.people, data.lists)
+        val opened = mutableListOf<String>()
+        Scene(360, 720, 1f) {
+            PinTheme(dark = true) {
+                Surface { NoteGraph(docs, "notes/n", {}, { opened.add(it.key) }) }
+            }
+        }.use { window ->
+            window.click(254, 690) // увеличить
+            window.click(180, 690) // по центру
+            window.click(28, 180)  // пустое место
+            assertTrue(opened.isEmpty())
+            window.click(180, 354)
+            assertEquals(listOf("notes/n"), opened)
+        }
+    }
+
     @Test fun editorAndGraphAtThreeWidths() {
         val examples = listOf(
             "n" to draft.copy(body = "В субботу собираем стеллаж у окна. На всё есть два дня.\n## План на выходные\n- [x] Снять размеры\n- [ ] Выбрать краску\n- [ ] Забрать доски\n## Материалы\n![[Смета]]", pinned = true),

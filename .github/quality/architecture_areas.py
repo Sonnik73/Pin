@@ -16,9 +16,9 @@ class Area(NamedTuple):
 
 AREAS = (
     Area("Заметки, дневник и связи",
-         "Notebook Documents PlannerNoteEditor PlannerNoteGraph PlannerNoteList PlannerNotePreview PlannerNoteSwitch PlannerNoteTools PlannerNotes EnNotes NoteWidget QuickNote",
+         "Notebook Documents PlannerNoteEditor PlannerNoteGraph PlannerNoteGraphLayout PlannerNoteList PlannerNotePreview PlannerNoteSwitch PlannerNoteTools PlannerNotes EnNotes NoteWidget QuickNote",
          "TabScreens MarkdownField CalendarScreen", "MainWindow EditorFields Calendar",
-         "NotebookTest NotesPaneTest TabStateTest ArchiveExchangeTest"),
+         "NotebookTest NotesPaneTest PlannerNoteGraphLayoutTest TabStateTest ArchiveExchangeTest"),
     Area("Анимации и сводка дня",
          "PlannerMotion PlannerCompletion PlannerLiveBackdrop PlannerPanther PlannerOptions "
          "PlannerPriority PlannerToday PlannerDate TodayBoard MomentCards TodayParts",

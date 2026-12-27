@@ -19,6 +19,9 @@
 | windows | desktop.PinStoreTest | lastNoteEditBeforeExitAndProfileSwitch | Последняя правка перед выходом и сменой файла |
 | android | data.RepositoryTest | archivedNoteReflectsTaskAndUndoInRoom | Выполнение связанной задачи и отмена при архивации заметки |
 | ui | ui.TabStateTest | notePauseThenFollowSuggestionAndBacklink | Пауза редактора, вставка ссылки из подсказок, переход туда и обратно |
+| ui | ui.TabStateTest | notesRespectSystemBars | Шапки списка заметок, графа и редактора не заходят под строку состояния и вырез Android |
+| shared | ui.PlannerNoteGraphLayoutTest | overviewFits308NodesAndSeparatesNeighbours | На карте из 308 узлов видны все точки, связанные записи сближаются, попадания по узлам совпадают с рисунком |
+| shared | ui.PlannerNoteGraphLayoutTest | crowdedLabelsNeverCoverNodesOrOtherLabels | Подписи графа помещаются в окно и не закрывают точки и друг друга |
 | shared | data.NotebookTest | simultaneousFolderMovesCanBeResolved | Выбор папки при одновременном переносе заметки |
 | shared | data.NotebookTest | linkedCheckReflectsDoneUndoAndOrdinaryCheckIsLocal | Связь галочки с выполнением задачи и отменой |
 | shared | data.NotebookTest | archiveTrashRestoreAndHistorySurviveSync | Архив и корзина сохраняют папку, историю, вложения и неизвестные поля |
