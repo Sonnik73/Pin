@@ -52,6 +52,8 @@
 | windows | desktop.PinStoreTest | lastNoteEditBeforeExitAndProfileSwitch | Последняя правка перед выходом и сменой файла |
 | android | data.RepositoryTest | archivedNoteReflectsTaskAndUndoInRoom | Выполнение связанной задачи и отмена при архивации заметки |
 | ui | ui.TabStateTest | notePauseThenFollowSuggestionAndBacklink | Пауза редактора, вставка ссылки из подсказок, переход туда и обратно |
+| ui | ui.TabStateTest | systemBackRetracesNoteLinks | Системная кнопка «Назад» проходит две ссылки в обратном порядке и лишь затем открывает список, даже если заметки появились после открытия вкладки |
+| android | ui.NotePreviewTest | backRestoresLinkedSectionAfterTabReopens | После повторного открытия вкладки системная кнопка возвращает в исходный раздел заметки |
 | ui | ui.TabStateTest | notesRespectSystemBars | Шапки списка заметок, графа и редактора не заходят под строку состояния и вырез Android |
 | shared | ui.PlannerNoteGraphLayoutTest | overviewFits308NodesAndSeparatesNeighbours | На карте из 308 узлов видны все точки, связанные записи сближаются, попадания по узлам совпадают с рисунком |
 | shared | ui.PlannerNoteGraphLayoutTest | crowdedLabelsNeverCoverNodesOrOtherLabels | Подписи графа помещаются в окно и не закрывают точки и друг друга |

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
@@ -20,10 +21,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sonnik.pin.MainActivity
+import com.sonnik.pin.data.NoteDraft
+import com.sonnik.pin.data.NoteEdit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -90,6 +94,36 @@ class TabStateTest {
         compose.onNodeWithContentDescription("Назад").performClick()
         compose.onNodeWithText("+ Заметка").performClick()
         checkHeader("К списку заметок")
+    }
+
+    @Test
+    fun systemBackRetracesNoteLinks() {
+        assumeTrue(onDemand)
+        val compose = requireNotNull(screen)
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText("Заметки") and selectable).fetchSemanticsNodes().isNotEmpty() }
+        tab(compose, "Заметки").performClick()
+        compose.onNodeWithText("+ Заметка").assertIsDisplayed()
+        compose.runOnIdle {
+            val model = ViewModelProvider(compose.activity)[PinViewModel::class.java]
+            model.saveNote(NoteEdit("sizes", null, NoteDraft("Обмеры", "Ширина 120 см")))
+            model.saveNote(NoteEdit("kitchen", null, NoteDraft("Кухня", "[[notes/sizes|К размерам]]")))
+            model.saveNote(NoteEdit("flat", null, NoteDraft("Квартира", "[[notes/kitchen|К кухне]]")))
+        }
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText("Квартира")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Квартира").performClick()
+        fun follow(label: String) = compose.onNodeWithText(label, useUnmergedTree = true).performTouchInput { click() }
+        fun back() = compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        follow("К кухне")
+        follow("К размерам")
+        compose.onNodeWithText("Ширина 120 см").assertIsDisplayed()
+        back()
+        compose.onNodeWithContentDescription("Назад").assertIsDisplayed()
+        compose.onNodeWithText("К размерам").assertIsDisplayed()
+        back()
+        compose.onNodeWithContentDescription("К списку заметок").assertIsDisplayed()
+        compose.onNodeWithText("К кухне").assertIsDisplayed()
+        back()
+        compose.onNodeWithText("+ Заметка").assertIsDisplayed()
     }
 
     @Test

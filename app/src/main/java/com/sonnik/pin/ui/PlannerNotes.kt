@@ -110,7 +110,7 @@ internal fun NotesPane(
     var graph by rememberSaveable { mutableStateOf<String?>(null) }
     var choosing by remember { mutableStateOf<Long?>(null) }
     var pending by remember { mutableStateOf<Pair<String, NoteDraft>?>(null) }
-    var trail by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+    var trail by rememberSaveable { mutableStateOf(listOf<Pair<String, String>>()) }
     var recent by remember { mutableStateOf(listOf<String>()) }
     val positions = remember { mutableMapOf<String, Int>() }
     fun open(id: String?, section: String = "", follow: Boolean = false) {
@@ -124,9 +124,12 @@ internal fun NotesPane(
         heading = section
         graph = null
     }
+    // Системный обработчик может сохранить первую ссылку на ::goBack ещё до загрузки заметок.
+    // Проверяем историю по текущим данным, в том числе после создания или удаления заметки.
+    val notesForBack by rememberUpdatedState(notes)
     fun goBack() {
         if (graph != null) { graph = null; return }
-        val index = trail.indexOfLast { notes[it.first]?.trashed == false }
+        val index = trail.indexOfLast { notesForBack[it.first]?.trashed == false }
         if (index < 0) { open(null); return }
         val (id, section) = trail[index]
         trail = trail.take(index)

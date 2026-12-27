@@ -1,9 +1,11 @@
 package com.sonnik.pin.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -22,6 +24,7 @@ import org.robolectric.annotation.Config
 class NotePreviewTest {
     @get:Rule val compose = createAndroidComposeRule<QuickAddActivity>()
     private val navigation = NoteNavigation {}
+    private val notesVisible = mutableStateOf(true)
     private val changes = mutableListOf<NoteEdit>()
     private val opened = mutableListOf<String>()
 
@@ -37,7 +40,13 @@ class NotePreviewTest {
             compose.activity.setContent {
                 PinTheme {
                     CompositionLocalProvider(LocalNotes provides navigation, LocalDocuments provides access) {
-                        Surface { NotesPane(entries, emptyList(), emptyList(), 20000, false, changes::add, { _, _ -> }, files = {}) }
+                        val tabs = rememberSaveableStateHolder()
+                        if (notesVisible.value) tabs.SaveableStateProvider("NOTES") {
+                            Surface {
+                                NotesPane(entries, emptyList(), emptyList(), 20000, false, changes::add,
+                                    back = { enabled, action -> BackHandler(enabled, action) }, files = {})
+                            }
+                        }
                     }
                 }
             }
@@ -210,6 +219,21 @@ class NotePreviewTest {
         choose("Удалить навсегда")
         compose.onNodeWithText("Список").assertDoesNotExist()
         compose.runOnIdle { assertTrue(entry.value.deleted) }
+    }
+
+    @Test fun backRestoresLinkedSectionAfterTabReopens() {
+        preview("Введение\n## Смета\n[[notes/s|К расчётам]]\n## Итог\nДругая часть", "Смета")
+        compose.onNodeWithText("К расчётам", useUnmergedTree = true).performTouchInput { click() }
+        compose.onNodeWithText("Чужая строка").assertIsDisplayed()
+        compose.runOnIdle { notesVisible.value = false }
+        compose.onNodeWithText("Чужая строка").assertDoesNotExist()
+        compose.runOnIdle { notesVisible.value = true }
+        compose.onNodeWithText("Чужая строка").assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("К расчётам").assertIsDisplayed()
+        compose.onNodeWithText("Введение").assertDoesNotExist()
+        compose.onNodeWithText("Другая часть").assertDoesNotExist()
+        compose.onNodeWithContentDescription("К списку заметок").assertIsDisplayed()
     }
 
     @Test fun wideTableScrollsTogetherAndKeepsTaskLine() {
