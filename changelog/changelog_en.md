@@ -1,5 +1,14 @@
 # Pin changelog
 
+## 1.40
+
+- On Android and Windows, open Notes → Templates → Notes from a conversation. Copy the prompt into an AI chat that can create ZIP files. It asks for a summary and a day-by-day history for each topic, distinguishing event dates from message dates and completed work from plans.
+- Choose the resulting ZIP in the same window and review the notes before saving. Optionally link all tasks completed in Pin on those dates. Pin sends nothing to the chat. Keep your working Pin.zip file private.
+- Importing the same archive again skips previously added and deleted notes and preserves your edits.
+- In the graph, linked records attract each other and nearby nodes repel each other. Zoom in for more labels, pan the whole map and select a node to open its record.
+- On Android, the controls in Notes, the editor and the graph now stay clear of the status bar and display cutouts.
+- Help in People now explains how to import a TXT file. Copy a sample with two birthdays, one with a year and one without.
+
 ## 1.39
 
 - Notes for Android and Windows support autosave, Markdown, checklists, tables, attachments, tags, search, folders, pinning and templates.
