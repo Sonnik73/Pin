@@ -1,6 +1,10 @@
 package com.sonnik.pin.desktop
 
 import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -28,6 +32,37 @@ class NotesPaneTest {
     private val now = 1760000000000L
     private val draft = NoteDraft("Мастерская", "## План на выходные\n- [ ] Выбрать краску\n- [x] Снять размеры\n![[Смета]]", "дом", "Дом/Ремонт")
     private val empty = PinData(emptyList(), emptyList(), emptyList(), emptyList(), emptyMap())
+
+    @Test fun multilineTableHasContinuousGrid() {
+        val body = """
+            | Режим | Кто подключается | Порт |
+            | --- | :--- | ---: |
+            | Первый | Сервер запрашивает данные у устройства | 100 |
+            | Второй | Устройство отправляет данные самостоятельно | 200 |
+        """.trimIndent()
+        val access = DocumentAccess(Documents(emptyList(), emptyList(), emptyList())) {}
+        for (width in listOf(324, 720)) {
+            var grid = Color.Unspecified
+            Scene(width, 560, 1f) {
+                PinTheme(dark = true) {
+                    grid = MaterialTheme.colorScheme.outlineVariant
+                    CompositionLocalProvider(LocalDocuments provides access) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NotePreview(body, setOf("notes/n"))
+                        }
+                    }
+                }
+            }.use { window ->
+                val box = requireNotNull(window.box(grid))
+                assertEquals(width, box.width)
+                for (x in listOf(0, width / 3, 2 * width / 3, width - 1)) {
+                    assertTrue("Разрыв в столбце x=$x при ширине $width", (box.top until box.bottom).all { window.has(x, it, grid) })
+                }
+                val lines = (box.top until box.bottom).count { y -> (0 until width).all { window.has(it, y, grid) } }
+                assertEquals(4, lines)
+            }
+        }
+    }
 
     @OptIn(InternalComposeUiApi::class)
     @Test fun previewAfterTypingInLongNote() {

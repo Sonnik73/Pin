@@ -213,6 +213,28 @@ class NotePreviewTest {
     }
 
     @OptIn(ExperimentalTestApi::class)
+    @Test fun wideTableScrollsTogetherAndKeepsTaskLine() {
+        val body = """
+            | Этап | Ответственный | План | Факт | Остаток |
+            | --- | :--- | ---: | ---: | ---: |
+            | Первый | Дежурный по мастерской | 105 | 25 | 80 |
+            | Второй | Мастер |
+            |  |  |  |  |  |
+
+            - [ ] Проверить расчёт
+        """.trimIndent()
+        preview(body)
+        compose.onNodeWithText("Остаток").assertIsNotDisplayed()
+        compose.onNodeWithText("80").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Остаток").assertIsDisplayed()
+        compose.onNodeWithText("Этап").assertIsNotDisplayed()
+        compose.onNodeWithText("Мастер").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Дежурный по мастерской").assertIsDisplayed()
+        compose.onNode(isToggleable()).performTouchInput { click() }
+        compose.runOnIdle { navigation.flushEditor?.invoke() }
+        assertEquals(body.replace("[ ]", "[x]"), changes.single().after.body)
+    }
+
     @Test fun previewKeepsLastEditInLongNote() {
         val body = "Замеры\n" + "Стена на кухне, 240 см.\n".repeat(120) + "Итог"
         preview(body)

@@ -7,6 +7,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -20,7 +23,50 @@ import com.sonnik.pin.engine.*
 
 private val headingPrefix = Regex("^#{1,6}\\s+")
 private val bulletPrefix = Regex("""^(?:[-+*]|\d{1,3}[.)])\s+""")
-private val tableRule = Regex("""^[| :\-]+$""")
+private val tableRule = Regex(":?-+:?")
+private const val MAX_TABLE_COLUMNS = 40
+
+private fun tableCells(row: String): List<String>? {
+    val text = row.trim()
+    // Ссылки с псевдонимами [[адрес|имя]] обрабатывает обычный просмотр с переходами.
+    if (text.length < 2 || !text.startsWith('|') || !text.endsWith('|') || "[[" in text) return null
+    // У строки из тысяч разделителей оставляем исходный текст, не создавая тысячи Text.
+    val cells = text.substring(1, text.lastIndex).split('|', limit = MAX_TABLE_COLUMNS + 1)
+    return cells.takeIf { it.size <= MAX_TABLE_COLUMNS }?.map { it.trim() }
+}
+
+@Composable
+private fun NoteTable(rows: List<List<String>>) {
+    val header = rows.getOrNull(1)?.all(tableRule::matches) == true
+    val columns = rows.maxOf { it.size }
+    val colors = MaterialTheme.colorScheme
+    val grid = colors.outlineVariant
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width = maxOf(maxWidth, 94.dp * columns)
+        // Общая прокрутка и одна сетка на всю таблицу. Высоту строки задаёт самая высокая ячейка.
+        Column(Modifier.horizontalScroll(rememberScrollState()).width(width).border(1.dp, grid).drawWithContent {
+            drawContent()
+            val thickness = 1.dp.roundToPx().toFloat()
+            for (i in 1 until columns) {
+                val x = (size.width * i / columns).toInt().toFloat()
+                drawRect(grid, Offset(x, 0f), Size(thickness, size.height))
+            }
+        }) {
+            for ((index, cells) in rows.withIndex()) {
+                if (header && index == 1) continue
+                if (index > 0) HorizontalDivider(color = grid)
+                val title = header && index == 0
+                Row(Modifier.fillMaxWidth().then(if (title) Modifier.background(colors.surfaceContainerHighest) else Modifier)) {
+                    for (cell in cells) {
+                        Text(cell, Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (title) FontWeight.SemiBold else null)
+                    }
+                    if (cells.size < columns) Spacer(Modifier.weight((columns - cells.size).toFloat()))
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun NotePreview(body: String, path: Set<String>, embeds: Int = 24, anchor: ((Int, Int) -> Unit)? = null, toggle: ((Int) -> Unit)? = null) {
@@ -34,7 +80,10 @@ internal fun NotePreview(body: String, path: Set<String>, embeds: Int = 24, anch
     val checks = remember(visible) { Markdown.parse(visible).filterIsInstance<Markdown.Block.Task>().associateBy { it.line } }
     var fence = ""
     var left = embeds
-    for ((line, row) in visible.lines().withIndex()) {
+    val lines = remember(visible) { visible.lines() }
+    var tableEnd = 0
+    for ((line, row) in lines.withIndex()) {
+        if (line < tableEnd) continue
         val raw = row.trimStart()
         if (fence.isNotEmpty()) {
             if (raw.startsWith(fence)) fence = ""
@@ -44,12 +93,16 @@ internal fun NotePreview(body: String, path: Set<String>, embeds: Int = 24, anch
         if (raw.startsWith("```") || raw.startsWith("~~~")) { fence = raw.take(3); continue }
         if (raw.isBlank()) continue
         if (raw == "---") { HorizontalDivider(); continue }
-        if (raw.startsWith('|') && raw.endsWith('|') && "[[" !in raw) {
-            if (!tableRule.matches(raw)) Row(Modifier.fillMaxWidth()) {
-                for (cell in raw.drop(1).dropLast(1).split('|')) {
-                    Text(cell.trim(), Modifier.weight(1f).border(1.dp, MaterialTheme.colorScheme.outlineVariant).padding(6.dp))
+        val first = tableCells(raw)
+        if (first != null) {
+            val rows = remember(lines, line) {
+                buildList {
+                    add(first)
+                    for (i in line + 1 until lines.size) add(tableCells(lines[i]) ?: break)
                 }
             }
+            tableEnd = line + rows.size
+            NoteTable(rows)
             continue
         }
         val check = checks[line]

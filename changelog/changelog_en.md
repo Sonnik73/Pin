@@ -4,6 +4,7 @@
 
 - Fixed a Windows crash when switching from editing a long note to Preview. Select Edit to continue typing where you left off. You can also switch modes with Ctrl+E.
 - On Android and Windows, Pin saves your latest changes as soon as you switch to Preview, even if you just finished typing.
+- Tables in notes now keep their borders aligned when text wraps on Android and Windows. Headers stand out, and wide tables scroll horizontally as a whole.
 
 ## 1.42
 
