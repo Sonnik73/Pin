@@ -98,6 +98,7 @@ internal object EnEngine {
         "Просрочено" to "Overdue",
         "Не выполнено" to "Not done",
         "Повторы" to "Recurring",
+        "Все задачи" to "All tasks",
         "Дни рождения" to "Birthdays",
         "Разовые" to "One-time",
         "Периодические" to "Recurring",

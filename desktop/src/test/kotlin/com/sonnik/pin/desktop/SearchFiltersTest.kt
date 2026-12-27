@@ -202,6 +202,39 @@ class SearchFiltersTest {
     private fun top(tags: Int, lists: Int, density: Float): Int =
         frame(data(tags, lists), density).use { it.cardsTop("масштаб ${(density * 100).toInt()}%, тегов $tags, списков $lists") }
 
+    @Test
+    fun `быстрые фильтры задач переключаются мышью и повторный щелчок возвращает план`() {
+        val one = data(0, 0).entries.first()
+        val sample = PinData(
+            entries = listOf(
+                one, one.copy(id = "later", title = "Выбрать книгу", dueDay = null, originalDay = null),
+                one.copy(id = "r", title = "Почта", type = EntryType.RECURRING.name, repeatRule = "daily", repeatAnchor = today),
+                one.copy(id = "p", title = "Поездка", type = EntryType.PLAN.name),
+                one.copy(id = "deleted", title = "Удалённая", deleted = true),
+            ),
+            people = emptyList(), lists = emptyList(), journal = emptyList(), blobs = emptyMap(),
+        )
+        for (density in listOf(1f, 2f)) {
+            frame(sample, density).use { f ->
+                // Верхние рамки трёх чипов до выбора. Остальные подписи в шапке не имеют длинных сплошных линий.
+                val y = f.dp(28)
+                val buttons = f.shot.spans(y) { x -> !f.shot.same(f.shot.image.getRGB(x, y), f.background) }
+                    .filter { it.count() > f.dp(40) }
+                assertEquals("три фильтра задач", 3, buttons.size)
+                fun choose(index: Int, expected: Int) {
+                    val button = buttons[index]
+                    f.shot.click((button.first + button.last) / 2, f.dp(44))
+                    assertEquals("выбор $index, масштаб $density", expected, f.cards().size)
+                }
+                assertEquals(4, f.cards().size)
+                choose(0, 3)
+                choose(1, 2)
+                choose(2, 1)
+                choose(2, 4)
+            }
+        }
+    }
+
     /** Тегов и списков сколько угодно — шапка одна и та же, задачам остаётся не меньше трёх четвертей окна. */
     @Test
     fun `шапка поиска одного размера, сколько бы ни было тегов и списков`() {
@@ -237,7 +270,8 @@ class SearchFiltersTest {
                     Box(Modifier.width(width.dp).onSizeChanged { height = it.height }) {
                         SearchFilterRow(
                             states = if (selected) setOf(SearchState.OVERDUE, SearchState.DONE) else emptySet(),
-                            types = if (selected) setOf(EntryType.ONE_TIME, EntryType.RECURRING) else emptySet(),
+                            // Оба типа задач вместе теперь дают короткую подпись «Все задачи». Здесь нужна длинная.
+                            types = if (selected) setOf(EntryType.RECURRING, EntryType.PLAN) else emptySet(),
                             lists = lists,
                             inLists = if (selected) lists.map { it.id }.toSet() else emptySet(),
                             tags = tags,

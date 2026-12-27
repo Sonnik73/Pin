@@ -55,6 +55,7 @@ internal object EnHelp {
         "Выберите период. Сравните, сколько задач завершено и сколько пришлось перенести." to "Choose a period. Compare the number of tasks completed with those carried over.",
         "«Вовремя» учитывает исходный срок. Серия показывает, сколько дней подряд вы закончили без долгов." to "On time uses the original due date. A streak counts consecutive days with nothing left overdue.",
         "Поиск и фильтры" to "Search and filters",
+        "Нажмите «Все задачи», чтобы увидеть дела за любой период и без даты. Выберите «Разовые» или «Периодические». Повторное нажатие снимает фильтр типа." to "Select “All tasks” to see tasks across all dates, including those without a date. Choose “One-time” or “Recurring” to narrow the list. Select the same option again to clear the type filter.",
         "Введите часть названия, описания, тега или имени человека. Уточните результат фильтрами." to "Enter part of a title, description, tag or name. Narrow the results with filters.",
         "Если задача не находится, сбросьте фильтры и проверьте выполненные дела." to "If a task is missing, clear the filters and check completed tasks.",
         "Здесь собраны завершённые дела. Найдите нужную запись по словам из названия или описания." to "Browse completed tasks here. Search for words from the title or description.",

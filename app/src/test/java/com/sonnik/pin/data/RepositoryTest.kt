@@ -71,6 +71,22 @@ class RepositoryTest {
     }
 
     @Test
+    fun previewCheckAndUndoUpdateAllLinkedNotesInRoom() = runBlocking {
+        val n = NoteDraft("Список", "- [ ] [[tasks/t|Краска]]")
+        repo.saveNote(NoteEdit("n", null, n, TaskDraft("Краска", day = today()), "t"))
+        repo.saveNote(NoteEdit("other", null, n))
+        for (done in listOf(true, false)) {
+            val before = NoteDraft.of(repo.get("n")!!)
+            repo.saveNote(Notebook.toggle("n", before, 0, listOf(repo.get("t")!!))!!)
+            assertEquals(if (done) TaskStatus.DONE else TaskStatus.OPEN, repo.get("t")!!.entryStatus)
+            for (id in listOf("n", "other")) {
+                assertEquals(if (done) n.body.replace("[ ]", "[x]") else n.body, repo.get(id)!!.body)
+                assertTrue(TaskMerge.conflicts(repo.get(id)!!).isEmpty())
+            }
+        }
+    }
+
+    @Test
     fun archivedNoteReflectsTaskAndUndoInRoom() = runBlocking {
         val note = NoteDraft("Мастерская", "- [ ] Краска\n- [x] Кисть", folder = "Дом/Лето")
         repo.saveNote(NoteEdit("n", null, note))

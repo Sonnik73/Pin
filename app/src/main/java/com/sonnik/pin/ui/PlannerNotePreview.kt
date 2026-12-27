@@ -2,6 +2,7 @@ package com.sonnik.pin.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -9,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.TextDecoration
@@ -96,8 +98,15 @@ internal fun NotePreview(body: String, path: Set<String>, embeds: Int = 24, anch
         val position = if (heading != null && anchor != null) Modifier.onGloballyPositioned {
             anchor(line, it.positionInParent().y.toInt())
         } else Modifier
-        Row(position.padding(top = if (heading == null) 0.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (check != null) Checkbox(check.checked, toggle?.let { action -> { action(line) } })
+        val item = if (check != null && toggle != null) {
+            position.fillMaxWidth().toggleable(check.checked, role = Role.Checkbox) { toggle(line) }
+        } else position
+        Row(item.padding(top = if (heading == null) 0.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (check != null) {
+                Box(Modifier.size(if (toggle == null) 28.dp else 48.dp), contentAlignment = Alignment.Center) {
+                    Checkbox(check.checked, onCheckedChange = null, enabled = toggle != null)
+                }
+            }
             Text(formatted, style = when (heading?.trim()?.length) {
                 1 -> MaterialTheme.typography.headlineSmall
                 2 -> MaterialTheme.typography.titleLarge

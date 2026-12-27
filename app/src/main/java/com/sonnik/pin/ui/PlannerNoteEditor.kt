@@ -30,9 +30,9 @@ private class NoteBuffer(val id: String, initial: NoteDraft, val save: (NoteEdit
     var value by mutableStateOf(initial)
     var text by mutableStateOf(TextFieldValue(initial.body))
     var pending: NoteDraft? = null
-    fun flush() {
+    fun flush(check: NoteCheck? = null) {
         if (value == base) return
-        save(NoteEdit(id, base, value))
+        save(NoteEdit(id, base, value, check = check))
         pending = value
         base = value
     }
@@ -99,7 +99,7 @@ internal fun NoteEditor(
     LaunchedEffect(active) { if (!active) buffer.flush() }
     val navigation = LocalNotes.current
     DisposableEffect(buffer, navigation) {
-        val flush = buffer::flush
+        val flush = { buffer.flush() }
         navigation?.flushEditor = flush
         onDispose {
             if (navigation != null && navigation.flushEditor === flush) navigation.flushEditor = null
@@ -275,11 +275,12 @@ internal fun NoteEditor(
                 }
                 EditMode.PREVIEW -> {
                     if (heading.isNotBlank()) PinTextButton(clearHeading) { Text("§ " + heading + " · " + tr("Показать целиком")) }
-                    val shown = DocumentRef.section(note.body, heading)
-                    NotePreview(shown, setOf("notes/" + id), anchor = { line, y -> anchors[line] = y }, toggle = if (note.trashed || heading.isNotBlank()) null else { line ->
-                        val row = note.body.lines().getOrNull(line).orEmpty()
-                        val task = DocumentRef.parse(row).firstOrNull { it.target.startsWith("tasks/") }?.let { docs.resolve(it.target) }
-                        if (task != null) access.open(task) else buffer.replace(note.copy(body = Markdown.toggleTask(note.body, line)))
+                    val shown = remember(note.body, heading) { DocumentRef.sectionWithPosition(note.body, heading) }
+                    NotePreview(shown.text, setOf("notes/" + id), anchor = { line, y -> anchors[line] = y }, toggle = if (note.trashed) null else { line ->
+                        Notebook.toggle(id, buffer.value, shown.firstLine + line, entries)?.let { edit ->
+                            buffer.replace(edit.after)
+                            buffer.flush(edit.check)
+                        }
                     })
                 }
                 EditMode.OPTIONS -> {

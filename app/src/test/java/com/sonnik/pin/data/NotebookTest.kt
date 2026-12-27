@@ -154,6 +154,29 @@ class NotebookTest {
         assertEquals("Две банки", DocumentRef.section(note.body, ref.heading))
     }
 
+    @Test fun previewOnlyCompletesAnUnambiguousDatedTask() {
+        val task = EntryEntity("t", "ONE_TIME", "Краска", dueDay = 20000, createdAt = now, updatedAt = now)
+        val body = "- [ ] [[tasks/t|Краска]]\r\n1. [ ] [[tasks/t]]\r\n~~~\r\n- [ ] [[tasks/t]]\r\n~~~"
+        val n = note.copy(body = body)
+        val edit = Notebook.toggle("n", n, 1, listOf(task))!!
+        assertEquals(NoteCheck("t", true), edit.check)
+        assertEquals(body.replaceFirst("[ ]", "[x]").replace("1. [ ]", "1. [x]"), edit.after.body)
+        val undo = Notebook.toggle("n", edit.after, 0, listOf(task))!!
+        assertEquals(NoteCheck("t", false), undo.check)
+        assertEquals(n, undo.after)
+        assertNull(Notebook.toggle("n", n, 3, listOf(task)))
+        assertNull(Notebook.toggle("n", n.copy(trashed = true), 1, listOf(task)))
+        for (other in listOf(task.copy(id = "other", title = "t"), task.copy(deleted = true),
+            task.copy(disabled = true), task.copy(dueDay = null), task.copy(type = "RECURRING"))) {
+            val local = Notebook.toggle("n", n, 0, listOf(other))!!
+            assertNull(local.check)
+            assertEquals(body.replaceFirst("[ ]", "[x]"), local.after.body)
+        }
+        for (text in listOf("[[Краска]]", "![[tasks/t]]", "[[tasks/t]] [[tasks/u]]")) {
+            assertNull(Notebook.toggle("n", note.copy(body = "- [ ] $text"), 0, listOf(task))!!.check)
+        }
+    }
+
     @Test fun linkedCheckReflectsDoneUndoAndOrdinaryCheckIsLocal() {
         val before = note.copy(body = "- [ ] Купить краску\n- [x] Список")
         val draft = TaskDraft("Купить краску", day = 20000, reminders = listOf(4320), personIds = listOf("p"))

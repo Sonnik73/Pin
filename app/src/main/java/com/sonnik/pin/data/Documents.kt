@@ -88,8 +88,13 @@ data class DocumentRef(
             }
         }
 
-        fun section(body: String, heading: String): String {
-            if (heading.isBlank()) return body
+        data class Section(val text: String, val firstLine: Int)
+
+        fun section(body: String, heading: String): String = sectionWithPosition(body, heading).text
+
+        /** Номер строки в открытом разделе отсчитывается от строки после заголовка в исходной заметке. */
+        fun sectionWithPosition(body: String, heading: String): Section {
+            if (heading.isBlank()) return Section(body, 0)
             var first = -1
             var level = 0
             prose(body) { row, index, _ ->
@@ -99,10 +104,10 @@ data class DocumentRef(
                     first = index + 1
                     level = depth
                 } else if (first >= 0 && depth <= level) {
-                    return body.lineSequence().drop(first).take(index - first).joinToString("\n")
+                    return Section(body.lineSequence().drop(first).take(index - first).joinToString("\n"), first)
                 }
             }
-            return if (first < 0) "" else body.lineSequence().drop(first).joinToString("\n")
+            return if (first < 0) Section("", 0) else Section(body.lineSequence().drop(first).joinToString("\n"), first)
         }
     }
 }

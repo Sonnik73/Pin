@@ -556,16 +556,22 @@ class PinRepository(
     }
 
     suspend fun saveNote(edit: NoteEdit) {
-        db.withTransaction {
+        val taskChanged = db.withTransaction {
             val at = now()
             val old = entries.get(edit.id)
             val change = Notebook.save(old, edit, at)
-            if (!change.isEmpty) {
-                val opened = edit.opened(old)
-                apply(change, opened)
-                touch(at)
+            if (change.isEmpty) return@withTransaction false
+            val completion = edit.check?.let { check ->
+                val task = entries.get(check.id)?.takeIf(check::matches) ?: return@let null
+                val day = logicalDay().today()
+                TaskEdits.setDone(task, check.done, day, markAt(task.id, day), journal.lastDone(task.id))
             }
+            if (completion != null) change.absorb(completion)
+            apply(change, edit.opened(old))
+            touch(at)
+            completion != null
         }
+        if (taskChanged) rollover()
         onChanged?.invoke()
     }
 

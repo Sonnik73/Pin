@@ -6,6 +6,11 @@
 
 | Прогон | Класс | Метод | Что защищаем |
 |---|---|---|---|
+| shared | data.NotebookTest | previewOnlyCompletesAnUnambiguousDatedTask | Связь галочки по id, повторы, несколько ссылок, блок кода, корзина и переносы строк Windows |
+| android | ui.NotePreviewTest | sectionChecksOnlyItsOwnLineAndKeepsEmbedsReadOnly | Переключение касанием строки в разделе, сохранность соседних и встроенных пунктов |
+| android | ui.NotePreviewTest | linkOpensTaskAndCheckboxStaysInPreview | Переход по ссылке и отметка задачи без выхода из заметки |
+| android | data.RepositoryTest | previewCheckAndUndoUpdateAllLinkedNotesInRoom | Отметка из просмотра и отмена синхронно меняют задачу и две заметки в Room |
+| windows | desktop.NotesPaneTest | clickChecklistInPreviewAndReopenFile | Щелчки по пункту и ссылке, повторное открытие архива и журнал выполнения |
 | shared | data.PersonContactsTest | genderIsOptionalAndIndependentOfSpouseAndCategory | Пол, сброс, частичный импорт и выбор версии карточки |
 | shared | data.ChatNotesTest | datedHistoryUsesOnlyMatchingCompletions | Даты событий и ссылки только на выполненные в этот день задачи |
 | shared | data.ChatNotesTest | damagedMixedAndOversizedArchivesAreRejectedAsAWhole | Загрузка переписки не принимает архивы с чужими типами записей и повреждениями |

@@ -1,6 +1,7 @@
 package com.sonnik.pin.desktop
 
 import com.sonnik.pin.data.ReviewAction
+import com.sonnik.pin.data.absorb
 import com.sonnik.pin.data.removeEvent
 import com.sonnik.pin.data.put
 import com.sonnik.pin.data.Archive
@@ -389,10 +390,16 @@ object Edits {
         return data.withChange(change) to change.entries.size
     }
 
-    fun saveNote(data: PinData, edit: com.sonnik.pin.data.NoteEdit, now: Long): PinData {
+    fun saveNote(data: PinData, edit: com.sonnik.pin.data.NoteEdit, now: Long, today: Long = currentDay()): PinData {
         val old = data.byId[edit.id]
-        val opened = edit.opened(old)
-        return data.withChange(com.sonnik.pin.data.Notebook.save(old, edit, now), opened = opened)
+        val change = com.sonnik.pin.data.Notebook.save(old, edit, now)
+        if (change.isEmpty) return data
+        val check = edit.check
+        val task = check?.let { data.byId[it.id]?.takeIf(it::matches)?.let { e -> rolled(e, today) } }
+        if (check != null && task != null) {
+            TaskEdits.setDone(task, check.done, today, now, lastDone(data, task.id))?.let(change::absorb)
+        }
+        return data.withChange(change, settled = task, opened = edit.opened(old))
     }
 
     fun savePlan(data: PinData, id: String?, title: String, body: String, scope: PlanScope, tags: List<String>, now: Long): Pair<PinData, String> {

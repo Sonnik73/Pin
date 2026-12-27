@@ -1,5 +1,12 @@
 # Pin changelog
 
+## 1.41
+
+- On Android, tap the magnifying glass on Today. On Windows, open Search. Leave the search field blank and select “All tasks” to see tasks across all dates, including undated and completed tasks. Plans, notes and birthdays stay out of this list.
+- Choose “One-time” or “Recurring” to see just that type of task. Each recurring series appears once.
+- Combine the task type with a text search, status, priority, lists and tags. Select the same button again to clear only the type filter. On Windows, the buttons and the Type menu stay in sync.
+- In note preview, tap the box or the item text to check or uncheck it, even when you open a specific section. If the item links to a one-time task with a due date, its status changes too. Tap the link itself to open the task.
+
 ## 1.40
 
 - On Android and Windows, open Notes → Templates → Notes from a conversation. Copy the prompt into an AI chat that can create ZIP files. It asks for a summary and a day-by-day history for each topic, distinguishing event dates from message dates and completed work from plans.

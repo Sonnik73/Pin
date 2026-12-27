@@ -51,8 +51,14 @@ val EntryEntity.inOrdinarySearch: Boolean get() = entryType != EntryType.NOTE ||
 @Serializable
 data class NoteRevision(val at: Long, val title: String, val body: String, val tags: String)
 
+/** Ссылка проверяется по точному id ещё раз при записи. Повтор или дело без даты галочкой заметки не закрываем. */
+data class NoteCheck(val id: String, val done: Boolean) {
+    fun matches(task: EntryEntity): Boolean = task.id == id && task.entryType == EntryType.ONE_TIME &&
+        task.dueDay != null && !task.deleted && !task.disabled
+}
+
 data class NoteEdit(val id: String, val before: NoteDraft?, val after: NoteDraft,
-                    val task: TaskDraft? = null, val taskId: String? = null) {
+                    val task: TaskDraft? = null, val taskId: String? = null, val check: NoteCheck? = null) {
     /** Сравниваем с сохранённой формой ввода. Пробел в конце названия не создаёт конфликт с самим собой. */
     fun opened(current: EntryEntity?): EntryEntity? {
         val n = before ?: return null
@@ -140,16 +146,39 @@ object Notebook {
         return NoteEdit(id, note, note.copy(body = changed), draft, taskId)
     }
 
+    private fun linkedId(row: String): String? = DocumentRef.parse(row)
+        .singleOrNull { !it.embed && it.target.startsWith("tasks/") }?.target?.removePrefix("tasks/")
+
+    /** Одна правка для редактора и хранилища, включая другие пункты той же задачи. */
+    fun toggle(id: String, note: NoteDraft, line: Int, entries: Collection<EntryEntity>): NoteEdit? {
+        if (note.trashed) return null
+        val toggled = Markdown.toggleTask(note.body, line)
+        if (toggled == note.body) return null
+        val row = toggled.splitToSequence('\n').elementAt(line).removeSuffix("\r")
+        val check = linkedId(row)?.let { target ->
+            val item = Markdown.parse(row).singleOrNull() as? Markdown.Block.Task ?: return null
+            NoteCheck(target, item.checked).takeIf { entries.any(it::matches) }
+        }
+        val body = if (check == null) toggled else syncChecks(toggled) { target ->
+            if (target == check.id) check.done else null
+        }
+        return NoteEdit(id, note, note.copy(body = body), check = check)
+    }
+
     /** Только явная связь пункта с задачей. Обычные галочки не зависят от совпадений заголовков. */
-    fun checkedBody(body: String, tasks: Map<String, EntryEntity>): String {
+    fun checkedBody(body: String, tasks: Map<String, EntryEntity>): String = syncChecks(body) { id ->
+        tasks[id]?.takeIf { !it.deleted && it.entryType == EntryType.ONE_TIME }?.let { it.entryStatus == TaskStatus.DONE }
+    }
+
+    private inline fun syncChecks(body: String, done: (String) -> Boolean?): String {
         if ("[[tasks/" !in body) return body
-        val lines = body.lines().toMutableList()
+        val lines = body.split('\n').toMutableList()
         var changed = false
         for (item in Markdown.parse(body).filterIsInstance<Markdown.Block.Task>()) {
             val row = lines[item.line]
-            val id = DocumentRef.parse(row).firstOrNull { it.target.startsWith("tasks/") }?.target?.removePrefix("tasks/") ?: continue
-            val task = tasks[id]?.takeIf { !it.deleted && it.entryType == EntryType.ONE_TIME } ?: continue
-            if (item.checked != (task.entryStatus == TaskStatus.DONE)) {
+            val id = linkedId(row) ?: continue
+            val checked = done(id) ?: continue
+            if (item.checked != checked) {
                 lines[item.line] = Markdown.toggleTask(row, 0)
                 changed = true
             }

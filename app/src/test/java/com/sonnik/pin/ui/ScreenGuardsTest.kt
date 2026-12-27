@@ -163,6 +163,7 @@ class ScreenGuardsTest {
         habitBeforeStart()
         personNameAndDate()
         personContacts()
+        taskTypeFilters()
         archiveReset()
         attachmentRemovalAsks()
         historyStaysExpanded()
@@ -458,6 +459,36 @@ class ScreenGuardsTest {
         assertEquals("«подарен» не возвращается в «идею»", emptyList<Pair<String, GiftStatus>>(), statuses)
         compose.onNodeWithText("идея").performScrollTo().performClick()
         assertEquals(listOf("g2" to GiftStatus.BOUGHT), statuses)
+    }
+
+    private fun taskTypeFilters() {
+        step("поиск: все задачи, разовые и периодические")
+        val state = ui(listOf(
+            entry("one", "Заказать билеты", day = today + 90),
+            entry("later", "Выбрать книгу", day = null),
+            entry("series", "Проверить почту", type = EntryType.RECURRING).copy(repeatRule = "daily", repeatAnchor = today),
+            entry("plan", "Поездка", day = null, type = EntryType.PLAN),
+            entry("deleted", "Удалённая").copy(deleted = true),
+        ))
+        show { Surface(Modifier.fillMaxSize()) { AllEntriesScreen(state, {}, {}) } }
+        fun choose(label: String, count: Int) {
+            compose.onNode(stateChip(label, false)).performScrollTo().performClick()
+            compose.onNode(stateChip(label, true)).assertExists()
+            compose.onNodeWithText("Найдено: $count").assertExists()
+        }
+        compose.onNodeWithText("Найдено: 4").assertExists()
+        choose("Все задачи", 3)
+        compose.onAllNodesWithText("Поездка").assertCountEquals(0)
+        choose("Разовые", 2)
+        compose.onNodeWithText("Выбрать книгу").assertExists()
+        choose("Периодические", 1)
+        compose.onNodeWithText("Проверить почту").assertExists()
+        choose("Без даты", 0)
+        choose("Все задачи", 1)
+        compose.onNodeWithText("Выбрать книгу").assertExists()
+        compose.onNodeWithText("Сбросить").performClick()
+        compose.onNodeWithText("Найдено: 4").assertExists()
+        compose.onNode(stateChip("Все задачи", false)).assertExists()
     }
 
     /** lists №7: в архиве «Сбросить» возвращает к архиву, а не ко всем записям под заголовком архива; заголовок следует содержанию. */

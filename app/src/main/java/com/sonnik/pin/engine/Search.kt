@@ -52,6 +52,23 @@ enum class SearchState {
         }
 }
 
+/** Быстрый выбор типа в поиске. Пустой набор типов оставляет все записи, включая планы и заметки. */
+enum class TaskTypeFilter(val types: Set<EntryType>) {
+    ALL(setOf(EntryType.ONE_TIME, EntryType.RECURRING)),
+    ONE_TIME(setOf(EntryType.ONE_TIME)),
+    RECURRING(setOf(EntryType.RECURRING));
+
+    val title: String
+        get() = when (this) {
+            ALL -> tr("Все задачи")
+            ONE_TIME -> tr("Разовые")
+            RECURRING -> tr("Периодические")
+        }
+
+    /** Повторное нажатие снимает только фильтр типа. */
+    fun toggle(current: Set<EntryType>): Set<EntryType> = if (current == types) emptySet() else types
+}
+
 data class SearchFilter(
     val query: String = "",
     val types: Set<EntryType> = emptySet(),
@@ -81,6 +98,8 @@ data class SearchFilter(
 }
 
 object Search {
+    val otherFilterTypes = listOf(EntryType.PLAN, EntryType.NOTE, EntryType.MOMENT, EntryType.BIRTHDAY, EntryType.GIFT, EntryType.HOLIDAY)
+
     /** Подходит ли запрос к тексту: каждое слово запроса — начало или часть какого-то поля (без регистра, ё = е). */
     fun matchesAll(query: String, fields: List<String?>): Boolean {
         val words = normalize(query).split(' ').filter { it.isNotEmpty() }

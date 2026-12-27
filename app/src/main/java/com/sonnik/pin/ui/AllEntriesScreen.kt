@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,7 +67,7 @@ import java.time.ZoneId
 /** Записи в виде, удобном для поиска: с именем человека и названием повода. */
 fun PinUi.searchItems(): List<SearchItem> {
     val names = people.associate { it.id to it.name }
-    return entries.values.filter { !it.disabled && it.inOrdinarySearch }.map { e ->
+    return entries.values.filter { !it.deleted && !it.disabled && it.inOrdinarySearch }.map { e ->
         val extra = listOfNotNull(
             e.personIdList.mapNotNull(names::get).joinToString(" ").takeIf { it.isNotEmpty() },
             e.occasionId?.let { entries[it]?.title },
@@ -97,7 +98,7 @@ fun AllEntriesScreen(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var type by rememberSaveable { mutableStateOf<EntryType?>(null) }
+    var types by rememberSaveable { mutableStateOf(emptySet<EntryType>()) }
     var tag by rememberSaveable { mutableStateOf<String?>(null) }
     var important by rememberSaveable { mutableStateOf(false) }
     var state by rememberSaveable { mutableStateOf(initialState) }
@@ -108,7 +109,7 @@ fun AllEntriesScreen(
         kotlinx.coroutines.delay(250)
         settledQuery = query
     }
-    val filter = SearchFilter(settledQuery, setOfNotNull(type), if (com.sonnik.pin.engine.Feature.TAGS.on()) tag else null, important, state)
+    val filter = SearchFilter(settledQuery, types, if (com.sonnik.pin.engine.Feature.TAGS.on()) tag else null, important, state)
     val disabled = LocalDisabledFeatures.current
     val all = remember(ui, disabled) { ui.searchItems().filter { com.sonnik.pin.engine.Feature.visible(it.type, disabled) } }
     val results = remember(all, filter, ui.today, list) {
@@ -123,9 +124,10 @@ fun AllEntriesScreen(
     val (shown, shownUi) = hold.settled(results to ui)
     // Сброс возвращает к тому, с чем экран открыли: в архиве это «Выполнено», в поиске — «Все»; кнопка нужна, лишь когда
     // что-то от этого отличается (в архиве фильтр состояния неявный — иначе «Сбросить» стоял там сразу и ничего не делал).
-    val resettable = query.isNotEmpty() || type != null || tag != null || important || list != null || state != initialState
+    val resettable = query.isNotEmpty() || types.isNotEmpty() || tag != null || important || list != null || state != initialState
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(Unit) { if (types.isEmpty()) runCatching { focus.requestFocus() } }
     val fail = failWithConfirm(onFail)
     BackHandler(onBack = onClose)
 
@@ -138,7 +140,7 @@ fun AllEntriesScreen(
                 actions = {
                     HelpButton(if (state == SearchState.DONE) HelpTopic.ARCHIVE else HelpTopic.SEARCH)
                     if (resettable) {
-                        PinTextButton(onClick = { query = ""; type = null; tag = null; important = false; state = initialState; list = null }) {
+                        PinTextButton(onClick = { query = ""; settledQuery = ""; types = emptySet(); tag = null; important = false; state = initialState; list = null }) {
                             Text(tr("Сбросить"))
                         }
                     }
@@ -162,17 +164,20 @@ fun AllEntriesScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     )
-                    ChipRow {
-                        SearchState.entries.forEach { s ->
-                            PinFilterChip(selected = state == s, onClick = { state = s }, label = { Text(s.title) })
+                    TaskTypeRow(types, onChange = { types = it; focusManager.clearFocus() }) {
+                        Search.otherFilterTypes.forEach { t ->
+                            val selected = t in types
+                            PinFilterChip(selected = selected, onClick = {
+                                types = if (selected) emptySet() else setOf(t)
+                                focusManager.clearFocus()
+                            }, label = { Text(Search.typeTitle(t)) })
                         }
                     }
                     ChipRow {
                         PinFilterChip(selected = important, onClick = { important = !important }, label = { Text(tr("Важные")) })
-                        listOf(EntryType.ONE_TIME, EntryType.RECURRING, EntryType.PLAN, EntryType.NOTE, EntryType.MOMENT, EntryType.BIRTHDAY, EntryType.GIFT, EntryType.HOLIDAY)
-                            .forEach { t ->
-                                PinFilterChip(selected = type == t, onClick = { type = if (type == t) null else t }, label = { Text(Search.typeTitle(t)) })
-                            }
+                        SearchState.entries.forEach { s ->
+                            PinFilterChip(selected = state == s, onClick = { state = s }, label = { Text(s.title) })
+                        }
                     }
                     if (ui.lists.isNotEmpty() && com.sonnik.pin.engine.Feature.LISTS.on()) {
                         ChipRow {

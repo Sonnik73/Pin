@@ -31,6 +31,36 @@ class SearchTest {
         Search.filter(items, f, today) { rollovers[it] ?: 0 }.map { it.id }
 
     @Test
+    fun `все задачи включают оба типа без ограничения дат и не включают другие записи`() {
+        val sample = EntryType.entries.map { SearchItem(it.name, it, "Проверка", dueDay = today + 365) } + listOf(
+            SearchItem("без даты", EntryType.ONE_TIME, "Покупки"),
+            SearchItem("закрыта", EntryType.ONE_TIME, "Отмена", status = TaskStatus.FAILED, dueDay = today - 10),
+            SearchItem("готово", EntryType.ONE_TIME, "Сделано", status = TaskStatus.DONE, dueDay = today - 1),
+        )
+        fun selected(choice: TaskTypeFilter) = Search.filter(sample, SearchFilter(types = choice.types), today).map { it.id }.sorted()
+        val single = listOf("ONE_TIME", "без даты", "закрыта", "готово")
+        assertEquals(single.sorted(), selected(TaskTypeFilter.ONE_TIME))
+        assertEquals(listOf("RECURRING"), selected(TaskTypeFilter.RECURRING))
+        assertEquals((single + "RECURRING").sorted(), selected(TaskTypeFilter.ALL))
+    }
+
+    @Test
+    fun `быстрый выбор меняет только тип и снимается повторным нажатием`() {
+        val sample = items + SearchItem("r", EntryType.RECURRING, "Ежемесячный отчёт", tags = listOf("работа"), dueDay = today + 1)
+        val base = SearchFilter(query = "отчет", tag = "работа", state = SearchState.OPEN, fromDay = today, toDay = today + 1)
+        var filter = base.copy(types = setOf(EntryType.PLAN, EntryType.ONE_TIME))
+        fun click(choice: TaskTypeFilter): List<String> {
+            filter = filter.copy(types = choice.toggle(filter.types))
+            return Search.filter(sample, filter, today).map { it.id }
+        }
+        assertEquals(listOf("2", "r"), click(TaskTypeFilter.ALL))
+        assertEquals(listOf("2"), click(TaskTypeFilter.ONE_TIME))
+        assertEquals(listOf("r"), click(TaskTypeFilter.RECURRING))
+        assertEquals(listOf("2", "r"), click(TaskTypeFilter.RECURRING))
+        assertEquals(base, filter)
+    }
+
+    @Test
     fun `поиск по словам, ё и регистру`() {
         assertEquals(listOf("2", "5"), ids(SearchFilter(query = "ОТЧЕТ")))
         assertEquals(listOf("2"), ids(SearchFilter(query = "отчёт логи")))

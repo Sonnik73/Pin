@@ -1,15 +1,58 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.*
 import com.sonnik.pin.engine.*
 import java.time.*
+
+/** На узком экране сначала сокращаем отступы. При крупном системном шрифте доступна прокрутка. */
+@Composable
+internal fun TaskTypeRow(
+    types: Set<EntryType>,
+    onChange: (Set<EntryType>) -> Unit,
+    modifier: Modifier = Modifier,
+    otherTypes: @Composable RowScope.() -> Unit = {},
+) {
+    BoxWithConstraints(modifier) {
+        val scale = LocalDensity.current.fontScale
+        val narrow = maxWidth < 310.dp * scale
+        val colors = MaterialTheme.colorScheme
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(if (narrow) 4.dp else 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TaskTypeFilter.entries.forEach { choice ->
+                val selected = types == choice.types
+                val press = remember { MutableInteractionSource() }
+                Surface(
+                    selected = selected, onClick = { onChange(choice.toggle(types)) },
+                    modifier = Modifier.pressMotion(press), interactionSource = press,
+                    shape = chipShape(), border = if (selected) null else BorderStroke(1.dp, colors.outline),
+                    color = if (selected) colors.secondaryContainer else Color.Transparent,
+                    contentColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                ) {
+                    Box(Modifier.heightIn(min = 32.dp).padding(horizontal = if (narrow) 5.dp else 9.dp), contentAlignment = Alignment.Center) {
+                        Text(choice.title, style = if (narrow) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+            otherTypes()
+        }
+    }
+}
 
 class QuickActions(
     val duplicate: (TaskDraft) -> Unit,

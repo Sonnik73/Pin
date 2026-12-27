@@ -25,6 +25,35 @@ class NotesPaneTest {
     private val draft = NoteDraft("Мастерская", "## План на выходные\n- [ ] Выбрать краску\n- [x] Снять размеры\n![[Смета]]", "дом", "Дом/Ремонт")
     private val empty = PinData(emptyList(), emptyList(), emptyList(), emptyList(), emptyMap())
 
+    @Test fun clickChecklistInPreviewAndReopenFile() {
+        val note = NoteDraft("Список", "- [ ] Кисть\n- [ ] [[tasks/t|Краска]]")
+        val data = Edits.saveNote(empty, NoteEdit("n", null, note, TaskDraft("Краска", day = 20000), "t"), now)
+        val nav = NoteNavigation {}.apply { show("n") }
+        val changes = mutableListOf<NoteEdit>()
+        val opened = mutableListOf<String>()
+        val access = DocumentAccess(Documents(data.entries, data.people, data.lists)) { opened.add(it.key) }
+        Scene(600, 680, 1f) {
+            PinTheme(dark = true) {
+                CompositionLocalProvider(LocalNotes provides nav, LocalDocuments provides access) {
+                    Surface { NotesPane(data.entries, emptyList(), emptyList(), 20000, true, changes::add, { _, _ -> }, files = {}) }
+                }
+            }
+        }.use { window ->
+            window.click(94, 137) // текст обычного пункта
+            window.click(50, 193) // флажок пункта с задачей
+            nav.flushEditor?.invoke()
+            assertTrue(opened.isEmpty())
+            window.click(97, 193) // сама ссылка
+            assertEquals(listOf("tasks/t"), opened)
+        }
+        val saved = changes.fold(data) { state, change -> Edits.saveNote(state, change, now + 1000, 20000) }
+        val zone = java.time.ZoneOffset.UTC
+        val reopened = PinData.read(Edits.toBytes(saved, zone), zone, now + 2000)
+        assertEquals(note.body.replace("[ ]", "[x]"), reopened.byId.getValue("n").body)
+        assertEquals("DONE", reopened.byId.getValue("t").status)
+        assertEquals(1, reopened.journal.count { it.event == JournalEvent.DONE && it.entryId == "t" })
+    }
+
     @Test fun chatNotesJoinCurrentFileOnce() {
         val existing = Edits.saveNote(empty, NoteEdit("n", null, draft), now)
         val bytes = ChatNotesTest.archive()

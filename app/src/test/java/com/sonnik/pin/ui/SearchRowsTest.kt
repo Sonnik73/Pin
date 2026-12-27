@@ -115,7 +115,9 @@ class SearchRowsTest {
         compose.onNode(resultsList).performScrollToNode(hasText("Прочитать книгу"))
         inRow(compose, "Прочитать книгу", isToggleable()).assertDoesNotExist()
 
-        // Тег в строке результата ведёт своим списком — как на «Сегодня»; «назад» возвращает в поиск.
+        // Тег ведёт своим списком. При возврате в поиск сохраняется выбор обоих типов задач.
+        compose.onNode(resultsList).performScrollToNode(hasText("Все задачи"))
+        compose.onNode(stateFilter("Все задачи", selected = false)).performScrollTo().performClick()
         compose.onNode(resultsList).performScrollToNode(hasText("Отчёт"))
         inRow(compose, "Отчёт", hasText("#работа")).performClick()
         compose.onNodeWithText("ТЕГ").assertIsDisplayed()
@@ -123,6 +125,7 @@ class SearchRowsTest {
         compose.activity.onBackPressedDispatcher.onBackPressed()
         compose.onAllNodesWithText("ТЕГ").assertCountEquals(0)
         compose.onNodeWithText("Все записи").assertIsDisplayed()
+        compose.onNode(stateFilter("Все задачи", selected = true)).assertExists()
 
         // Галочка отмечает прямо в результате: плашка «Выполнено · Отменить» — тут же, в поиске.
         inRow(compose, "Отчёт", isToggleable()).performScrollTo().performClick()

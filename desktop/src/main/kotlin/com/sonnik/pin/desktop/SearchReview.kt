@@ -13,6 +13,7 @@ import com.sonnik.pin.ui.PinFilterChip
 import com.sonnik.pin.ui.PinOutlinedButton
 import com.sonnik.pin.ui.PinTextButton
 import com.sonnik.pin.ui.PinTonalButton
+import com.sonnik.pin.ui.TaskTypeRow
 import com.sonnik.pin.ui.softCard
 
 import androidx.compose.foundation.background
@@ -95,6 +96,7 @@ import com.sonnik.pin.engine.SearchItem
 import com.sonnik.pin.engine.SearchState
 import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.TaskTypeFilter
 import com.sonnik.pin.engine.tr
 import java.time.LocalDate
 import kotlinx.coroutines.delay
@@ -159,6 +161,7 @@ private fun <T> FilterMenu(
     searchHint: String? = null,
     /** Название на кнопке; по умолчанию — как в списке. */
     short: (T) -> String = title,
+    summary: String? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -168,7 +171,7 @@ private fun <T> FilterMenu(
     val position = remember(density) { BelowAnchor(with(density) { 8.dp.roundToPx() }) }
     BoxWithConstraints(modifier.onGloballyPositioned { bottom = it.positionInWindow().y.toInt() + it.size.height }) {
         val compact = maxWidth < 130.dp * density.fontScale
-        val choice = selectionLabel(items.filter { it in selected }, short)
+        val choice = summary ?: selectionLabel(items.filter { it in selected }, short)
         val label: @Composable RowScope.() -> Unit = {
             // «Имя: выбор» — обе части уже на текущем языке (name — из tr, подпись выбора — из selectionLabel), сам шаблон без русских слов.
             Text(if (compact) name else "$name: $choice", maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -276,7 +279,17 @@ internal fun SearchFilterRow(
             tr("Записи"), SearchState.entries.filter { it != SearchState.ALL }, states, modifier = share,
             title = { it.title }, short = { it.title.lowercase() }, onToggle = onState,
         )
-        FilterMenu(tr("Тип"), FILTER_TYPES, types, modifier = share, title = Search::typeTitle, onToggle = onType)
+        FilterMenu(
+            tr("Тип"), FILTER_TYPES, types, modifier = share, onToggle = onType,
+            title = { type ->
+                when (type) {
+                    EntryType.ONE_TIME -> TaskTypeFilter.ONE_TIME.title
+                    EntryType.RECURRING -> TaskTypeFilter.RECURRING.title
+                    else -> Search.typeTitle(type)
+                }
+            },
+            summary = if (types == TaskTypeFilter.ALL.types) TaskTypeFilter.ALL.title else null,
+        )
         if (lists.isNotEmpty() && Feature.LISTS.on()) {
             FilterMenu(
                 tr("Список"), lists, lists.filter { it.id in inLists }.toSet(), modifier = share,
@@ -468,7 +481,7 @@ internal fun DateFilterPanel(
 }
 
 /** Типы в фильтре — как в строке типов раньше: привычки сюда не входят. */
-private val FILTER_TYPES = listOf(EntryType.ONE_TIME, EntryType.RECURRING, EntryType.PLAN, EntryType.NOTE, EntryType.MOMENT, EntryType.BIRTHDAY, EntryType.GIFT, EntryType.HOLIDAY)
+private val FILTER_TYPES = TaskTypeFilter.ALL.types.toList() + Search.otherFilterTypes
 
 /** Пауза после знака в строке поиска, прежде чем фильтровать: на каждую букву иначе шёл полный проход по всем записям. */
 internal const val SEARCH_DEBOUNCE_MS = 250L
@@ -514,6 +527,8 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
         ) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val heading = if (archive) tr("Архив и поиск") else tr("Поиск")
+                // Быстрые кнопки и меню «Тип» меняют один набор, включая выбор нескольких типов в меню.
+                val changeTypes: (Set<EntryType>) -> Unit = { types = it }
                 val filters: @Composable () -> Unit = {
                     // Дата — в архиве, по дню выполнения. Кнопка первой в правой части строки: панель открывается под ней.
                     if (archive) DateFilter(fromDay, toDay, today, onRange = { f, t -> fromDay = f; toDay = t }, modifier = Modifier.padding(end = 16.dp))
@@ -524,21 +539,24 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
                         }) { Text(tr("Сбросить")) }
                     }
                 }
-                if (maxWidth < 610.dp * LocalDensity.current.fontScale) {
+                val scale = LocalDensity.current.fontScale
+                if (maxWidth < (if (archive) 735.dp else 625.dp) * scale) {
                     Column {
                         Text(heading, style = MaterialTheme.typography.headlineMedium)
+                        TaskTypeRow(types, changeTypes, Modifier.fillMaxWidth())
                         Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) { filters() }
                     }
                 } else {
                     Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(heading, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+                        Text(if (archive) tr("Архив") else heading, style = MaterialTheme.typography.headlineLarge)
+                        TaskTypeRow(types, changeTypes, Modifier.weight(1f).padding(horizontal = 12.dp))
                         filters()
                     }
                 }
             }
             OutlinedTextField(
                 query, { query = it },
-                placeholder = { Text(tr("Название, описание, тег, человек")) },
+                placeholder = { Text(tr("Название, описание, тег, человек"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 textStyle = fieldTextStyle,
                 singleLine = true,
                 // «Только важные» — звезда, как важность у задачи; в строке фильтров ей не было места без переноса.

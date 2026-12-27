@@ -69,6 +69,7 @@ class FeaturesEnglishTest {
     @Test
     fun `фильтры и типы записей в поиске, «по типам» и месяцы в «Итогах»`() {
         assertEnglish(SearchState.entries.map { it.title })
+        assertEquals(listOf("All tasks", "One-time", "Recurring"), TaskTypeFilter.entries.map { it.title })
         assertEquals(
             listOf("All", "Open", "Overdue", "No date", "Done", "Not done"),
             SearchState.entries.map { it.title },
