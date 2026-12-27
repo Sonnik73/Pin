@@ -2,6 +2,14 @@ package com.sonnik.pin.engine
 
 internal object EnHelp {
     val map = mapOf(
+        "Скопировать пример TXT" to "Copy TXT example",
+        "Скопировать запрос для нейросети" to "Copy AI prompt",
+        "Анна Петрова 10.11.1997" to "Anna Parker 10.11.1997",
+        "Михаил 04.03" to "Michael 04.03",
+        "В «Шаблонах» откройте «Заметки из переписки». Вставьте запрос в чат с нейросетью и там же скачайте ZIP. Выберите его в «Заметках из переписки». Pin ничего не отправляет в чат." to "Open Templates → Notes from a conversation. Paste the prompt into an AI chat and download the ZIP from that chat. Select it in Notes from a conversation. Pin sends nothing to the chat.",
+        "В текстовом редакторе создайте файл people.txt и сохраните его в UTF-8. На каждой строке укажите только имя и дату рождения в формате ДД.ММ.ГГГГ или ДД.ММ. Строки без даты Pin пропустит." to "Create people.txt in a text editor and save it as UTF-8. Use one line per person, with just a name and a birthday in DD.MM.YYYY or DD.MM format. Pin skips lines without a date.",
+        "В разделе «Люди» нажмите «Импорт из файла…», выберите TXT, проверьте список и подтвердите добавление." to "In People, click “Import from file…”, choose the TXT file, review the list and confirm.",
+        "В разделе «Люди» откройте «Ещё» (⋮) → «Добавить из файла…», выберите TXT, проверьте список и подтвердите добавление." to "In People, open More (⋮) → Add from a file…, select the TXT file, review the list and confirm.",
         "Нажмите «+ Задача», чтобы задать срок, выбрать важность или добавить пункты." to "Use + Task to set a due date, choose a priority or add checklist items.",
         "Введите «завтра в 9 тренировка» в строке быстрого добавления. Проверьте дату и время перед сохранением." to "Type “tomorrow at 9 am workout” in quick entry. Check the date and time before saving.",
         "Отметьте готовую задачу галочкой. Невыполненные дела перейдут на следующий день в час, выбранный в настройках." to "Check off finished tasks. Unfinished tasks carry over at the day boundary set in Settings.",

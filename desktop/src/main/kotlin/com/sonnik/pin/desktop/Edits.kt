@@ -384,6 +384,11 @@ object Edits {
 
     // ---------- Планы ----------
 
+    internal fun importChatNotes(data: PinData, notes: List<com.sonnik.pin.data.ChatNote>, now: Long): Pair<PinData, Int> {
+        val change = com.sonnik.pin.data.ChatNotes.additions(notes, data.byId.keys, now)
+        return data.withChange(change) to change.entries.size
+    }
+
     fun saveNote(data: PinData, edit: com.sonnik.pin.data.NoteEdit, now: Long): PinData {
         val old = data.byId[edit.id]
         val opened = edit.opened(old)

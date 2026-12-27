@@ -665,6 +665,23 @@ private fun PaneBody(pane: Pane, i: PaneInputs, store: PinStore, calendarJump: a
                 write
             },
             back = { _, _ -> },
+            chatTemplate = { onAdded ->
+                val path = store.path
+                androidx.compose.runtime.key(path) {
+                    com.sonnik.pin.ui.ChatNotesButton(i.data.entries, i.data.journal, { notes ->
+                        var added: Int? = null
+                        store.commit { current ->
+                            check(store.path == path)
+                            val (data, count) = Edits.importChatNotes(current, notes, System.currentTimeMillis())
+                            added = count
+                            data
+                        }
+                        checkNotNull(added)
+                    }, onAdded) { picked ->
+                        { pickFile(tr("Выбрать ZIP с заметками"))?.let { file -> picked { file.inputStream() } } }
+                    }
+                }
+            },
             files = { e ->
                 var problem by remember { mutableStateOf<String?>(null) }
                 if (Feature.ATTACHMENTS.on()) AttachmentsFields(e, i.data, pickFile = {

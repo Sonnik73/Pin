@@ -157,6 +157,19 @@ internal fun TabScreens(
                     val events by viewModel.noteEvents.collectAsStateWithLifecycle(initialValue = emptyList())
                     NotesPane(state.entries.values, state.people, events, state.today, false, viewModel::saveNote,
                         back = { enabled, onBack -> androidx.activity.compose.BackHandler(enabled, onBack) },
+                        chatTemplate = { onAdded ->
+                            ChatNotesButton(state.entries.values, events, viewModel::importChatNotes, onAdded) { picked ->
+                                val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+                                    androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+                                ) { uri ->
+                                    if (uri != null) picked { checkNotNull(appContext.contentResolver.openInputStream(uri)) }
+                                }
+                                val select: () -> Unit = {
+                                    launcher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                                }
+                                select
+                            }
+                        },
                         voice = { insert -> if (com.sonnik.pin.engine.Feature.VOICE.on()) NoteVoice(insert) },
                         files = { e ->
                             if (com.sonnik.pin.engine.Feature.ATTACHMENTS.on()) AttachmentsSection(

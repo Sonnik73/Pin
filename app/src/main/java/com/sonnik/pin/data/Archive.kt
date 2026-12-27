@@ -185,7 +185,7 @@ object Archive {
         override fun close() {}
     }
 
-    private fun ZipInputStream.readNBytesCompat(limit: Int): ByteArray {
+    internal fun InputStream.readNBytesCompat(limit: Int): ByteArray {
         val buffer = java.io.ByteArrayOutputStream()
         val chunk = ByteArray(8192)
         while (buffer.size() < limit) {

@@ -540,6 +540,21 @@ class PinRepository(
         onChanged?.invoke()
     }
 
+    internal suspend fun importChatNotes(notes: List<ChatNote>): Int {
+        val count = db.withTransaction {
+            val at = now()
+            val known = entries.byIds(notes.map { it.id }).mapTo(hashSetOf()) { it.id }
+            val change = ChatNotes.additions(notes, known, at)
+            if (!change.isEmpty) {
+                apply(change)
+                touch(at)
+            }
+            change.entries.size
+        }
+        if (count > 0) onChanged?.invoke()
+        return count
+    }
+
     suspend fun saveNote(edit: NoteEdit) {
         db.withTransaction {
             val at = now()

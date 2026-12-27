@@ -809,6 +809,8 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.saveMoment(id, title, body, day, end, tags, group, ongoing, remind) }
     }
 
+    internal suspend fun importChatNotes(notes: List<com.sonnik.pin.data.ChatNote>) = repo.importChatNotes(notes)
+
     val noteEvents = repo.journalAll
     private val noteWrites = kotlinx.coroutines.sync.Mutex()
     fun saveNote(edit: com.sonnik.pin.data.NoteEdit) {

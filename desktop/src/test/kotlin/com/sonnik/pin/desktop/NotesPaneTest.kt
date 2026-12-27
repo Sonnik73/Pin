@@ -25,6 +25,21 @@ class NotesPaneTest {
     private val draft = NoteDraft("Мастерская", "## План на выходные\n- [ ] Выбрать краску\n- [x] Снять размеры\n![[Смета]]", "дом", "Дом/Ремонт")
     private val empty = PinData(emptyList(), emptyList(), emptyList(), emptyList(), emptyMap())
 
+    @Test fun chatNotesJoinCurrentFileOnce() {
+        val existing = Edits.saveNote(empty, NoteEdit("n", null, draft), now)
+        val bytes = ChatNotesTest.archive()
+        val notes = ChatNotes.read(bytes.inputStream())
+        val (updated, count) = Edits.importChatNotes(existing, notes, now)
+        assertEquals(1, count)
+        val zone = java.time.ZoneOffset.UTC
+        val reopened = PinData.read(Edits.toBytes(updated, zone), zone, now)
+        assertEquals(draft, NoteDraft.of(reopened.byId.getValue("n")))
+        val note = notes.single()
+        assertEquals(note.draft, NoteDraft.of(reopened.byId.getValue(note.id)))
+        assertSame(reopened, Edits.importChatNotes(reopened, notes, now + 100).first)
+        assertEquals(note.id, PinData.read(bytes, zone, now).entries.single().id)
+    }
+
     @Test fun commitAndCheckFromWindows() {
         val data = Edits.saveNote(empty, NoteEdit("n", null, draft), now)
         val start = draft.body.indexOf("краску")

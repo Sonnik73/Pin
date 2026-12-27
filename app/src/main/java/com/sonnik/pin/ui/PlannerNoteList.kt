@@ -134,7 +134,7 @@ internal fun NoteList(
     desktop: Boolean, split: Boolean, wide: Boolean, state: LazyGridState,
     entries: List<EntryEntity>, notes: Map<String, NoteDraft>,
     selected: String?, today: Long, open: (String) -> Unit, create: () -> Unit,
-    graph: () -> Unit, journal: () -> Unit, jump: () -> Unit,
+    graph: () -> Unit, journal: () -> Unit, jump: () -> Unit, chatTemplate: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val sidebar = wide && library.showFolders
@@ -198,8 +198,9 @@ internal fun NoteList(
             Checkbox(archive, { library.archive = it })
             Text(tr("Искать и в архиве"), style = MaterialTheme.typography.bodyMedium)
         }
+        if (page == Shelf.TEMPLATES) chatTemplate()
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (entries.isEmpty()) Text(if (query.isBlank()) tr("Здесь пока нет заметок") else tr("Ничего не найдено"),
+            if (entries.isEmpty() && (page != Shelf.TEMPLATES || query.isNotBlank())) Text(if (query.isBlank()) tr("Здесь пока нет заметок") else tr("Ничего не найдено"),
                 Modifier.align(Alignment.Center), color = colors.onSurfaceVariant)
             LazyVerticalGrid(if (grid) GridCells.Adaptive(130.dp) else GridCells.Fixed(1), state = state,
                 contentPadding = PaddingValues(bottom = 8.dp),

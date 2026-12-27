@@ -84,6 +84,7 @@ internal fun folderColor(index: Int): Color = with(MaterialTheme.colorScheme) {
 internal fun NotesPane(
     entries: Collection<EntryEntity>, people: List<PersonEntity>, journal: List<JournalEntity>, today: Long,
     desktop: Boolean, save: (NoteEdit) -> Unit, back: @Composable (Boolean, () -> Unit) -> Unit,
+    chatTemplate: @Composable (onAdded: () -> Unit) -> Unit = {},
     voice: @Composable ((String) -> Unit) -> Unit = {}, files: @Composable (EntryEntity) -> Unit,
 ) {
     val access = LocalDocuments.current ?: return
@@ -228,7 +229,14 @@ internal fun NotesPane(
             if (split || id == null) {
                 NoteList(if (split) Modifier.width(if (wide) 328.dp else 304.dp) else Modifier.weight(1f),
                     library, shelves, desktop, split, wide, listState,
-                    filtered, notes, id, today, { open(it) }, ::newNote, { graph = "" }, { day(today) }, nav::switch)
+                    filtered, notes, id, today, { open(it) }, ::newNote, { graph = "" }, { day(today) }, nav::switch) {
+                    chatTemplate {
+                        library.select(NoteShelf(Shelf.ALL, 0))
+                        library.query = ""
+                        library.order = NoteOrder.EDITED
+                        open(null)
+                    }
+                }
                 if (split) VerticalDivider(color = colors.outlineVariant)
             }
             if (split || id != null) Box(Modifier.weight(1f).fillMaxHeight()) {

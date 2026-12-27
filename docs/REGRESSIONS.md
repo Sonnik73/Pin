@@ -7,6 +7,13 @@
 | Прогон | Класс | Метод | Что защищаем |
 |---|---|---|---|
 | shared | data.PersonContactsTest | genderIsOptionalAndIndependentOfSpouseAndCategory | Пол, сброс, частичный импорт и выбор версии карточки |
+| shared | data.ChatNotesTest | datedHistoryUsesOnlyMatchingCompletions | Даты событий и ссылки только на выполненные в этот день задачи |
+| shared | data.ChatNotesTest | damagedMixedAndOversizedArchivesAreRejectedAsAWhole | Загрузка переписки не принимает архивы с чужими типами записей и повреждениями |
+| shared | engine.HelpTopicTest | txtExampleAndChatPromptWorkInBothLanguages | Пример TXT из справки читается на обоих языках, в запросе присутствует формат пакета |
+| android | ui.ChatNotesUiTest | previewBeforeSavingAndLocalLinksOnlyAfterSelection | Копирование только запроса, отмена предпросмотра, явный выбор ссылок |
+| android | ui.ChatNotesUiTest | peopleExampleCopiesOnlyTwoLines | Кнопка в справке копирует только строки для TXT |
+| android | data.RepositoryTest | chatNotesInRoomKeepLocalChanges | Повторный импорт переписки сохраняет правки и удаления |
+| windows | desktop.NotesPaneTest | chatNotesJoinCurrentFileOnce | Заметки добавляются в текущий файл один раз и переживают повторное открытие |
 | shared | data.NotebookTest | suggestOtherNotesBeforeTasksEvenWhenManyMatch | Другие заметки видны даже при множестве похожих дел |
 | shared | ui.PlannerLinkInputTest | closingBracketsAndCursorSurviveTypingPickingAndDeleting | Скобки без дублирования при ручном вводе и выборе подсказки |
 | shared | ui.PlannerLinkInputTest | buttonWrapsSelectionAndCodeIsLeftAlone | Выделение текста, экранирование и блоки кода |

@@ -9,6 +9,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -16,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.HelpTopic
+import com.sonnik.pin.engine.peopleTxtExample
 import com.sonnik.pin.engine.tr
 
 /** Кнопка в строке действий. Окно справки живёт поверх формы и не участвует в навигации Pin. */
@@ -82,6 +85,28 @@ internal fun HelpArticle(topic: HelpTopic, desktop: Boolean) {
                 Text(text, color = colors.onSurface, style = MaterialTheme.typography.bodyLarge)
             }
         }
+        when (topic) {
+            HelpTopic.PEOPLE -> CopyExample(tr("Скопировать пример TXT"), peopleTxtExample)
+            HelpTopic.NOTES -> CopyExample(tr("Скопировать запрос для нейросети"), com.sonnik.pin.data.ChatNotes.prompt)
+            else -> Unit
+        }
+    }
+}
+
+@Composable
+internal fun CopyExample(label: String, text: String) {
+    val clipboard = LocalClipboardManager.current
+    var notice by remember(text) { mutableStateOf("") }
+    Column {
+        PinOutlinedButton({
+            notice = try {
+                clipboard.setText(AnnotatedString(text))
+                tr("Текст скопирован")
+            } catch (_: Exception) {
+                tr("Не удалось скопировать текст")
+            }
+        }, Modifier.fillMaxWidth()) { Text(label) }
+        if (notice.isNotEmpty()) Text(notice, style = MaterialTheme.typography.bodySmall)
     }
 }
 

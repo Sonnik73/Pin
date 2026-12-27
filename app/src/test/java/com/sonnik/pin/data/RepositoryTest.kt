@@ -53,6 +53,24 @@ class RepositoryTest {
     private suspend fun today() = repo.logicalDay().today()
 
     @Test
+    fun chatNotesInRoomKeepLocalChanges() = runBlocking {
+        val notes = ChatNotes.read(ChatNotesTest.archive().inputStream())
+        val original = notes.single()
+        val task = repo.create(TaskDraft("Отчёт", day = today()))
+        assertEquals(1, repo.importChatNotes(notes))
+        assertEquals(original.draft, NoteDraft.of(repo.get(original.id)!!))
+        val local = original.draft.copy(body = "Мой текст", archived = true)
+        repo.saveNote(NoteEdit(original.id, original.draft, local))
+        assertEquals(0, repo.importChatNotes(notes))
+        assertEquals(local, NoteDraft.of(repo.get(original.id)!!))
+        assertEquals(TaskStatus.OPEN, repo.get(task)!!.entryStatus)
+        assertEquals(1, repo.exportFiles().count { it.path.startsWith("notes/") })
+        repo.delete(original.id)
+        assertEquals(0, repo.importChatNotes(notes))
+        assertTrue(repo.get(original.id)!!.deleted)
+    }
+
+    @Test
     fun archivedNoteReflectsTaskAndUndoInRoom() = runBlocking {
         val note = NoteDraft("Мастерская", "- [ ] Краска\n- [x] Кисть", folder = "Дом/Лето")
         repo.saveNote(NoteEdit("n", null, note))
