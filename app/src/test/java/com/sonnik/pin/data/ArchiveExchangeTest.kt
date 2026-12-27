@@ -28,6 +28,7 @@ class ArchiveExchangeTest {
             repeat(2) {
                 repo.importFiles(content.files)
                 repo.importBlobs(content.blobs)
+                org.junit.Assert.assertEquals("female", db.people().get("p1")?.gender)
                 s.verify(db.entries().allWithDeleted(), repo.attachmentFile(s.file)?.readBytes(),
                     if (s.exchange) s.pc else "Описание")
             }

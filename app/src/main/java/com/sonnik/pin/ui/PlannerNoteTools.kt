@@ -151,9 +151,8 @@ internal fun NoteTools(link: () -> Unit, task: () -> Unit, list: (Boolean) -> Un
         val compact = maxWidth < 480.dp
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = if (compact) Arrangement.SpaceEvenly else Arrangement.Center) {
-            val label = tr("Ссылка")
-            IconButton(link, Modifier.semantics { contentDescription = label }) {
-                Text("[[ ]]", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            PinTextButton(link, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                Text(tr("Ссылка"), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             NoteAction(PinIcons.Check, tr("Пункт с флажком")) { list(true) }
             if (!compact) {

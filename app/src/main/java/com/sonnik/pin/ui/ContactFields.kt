@@ -32,14 +32,15 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.PopupProperties
 import com.sonnik.pin.data.ContactDraft
 import com.sonnik.pin.data.PersonEntity
+import com.sonnik.pin.data.PersonGender
 import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.Search
 import com.sonnik.pin.engine.tr
 import java.net.URI
 
 private val contactSaver = listSaver<ContactDraft, String>(
-    save = { listOf(it.phone, it.socialLinks, it.spouseName, it.spouseId.orEmpty(), it.confirmedPreviousId.orEmpty()) },
-    restore = { ContactDraft(it[0], it[1], it[2], it[3].ifEmpty { null }, it[4].ifEmpty { null }) },
+    save = { listOf(it.phone, it.socialLinks, it.spouseName, it.spouseId.orEmpty(), it.confirmedPreviousId.orEmpty(), it.gender.orEmpty()) },
+    restore = { ContactDraft(it[0], it[1], it[2], it[3].ifEmpty { null }, it[4].ifEmpty { null }, it.getOrNull(5)?.ifEmpty { null }) },
 )
 
 @Composable
@@ -54,6 +55,7 @@ internal fun socialUrl(text: String): String? {
     return url
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ContactFields(
     people: List<PersonEntity>, selfId: String?, draft: ContactDraft, choice: ContactDraft.Choice,
@@ -76,6 +78,17 @@ internal fun ContactFields(
         onChange(draft.copy(spouseName = person?.name.orEmpty(), spouseId = person?.id, confirmedPreviousId = null))
         menu = false
         searching = false
+    }
+
+    Column(Modifier.fillMaxWidth()) {
+        Text(tr("Пол"), style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (gender in listOf(null) + PersonGender.entries) {
+                val key = gender?.key
+                PinFilterChip(draft.gender == key, { onChange(draft.copy(gender = key)) },
+                    { Text(PersonGender.title(key)) })
+            }
+        }
     }
 
     Box(Modifier.fillMaxWidth()) {

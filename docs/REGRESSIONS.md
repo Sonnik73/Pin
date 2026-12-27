@@ -6,6 +6,10 @@
 
 | Прогон | Класс | Метод | Что защищаем |
 |---|---|---|---|
+| shared | data.PersonContactsTest | genderIsOptionalAndIndependentOfSpouseAndCategory | Пол, сброс, частичный импорт и выбор версии карточки |
+| shared | data.NotebookTest | suggestOtherNotesBeforeTasksEvenWhenManyMatch | Другие заметки видны даже при множестве похожих дел |
+| shared | ui.PlannerLinkInputTest | closingBracketsAndCursorSurviveTypingPickingAndDeleting | Скобки без дублирования при ручном вводе и выборе подсказки |
+| shared | ui.PlannerLinkInputTest | buttonWrapsSelectionAndCodeIsLeftAlone | Выделение текста, экранирование и блоки кода |
 | shared | data.NotebookTest | outlineKeepsWindowsOffsetsAndDuplicateHeadings | Оглавление, повтор заголовков и переносы строк Windows |
 | shared | data.NotebookTest | quickSwitchPrioritizesTitleAndSkipsArchivedAndTrashed | Быстрый переход по названию, старому имени и папке |
 | shared | data.NotebookTest | windowsClipboardKeepsLinkOffsets | Позиции ссылок после переноса строк Windows |
@@ -57,12 +61,12 @@
 | shared | data.TaskMergeTest | sameSecondTwoFieldsResolveSeparatelyAndReplayOldFile | Повторное чтение конфликта |
 | shared | engine.ChangelogTest | настоящий журнал начинается с текущей версии | Обе локали и версия |
 | shared | ui.PaletteContrastTest | readableControls | Контраст текста, меток и кнопок |
-| android | data.MigrationTest | миграция 1 → 22 | Открытие старой базы с данными и настройками |
+| android | data.MigrationTest | миграция 1 → 23 | Открытие старой базы с данными и настройками |
 | android | data.RepositoryTest | tomorrowOnCompletedTaskRequiresExplicitReopen | Перенос выполненной задачи |
 | android | sync.FileSyncEngineTest | offlineFieldEditsAndResolutionRoundTrip | Сохранение выбора при конфликте |
 | android | ecosystem.PinProviderTest | семьи требуют отдельного согласия, отзыв и отключение двора скрывают пары | Приватность двора |
-| android | ui.TodayLookTest | todayActionsMatrix | Дата без обрезки, контраст справки и касание кнопки добавления |
-| android | ui.TodayLookTest | visibleAddButtonLeavesListAndLastItemClear | Кнопка не накрывает список, последняя строка доступна |
+| android | ui.TodayLookTest | todayActionsMatrix | Дата без обрезки, контраст справки справа вверху и касание кнопки добавления |
+| android | ui.TodayLookTest | tasksScrollBehindAddButtonAndLastItemStaysClear | Список виден за кнопкой, последняя строка доступна |
 | android | ui.TodayLookTest | addButtonsUseTodayStyleAcrossTabs | Одинаковые кнопки добавления во вкладках |
 | android | ui.TodayLookTest | motionModesAreAccessibleAndRemembered | Сохранение выбора режима анимации |
 | android | ui.TodayLookTest | importantRowKeepsStaticBorderWithoutMotionAndLosesItOnCheck | Отключение анимации важной задачи |

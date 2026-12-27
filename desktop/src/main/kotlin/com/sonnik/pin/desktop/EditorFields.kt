@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.insertWikiLink
+import com.sonnik.pin.ui.markdownChange
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -306,6 +308,7 @@ internal fun BodyField(
         FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
             PinOutlinedButton(onClick = { insertItem(checkbox = true) }) { Text(tr("☐ пункт")) }
             PinOutlinedButton(onClick = { insertItem(checkbox = false) }) { Text(tr("• список")) }
+            PinOutlinedButton(onClick = { onBody(body().insertWikiLink()); focus.requestFocus() }) { Text(tr("Ссылка Pin")) }
             if (who.isNotEmpty()) {
                 PeopleChoice(tr("👤 кому"), who, onPick = { onAssignAtCursor(it.name) })
             }
@@ -314,8 +317,7 @@ internal fun BodyField(
     OutlinedTextField(
         value = shown,
         onValueChange = { new ->
-            val cont = Markdown.continueList(body().text, new.text, new.selection.start)
-            onBody(if (cont != null) TextFieldValue(cont.first, TextRange(cont.second)) else new)
+            onBody(body().markdownChange(new))
         },
         minLines = 6,
         modifier = Modifier.fillMaxWidth().focusRequester(focus),

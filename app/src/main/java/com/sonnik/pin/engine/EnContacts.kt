@@ -2,6 +2,10 @@ package com.sonnik.pin.engine
 
 internal object EnContacts {
     val map = mapOf(
+        "Пол" to "Gender",
+        "Не указан" to "Unspecified",
+        "Мужской" to "Male",
+        "Женский" to "Female",
         "Супруг или супруга" to "Spouse",
         "Введите имя или нажмите на лупу" to "Enter a name or tap the search icon",
         "Найти супруга" to "Find a spouse",

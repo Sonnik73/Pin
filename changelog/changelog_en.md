@@ -3,12 +3,14 @@
 ## 1.39
 
 - Notes for Android and Windows support autosave, Markdown, checklists, tables, attachments, tags, search, folders, pinning and templates.
-- Type [[ to link a note, person, task, plan, list, habit or event. Follow backlinks from cards or explore connections in the graph. Use ![[Title]] to embed another note.
+- Press Link or type [[ to automatically close the brackets and see suggestions for other notes, people, tasks, plans, lists, habits and events. Use Pin link in task and plan descriptions. Follow backlinks from cards or explore connections in the graph. Use ![[Title]] to embed another note.
 - Quick switcher finds notes by title, former title or folder. Use the outline to jump to a heading and Back to return to the previous note. On Windows, Ctrl+O opens the switcher and Ctrl+E toggles reading and editing.
 - Turn a selection or checklist item into a task with a due date, assignee and reminder. Completing or reopening it updates the linked checkbox.
 - Start a journal entry from the calendar. Optionally include completed tasks, rescheduling reasons, habits and events for that day.
 - Archive notes to hide them from regular lists and search. Links, folders and attachments stay in place. Recover deleted notes from Trash and previous text from History.
 - On Android, add a note from a widget, the ongoing notification or the share sheet. In the Windows app, press Ctrl+Shift+N. Hide the tab in Features if you prefer.
+- Person cards include an optional gender field that travels with your archive between Android and Windows.
+- On Android, Today now shows Help in the top right. Tasks scroll behind the add button and the last row can scroll clear of it.
 - Notes travel with Pin.zip. Back up your file and update both devices to 1.39 before sharing it.
 
 ## 1.38

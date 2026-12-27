@@ -29,6 +29,33 @@ class PersonContactsTest {
 
     private fun List<PersonEntity>.at(id: String) = single { it.id == id }
 
+    @Test fun genderIsOptionalAndIndependentOfSpouseAndCategory() {
+        val people = save(listOf(a, b), "a", ContactDraft(spouseId = "b", gender = "male"))
+        val ivan = people.at("a")
+        assertNull(people.at("b").gender)
+        val draft = ContactDraft.of(ivan, people)
+        assertEquals("male", draft.gender)
+        assertEquals(a.relation, ivan.relation)
+        val exported = MdFiles.personToDoc(ivan, ZoneOffset.UTC)
+        assertEquals("male", exported.string("gender"))
+        assertEquals("male", MdFiles.docToPerson(exported, null, ZoneOffset.UTC, 3000)?.gender)
+        val partial = MdDoc(linkedMapOf("name" to "Иван И."), "")
+        assertEquals("male", MdFiles.docToPerson(partial, ivan, ZoneOffset.UTC, 3000)?.gender)
+        val cleared = save(people, "a", draft.copy(gender = null), 4000).at("a")
+        assertNull(cleared.gender)
+        assertEquals("b", cleared.spouseId)
+        val full = MdFiles.personToDoc(cleared, ZoneOffset.UTC)
+        assertFalse("gender" in full.fields)
+        assertNull(MdFiles.docToPerson(full, ivan, ZoneOffset.UTC, 5000)?.gender)
+        val merged = RecordMerge.person(a.copy(gender = "female"), a.copy(gender = "male"))
+        val conflict = RecordMerge.conflicts(listOf(merged), emptyList()).single()
+        assertEquals(setOf("male", "female"), conflict.options.map { it.gender }.toSet())
+        for ((i, choice) in conflict.options.withIndex()) {
+            val result = RecordMerge.resolve(conflict, i, 6000, merged, null)!!
+            assertEquals(choice.gender, result.people.getValue("a").gender)
+        }
+    }
+
     @Test fun spouseSearchMatchesNamePartsAndFormattedPhoneWithoutLosingNamesakes() {
         val first = b.copy(name = "Алёна Смирнова", phone = phone)
         val twin = first.copy(id = "twin", phone = "555-11-22")
@@ -51,7 +78,7 @@ class PersonContactsTest {
         fun shared(p: PersonEntity) = RecordEdits.sharedPeople(
             RecordEdits.PeopleBook(listOf(p, pair.at("b")), emptyList()), listOf("a"),
         )
-        assertEquals(shared(a), shared(merged))
+        assertEquals(shared(a), shared(merged.copy(gender = "male")))
     }
 
     @Test fun typedMatchIsMutualWithoutChangingCategoryOrOtherData() {

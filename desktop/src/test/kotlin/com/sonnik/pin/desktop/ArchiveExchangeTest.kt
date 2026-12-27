@@ -10,6 +10,7 @@ class ArchiveExchangeTest {
         val zip = s.input("app")
         val data = PinData.read(zip, s.zone, s.now)
         val merged = Edits.merge(data, PinData.read(zip, s.zone, s.now))
+        org.junit.Assert.assertEquals("female", merged.people.single { it.id == "p1" }.gender)
         s.verify(merged.entries, merged.blob(s.file), if (s.exchange) s.phone else "Описание")
         val detached = Edits.removeAttachment(merged, "task1", s.file.id, s.now)
         org.junit.Assert.assertArrayEquals(s.bytes, detached.blob(s.file))

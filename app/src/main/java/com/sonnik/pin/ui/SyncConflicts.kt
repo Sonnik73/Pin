@@ -32,6 +32,7 @@ import com.sonnik.pin.data.TaskMerge
 import com.sonnik.pin.data.TaskMerge.Field
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.ListColor
+import com.sonnik.pin.data.PersonGender
 import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.Reminders
@@ -93,7 +94,8 @@ fun SyncConflicts(
                             Text(tr("Правки сделаны одновременно. Выберите, какую версию сохранить."))
                             conflict.options.map { option ->
                                 val details = if (conflict.person) {
-                                    listOfNotNull(Relation.title(option.relation), option.phone, option.socialLinks, option.note).joinToString("\n")
+                                    listOfNotNull(Relation.title(option.relation), tr("Пол") + " · " + PersonGender.title(option.gender),
+                                        option.phone, option.socialLinks, option.note).joinToString("\n")
                                 } else listOf(ListColor.parse(option.color).title, tr("Порядок {0}", option.order)).joinToString(" · ")
                                 option.name to details
                             }

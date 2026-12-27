@@ -5,6 +5,17 @@ import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.tr
 
+/** Ключи совпадают с полями Markdown. Значение не выводим из имени, категории или супруга. */
+enum class PersonGender(val key: String, private val label: String) {
+    MALE("male", "Мужской"), FEMALE("female", "Женский");
+
+    val title get() = tr(label)
+
+    companion object {
+        fun title(key: String?): String = entries.find { it.key == key }?.title ?: key ?: tr("Не указан")
+    }
+}
+
 /** Выбранная карточка хранится по id. При ручном вводе id сбрасывается до следующего выбора. */
 data class ContactDraft(
     val phone: String = "",
@@ -13,6 +24,7 @@ data class ContactDraft(
     val spouseId: String? = null,
     /** Пользователь явно подтвердил разрыв именно этой пары. */
     val confirmedPreviousId: String? = null,
+    val gender: String? = null,
 ) {
     val cleanPhone get() = phone.trim().ifBlank { null }
     val cleanSocialLinks get() = cleanLinks(socialLinks)
@@ -47,7 +59,7 @@ data class ContactDraft(
 
         fun of(person: PersonEntity?, people: List<PersonEntity>): ContactDraft {
             val spouse = person?.spouseId?.let { id -> people.find { !it.deleted && it.id == id } }
-            return ContactDraft(person?.phone.orEmpty(), person?.socialLinks.orEmpty(), spouse?.name.orEmpty(), spouse?.id)
+            return ContactDraft(person?.phone.orEmpty(), person?.socialLinks.orEmpty(), spouse?.name.orEmpty(), spouse?.id, gender = person?.gender)
         }
     }
 }
@@ -63,7 +75,7 @@ object Spouses {
         }
         // Если менялась только пара, не перебиваем правку телефона или заметки с другого устройства.
         val before = book.person(id)
-        val fields = person.copy(phone = draft.cleanPhone, socialLinks = draft.cleanSocialLinks)
+        val fields = person.copy(phone = draft.cleanPhone, socialLinks = draft.cleanSocialLinks, gender = draft.gender)
         val updated = if (before != null && fields.copy(updatedAt = before.updatedAt) == before) before else fields
         if (person.spouseId == partner?.id && (partner == null || partner.spouseId == id)) {
             c.put(updated)

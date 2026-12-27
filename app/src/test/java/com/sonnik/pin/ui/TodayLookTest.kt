@@ -189,8 +189,8 @@ class TodayLookTest {
                     !date.isLineEllipsized(0) && date.getLineRight(0) <= date.size.width + 1f)
                 val add = compose.onNode(hasClickAction() and hasText(tr("Задача"))).assertIsDisplayed()
                 val bounds = add.fetchSemanticsNode().boundsInWindow
-                assertTrue(case.name, help.left >= frame.left && help.right <= bounds.left &&
-                    help.top >= frame.top && help.bottom <= frame.bottom)
+                assertTrue(case.name, help.right <= frame.right && help.center.x > frame.left + frame.width * .85f &&
+                    help.top >= frame.top && help.bottom <= frame.top + frame.height * .25f)
                 assertTrue(case.name, bounds.width >= 64 && bounds.height >= 32 &&
                     bounds.left >= frame.left && bounds.right <= frame.right &&
                     bounds.top >= frame.top && bounds.bottom <= frame.bottom)
@@ -438,16 +438,16 @@ class TodayLookTest {
     }
 
     @Test
-    fun visibleAddButtonLeavesListAndLastItemClear() {
+    fun tasksScrollBehindAddButtonAndLastItemStaysClear() {
         show((1..25).map { entry(it.toString(), "Дело $it") })
         val list = compose.onNode(hasScrollToIndexAction())
         val add = compose.onNodeWithText("Задача")
         val button = add.fetchSemanticsNode().boundsInRoot
-        // Видимая кнопка не накрывает названия, флажки и меню даже в середине длинного списка.
+        // В середине списка строки занимают всю высоту, в конце последняя строка целиком над кнопкой.
         val viewport = list.fetchSemanticsNode().boundsInRoot
-        assertTrue(viewport.height > 0 && viewport.bottom <= button.top)
+        assertTrue(viewport.top < button.top && viewport.bottom >= button.bottom)
         list.performScrollToIndex(10)
-        assertTrue(list.fetchSemanticsNode().boundsInRoot.bottom <= add.fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(list.fetchSemanticsNode().boundsInRoot.bottom >= add.fetchSemanticsNode().boundsInRoot.bottom)
 
         list.performScrollToKey("archive")
         val archive = compose.onNodeWithText("Архив выполненных", substring = true).assertIsDisplayed()

@@ -58,7 +58,7 @@ object MdFiles {
 
     /** Поля, которые Pin понимает у человека и списка; остальные — в extra и записываются обратно. */
     private val PERSON_KEYS = setOf(
-        "id", "type", "name", "relation", "deleted", "created", "updated", "phone", "social_links", "spouse_id", "spouse_updated",
+        "id", "type", "name", "relation", "deleted", "created", "updated", "phone", "social_links", "spouse_id", "spouse_updated", "gender",
     )
     private val LIST_KEYS = setOf("id", "type", "name", "color", "order", "deleted", "created", "updated")
     fun folderOf(type: EntryType): String = when (type) {
@@ -296,6 +296,7 @@ object MdFiles {
         f["name"] = p.name
         // Встроенная категория — именем enum маленькими буквами, своя — как есть.
         f["relation"] = Relation.known(p.relation)?.name?.lowercase() ?: p.relation
+        p.gender?.let { f["gender"] = it }
         p.phone?.let { f["phone"] = it }
         p.socialLinks?.let { f["social_links"] = it.lines() }
         p.spouseId?.let { f["spouse_id"] = it }
@@ -325,6 +326,7 @@ object MdFiles {
         }
         return base.copy(
             name = name,
+            gender = if (keep("gender")) base.gender else doc.string("gender")?.trim()?.ifBlank { null },
             phone = if (keep("phone")) base.phone else doc.string("phone")?.trim()?.ifBlank { null },
             socialLinks = if (keep("social_links")) base.socialLinks else ContactDraft.cleanLinks(links),
             spouseId = if (keep("spouse_id")) base.spouseId else doc.string("spouse_id"),

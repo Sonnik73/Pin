@@ -1,5 +1,9 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.insertWikiLink
+import com.sonnik.pin.ui.markdownChange
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.ui.primaryInk
 import com.sonnik.pin.ui.PinButton
@@ -197,16 +201,15 @@ internal fun PlanContent(
             options.forEach { s -> PinFilterChip(selected = scope == s, onClick = { scope = s }, label = { Text(PlanScope.describe(s)) }) }
         }
         OutlinedTextField(tags, { tags = it }, label = { Text(tr("Теги через запятую")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+        val bodyFocus = remember { FocusRequester() }
+        PinOutlinedButton(onClick = { body = body.insertWikiLink(); bodyFocus.requestFocus() }) { Text(tr("Ссылка Pin")) }
         OutlinedTextField(
             value = body,
-            onValueChange = { new ->
-                val cont = com.sonnik.pin.engine.Markdown.continueList(body.text, new.text, new.selection.start)
-                body = if (cont != null) androidx.compose.ui.text.input.TextFieldValue(cont.first, androidx.compose.ui.text.TextRange(cont.second)) else new
-            },
+            onValueChange = { new -> body = body.markdownChange(new) },
             label = { Text(tr("Описание (markdown)")) },
             // У нового плана свободно место, которое при правке занимают дата и время перевода в задачу.
             minLines = if (plan == null) 11 else 6,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().focusRequester(bodyFocus),
         )
         com.sonnik.pin.ui.WikiSuggestions(body, { body = it })
         if (plan != null) {

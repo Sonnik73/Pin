@@ -118,7 +118,9 @@ internal fun NoteEditor(
         buffer.text = next
         buffer.value = buffer.value.copy(body = next.text)
     }
-    fun insert(raw: String, after: String = "", start: Int = field.selection.min, end: Int = field.selection.max) {
+    fun insert(raw: String, after: String) {
+        val start = field.selection.min
+        val end = field.selection.max
         bodyFocus.requestFocus()
         val selected = if (after.isBlank()) "" else field.text.substring(start, end)
         update(TextFieldValue(field.text.replaceRange(start, end, raw + selected + after), TextRange(start + raw.length + selected.length)))
@@ -134,11 +136,12 @@ internal fun NoteEditor(
     val end = field.selection.max
     val item = if (mode == EditMode.TASK) Markdown.itemText(field.text, field.text.take(at).count { it == '\n' }) else null
     val title = if (mode == EditMode.TASK) field.text.substring(at, end).ifBlank { item.orEmpty() } else ""
-    val start = if (mode == EditMode.WRITE && field.selection.collapsed) field.text.lastIndexOf("[[", at - 2) else -1
-    val query = if (start >= 0 && start + 2 <= at) field.text.substring(start + 2, at)
-        .takeIf { it.none { c -> c == ']' || c == '\n' || c == '[' } } else null
-    var hide by remember(query, start) { mutableStateOf(false) }
-    val choices = remember(docs, query) { if (query == null) emptyList() else docs.suggestions(query) }
+    val input = if (mode == EditMode.WRITE) field.wikiInput() else null
+    val query = input?.query
+    var hide by remember(query, input?.start) { mutableStateOf(false) }
+    val choices = remember(docs, query, id, input?.embed) {
+        if (input == null) emptyList() else docs.suggestions(input.query, id, input.embed)
+    }
     val labels = choices.map { (it.typeName + " · " + it.title) to it.note?.folder.orEmpty() }.toMutableList()
     if (!query.isNullOrBlank() && '#' !in query && '|' !in query && choices.none {
             it.note != null && Markdown.sameName(it.title, query) }) {
@@ -147,15 +150,20 @@ internal fun NoteEditor(
     val suggesting = !hide && labels.isNotEmpty()
     var index by remember(query, choices) { mutableIntStateOf(0) }
     val pick: (Int) -> Unit = pick@{ i ->
-        if (i !in labels.indices || query == null) return@pick
+        if (i !in labels.indices || input == null) return@pick
         val link = choices.getOrNull(i)?.link() ?: run {
             val newId = UUID.randomUUID().toString()
-            save(NoteEdit(newId, null, NoteDraft(query.trim())))
-            DocumentRef.link("notes", newId, query.trim())
+            save(NoteEdit(newId, null, NoteDraft(input.query.trim())))
+            DocumentRef.link("notes", newId, input.query.trim())
         }
-        insert(link, start = start, end = if (field.text.startsWith("]]", end)) end + 2 else end)
+        bodyFocus.requestFocus()
+        update(input.replace(field, link))
     }
-    fun link() { if (at == end) insert("[[") else insert("[[", "]]") }
+    fun link(embed: Boolean = false) {
+        bodyFocus.requestFocus()
+        hide = false
+        update(field.insertWikiLink(embed))
+    }
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography
     val outline = remember(note.body, heading) {
@@ -258,8 +266,7 @@ internal fun NoteEditor(
             when (mode) {
                 EditMode.WRITE -> {
                     NoteFields(note, field, titleFocus, bodyFocus, { buffer.value = note.copy(title = it) }) { next ->
-                        val continued = if (next.selection.collapsed) Markdown.continueList(buffer.text.text, next.text, next.selection.start) else null
-                        update(if (continued == null) next else TextFieldValue(continued.first, TextRange(continued.second)))
+                        update(buffer.text.markdownChange(next))
                     }
                     if (templates.isNotEmpty() && note.body.isBlank()) NoteWrap {
                         for (template in templates) PinAssistChip({ buffer.replace(note.copy(body = template.body, tags = template.tags)) },
@@ -339,11 +346,11 @@ internal fun NoteEditor(
         }
         if (mode == EditMode.WRITE) {
             if (suggesting) NoteChoices(labels, index, Modifier.fillMaxWidth().heightIn(max = 144.dp).padding(horizontal = 6.dp), pick)
-            NoteTools(::link, { panel(EditMode.TASK) }, { check ->
+            NoteTools({ link() }, { panel(EditMode.TASK) }, { check ->
                 bodyFocus.requestFocus()
                 val line = Markdown.insertListItem(field.text, at, check)
                 update(TextFieldValue(line.first, TextRange(line.second)))
-            }, { before, after -> insert(before, after) }, voice)
+            }, { before, after -> if (before == "![[") link(embed = true) else insert(before, after) }, voice)
         }
     }
 }
@@ -375,17 +382,11 @@ private fun NoteTaskForm(title: String, today: Long, people: List<PersonEntity>,
 @Composable
 internal fun WikiSuggestions(field: TextFieldValue, update: (TextFieldValue) -> Unit) {
     val access = LocalDocuments.current ?: return
-    if (!field.selection.collapsed) return
-    val cursor = field.selection.start
-    val start = field.text.lastIndexOf("[[", cursor - 2)
-    if (start < 0 || start + 2 > cursor) return
-    val query = field.text.substring(start + 2, cursor)
-    if (query.any { it == ']' || it == '\n' || it == '[' }) return
+    val input = field.wikiInput() ?: return
     NoteWrap {
-        for (doc in access.documents.suggestions(query)) PinAssistChip({
+        for (doc in access.documents.suggestions(input.query, embed = input.embed)) PinAssistChip({
             val link = if (doc.kind == "people") "[[" + doc.title + "]]" else doc.link()
-            val stop = if (field.text.startsWith("]]", cursor)) cursor + 2 else cursor
-            update(TextFieldValue(field.text.replaceRange(start, stop, link), TextRange(start + link.length)))
+            update(input.replace(field, link))
         }, { Text(doc.typeName + " · " + doc.title) })
     }
 }

@@ -20,6 +20,17 @@ class NotebookTest {
         return MdFiles.docToEntry(MdDoc.parse(file.text), null, emptyList(), ZoneOffset.UTC, now)!!
     }
 
+    @Test fun suggestOtherNotesBeforeTasksEvenWhenManyMatch() {
+        val tasks = (1..16).map { create(id = "t$it").copy(type = EntryType.ONE_TIME.name, title = "Смета $it") }
+        val docs = Documents(tasks + listOf(create(), create(id = "other"),
+            create(note.copy(archived = true), "archive")), emptyList(), emptyList())
+        val choices = docs.suggestions("Сме", editingNote = "n")
+        assertEquals("other", choices.first().id)
+        assertEquals(12, choices.size)
+        assertTrue(choices.drop(1).all { it.kind == "tasks" })
+        assertEquals(listOf("other"), docs.suggestions("", editingNote = "n", embed = true).map { it.id })
+    }
+
     @Test fun outlineKeepsWindowsOffsetsAndDuplicateHeadings() {
         val text = "## Утро\r\n#тег\r\n~~~\r\n## Код\r\n~~~\r\n  ### Утро\r\n# Вечер"
         val headings = DocumentRef.outline(text)

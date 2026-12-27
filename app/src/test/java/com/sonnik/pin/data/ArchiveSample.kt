@@ -29,6 +29,16 @@ internal object ArchiveSample {
                 zip.write(data)
                 zip.closeEntry()
             }
+            put("people/Ирина.md", """---
+id: p1
+type: person
+name: Ирина
+relation: friend
+gender: female
+created: 2026-11-01T12:00:00Z
+updated: 2026-11-05T12:00:00Z
+---
+""".toByteArray())
             put("tasks/Отчёт.md", """---
 id: task1
 type: one_time

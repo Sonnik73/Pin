@@ -26,6 +26,19 @@ data class DocumentRef(
             }
         }
 
+        /** Та же граница кода и экранирования, что у готовой ссылки. */
+        fun canLink(text: String, start: Int): Boolean {
+            val opening = if (text.getOrNull(start - 1) == '!') start - 1 else start
+            if (text.getOrNull(opening - 1) == '\\') return false
+            prose(text) { row, _, offset ->
+                if (offset > opening) return false
+                if (opening <= offset + row.length) {
+                    return row.take(opening - offset).count { it == '`' } % 2 == 0
+                }
+            }
+            return false
+        }
+
         fun parse(text: String): List<DocumentRef> {
             if ("[[" !in text) return emptyList()
             val found = mutableListOf<DocumentRef>()
@@ -140,9 +153,13 @@ class Documents(
         return matches.singleOrNull { it.kind == "people" } ?: matches.singleOrNull()
     }
 
-    fun suggestions(query: String): List<PinDocument> = all.asSequence().filter {
-        !it.archived && Search.matchesAll(query, listOf(it.title, it.typeName, it.note?.folder))
-    }.sortedBy { !it.title.startsWith(query, true) }.take(12).toList()
+    /** В заметке сначала предлагаем другие заметки, даже если задач с похожим названием больше лимита. */
+    fun suggestions(query: String, editingNote: String? = null, embed: Boolean = false): List<PinDocument> =
+        all.asSequence().filter {
+            !it.archived && (!embed || it.note != null) && !(it.note != null && it.id == editingNote) &&
+                Search.matchesAll(query, listOf(it.title, it.typeName, it.note?.folder) + it.aliases)
+        }.sortedWith(compareBy<PinDocument> { editingNote != null && it.note == null }
+            .thenBy { !it.title.startsWith(query, true) }).take(12).toList()
 
     /** Пустой запрос открывает недавние. Точное имя важнее старого имени и части пути. */
     fun quickNotes(query: String, recent: List<String>): List<PinDocument> {

@@ -49,7 +49,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -145,6 +144,7 @@ fun TodayScreen(
                     IconButton(onClick = onSettings) {
                         Icon(Icons.Filled.Settings, contentDescription = tr("Настройки"))
                     }
+                    HelpButton(HelpTopic.TODAY)
                 },
                 scrollBehavior = scrollBehavior,
             )
@@ -156,13 +156,6 @@ fun TodayScreen(
                     layout(button.width, button.height) { if (!hidden) button.place(0, 0) }
                 }
             ), contentAlignment = Alignment.CenterEnd) {
-                // В узкой шапке уже три действия. Справка занимает свободный угол рядом с добавлением.
-                Box(Modifier.align(Alignment.CenterStart).wallpaperShadow()) {
-                    // Прозрачный Scaffold не задаёт цвет иконки поверх рисунка.
-                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-                        HelpButton(HelpTopic.TODAY)
-                    }
-                }
                 AddEntryButton(tr("Задача"), Modifier.wallpaperShadow(), onClick = onAdd)
             }
         },
@@ -213,11 +206,9 @@ fun TodayScreen(
                 left = padding.calculateLeftPadding(direction),
                 top = padding.calculateTopPadding(),
                 right = padding.calculateRightPadding(direction),
-                // Прозрачная область кнопки не перехватывает текст и меню строки.
-                bottom = if (hidden) 0.dp else padding.calculateBottomPadding(),
             ),
-            // При скрытой кнопке оставляем тот же диапазон прокрутки, чтобы список не прыгал.
-            contentPadding = PaddingValues(bottom = 8.dp + if (hidden) padding.calculateBottomPadding() else 0.dp),
+            // Строки прокручиваются под плавающей кнопкой. Запас нужен только после последней строки.
+            contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 8.dp),
         ) {
             if (ui.syncConflicts.isNotEmpty()) item(key = "conflicts") {
                 SyncConflicts(ui.syncConflicts, ui.people, ui.lists, onResolve)

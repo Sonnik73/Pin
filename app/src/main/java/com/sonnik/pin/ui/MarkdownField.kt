@@ -88,8 +88,7 @@ fun MarkdownField(
 
     // Набор с клавиатуры: Enter после пункта списка продолжает список.
     fun typed(v: TextFieldValue) {
-        val cont = if (v.selection.collapsed) Markdown.continueList(value.text, v.text, v.selection.start) else null
-        update(if (cont == null) v else v.copy(text = cont.first, selection = TextRange(cont.second)))
+        update(value.markdownChange(v))
     }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -122,6 +121,10 @@ fun MarkdownField(
                 ToolButton(tr("☐ пункт")) { insertItem(checkbox = true) }
                 ToolButton(tr("• список")) { insertItem(checkbox = false) }
                 if (!preview) {
+                    if (LocalDocuments.current != null) ToolButton(tr("Ссылка Pin")) {
+                        update(value.insertWikiLink())
+                        focusAfterInsert = true
+                    }
                     ToolButton(tr("Заголовок")) { update(value.linePrefix("## ")) }
                     ToolButton(tr("Ж"), bold = true) { update(value.wrap("**", "**", tr("жирный"))) }
                     ToolButton(tr("К")) { update(value.wrap("*", "*", tr("курсив"))) }

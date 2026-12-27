@@ -18,11 +18,12 @@ object RecordMerge {
         val socialLinks: String? = null,
         val color: String? = null,
         val order: Int = 0,
+        val gender: String? = null,
     )
 
     data class Conflict(val id: String, val person: Boolean, val at: Long, val options: List<Version>) : SyncConflict
 
-    private fun PersonEntity.fields() = Version(name, relation, note, phone, socialLinks)
+    private fun PersonEntity.fields() = Version(name, relation, note, phone, socialLinks, gender = gender)
     private fun ListEntity.fields() = Version(name, color = color, order = sortOrder)
 
     private fun alternatives(extra: String?, person: Boolean): List<Version> {
@@ -57,7 +58,7 @@ object RecordMerge {
                 val v = options.first()
                 val base = if (a.fields() == v) a else b
                 base.copy(name = v.name, relation = requireNotNull(v.relation), phone = v.phone,
-                    socialLinks = v.socialLinks, note = v.note, extra = withOptions(base.extra, options.drop(1)))
+                    socialLinks = v.socialLinks, gender = v.gender, note = v.note, extra = withOptions(base.extra, options.drop(1)))
             }
         }
         return Spouses.merge(Spouses.merge(primary, a), b)
@@ -103,7 +104,7 @@ object RecordMerge {
         if (shown.person) {
             if (person == null || conflict(person) != shown) return null
             return Change().put(person.copy(name = choice.name, relation = choice.relation ?: return null,
-                note = choice.note, phone = choice.phone, socialLinks = choice.socialLinks,
+                note = choice.note, phone = choice.phone, socialLinks = choice.socialLinks, gender = choice.gender,
                 updatedAt = at, extra = withOptions(person.extra, emptyList())))
         }
         if (list == null || conflict(list) != shown) return null
