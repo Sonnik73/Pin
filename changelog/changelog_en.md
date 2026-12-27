@@ -4,6 +4,7 @@
 
 - Notes for Android and Windows support autosave, Markdown, checklists, tables, attachments, tags, search, folders, pinning and templates.
 - Type [[ to link a note, person, task, plan, list, habit or event. Follow backlinks from cards or explore connections in the graph. Use ![[Title]] to embed another note.
+- Quick switcher finds notes by title, former title or folder. Use the outline to jump to a heading and Back to return to the previous note. On Windows, Ctrl+O opens the switcher and Ctrl+E toggles reading and editing.
 - Turn a selection or checklist item into a task with a due date, assignee and reminder. Completing or reopening it updates the linked checkbox.
 - Start a journal entry from the calendar. Optionally include completed tasks, rescheduling reasons, habits and events for that day.
 - Archive notes to hide them from regular lists and search. Links, folders and attachments stay in place. Recover deleted notes from Trash and previous text from History.
