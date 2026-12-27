@@ -6,10 +6,13 @@ import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.tr
 
 /** Ключи совпадают с полями Markdown. Значение не выводим из имени, категории или супруга. */
-enum class PersonGender(val key: String, private val label: String) {
-    MALE("male", "Мужской"), FEMALE("female", "Женский");
+enum class PersonGender(val key: String) {
+    MALE("male"), FEMALE("female");
 
-    val title get() = tr(label)
+    val title get() = when (this) {
+        MALE -> tr("Мужской")
+        FEMALE -> tr("Женский")
+    }
 
     companion object {
         fun title(key: String?): String = entries.find { it.key == key }?.title ?: key ?: tr("Не указан")

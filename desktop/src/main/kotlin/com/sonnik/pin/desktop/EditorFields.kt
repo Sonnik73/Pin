@@ -306,9 +306,9 @@ internal fun BodyField(
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Label(tr("Описание"))
         FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            PinOutlinedButton(onClick = { onBody(body().insertWikiLink()); focus.requestFocus() }) { Text(tr("Ссылка Pin")) }
             PinOutlinedButton(onClick = { insertItem(checkbox = true) }) { Text(tr("☐ пункт")) }
             PinOutlinedButton(onClick = { insertItem(checkbox = false) }) { Text(tr("• список")) }
-            PinOutlinedButton(onClick = { onBody(body().insertWikiLink()); focus.requestFocus() }) { Text(tr("Ссылка Pin")) }
             if (who.isNotEmpty()) {
                 PeopleChoice(tr("👤 кому"), who, onPick = { onAssignAtCursor(it.name) })
             }

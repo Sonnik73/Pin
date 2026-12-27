@@ -80,17 +80,6 @@ internal fun ContactFields(
         searching = false
     }
 
-    Column(Modifier.fillMaxWidth()) {
-        Text(tr("Пол"), style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (gender in listOf(null) + PersonGender.entries) {
-                val key = gender?.key
-                PinFilterChip(draft.gender == key, { onChange(draft.copy(gender = key)) },
-                    { Text(PersonGender.title(key)) })
-            }
-        }
-    }
-
     Box(Modifier.fillMaxWidth()) {
         OutlinedTextField(
             draft.spouseName, { text ->
@@ -144,6 +133,17 @@ internal fun ContactFields(
             else tr("Связь будет указана в обеих карточках"),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+
+    Column(Modifier.fillMaxWidth()) {
+        Text(tr("Пол"), style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (gender in listOf(null) + PersonGender.entries) {
+                val key = gender?.key
+                PinFilterChip(draft.gender == key, { onChange(draft.copy(gender = key)) },
+                    { Text(PersonGender.title(key)) })
+            }
+        }
     }
 
     OutlinedTextField(
