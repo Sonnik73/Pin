@@ -56,6 +56,9 @@
 | android | data.RepositoryTest | chatNotesInRoomKeepLocalChanges | Повторный импорт переписки сохраняет правки и удаления |
 | windows | desktop.NotesPaneTest | chatNotesJoinCurrentFileOnce | Заметки добавляются в текущий файл один раз и переживают повторное открытие |
 | shared | data.NotebookTest | suggestOtherNotesBeforeTasksEvenWhenManyMatch | Другие заметки видны даже при множестве похожих дел |
+| shared | ui.PlannerLinkInputTest | editingTheLabelKeepsTheAddressHidden | Ввод, выделение и очистка подписи без показа адреса и изменения цели |
+| shared | ui.PlannerLinkInputTest | legacyLinkShowsTitleWithoutLeakingId | Старые ссылки без подписи используют название вместо UUID |
+| android | ui.NotePreviewTest | editLinkLabelAndOpenOriginalNote | После изменения подписи в редакторе ссылка открывает исходную заметку |
 | shared | ui.PlannerLinkInputTest | closingBracketsAndCursorSurviveTypingPickingAndDeleting | Скобки без дублирования при ручном вводе и выборе подсказки |
 | shared | ui.PlannerLinkInputTest | buttonWrapsSelectionAndCodeIsLeftAlone | Выделение текста, экранирование и блоки кода |
 | shared | data.NotebookTest | outlineKeepsWindowsOffsetsAndDuplicateHeadings | Оглавление, повтор заголовков и переносы строк Windows |

@@ -288,6 +288,20 @@ class NotePreviewTest {
         field.assertIsFocused().assertTextEquals(body + " готов")
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun editLinkLabelAndOpenOriginalNote() {
+        val raw = "См. [[notes/s|Расчёты]]"
+        preview(raw)
+        compose.onNodeWithText("Править").performClick()
+        val field = compose.onNodeWithContentDescription("Текст заметки · [[ для ссылки")
+        field.performTextInputSelection(TextRange(raw.indexOf("Расчёты"), raw.indexOf("]]")))
+        field.performTextInput("Материалы")
+        compose.onNodeWithText("Просмотр").performClick()
+        compose.runOnIdle { assertEquals("См. [[notes/s|Материалы]]", changes.last().after.body) }
+        compose.onNodeWithText("См. Материалы", useUnmergedTree = true).performTouchInput { click() }
+        compose.onNodeWithText("Чужая строка").assertIsDisplayed()
+    }
+
     @Test fun sectionChecksOnlyItsOwnLineAndKeepsEmbedsReadOnly() {
         val body = "- [ ] Кисть\r\n## Покупки\r\n1. [ ] Кисть\r\n![[Вставка]]\r\n## Дом\r\n- [ ] Кисть"
         preview(body, "Покупки")

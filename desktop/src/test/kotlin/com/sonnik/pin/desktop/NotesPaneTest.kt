@@ -11,7 +11,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.input.key.*
@@ -281,13 +280,12 @@ class NotesPaneTest {
 
     @Test fun compactLinksKeepEveryVisibleCursorPosition() {
         val text = "## [[notes/n|Смета]]\r\n![[people/p|Анна]] и `[[notes/a|код]]`"
-        val compact = NoteMarkup(Color.Red, TextRange(text.length)).filter(AnnotatedString(text))
+        val compact = NoteMarkup(Color.Red).filter(AnnotatedString(text))
         assertEquals("## [[Смета]]\r\n![[Анна]] и `[[notes/a|код]]`", compact.text.text)
         val map = compact.offsetMapping
         for (i in 0..compact.text.length) assertEquals(i, map.originalToTransformed(map.transformedToOriginal(i)))
         for (i in 1..text.length) assertTrue(map.originalToTransformed(i) >= map.originalToTransformed(i - 1))
-        val inside = NoteMarkup(Color.Red, TextRange(text.indexOf("Смета"))).filter(AnnotatedString(text))
-        assertTrue(inside.text.text.startsWith("## [[notes/n|Смета]]"))
+        assertEquals(text.indexOf("Смета"), map.transformedToOriginal(compact.text.text.indexOf("Смета")))
     }
 
     @OptIn(InternalComposeUiApi::class)

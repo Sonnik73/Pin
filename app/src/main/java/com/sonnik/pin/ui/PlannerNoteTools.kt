@@ -62,8 +62,9 @@ internal fun NoteFields(note: NoteDraft, field: TextFieldValue, titleFocus: Focu
                 input()
             }
         })
-    val transform = remember(colors.primary, field.selection) { NoteMarkup(colors.primary, field.selection) }
-    BasicTextField(field, change, Modifier.fillMaxWidth().focusRequester(bodyFocus).semantics { contentDescription = hint },
+    val docs = LocalDocuments.current?.documents
+    val transform = remember(colors.primary, docs) { NoteMarkup(colors.primary, docs) }
+    BasicTextField(field, { change(field.noteLinkChange(it, docs)) }, Modifier.fillMaxWidth().focusRequester(bodyFocus).semantics { contentDescription = hint },
         textStyle = style.bodyLarge.copy(color = colors.onSurface), cursorBrush = cursor, visualTransformation = transform,
         decorationBox = { input ->
             Box(Modifier.fillMaxWidth().heightIn(min = 140.dp)) {
@@ -74,25 +75,24 @@ internal fun NoteFields(note: NoteDraft, field: TextFieldValue, titleFocus: Focu
 }
 
 /**
- * [[notes/идентификатор|Смета]] выглядит как [[Смета]], пока курсор снаружи.
+ * [[notes/идентификатор|Смета]] выглядит как [[Смета]] и при редактировании подписи.
  * В буфере, копировании и синхронизации остаётся исходный Markdown. Ссылки в коде не меняем.
  */
-internal class NoteMarkup(private val ink: Color, private val selection: TextRange) : VisualTransformation {
+internal class NoteMarkup(private val ink: Color, private val docs: Documents? = null) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val refs = DocumentRef.parse(text.text)
         val hidden = refs.mapNotNull { ref ->
-            val start = ref.range.first + if (ref.embed) 3 else 2
-            val label = ref.range.last - 1 - ref.label.length
-            if (label <= start || text.text[label - 1] != '|' || '/' !in ref.target ||
-                selection.min <= ref.range.last && selection.max > ref.range.first) null
-            else start until label
+            val gap = ref.addressIn(text.text, docs) ?: return@mapNotNull null
+            val title = if (text.text[gap.last] == '|') "" else ref.displayLabel(docs?.byKey?.get(ref.target))
+            Hidden(gap, title)
         }
         val offsets = if (hidden.isEmpty()) OffsetMapping.Identity else LinkOffsets(hidden)
         val formatted = buildAnnotatedString {
             var next = 0
             for (gap in hidden) {
-                append(text.subSequence(next, gap.first))
-                next = gap.last + 1
+                append(text.subSequence(next, gap.range.first))
+                append(gap.title)
+                next = gap.range.last + 1
             }
             append(text.subSequence(next, text.length))
             for (h in DocumentRef.outline(text.text)) {
@@ -106,7 +106,9 @@ internal class NoteMarkup(private val ink: Color, private val selection: TextRan
         return TransformedText(formatted, offsets)
     }
 
-    private class LinkOffsets(gaps: List<IntRange>) : OffsetMapping {
+    private data class Hidden(val range: IntRange, val title: String)
+
+    private class LinkOffsets(private val gaps: List<Hidden>) : OffsetMapping {
         private val starts = IntArray(gaps.size)
         private val shown = IntArray(gaps.size)
         private val removed = IntArray(gaps.size)
@@ -114,9 +116,9 @@ internal class NoteMarkup(private val ink: Color, private val selection: TextRan
         init {
             var count = 0
             for ((i, gap) in gaps.withIndex()) {
-                starts[i] = gap.first
-                shown[i] = gap.first - count
-                count += gap.last + 1 - gap.first
+                starts[i] = gap.range.first
+                shown[i] = gap.range.first - count
+                count += gap.range.last + 1 - gap.range.first - gap.title.length
                 removed[i] = count
             }
         }
@@ -126,12 +128,14 @@ internal class NoteMarkup(private val ink: Color, private val selection: TextRan
 
         override fun originalToTransformed(offset: Int): Int {
             val i = starts.previous(offset)
-            return if (i < 0) offset else maxOf(shown[i], offset - removed[i])
+            if (i < 0) return offset
+            return if (offset in gaps[i].range) shown[i] else offset - removed[i]
         }
 
         override fun transformedToOriginal(offset: Int): Int {
             val i = shown.previous(offset)
-            return if (i < 0) offset else offset + removed[i]
+            if (i < 0) return offset
+            return if (offset < shown[i] + gaps[i].title.length) starts[i] else offset + removed[i]
         }
     }
 }

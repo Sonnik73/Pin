@@ -1,6 +1,11 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
+import com.sonnik.pin.data.DocumentRef
+import com.sonnik.pin.data.Documents
+import com.sonnik.pin.data.EntryEntity
 import androidx.compose.ui.text.input.TextFieldValue
 import org.junit.Assert.*
 import org.junit.Test
@@ -29,6 +34,47 @@ class PlannerLinkInputTest {
         assertNull(closed.wikiInput())
         assertEquals(closed, query.type("]]"))
         assertEquals(field("См. [[Сме]]! завтра", 12), closed.type("!"))
+    }
+
+    @Test fun editingTheLabelKeepsTheAddressHidden() {
+        val address = "notes/12345678-1234-1234-1234-123456789abc#Свет"
+        val prefix = "См. [[$address|"
+        val raw = prefix + "Смета]]"
+        val markup = NoteMarkup(Color.Red)
+        fun shown(value: TextFieldValue) = markup.filter(AnnotatedString(value.text)).text.text
+        val original = field(raw, prefix.length)
+        assertEquals("См. [[Смета]]", shown(original))
+        val selected = original.copy(selection = TextRange(prefix.length, prefix.length + 5))
+        val cleared = selected.noteLinkChange(field(prefix + "]]", prefix.length))
+        assertEquals("См. [[]]", shown(cleared))
+        val edited = cleared.noteLinkChange(field(prefix + "Цена]]", prefix.length + 4))
+        assertEquals("См. [[Цена]]", shown(edited))
+        assertEquals(address, DocumentRef.parse(edited.text).single().let { it.target + "#" + it.heading })
+        val left = original.noteLinkChange(field(raw, prefix.length - 1))
+        assertEquals(5, left.selection.start)
+        assertEquals(original, left.noteLinkChange(field(raw, 6)))
+        assertEquals("См. [[Смета]", original.noteLinkChange(field(raw.dropLast(1))).text)
+        assertEquals(raw, original.noteLinkChange(field(raw.removeRange(prefix.length - 1, prefix.length))).text)
+    }
+
+    @Test fun pasteOverSelectedLinkKeepsNewAddress() {
+        val raw = "[[notes/a|Дом]]"
+        val selected = TextFieldValue(raw, TextRange(0, raw.length))
+        val replacement = field("[[notes/b|Сад]]")
+        assertEquals(replacement, selected.noteLinkChange(replacement))
+    }
+
+    @Test fun legacyLinkShowsTitleWithoutLeakingId() {
+        val id = "12345678-1234-1234-1234-123456789abc"
+        val docs = Documents(listOf(EntryEntity(id, "NOTE", "Смета", "", createdAt = 1, updatedAt = 1)), emptyList(), emptyList())
+        val raw = AnnotatedString("![[notes/$id#Свет]] и [[tasks/t|Заказ]]")
+        assertEquals("![[Смета]] и [[Заказ]]", NoteMarkup(Color.Red, docs).filter(raw).text.text)
+        assertFalse(NoteMarkup(Color.Red).filter(raw).text.text.contains(id))
+        val legacy = field("[[notes/$id#Свет]]")
+        assertNull(legacy.copy(selection = TextRange(legacy.text.length - 2)).wikiInput())
+        val edited = legacy.noteLinkChange(field("[[Итог]]", 6), docs)
+        assertEquals("[[notes/$id#Свет|Итог]]", edited.text)
+        assertEquals("[[Дом/Сад]]", NoteMarkup(Color.Red).filter(AnnotatedString("[[Дом/Сад]]")).text.text)
     }
 
     @Test fun buttonWrapsSelectionAndCodeIsLeftAlone() {
