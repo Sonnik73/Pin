@@ -907,8 +907,8 @@ class PinStoreTest {
         } finally {
             slow.release()
         }
-        waitUntil("копия прочитана") { s.loaded?.data != null }
-        assertFalse(s.readingCopy)
+        // copyShown публикует данные до сброса readingCopy. Ждём окончания чтения.
+        copyRead(s)
         assertEquals(listOf("Важное"), titles(s.loaded?.data))
         s.tick()
         assertTrue("файла нет — тихо работают с копией", s.offline)

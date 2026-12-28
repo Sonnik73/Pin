@@ -12,6 +12,30 @@ import org.junit.Test
 
 class VisualMatrixTest {
     @Test
+    fun momentStatsWithGroupsFitBothLayouts() {
+        val today = LocalDate.of(2026, 12, 14).toEpochDay()
+        val entry = com.sonnik.pin.engine.Moments.Entry(
+            "work", "Работаю в мастерской", today - 800, ongoing = true, group = "Работа",
+        )
+        for (width in listOf(320, 900)) {
+            val clicks = mutableListOf<String>()
+            Scene(width, 600, 1f) {
+                PinTheme(dark = false) {
+                    androidx.compose.foundation.layout.Column {
+                        com.sonnik.pin.ui.MomentStatsBlock(listOf(entry), today) { clicks += it }
+                    }
+                }
+            }.use { window ->
+                for (y in 5 until 250 step 10) {
+                    window.click(20, y)
+                    if (clicks.isNotEmpty()) break
+                }
+                assertEquals("Ширина $width", listOf(entry.id), clicks)
+            }
+        }
+    }
+
+    @Test
     fun todayActions() {
         val today = LocalDate.of(2026, 12, 14).toEpochDay()
         val scale = Appearance.uiScale

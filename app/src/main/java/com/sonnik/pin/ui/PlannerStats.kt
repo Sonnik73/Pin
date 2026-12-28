@@ -251,7 +251,6 @@ private object MomentStatsText {
         ).joinToString(" · ")
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MomentStatsBlock(moments: List<Moments.Entry>, today: Long, onOpen: (String) -> Unit) {
     val stats = remember(moments, today) { Moments.stats(moments, today) }
@@ -278,29 +277,44 @@ internal fun MomentStatsBlock(moments: List<Moments.Entry>, today: Long, onOpen:
     fun Section(title: String) {
         Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primaryInk, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
     }
-    Text(stats.total.text, style = MaterialTheme.typography.bodyLarge)
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = if (maxWidth < 640.dp * LocalDensity.current.fontScale) 1 else 2
-        FlowRow(maxItemsInEachRow = columns, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Column(Modifier.weight(1f)) {
-                if (stats.active.isNotEmpty()) {
-                    Section(tr("Сейчас идёт"))
-                    stats.active.forEach { Line(it.title, MomentStatsText.activeDetail(it, today), it.id) }
-                }
-                if (stats.last != null || stats.next != null) Section(tr("Последнее и ближайшее"))
-                stats.last?.let { Line(it.title, MomentStatsText.ago(it, today), it.id) }
-                stats.next?.let { Line(it.title, MomentStatsText.ahead(it, today), it.id) }
-                if (stats.years.isNotEmpty()) {
-                    Section(tr("По годам"))
-                    stats.years.take(Stats.YEARS_SHOWN).forEach { Line(it.year.toString(), MomentStatsText.year(it)) }
-                }
+    @Composable
+    fun Timeline(modifier: Modifier) {
+        Column(modifier) {
+            if (stats.active.isNotEmpty()) {
+                Section(tr("Сейчас идёт"))
+                stats.active.forEach { Line(it.title, MomentStatsText.activeDetail(it, today), it.id) }
             }
-            if (stats.groups.isNotEmpty()) Column(Modifier.weight(1f)) {
-                Section(tr("По группам"))
-                stats.groups.forEach { (name, s) ->
-                    Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
-                    Text(s.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            if (stats.last != null || stats.next != null) Section(tr("Последнее и ближайшее"))
+            stats.last?.let { Line(it.title, MomentStatsText.ago(it, today), it.id) }
+            stats.next?.let { Line(it.title, MomentStatsText.ahead(it, today), it.id) }
+            if (stats.years.isNotEmpty()) {
+                Section(tr("По годам"))
+                stats.years.take(Stats.YEARS_SHOWN).forEach { Line(it.year.toString(), MomentStatsText.year(it)) }
+            }
+        }
+    }
+    @Composable
+    fun Groups(modifier: Modifier) {
+        Column(modifier) {
+            Section(tr("По группам"))
+            stats.groups.forEach { (name, s) ->
+                Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+                Text(s.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    Text(stats.total.text, style = MaterialTheme.typography.bodyLarge)
+    // FlowRow запрашивает у взвешенных колонок intrinsic-размеры, которых нет у BoxWithConstraints.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (stats.groups.isEmpty() || maxWidth < 640.dp * LocalDensity.current.fontScale) {
+            Column {
+                Timeline(Modifier.fillMaxWidth())
+                if (stats.groups.isNotEmpty()) Groups(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Timeline(Modifier.weight(1f))
+                Groups(Modifier.weight(1f))
             }
         }
     }
