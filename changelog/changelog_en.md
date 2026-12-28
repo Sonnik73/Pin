@@ -1,5 +1,13 @@
 # Pin changelog
 
+## 1.43
+
+- Backlinks now appear below each note, one per line. Each path shows where the link came from, for example “Renovation/Kitchen”. Select the path to open that section.
+- When you edit a link, its internal address stays hidden. Changing the label keeps the link pointing to the same entry.
+- Fixed counts for debt-free streaks, completed recurring tasks and habit check-ins. Android now shows long streaks in full. Day boundaries follow the scheduled time across daylight saving changes.
+- Chart labels and important dates are easier to read on narrow screens. Disabled and future tasks no longer appear among overdue tasks.
+- On Windows, Pin skips expired write attempts when a shared folder becomes available again.
+
 ## 1.42.2
 
 - On Android, the system Back button now returns you to the previous note after you follow a link to another note.
