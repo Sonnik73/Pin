@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.*
 import com.sonnik.pin.engine.*
@@ -31,12 +32,12 @@ internal class NoteNavigation(val activate: () -> Unit) {
     var plan by mutableStateOf<String?>(null)
     var fullScreen by mutableStateOf(false)
     var request by mutableStateOf<NoteRequest?>(null)
-    fun show(id: String? = null, day: Long? = null, draft: NoteDraft? = null, heading: String = "", graph: String? = null, headingLine: Int? = null) {
-        request = NoteRequest(id, day, draft, heading, graph, headingLine)
+    fun show(id: String? = null, day: Long? = null, draft: NoteDraft? = null, heading: String = "", graph: String? = null, headingLine: Int? = null, sourceLine: Int? = null) {
+        request = NoteRequest(id, day, draft, heading, graph, headingLine, sourceLine)
         activate()
     }
 }
-internal class NoteRequest(val id: String?, val day: Long?, val draft: NoteDraft?, val heading: String, val graph: String?, val headingLine: Int?)
+internal class NoteRequest(val id: String?, val day: Long?, val draft: NoteDraft?, val heading: String, val graph: String?, val headingLine: Int?, val sourceLine: Int?)
 internal val LocalNotes = compositionLocalOf<NoteNavigation?> { null }
 internal class DocumentAccess(val documents: Documents, val open: (PinDocument) -> Unit)
 internal val LocalDocuments = compositionLocalOf<DocumentAccess?> { null }
@@ -60,16 +61,22 @@ internal fun NoteBacklinks(key: String, section: String) {
             val doc = link.source
             PinTextButton({
                 if (doc.note != null && nav != null) {
-                    nav.show(doc.id, heading = link.heading?.title.orEmpty(), headingLine = link.heading?.line)
+                    nav.show(doc.id, heading = link.heading?.title.orEmpty(), headingLine = link.heading?.line,
+                        sourceLine = link.sourceLine.takeIf { link.context.isNotEmpty() })
                 } else access.open(doc)
             }, Modifier.fillMaxWidth()) {
-                Text(buildString {
+                val path = buildString {
                     append("↙ ").append(doc.typeName).append(" · ").append(link.path)
                     if (section.isBlank() && link.targetHeading.isNotBlank()) {
                         append(" → ").append(docs.byKey[key]?.title.orEmpty()).append('/').append(link.targetHeading)
                     }
                     if (doc.archived) append(" · ").append(tr("Архив"))
-                }, Modifier.fillMaxWidth())
+                }
+                if (link.context.isEmpty()) Text(path, Modifier.fillMaxWidth())
+                else Column(Modifier.fillMaxWidth()) {
+                    Text(link.context, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
@@ -135,6 +142,7 @@ internal fun NotesPane(
     LaunchedEffect(query, page, path, order, includeArchive) { listState.scrollToItem(0) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var heading by rememberSaveable { mutableStateOf("") }
+    var sourceLine by remember { mutableStateOf<Int?>(null) }
     var headingLine by rememberSaveable { mutableStateOf<Int?>(null) }
     var graph by rememberSaveable { mutableStateOf<String?>(null) }
     var choosing by remember { mutableStateOf<Long?>(null) }
@@ -142,7 +150,7 @@ internal fun NotesPane(
     var trail by rememberSaveable { mutableStateOf(listOf<Triple<String, String, Int?>>()) }
     var recent by remember { mutableStateOf(listOf<String>()) }
     val positions = remember { mutableMapOf<String, Int>() }
-    fun open(id: String?, section: String = "", follow: Boolean = false, line: Int? = null) {
+    fun open(id: String?, section: String = "", follow: Boolean = false, line: Int? = null, jump: Int? = null) {
         val previous = selected
         if (!follow) trail = emptyList()
         else if (previous != null && (previous != id || heading != section || headingLine != line)) {
@@ -152,6 +160,7 @@ internal fun NotesPane(
         selected = id
         heading = section
         headingLine = line
+        sourceLine = jump
         graph = null
     }
     // Системный обработчик может сохранить первую ссылку на ::goBack ещё до загрузки заметок.
@@ -166,6 +175,7 @@ internal fun NotesPane(
         selected = id
         heading = section
         headingLine = line
+        sourceLine = null
         recent = (listOf(id) + (recent - id)).take(40)
     }
     fun create(draft: NoteDraft) {
@@ -187,7 +197,7 @@ internal fun NotesPane(
         when {
             req.graph != null -> graph = req.graph
             req.day != null -> day(req.day)
-            req.id != null -> open(req.id, req.heading, follow = true, line = req.headingLine)
+            req.id != null -> open(req.id, req.heading, follow = true, line = req.headingLine, jump = req.sourceLine)
             else -> create(req.draft ?: NoteDraft())
         }
     }
@@ -365,7 +375,7 @@ internal fun NotesPane(
                     }
                 } else key(id) {
                     NoteEditor(id, note, buffer, { act(id, it) }, current, notes, folders, entries, people, today, desktop,
-                        heading, headingLine, { heading = ""; headingLine = null }, ::goBack, { open(null) }, { graph = "notes/" + id }, save, voice, files,
+                        heading, headingLine, sourceLine, { heading = ""; headingLine = null; sourceLine = null }, ::goBack, { open(null) }, { graph = "notes/" + id }, save, voice, files,
                         back, positions, trail.isNotEmpty(), split)
                 }
             }

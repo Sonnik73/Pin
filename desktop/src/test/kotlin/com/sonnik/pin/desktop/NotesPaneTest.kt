@@ -72,7 +72,7 @@ class NotesPaneTest {
     @Test fun backlinksHaveSeparateClickableRows() {
         val entries = listOf(
             EntryEntity("n", "NOTE", "Смета", "Краска", createdAt = 1, updatedAt = 1),
-            EntryEntity("r", "NOTE", "Ремонт", "# Дом\n## Кухня\n[[Смета]]\n## Ванная\n[[Смета]]", createdAt = 1, updatedAt = 1),
+            EntryEntity("r", "NOTE", "Ремонт", "# Дом\n## Кухня\n[[Смета]]\n## Ванная\n[[Смета]]\n- [ ] Рябикова 17 — [[Смета]]", createdAt = 1, updatedAt = 1),
         )
         val docs = Documents(entries, emptyList(), emptyList())
         for (width in listOf(320, 900)) {
@@ -89,16 +89,45 @@ class NotesPaneTest {
                     out.parentFile.mkdirs()
                     javax.imageio.ImageIO.write(window.image, "png", out)
                 }
-                val rows = linkedSetOf<Pair<String?, Int?>>()
-                for (y in 25 until 200 step 16) {
+                val rows = linkedSetOf<Triple<String?, Int?, Int?>>()
+                for (y in 25 until 280 step 16) {
                     window.click(30, y)
                     nav.request?.let {
                         assertEquals("r", it.id)
-                        rows.add(it.heading to it.headingLine)
+                        rows.add(Triple(it.heading, it.headingLine, it.sourceLine))
                     }
-                    if (rows.size == 2) break
+                    if (rows.size == 3) break
                 }
-                assertEquals(listOf("Кухня" to 1, "Ванная" to 3), rows.toList())
+                assertEquals(listOf(Triple("Кухня", 1, null), Triple("Ванная", 3, null), Triple("Ванная", 3, 5)), rows.toList())
+            }
+        }
+    }
+
+    @Test fun housesByFloorCount() {
+        val body = "Рябикова 6 — [[Девятиэтажный]]\n- [ ] Рябикова 4 — [[Пятиэтажный]]\n" +
+            "- Рябикова 9 — [[Девятиэтажный]]\n- [x] Рябикова 17 — [[Девятиэтажный]]\n" +
+            "1. Рябикова 12 — [[Пятиэтажный]]"
+        val entries = listOf(
+            EntryEntity("r", "NOTE", "Учёт зданий", body, createdAt = 1, updatedAt = 1),
+            EntryEntity("9", "NOTE", "Девятиэтажный", "", createdAt = 1, updatedAt = 1),
+            EntryEntity("5", "NOTE", "Пятиэтажный", "", createdAt = 1, updatedAt = 1),
+        )
+        val docs = Documents(entries, emptyList(), emptyList())
+        for ((id, count) in listOf("9" to 3, "5" to 2)) {
+            val nav = NoteNavigation {}.apply { show(id) }
+            Scene(360, 540, 1f) {
+                PinTheme(dark = false) {
+                    CompositionLocalProvider(LocalNotes provides nav, LocalDocuments provides DocumentAccess(docs) {}) {
+                        Surface { NotesPane(entries, emptyList(), emptyList(), 20000, true, {}, { _, _ -> }, files = {}) }
+                    }
+                }
+            }.use { window ->
+                assertEquals(count, docs.backlinks("notes/$id").size)
+                if (System.getenv("PIN_NOTES_SCREENSHOTS") == "1") {
+                    val out = File("build/screenshots/houses-$id.png")
+                    out.parentFile.mkdirs()
+                    javax.imageio.ImageIO.write(window.image, "png", out)
+                }
             }
         }
     }

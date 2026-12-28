@@ -33,6 +33,8 @@
 | android | ui.NotePreviewTest | selectedWordsLinkToAnotherNoteWithoutChangingLabel | Выделенная фраза сохраняется и открывает выбранную заметку |
 | android | ui.NotePreviewTest | selectedDuplicateTitleOffersFoldersAndCancelKeepsText | Для одноимённых заметок видны папки, отмена сохраняет текст |
 | windows | desktop.NotesPaneTest | selectedTextLinksFromToolbar | Кнопка связывает выделенное название с заметкой на узком и широком экране |
+| shared | data.NotebookTest | backlinksSeparateHousesByFloorCount | Каждый адрес попадает в свою заметку без маркеров списка и служебной даты |
+| android | ui.NotePreviewTest | backlinksShowAddressesAndJumpToTheSelectedHouse | Нажатие на адрес открывает исходный пункт в длинном разделе |
 | android | ui.NotePreviewTest | backlinksOpenTheCorrectSubheading | Обратная ссылка открывает нужный из одноимённых подпунктов, назад возвращает к цели |
 | windows | desktop.NotesPaneTest | backlinksHaveSeparateClickableRows | Каждый путь открывается мышью в отдельной строке на узком и широком экране |
 | android | ui.NotePreviewTest | holdAndDragIntoNestedFolder | Перенос плитки во вложенную папку только после отпускания |

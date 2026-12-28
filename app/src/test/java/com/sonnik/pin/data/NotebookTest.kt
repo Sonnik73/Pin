@@ -39,6 +39,27 @@ class NotebookTest {
         assertEquals(item, MdDoc.parse(file).body.trimEnd())
     }
 
+    @Test fun backlinksSeparateHousesByFloorCount() {
+        val nine = create(NoteDraft("Девятиэтажный"), "nine")
+        val five = create(NoteDraft("Пятиэтажный"), "five")
+        val rows = listOf(
+            "Рябикова 6 — [[Девятиэтажный]]",
+            "  - Рябикова 4 - [[Пятиэтажный]]",
+            "  - [ ] Рябикова 9-[[notes/nine|9 этажей]]",
+            "1. [x] Рябикова 17 – [[Девятиэтажный]] ✅ 2026-12-10T12:00:00Z",
+            "* [[Пятиэтажный]] — Рябикова 12",
+            "2) [[notes/five|Соседний дом]] и Рябикова 23 — [[Девятиэтажный]]",
+            "~~~", "Рябикова 99 — [[Девятиэтажный]]", "~~~",
+        )
+        val houses = create(NoteDraft("Дома", rows.joinToString("\r\n")), "r")
+        val docs = Documents(listOf(nine, five, houses), emptyList(), emptyList())
+        val links = docs.backlinks("notes/nine")
+        assertEquals(listOf("Рябикова 6", "Рябикова 9", "Рябикова 17", "Соседний дом и Рябикова 23"), links.map { it.context })
+        assertEquals(listOf(0, 2, 3, 5), links.map { it.sourceLine })
+        assertEquals(listOf("Рябикова 4", "Рябикова 12", "Соседний дом и Рябикова 23 — Девятиэтажный"),
+            docs.backlinks("notes/five").map { it.context })
+    }
+
     @Test fun backlinksKeepPathsOccurrencesAndExactSection() {
         val body = "[[Смета]]\r\n# Дом\r\n## Стены\r\n[[notes/n#Краска|Список]]\r\n" +
             "~~~\r\n# Пример\r\n[[Смета]]\r\n~~~\r\n# Сад\r\n## Стены\r\n" +

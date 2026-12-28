@@ -53,6 +53,20 @@ class NotePreviewTest {
         }
     }
 
+    @Test fun backlinksShowAddressesAndJumpToTheSelectedHouse() {
+        val body = "# Район\n- Рябикова 6 — [[Список]]\n" +
+            (1..55).joinToString("\n") { "Другой дом $it — [[Вставка]]" } +
+            "\n- [ ] Рябикова 17 - [[notes/n|девятиэтажный]]\n" + "Следующий дом\n".repeat(30)
+        preview("", extra = listOf(EntryEntity("r", "NOTE", "Дома", body, createdAt = 1, updatedAt = 1)))
+        compose.onNodeWithText("Править").assertIsDisplayed()
+        compose.onNodeWithText("Обратные ссылки · 2").assertIsDisplayed()
+        compose.onNodeWithText("Рябикова 6").assertIsDisplayed()
+        compose.onNodeWithText("Рябикова 17").performScrollTo().performClick()
+        compose.onNodeWithText("Рябикова 17 - девятиэтажный").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Назад").performClick()
+        compose.onNodeWithText("Рябикова 6").assertIsDisplayed()
+    }
+
     @Test fun backlinksOpenTheCorrectSubheading() {
         val source = EntryEntity("r", "NOTE", "Ремонт",
             "# Дом\n## Стены\nВнутри [[Список]]\n# Сад\n## Стены\nСнаружи [[Список#Цвет]]",

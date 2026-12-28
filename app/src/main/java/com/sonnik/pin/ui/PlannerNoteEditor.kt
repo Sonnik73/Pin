@@ -61,7 +61,7 @@ internal fun NoteEditor(
     id: String, stored: NoteDraft, buffer: NoteBuffer, action: (NoteCommand) -> Unit,
     entry: EntryEntity?, notes: Map<String, NoteDraft>, folders: Map<String, NoteDraft>,
     entries: Collection<EntryEntity>, people: List<PersonEntity>, today: Long, desktop: Boolean,
-    heading: String, headingLine: Int?, clearHeading: () -> Unit, goBack: () -> Unit, close: () -> Unit, graph: () -> Unit, save: (NoteEdit) -> Unit,
+    heading: String, headingLine: Int?, sourceLine: Int?, clearHeading: () -> Unit, goBack: () -> Unit, close: () -> Unit, graph: () -> Unit, save: (NoteEdit) -> Unit,
     voice: @Composable ((String) -> Unit) -> Unit, files: @Composable (EntryEntity) -> Unit,
     back: @Composable (Boolean, () -> Unit) -> Unit, positions: MutableMap<String, Int>, hasPrevious: Boolean, split: Boolean,
 ) {
@@ -69,11 +69,17 @@ internal fun NoteEditor(
     val docs = access.documents
     val note = buffer.value
     val field = buffer.text
-    var mode by remember { mutableStateOf(if (heading.isNotBlank() || note.trashed || note.body.isNotBlank()) EditMode.PREVIEW else EditMode.WRITE) }
+    var mode by remember {
+        // У пустой сводной заметки список обратных ссылок уже служит содержимым.
+        val preview = heading.isNotBlank() || note.trashed || note.body.isNotBlank() ||
+            docs.edges.any { it.second == "notes/$id" }
+        mutableStateOf(if (preview) EditMode.PREVIEW else EditMode.WRITE)
+    }
     LaunchedEffect(heading, note.trashed) {
         if (heading.isNotBlank() || note.trashed) mode = EditMode.PREVIEW
     }
     val scroll = rememberScrollState(positions[id].takeIf { heading.isBlank() } ?: 0)
+    var pendingLine by remember(sourceLine) { mutableStateOf(sourceLine) }
     val anchors = remember { mutableMapOf<Int, Int>() }
     val scope = rememberCoroutineScope()
     val titleFocus = remember { FocusRequester() }
@@ -297,7 +303,14 @@ internal fun NoteEditor(
                 EditMode.PREVIEW -> {
                     if (heading.isNotBlank()) PinTextButton(clearHeading) { Text("§ " + heading + " · " + tr("Показать целиком")) }
                     val shown = remember(note.body, heading, headingLine) { DocumentRef.sectionWithPosition(note.body, heading, headingLine) }
-                    NotePreview(shown.text, setOf("notes/" + id), anchor = { line, y -> anchors[line] = y }, toggle = if (note.trashed) null else { line ->
+                    val jump = pendingLine?.minus(shown.firstLine)
+                    NotePreview(shown.text, setOf("notes/" + id), focusLine = jump, anchor = { line, y ->
+                        anchors[line] = y
+                        if (line == jump) {
+                            pendingLine = null
+                            scope.launch { scroll.scrollTo(y) }
+                        }
+                    }, toggle = if (note.trashed) null else { line ->
                         Notebook.toggle(id, buffer.value, shown.firstLine + line, entries)?.let { edit ->
                             buffer.replace(edit.after)
                             buffer.flush(edit.check)

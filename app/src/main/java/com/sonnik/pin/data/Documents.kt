@@ -49,7 +49,12 @@ data class DocumentRef(
         fun parse(text: String): List<DocumentRef> {
             if ("[[" !in text) return emptyList()
             val found = mutableListOf<DocumentRef>()
-            prose(text) { row, _, offset ->
+            visitLinks(text) { ref, _, _, _ -> found.add(ref) }
+            return found
+        }
+
+        internal fun visitLinks(text: String, visit: (DocumentRef, String, Int, IntRange) -> Unit) {
+            prose(text) { row, line, offset ->
                 var cursor = 0
                 var code = false
                 for (m in token.findAll(row)) {
@@ -57,12 +62,12 @@ data class DocumentRef(
                     if (code || row.getOrNull(m.range.first - 1) == '\\') continue
                     val (_, raw, alias) = m.destructured
                     val target = raw.substringBefore('#').trim().removeSuffix(".md")
-                    found += DocumentRef(target, alias.ifBlank { target.substringAfterLast('/') },
+                    val ref = DocumentRef(target, alias.ifBlank { target.substringAfterLast('/') },
                         raw.substringAfter('#', "").trim(), m.value.startsWith("!"),
                         (offset + m.range.first)..(offset + m.range.last))
+                    visit(ref, row, line, m.range)
                 }
             }
-            return found
         }
 
         /** Если в текст попал целый экспорт Pin, скрываем только его шапку. Номера строк важны для галочек. */
@@ -230,7 +235,24 @@ class Documents(
         val path: String,
         val heading: DocumentRef.Companion.Heading?,
         val targetHeading: String,
+        val context: String,
+        val sourceLine: Int,
     )
+
+    /** Убираем категорию на краю строки, внутри предложения оставляем читаемую подпись. */
+    private fun backlinkContext(row: String, range: IntRange): String {
+        val before = Markdown.withoutListMarker(row.substring(0, range.first)).trim()
+        val after = Markdown.withoutDoneMark(row.substring(range.last + 1)).trim()
+        val separators = "-–—:·"
+        val text = when {
+            before.isEmpty() && after.isEmpty() -> return ""
+            after.trimEnd('.', ',', ';').isBlank() && before.isNotEmpty() && before.last() in separators ->
+                before.dropLast(1)
+            before.isEmpty() && after.isNotEmpty() && after.first() in separators -> after.drop(1)
+            else -> Markdown.withoutListMarker(row)
+        }
+        return DocumentRef.readableLinks(text.trim(), this).replace("**", "")
+    }
 
     /** Граф объединяет пары документов. Здесь нужна отдельная строка для каждого вхождения. */
     fun backlinks(key: String, section: String = ""): List<Backlink> = buildList {
@@ -238,9 +260,9 @@ class Documents(
             val outline = if (doc.note != null) DocumentRef.outline(doc.body) else emptyList()
             var next = 0
             val parents = mutableListOf<DocumentRef.Companion.Heading>()
-            for (ref in DocumentRef.parse(doc.body)) {
-                if (section.isNotBlank() && !Markdown.sameName(section, ref.heading)) continue
-                if (resolve(ref.target, doc)?.key != key) continue
+            DocumentRef.visitLinks(doc.body) { ref, row, line, range ->
+                if (section.isNotBlank() && !Markdown.sameName(section, ref.heading)) return@visitLinks
+                if (resolve(ref.target, doc)?.key != key) return@visitLinks
                 while (next < outline.size && outline[next].offset <= ref.range.first) {
                     val h = outline[next++]
                     while (parents.isNotEmpty() && parents.last().level >= h.level) parents.removeAt(parents.lastIndex)
@@ -250,7 +272,9 @@ class Documents(
                     append(doc.title)
                     for (h in parents) append('/').append(DocumentRef.readableLinks(h.title, this@Documents))
                 }
-                add(Backlink(doc, path, parents.lastOrNull(), ref.heading))
+                val context = if (doc.note == null || parents.lastOrNull()?.line == line) ""
+                    else backlinkContext(row, range)
+                add(Backlink(doc, path, parents.lastOrNull(), ref.heading, context, line))
             }
         }
     }

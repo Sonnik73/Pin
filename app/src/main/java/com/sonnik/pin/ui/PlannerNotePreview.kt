@@ -69,7 +69,7 @@ private fun NoteTable(rows: List<List<String>>) {
 }
 
 @Composable
-internal fun NotePreview(body: String, path: Set<String>, embeds: Int = 24, anchor: ((Int, Int) -> Unit)? = null, toggle: ((Int) -> Unit)? = null) {
+internal fun NotePreview(body: String, path: Set<String>, embeds: Int = 24, focusLine: Int? = null, anchor: ((Int, Int) -> Unit)? = null, toggle: ((Int) -> Unit)? = null) {
     val access = LocalDocuments.current ?: return
     val nav = LocalNotes.current
     val uri = LocalUriHandler.current
@@ -149,7 +149,7 @@ internal fun NotePreview(body: String, path: Set<String>, embeds: Int = 24, anch
             }
             render(content.substring(cursor))
         }
-        val position = if (heading != null && anchor != null) Modifier.onGloballyPositioned {
+        val position = if ((heading != null || line == focusLine) && anchor != null) Modifier.onGloballyPositioned {
             anchor(line, it.positionInParent().y.toInt())
         } else Modifier
         val item = if (check != null && toggle != null) {

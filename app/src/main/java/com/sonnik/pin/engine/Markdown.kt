@@ -519,6 +519,13 @@ object Markdown {
         else -> null
     }
 
+    /** Подпись пункта без номера, флажка и служебной даты выполнения. */
+    fun withoutListMarker(line: String): String {
+        val task = TASK.matchEntire(line)
+        return if (task != null) withoutDoneMark(task.groupValues[4])
+            else line.drop(listContentStart(line) ?: 0)
+    }
+
     /** Начало текста после маркера списка, включая нумерованные строки и отступы. */
     private fun listContentStart(line: String): Int? =
         BULLET.matchEntire(line)?.groups?.get(2)?.range?.first
