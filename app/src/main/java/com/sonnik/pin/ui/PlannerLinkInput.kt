@@ -104,6 +104,19 @@ internal fun TextFieldValue.wikiInput(): WikiInput? {
     return WikiInput(start, end, query, text.getOrNull(start - 1) == '!')
 }
 
+/** Вынесенные за скобки пробелы сохраняют границы слов при выделении двойным касанием. */
+internal fun TextFieldValue.selectedNoteLink(): WikiInput? {
+    var start = selection.min
+    var end = selection.max
+    while (start < end && text[start].isWhitespace()) start++
+    while (end > start && text[end - 1].isWhitespace()) end--
+    // Перед [[ восклицательный знак превратил бы ссылку во вставку содержимого.
+    if (start == end || text.getOrNull(start - 1) == '!' || !DocumentRef.canLink(text, start)) return null
+    val label = text.substring(start, end)
+    if (label.any { it in "[]\r\n" } || DocumentRef.parse(text).any { it.range.first < end && it.range.last >= start }) return null
+    return WikiInput(start, end, label, false)
+}
+
 /** Кнопка оборачивает выделение или ставит курсор между скобками, не дублируя открытую ссылку. */
 internal fun TextFieldValue.insertWikiLink(embed: Boolean = false): TextFieldValue {
     if (wikiInput() != null) return this

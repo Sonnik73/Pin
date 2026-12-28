@@ -32,6 +32,43 @@ class NotesPaneTest {
     private val draft = NoteDraft("Мастерская", "## План на выходные\n- [ ] Выбрать краску\n- [x] Снять размеры\n![[Смета]]", "дом", "Дом/Ремонт")
     private val empty = PinData(emptyList(), emptyList(), emptyList(), emptyList(), emptyMap())
 
+    @OptIn(InternalComposeUiApi::class)
+    @Test fun selectedTextLinksFromToolbar() {
+        for (width in listOf(320, 600)) {
+            val entries = listOf(
+                EntryEntity("n", "NOTE", "Маяк", "Форма 7", createdAt = 1, updatedAt = 1),
+                EntryEntity("f", "NOTE", "Форма 7", "Отгрузки", createdAt = 1, updatedAt = 1),
+            )
+            val nav = NoteNavigation {}.apply { show("n") }
+            val edits = mutableListOf<NoteEdit>()
+            val access = DocumentAccess(Documents(entries, emptyList(), emptyList())) {}
+            Scene(width, 480, 1f) {
+                PinTheme(dark = false) {
+                    CompositionLocalProvider(LocalNotes provides nav, LocalDocuments provides access) {
+                        Surface { NotesPane(entries, emptyList(), emptyList(), 20000, true, edits::add, { _, _ -> }, files = {}) }
+                    }
+                }
+            }.use { window ->
+                fun ctrl(key: Key, code: Int, ch: Char) {
+                    val event = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_PRESSED, 0, AwtKeyEvent.CTRL_DOWN_MASK, code, ch)
+                    assertTrue(window.scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown, ch.code, isCtrlPressed = true, nativeEvent = event)))
+                    window.render()
+                    window.render()
+                }
+                ctrl(Key.E, AwtKeyEvent.VK_E, 'e')
+                ctrl(Key.A, AwtKeyEvent.VK_A, 'a')
+                if (System.getenv("PIN_NOTES_SCREENSHOTS") == "1") {
+                    val out = File("build/screenshots/link-selection-$width.png")
+                    out.parentFile.mkdirs()
+                    javax.imageio.ImageIO.write(window.image, "png", out)
+                }
+                window.click(if (width == 320) 48 else 122, 456)
+                nav.flushEditor?.invoke()
+                assertEquals("Ширина $width", "[[notes/f|Форма 7]]", edits.lastOrNull()?.after?.body)
+            }
+        }
+    }
+
     @Test fun backlinksHaveSeparateClickableRows() {
         val entries = listOf(
             EntryEntity("n", "NOTE", "Смета", "Краска", createdAt = 1, updatedAt = 1),

@@ -11,6 +11,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlannerLinkInputTest {
+    @Test fun selectionRejectsCodeMultilineAndExistingLinks() {
+        for (text in listOf("   ", "a\nb", "[a]", "!abc", "`abc`", "[[notes/a|abc]]")) {
+            val start = text.indexOf("abc").coerceAtLeast(0)
+            assertNull(text, TextFieldValue(text, TextRange(start, start + 3)).selectedNoteLink())
+        }
+    }
+
     private fun field(text: String, cursor: Int = text.length) = TextFieldValue(text, TextRange(cursor))
     private fun TextFieldValue.type(raw: String): TextFieldValue {
         val at = selection.start

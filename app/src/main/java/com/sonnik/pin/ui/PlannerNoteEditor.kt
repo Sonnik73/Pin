@@ -155,7 +155,24 @@ internal fun NoteEditor(
         bodyFocus.requestFocus()
         update(input.replace(field, link))
     }
+    var selecting by remember(field.text, mode, active) { mutableStateOf<WikiInput?>(null) }
+    var invalidSelection by remember(field, mode) { mutableStateOf(false) }
+    fun attach(selection: WikiInput, target: String) {
+        bodyFocus.requestFocus()
+        update(selection.replace(field, "[[notes/$target|${selection.query}]]"))
+    }
     fun link(embed: Boolean = false) {
+        if (!embed && !field.selection.collapsed) {
+            val selection = field.selectedNoteLink()
+            if (selection == null) {
+                invalidSelection = true
+                return
+            }
+            val exact = docs.quickNotes(selection.query, emptyList(), id)
+                .singleOrNull { Markdown.sameName(it.title, selection.query) }
+            if (exact == null) selecting = selection else attach(selection, exact.id)
+            return
+        }
         bodyFocus.requestFocus()
         hide = false
         update(field.insertWikiLink(embed))
@@ -355,6 +372,8 @@ internal fun NoteEditor(
             Spacer(Modifier.height(10.dp))
         }
         if (mode == EditMode.WRITE) {
+            if (invalidSelection) Text(tr("Выделите обычный текст в одной строке без ссылок и квадратных скобок."),
+                Modifier.padding(horizontal = 12.dp), style = style.bodySmall)
             if (suggesting) NoteChoices(labels, index, Modifier.fillMaxWidth().heightIn(max = 144.dp).padding(horizontal = 6.dp), pick)
             NoteTools({ link() }, { panel(EditMode.TASK) }, { check ->
                 bodyFocus.requestFocus()
@@ -362,6 +381,21 @@ internal fun NoteEditor(
                 update(TextFieldValue(line.first, TextRange(line.second)))
             }, { before, after -> if (before == "![[") link(embed = true) else insert(before, after) }, voice)
         }
+    }
+    selecting?.let { selection ->
+        fun dismiss() {
+            selecting = null
+            bodyFocus.requestFocus()
+        }
+        back(true, ::dismiss)
+        val preferred = remember(docs, selection) {
+            docs.quickNotes(selection.query, emptyList(), id).map { it.id }
+        }
+        NoteSwitcher(docs, preferred, ::dismiss, { attach(selection, it) }, { title ->
+            val newId = UUID.randomUUID().toString()
+            save(NoteEdit(newId, null, NoteDraft(title)))
+            attach(selection, newId)
+        }, linkFrom = id, label = selection.query)
     }
 }
 

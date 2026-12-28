@@ -94,11 +94,14 @@ internal fun KeyEvent.chooseNote(size: Int, index: Int, move: (Int) -> Unit, dis
 
 @Composable
 internal fun NoteSwitcher(docs: Documents, recent: List<String>, dismiss: () -> Unit,
-    open: (String) -> Unit, create: (String) -> Unit) {
+    open: (String) -> Unit, create: (String) -> Unit, linkFrom: String? = null, label: String = "") {
     var query by remember { mutableStateOf("") }
-    val matches = remember(docs, query, recent) { docs.quickNotes(query, recent) }
-    val labels = matches.map { it.title to it.note!!.folder }.ifEmpty {
-        if (query.isBlank()) emptyList() else listOf(("+ " + tr("Заметка") + " · " + query.trim()) to "")
+    val matches = remember(docs, query, recent, linkFrom) { docs.quickNotes(query, recent, linkFrom) }
+    val newTitle = query.trim().ifEmpty { label }
+    val labels = matches.map { it.title to it.note!!.folder }.toMutableList()
+    if (newTitle.isNotBlank() && (matches.isEmpty() || linkFrom != null &&
+            matches.none { Markdown.sameName(it.title, newTitle) })) {
+        labels.add(("+ " + tr("Заметка") + " · " + newTitle) to "")
     }
     var selected by remember(query, matches) { mutableIntStateOf(0) }
     // Строка с тем же индексом после фильтрации может вести к другому документу.
@@ -106,7 +109,7 @@ internal fun NoteSwitcher(docs: Documents, recent: List<String>, dismiss: () -> 
         if (i in labels.indices) {
             val match = matches.getOrNull(i)
             dismiss()
-            if (match != null) open(match.id) else create(query.trim())
+            if (match != null) open(match.id) else create(newTitle)
         }
     }
     // Остаёмся в том же окне и сохраняем редактор под поиском, в том числе незавершённый ввод.
@@ -122,11 +125,11 @@ internal fun NoteSwitcher(docs: Documents, recent: List<String>, dismiss: () -> 
                 it.chooseNote(labels.size, selected, { selected = it }, dismiss, choose)
             }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(tr("Быстрый переход"), Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+                    Text(if (linkFrom == null) tr("Быстрый переход") else tr("Ссылка на заметку"), Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
                     NoteAction(Icons.Default.Close, tr("Закрыть"), dismiss)
                 }
                 NoteSearch(query, tr("Название или папка"), Modifier.focusRequester(focus), { choose(selected) }) { query = it }
-                if (query.isBlank()) Text(if (labels.isEmpty()) tr("Здесь пока нет заметок") else tr("Недавние"),
+                if (linkFrom == null && query.isBlank()) Text(if (labels.isEmpty()) tr("Здесь пока нет заметок") else tr("Недавние"),
                     Modifier.padding(10.dp), style = MaterialTheme.typography.labelLarge)
                 else Spacer(Modifier.height(8.dp))
                 NoteChoices(labels, selected, Modifier.weight(1f).fillMaxWidth(), choose)

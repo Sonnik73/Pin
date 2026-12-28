@@ -68,6 +68,54 @@ class NotePreviewTest {
         compose.onNodeWithText("Белый").assertIsDisplayed()
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun selectedTitleLinksImmediatelyAndPreservesSpaces() {
+        preview("См. вставка ниже")
+        compose.onNodeWithText("Править").performClick()
+        compose.onNodeWithContentDescription("Текст заметки · [[ для ссылки")
+            .performTextInputSelection(TextRange(12, 3))
+        compose.onNodeWithText("Ссылка").performClick()
+        compose.onNodeWithText("Просмотр").performClick()
+        compose.runOnIdle { assertEquals("См. [[notes/s|вставка]] ниже", changes.last().after.body) }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun selectedDuplicateTitleOffersFoldersAndCancelKeepsText() {
+        val notes = listOf("Дом", "Работа").mapIndexed { i, folder ->
+            Notebook.save(null, NoteEdit("f$i", null, NoteDraft("Форма 7", folder = folder)), 1L).entries.getValue("f$i")
+        }
+        preview("Форма 7", extra = notes)
+        compose.onNodeWithText("Править").performClick()
+        val field = compose.onNodeWithContentDescription("Текст заметки · [[ для ссылки")
+        field.performTextInputSelection(TextRange(0, 7))
+        compose.onNodeWithText("Ссылка").performClick()
+        compose.onNodeWithText("Дом").assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        field.assertTextEquals("Форма 7")
+        compose.runOnIdle { assertTrue(changes.isEmpty()) }
+        field.performTextInputSelection(TextRange(0, 7))
+        compose.onNodeWithText("Ссылка").performClick()
+        compose.onNodeWithText("Работа").performClick()
+        compose.onNodeWithText("Просмотр").performClick()
+        compose.runOnIdle { assertEquals("[[notes/f1|Форма 7]]", changes.last().after.body) }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun selectedPhraseCreatesAndLinksNoteOnRequest() {
+        preview("Форма 19")
+        compose.onNodeWithText("Править").performClick()
+        compose.onNodeWithContentDescription("Текст заметки · [[ для ссылки")
+            .performTextInputSelection(TextRange(0, 8))
+        compose.onNodeWithText("Ссылка").performClick()
+        compose.onNodeWithText("+ Заметка · Форма 19").performClick()
+        compose.onNodeWithText("Просмотр").performClick()
+        compose.runOnIdle {
+            val created = changes.single { it.id != "n" }
+            assertEquals("Форма 19", created.after.title)
+            assertEquals("[[notes/${created.id}|Форма 19]]", changes.last().after.body)
+        }
+    }
+
     private fun library(draft: NoteDraft, count: Int = 1, folders: String = "Дом/Ремонт") {
         val entries = (1..count).map {
             val n = if (it == 1) draft else NoteDraft("Запись $it")
@@ -299,6 +347,20 @@ class NotePreviewTest {
         compose.onNodeWithText("Просмотр").performClick()
         compose.runOnIdle { assertEquals("См. [[notes/s|Материалы]]", changes.last().after.body) }
         compose.onNodeWithText("См. Материалы", useUnmergedTree = true).performTouchInput { click() }
+        compose.onNodeWithText("Чужая строка").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun selectedWordsLinkToAnotherNoteWithoutChangingLabel() {
+        preview("Продали по этой форме.")
+        compose.onNodeWithText("Править").performClick()
+        val field = compose.onNodeWithContentDescription("Текст заметки · [[ для ссылки")
+        field.performTextInputSelection(TextRange(8, 21))
+        compose.onNodeWithText("Ссылка").performClick()
+        compose.onNodeWithText("Вставка").performClick()
+        compose.onNodeWithText("Просмотр").performClick()
+        compose.runOnIdle { assertEquals("Продали [[notes/s|по этой форме]].", changes.last().after.body) }
+        compose.onNodeWithText("Продали по этой форме.", useUnmergedTree = true).performTouchInput { click() }
         compose.onNodeWithText("Чужая строка").assertIsDisplayed()
     }
 

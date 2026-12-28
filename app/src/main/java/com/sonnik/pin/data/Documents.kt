@@ -206,10 +206,10 @@ class Documents(
             .thenBy { !it.title.startsWith(query, true) }).take(12).toList()
 
     /** Пустой запрос открывает недавние. Точное имя важнее старого имени и части пути. */
-    fun quickNotes(query: String, recent: List<String>): List<PinDocument> {
+    fun quickNotes(query: String, recent: List<String>, excludeId: String? = null): List<PinDocument> {
         val q = Search.normalize(query)
         val rank = recent.withIndex().associate { it.value to it.index }
-        return all.asSequence().filter { it.note != null && !it.archived && !it.note.trashed }
+        return all.asSequence().filter { it.note != null && it.id != excludeId && !it.archived && !it.note.trashed }
             .mapNotNull { doc ->
                 val title = Search.normalize(doc.title)
                 val score = when {

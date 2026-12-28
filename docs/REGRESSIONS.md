@@ -29,6 +29,10 @@
 | windows | desktop.SupportInviteDesktopTest | onlyExplicitClicksOpenLinks | Кот виден справа от заголовка, щелчок по нему ничего не открывает, каждая ссылка срабатывает только по своей кнопке |
 | windows | desktop.SupportInviteDesktopTest | smallWindow | Все пять кнопок работают без прокрутки в окне 320 × 480 |
 | shared | data.NotebookTest | backlinksKeepPathsOccurrencesAndExactSection | Каждое вхождение с путём к разделу, без кода и удалённых заметок |
+| shared | ui.PlannerLinkInputTest | selectionRejectsCodeMultilineAndExistingLinks | Выделение внутри кода и готовых ссылок не превращается во вложенную ссылку |
+| android | ui.NotePreviewTest | selectedWordsLinkToAnotherNoteWithoutChangingLabel | Выделенная фраза сохраняется и открывает выбранную заметку |
+| android | ui.NotePreviewTest | selectedDuplicateTitleOffersFoldersAndCancelKeepsText | Для одноимённых заметок видны папки, отмена сохраняет текст |
+| windows | desktop.NotesPaneTest | selectedTextLinksFromToolbar | Кнопка связывает выделенное название с заметкой на узком и широком экране |
 | android | ui.NotePreviewTest | backlinksOpenTheCorrectSubheading | Обратная ссылка открывает нужный из одноимённых подпунктов, назад возвращает к цели |
 | windows | desktop.NotesPaneTest | backlinksHaveSeparateClickableRows | Каждый путь открывается мышью в отдельной строке на узком и широком экране |
 | android | ui.NotePreviewTest | holdAndDragIntoNestedFolder | Перенос плитки во вложенную папку только после отпускания |
