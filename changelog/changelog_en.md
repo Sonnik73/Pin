@@ -1,5 +1,11 @@
 # Pin changelog
 
+## 1.44
+
+- A person’s card now shows each link to them separately. If one note lists three items issued to Irene, each item gets its own row. Select an item to jump to the original line.
+- Quick switch now searches note contents and displays a matching excerpt.
+- Open More → Print preview in a note to check the page count and print. Android opens the system print dialog. On Windows you can browse the A4 pages before printing.
+
 ## 1.43.2
 
 - Backlinks now show the source line or list item, including checklist items. For example, a note called “Nine-storey buildings” can list each address separately. Select an address to jump to the original line.
