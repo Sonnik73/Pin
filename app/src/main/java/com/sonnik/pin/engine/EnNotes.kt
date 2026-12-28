@@ -115,6 +115,7 @@ internal object EnNotes {
         "Приложено изображение" to "Image attached",
         "Свойства" to "Properties",
         "Связи" to "Links",
+        "Обратные ссылки" to "Backlinks",
         "Создать задачу" to "Create task",
         "Таблица" to "Table",
         "Текст заметки · [[ для ссылки" to "Note text · type [[ to link",

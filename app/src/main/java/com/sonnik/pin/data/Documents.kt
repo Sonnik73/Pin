@@ -130,20 +130,22 @@ data class DocumentRef(
         fun section(body: String, heading: String): String = sectionWithPosition(body, heading).text
 
         /** Номер строки в открытом разделе отсчитывается от строки после заголовка в исходной заметке. */
-        fun sectionWithPosition(body: String, heading: String): Section {
+        fun sectionWithPosition(body: String, heading: String, headingLineIndex: Int? = null): Section {
             if (heading.isBlank()) return Section(body, 0)
             var first = -1
             var level = 0
             prose(body) { row, index, _ ->
                 val match = headingLine.matchEntire(row.trimStart()) ?: return@prose
                 val depth = match.groupValues[1].length
-                if (first < 0 && Markdown.sameName(match.groupValues[2].trim(), heading)) {
+                if (first < 0 && (headingLineIndex == null || index == headingLineIndex) && Markdown.sameName(match.groupValues[2].trim(), heading)) {
                     first = index + 1
                     level = depth
                 } else if (first >= 0 && depth <= level) {
                     return Section(body.lineSequence().drop(first).take(index - first).joinToString("\n"), first)
                 }
             }
+            // После правки исходной заметки строка могла сместиться.
+            if (first < 0 && headingLineIndex != null) return sectionWithPosition(body, heading)
             return if (first < 0) Section("", 0) else Section(body.lineSequence().drop(first).joinToString("\n"), first)
         }
     }
@@ -221,6 +223,36 @@ class Documents(
                 score to doc
             }.sortedWith(compareBy<Pair<Int, PinDocument>> { it.first }.thenBy { rank[it.second.id] ?: Int.MAX_VALUE })
             .take(20).map { it.second }.toList()
+    }
+
+    data class Backlink(
+        val source: PinDocument,
+        val path: String,
+        val heading: DocumentRef.Companion.Heading?,
+        val targetHeading: String,
+    )
+
+    /** Граф объединяет пары документов. Здесь нужна отдельная строка для каждого вхождения. */
+    fun backlinks(key: String, section: String = ""): List<Backlink> = buildList {
+        for (doc in related(key, incoming = true)) {
+            val outline = if (doc.note != null) DocumentRef.outline(doc.body) else emptyList()
+            var next = 0
+            val parents = mutableListOf<DocumentRef.Companion.Heading>()
+            for (ref in DocumentRef.parse(doc.body)) {
+                if (section.isNotBlank() && !Markdown.sameName(section, ref.heading)) continue
+                if (resolve(ref.target, doc)?.key != key) continue
+                while (next < outline.size && outline[next].offset <= ref.range.first) {
+                    val h = outline[next++]
+                    while (parents.isNotEmpty() && parents.last().level >= h.level) parents.removeAt(parents.lastIndex)
+                    parents.add(h)
+                }
+                val path = buildString {
+                    append(doc.title)
+                    for (h in parents) append('/').append(DocumentRef.readableLinks(h.title, this@Documents))
+                }
+                add(Backlink(doc, path, parents.lastOrNull(), ref.heading))
+            }
+        }
     }
 
     val edges by lazy {

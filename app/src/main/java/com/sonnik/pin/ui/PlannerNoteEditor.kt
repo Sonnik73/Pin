@@ -61,7 +61,7 @@ internal fun NoteEditor(
     id: String, stored: NoteDraft, buffer: NoteBuffer, action: (NoteCommand) -> Unit,
     entry: EntryEntity?, notes: Map<String, NoteDraft>, folders: Map<String, NoteDraft>,
     entries: Collection<EntryEntity>, people: List<PersonEntity>, today: Long, desktop: Boolean,
-    heading: String, clearHeading: () -> Unit, goBack: () -> Unit, close: () -> Unit, graph: () -> Unit, save: (NoteEdit) -> Unit,
+    heading: String, headingLine: Int?, clearHeading: () -> Unit, goBack: () -> Unit, close: () -> Unit, graph: () -> Unit, save: (NoteEdit) -> Unit,
     voice: @Composable ((String) -> Unit) -> Unit, files: @Composable (EntryEntity) -> Unit,
     back: @Composable (Boolean, () -> Unit) -> Unit, positions: MutableMap<String, Int>, hasPrevious: Boolean, split: Boolean,
 ) {
@@ -279,7 +279,7 @@ internal fun NoteEditor(
                 }
                 EditMode.PREVIEW -> {
                     if (heading.isNotBlank()) PinTextButton(clearHeading) { Text("§ " + heading + " · " + tr("Показать целиком")) }
-                    val shown = remember(note.body, heading) { DocumentRef.sectionWithPosition(note.body, heading) }
+                    val shown = remember(note.body, heading, headingLine) { DocumentRef.sectionWithPosition(note.body, heading, headingLine) }
                     NotePreview(shown.text, setOf("notes/" + id), anchor = { line, y -> anchors[line] = y }, toggle = if (note.trashed) null else { line ->
                         Notebook.toggle(id, buffer.value, shown.firstLine + line, entries)?.let { edit ->
                             buffer.replace(edit.after)
@@ -348,7 +348,10 @@ internal fun NoteEditor(
                 }
                 EditMode.FILES -> if (entry != null) files(entry)
             }
-            if (!note.trashed && mode == EditMode.PREVIEW) DocumentLinks("notes/" + id)
+            if (!note.trashed && main) {
+                NoteBacklinks("notes/$id", heading)
+                if (mode == EditMode.PREVIEW) DocumentLinks("notes/$id")
+            }
             Spacer(Modifier.height(10.dp))
         }
         if (mode == EditMode.WRITE) {

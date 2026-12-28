@@ -28,6 +28,9 @@
 | android | ui.SupportInviteUiTest | allActionsFitWithCatHeader | Заголовок с котом и все пять действий видны на экране 320 × 480 |
 | windows | desktop.SupportInviteDesktopTest | onlyExplicitClicksOpenLinks | Кот виден справа от заголовка, щелчок по нему ничего не открывает, каждая ссылка срабатывает только по своей кнопке |
 | windows | desktop.SupportInviteDesktopTest | smallWindow | Все пять кнопок работают без прокрутки в окне 320 × 480 |
+| shared | data.NotebookTest | backlinksKeepPathsOccurrencesAndExactSection | Каждое вхождение с путём к разделу, без кода и удалённых заметок |
+| android | ui.NotePreviewTest | backlinksOpenTheCorrectSubheading | Обратная ссылка открывает нужный из одноимённых подпунктов, назад возвращает к цели |
+| windows | desktop.NotesPaneTest | backlinksHaveSeparateClickableRows | Каждый путь открывается мышью в отдельной строке на узком и широком экране |
 | android | ui.NotePreviewTest | holdAndDragIntoNestedFolder | Перенос плитки во вложенную папку только после отпускания |
 | android | ui.NotePreviewTest | currentFolderIsIgnoredAndUnfileKeepsNoteContents | Текущая папка не меняет запись, «Без папки» снимает путь, цвет и значок |
 | android | ui.NotePreviewTest | dragScrollsFoldersAtTheEdge | Прокрутка списка под пальцем и перенос именно в подсвеченную папку |

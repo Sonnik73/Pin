@@ -156,7 +156,7 @@ class TabStateTest {
         compose.onNodeWithText("▸ Связи · 1").performClick()
         compose.onNodeWithText("↗ Заметки · Смета").performClick()
         compose.onNodeWithText("Краска").assertIsDisplayed()
-        compose.onNodeWithText("▸ Связи · 1").performClick()
+        compose.onNodeWithText("Обратные ссылки · 1").assertIsDisplayed()
         compose.onNodeWithText("↙ Заметки · Ремонт").performClick()
         compose.onNodeWithText("См. Смета").assertIsDisplayed()
         compose.onNodeWithContentDescription("Назад").performClick()

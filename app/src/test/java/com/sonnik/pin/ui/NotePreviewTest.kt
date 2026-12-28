@@ -28,12 +28,12 @@ class NotePreviewTest {
     private val changes = mutableListOf<NoteEdit>()
     private val opened = mutableListOf<String>()
 
-    private fun preview(body: String, heading: String = "") {
+    private fun preview(body: String, heading: String = "", extra: List<EntryEntity> = emptyList()) {
         val entries = listOf(
             EntryEntity("n", "NOTE", "Список", body, createdAt = 1, updatedAt = 1),
             EntryEntity("t", "ONE_TIME", "Краска", dueDay = 20000, createdAt = 1, updatedAt = 1),
             EntryEntity("s", "NOTE", "Вставка", "- [ ] Чужая строка", createdAt = 1, updatedAt = 1),
-        )
+        ) + extra
         val access = DocumentAccess(Documents(entries, emptyList(), emptyList())) { opened.add(it.key) }
         navigation.show("n", heading = heading)
         compose.runOnUiThread {
@@ -51,6 +51,21 @@ class NotePreviewTest {
                 }
             }
         }
+    }
+
+    @Test fun backlinksOpenTheCorrectSubheading() {
+        val source = EntryEntity("r", "NOTE", "Ремонт",
+            "# Дом\n## Стены\nВнутри [[Список]]\n# Сад\n## Стены\nСнаружи [[Список#Цвет]]",
+            createdAt = 1, updatedAt = 1)
+        preview("## Цвет\nБелый", extra = listOf(source))
+        val first = compose.onNodeWithText("↙ Заметки · Ремонт/Дом/Стены")
+        val second = compose.onNodeWithText("↙ Заметки · Ремонт/Сад/Стены → Список/Цвет")
+        assertTrue(first.fetchSemanticsNode().boundsInRoot.bottom <= second.fetchSemanticsNode().boundsInRoot.top)
+        second.performScrollTo().performClick()
+        compose.onNodeWithText("Снаружи Список").assertIsDisplayed()
+        compose.onNodeWithText("Внутри Список").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Назад").performClick()
+        compose.onNodeWithText("Белый").assertIsDisplayed()
     }
 
     private fun library(draft: NoteDraft, count: Int = 1, folders: String = "Дом/Ремонт") {

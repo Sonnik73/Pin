@@ -33,6 +33,40 @@ class NotesPaneTest {
     private val draft = NoteDraft("Мастерская", "## План на выходные\n- [ ] Выбрать краску\n- [x] Снять размеры\n![[Смета]]", "дом", "Дом/Ремонт")
     private val empty = PinData(emptyList(), emptyList(), emptyList(), emptyList(), emptyMap())
 
+    @Test fun backlinksHaveSeparateClickableRows() {
+        val entries = listOf(
+            EntryEntity("n", "NOTE", "Смета", "Краска", createdAt = 1, updatedAt = 1),
+            EntryEntity("r", "NOTE", "Ремонт", "# Дом\n## Кухня\n[[Смета]]\n## Ванная\n[[Смета]]", createdAt = 1, updatedAt = 1),
+        )
+        val docs = Documents(entries, emptyList(), emptyList())
+        for (width in listOf(320, 900)) {
+            val nav = NoteNavigation {}
+            Scene(width, 480, 1f) {
+                PinTheme(dark = false) {
+                    CompositionLocalProvider(LocalNotes provides nav, LocalDocuments provides DocumentAccess(docs) {}) {
+                        Surface { NoteBacklinks("notes/n", "") }
+                    }
+                }
+            }.use { window ->
+                if (System.getenv("PIN_NOTES_SCREENSHOTS") == "1") {
+                    val out = File("build/screenshots/notes-$width-backlinks.png")
+                    out.parentFile.mkdirs()
+                    javax.imageio.ImageIO.write(window.image, "png", out)
+                }
+                val rows = linkedSetOf<Pair<String?, Int?>>()
+                for (y in 25 until 200 step 16) {
+                    window.click(30, y)
+                    nav.request?.let {
+                        assertEquals("r", it.id)
+                        rows.add(it.heading to it.headingLine)
+                    }
+                    if (rows.size == 2) break
+                }
+                assertEquals(listOf("Кухня" to 1, "Ванная" to 3), rows.toList())
+            }
+        }
+    }
+
     @Test fun multilineTableHasContinuousGrid() {
         val body = """
             | Режим | Кто подключается | Порт |

@@ -39,6 +39,21 @@ class NotebookTest {
         assertEquals(item, MdDoc.parse(file).body.trimEnd())
     }
 
+    @Test fun backlinksKeepPathsOccurrencesAndExactSection() {
+        val body = "[[Смета]]\r\n# Дом\r\n## Стены\r\n[[notes/n#Краска|Список]]\r\n" +
+            "~~~\r\n# Пример\r\n[[Смета]]\r\n~~~\r\n# Сад\r\n## Стены\r\n" +
+            "Улица ![[Смета#Краска]] и [[Смета]]\r\n# Конец\r\n`[[Смета]]`"
+        val source = create(NoteDraft("Ремонт", body), "r")
+        val docs = Documents(listOf(create(), source, source.copy(id = "gone", deleted = true)), emptyList(), emptyList())
+        val links = docs.backlinks("notes/n")
+        assertEquals(listOf("Ремонт", "Ремонт/Дом/Стены", "Ремонт/Сад/Стены", "Ремонт/Сад/Стены"),
+            links.map { it.path })
+        assertEquals(links.slice(1..2), docs.backlinks("notes/n", "краска"))
+        val h = requireNotNull(links[2].heading)
+        assertEquals("Улица ![[Смета#Краска]] и [[Смета]]", DocumentRef.sectionWithPosition(body, h.title, h.line).text)
+        assertEquals(setOf("notes/r" to "notes/n"), docs.edges)
+    }
+
     @Test fun purgeOnlyWhileStillInTrash() {
         val archived = note.copy(archived = true)
         val trash = archived.copy(trashed = true)

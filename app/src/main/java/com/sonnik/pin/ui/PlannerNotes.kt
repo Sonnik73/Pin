@@ -31,12 +31,12 @@ internal class NoteNavigation(val activate: () -> Unit) {
     var plan by mutableStateOf<String?>(null)
     var fullScreen by mutableStateOf(false)
     var request by mutableStateOf<NoteRequest?>(null)
-    fun show(id: String? = null, day: Long? = null, draft: NoteDraft? = null, heading: String = "", graph: String? = null) {
-        request = NoteRequest(id, day, draft, heading, graph)
+    fun show(id: String? = null, day: Long? = null, draft: NoteDraft? = null, heading: String = "", graph: String? = null, headingLine: Int? = null) {
+        request = NoteRequest(id, day, draft, heading, graph, headingLine)
         activate()
     }
 }
-internal class NoteRequest(val id: String?, val day: Long?, val draft: NoteDraft?, val heading: String, val graph: String?)
+internal class NoteRequest(val id: String?, val day: Long?, val draft: NoteDraft?, val heading: String, val graph: String?, val headingLine: Int?)
 internal val LocalNotes = compositionLocalOf<NoteNavigation?> { null }
 internal class DocumentAccess(val documents: Documents, val open: (PinDocument) -> Unit)
 internal val LocalDocuments = compositionLocalOf<DocumentAccess?> { null }
@@ -48,10 +48,38 @@ internal fun JournalButton(day: Long) {
 }
 
 @Composable
+internal fun NoteBacklinks(key: String, section: String) {
+    val access = LocalDocuments.current ?: return
+    val docs = access.documents
+    val links = remember(docs, key, section) { docs.backlinks(key, section) }
+    if (links.isEmpty()) return
+    val nav = LocalNotes.current
+    Column(Modifier.fillMaxWidth()) {
+        Text(tr("Обратные ссылки") + " · " + links.size, style = MaterialTheme.typography.titleSmall)
+        for (link in links) {
+            val doc = link.source
+            PinTextButton({
+                if (doc.note != null && nav != null) {
+                    nav.show(doc.id, heading = link.heading?.title.orEmpty(), headingLine = link.heading?.line)
+                } else access.open(doc)
+            }, Modifier.fillMaxWidth()) {
+                Text(buildString {
+                    append("↙ ").append(doc.typeName).append(" · ").append(link.path)
+                    if (section.isBlank() && link.targetHeading.isNotBlank()) {
+                        append(" → ").append(docs.byKey[key]?.title.orEmpty()).append('/').append(link.targetHeading)
+                    }
+                    if (doc.archived) append(" · ").append(tr("Архив"))
+                }, Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
 internal fun DocumentLinks(key: String) {
     val access = LocalDocuments.current ?: return
     val docs = access.documents
-    val incoming = remember(key, docs) { docs.related(key, true) }
+    val incoming = remember(key, docs) { if (key.startsWith("notes/")) emptyList() else docs.related(key, true) }
     val outgoing = remember(key, docs) { docs.related(key, false) }
     if (incoming.isEmpty() && outgoing.isEmpty()) return
     val nav = LocalNotes.current
@@ -107,21 +135,23 @@ internal fun NotesPane(
     LaunchedEffect(query, page, path, order, includeArchive) { listState.scrollToItem(0) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var heading by rememberSaveable { mutableStateOf("") }
+    var headingLine by rememberSaveable { mutableStateOf<Int?>(null) }
     var graph by rememberSaveable { mutableStateOf<String?>(null) }
     var choosing by remember { mutableStateOf<Long?>(null) }
     var pending by remember { mutableStateOf<Pair<String, NoteDraft>?>(null) }
-    var trail by rememberSaveable { mutableStateOf(listOf<Pair<String, String>>()) }
+    var trail by rememberSaveable { mutableStateOf(listOf<Triple<String, String, Int?>>()) }
     var recent by remember { mutableStateOf(listOf<String>()) }
     val positions = remember { mutableMapOf<String, Int>() }
-    fun open(id: String?, section: String = "", follow: Boolean = false) {
+    fun open(id: String?, section: String = "", follow: Boolean = false, line: Int? = null) {
         val previous = selected
         if (!follow) trail = emptyList()
-        else if (previous != null && (previous != id || heading != section)) {
-            trail = (trail + (previous to heading)).takeLast(40)
+        else if (previous != null && (previous != id || heading != section || headingLine != line)) {
+            trail = (trail + Triple(previous, heading, headingLine)).takeLast(40)
         }
         if (id != null) recent = (listOf(id) + (recent - id)).take(40)
         selected = id
         heading = section
+        headingLine = line
         graph = null
     }
     // Системный обработчик может сохранить первую ссылку на ::goBack ещё до загрузки заметок.
@@ -131,10 +161,11 @@ internal fun NotesPane(
         if (graph != null) { graph = null; return }
         val index = trail.indexOfLast { notesForBack[it.first]?.trashed == false }
         if (index < 0) { open(null); return }
-        val (id, section) = trail[index]
+        val (id, section, line) = trail[index]
         trail = trail.take(index)
         selected = id
         heading = section
+        headingLine = line
         recent = (listOf(id) + (recent - id)).take(40)
     }
     fun create(draft: NoteDraft) {
@@ -156,7 +187,7 @@ internal fun NotesPane(
         when {
             req.graph != null -> graph = req.graph
             req.day != null -> day(req.day)
-            req.id != null -> open(req.id, req.heading, follow = true)
+            req.id != null -> open(req.id, req.heading, follow = true, line = req.headingLine)
             else -> create(req.draft ?: NoteDraft())
         }
     }
@@ -334,7 +365,7 @@ internal fun NotesPane(
                     }
                 } else key(id) {
                     NoteEditor(id, note, buffer, { act(id, it) }, current, notes, folders, entries, people, today, desktop,
-                        heading, { heading = "" }, ::goBack, { open(null) }, { graph = "notes/" + id }, save, voice, files,
+                        heading, headingLine, { heading = ""; headingLine = null }, ::goBack, { open(null) }, { graph = "notes/" + id }, save, voice, files,
                         back, positions, trail.isNotEmpty(), split)
                 }
             }
