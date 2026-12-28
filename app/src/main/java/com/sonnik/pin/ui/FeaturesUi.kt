@@ -83,7 +83,7 @@ fun FeaturesScreen(disabled: Set<Feature>, onSet: (Feature, Boolean) -> Unit, on
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
             }
-            items(Feature.entries.filterNot { it == Feature.PRINT || (FDROID && it == Feature.DRIVE_NETWORK) }, key = { it.name }) { f ->
+            items(Feature.entries.filterNot { FDROID && it == Feature.DRIVE_NETWORK }, key = { it.name }) { f ->
                 val on = f !in disabled
                 Row(
                     Modifier.fillMaxWidth().clickable { onSet(f, !on) }.padding(horizontal = 20.dp, vertical = 12.dp),

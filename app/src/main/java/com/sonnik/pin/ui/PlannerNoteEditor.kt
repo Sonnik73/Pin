@@ -23,6 +23,8 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.util.UUID
 
+internal val LocalNotePrinter = staticCompositionLocalOf<((NotePrint) -> Unit)?> { null }
+
 private enum class EditMode { WRITE, PREVIEW, OPTIONS, HISTORY, TASK, FILES }
 
 internal class NoteBuffer(val id: String, initial: NoteDraft, val save: (NoteEdit) -> Unit) {
@@ -67,6 +69,7 @@ internal fun NoteEditor(
 ) {
     val access = LocalDocuments.current ?: return
     val docs = access.documents
+    val printNote = LocalNotePrinter.current
     val note = buffer.value
     val field = buffer.text
     var mode by remember {
@@ -259,6 +262,10 @@ internal fun NoteEditor(
                                 if (entry != null && docs.attachments) DropdownMenuItem({
                                     Text(tr("Вложения") + " · " + Attachments.parse(entry.attachments).size)
                                 }, { menu = false; panel(EditMode.FILES) })
+                                if (printNote != null) DropdownMenuItem({ Text(tr("Предпросмотр печати")) }, {
+                                    menu = false
+                                    printNote(NotePrint.from(buffer.value, docs))
+                                })
                                 DropdownMenuItem({ Text(tr("Граф")) }, { menu = false; graph() })
                                 DropdownMenuItem({ Text(tr("История")) }, { menu = false; panel(EditMode.HISTORY) })
                                 if (!desktop) DropdownMenuItem({ Text(tr("Справка")) }, { menu = false; help = true })

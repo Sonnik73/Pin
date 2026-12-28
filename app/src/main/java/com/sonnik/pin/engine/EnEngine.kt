@@ -9,7 +9,7 @@ internal object EnEngine {
         "Ссылка на архив под выполненными задачами" to "Archive shortcut below completed tasks",
         "Заметки к задачам, пунктам и повторам" to "Notes on tasks, checklist items and occurrences",
         "Файлы в редакторе и строках задач" to "Files in the editor and task rows",
-        "Печать задач и поручений в Windows" to "Print tasks and assignments on Windows",
+        "Печать заметок, а на Windows также задач и поручений" to "Print notes, plus tasks and assignments on Windows",
         "Теги" to "Tags",
         "Теги в редакторе, строках задач и фильтрах" to "Tags in the editor, task rows and filters",
         "Праздники в календаре и на экране «Сегодня»" to "Holidays in the calendar and on Today",

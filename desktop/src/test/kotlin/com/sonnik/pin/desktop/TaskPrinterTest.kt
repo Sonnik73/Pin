@@ -26,6 +26,32 @@ import org.junit.Test
 
 /** Лист печати: что попадает в HTML и колонтитулы, и настоящая печать в PDF-файл — если на машине есть принтер, печатающий в PDF. */
 class TaskPrinterTest {
+    @Test fun notePreviewAndPrintHaveTheSamePages() {
+        val note = com.sonnik.pin.data.NotePrint.from(
+            com.sonnik.pin.data.NoteDraft("Имущество", (1..100).joinToString("\n") { "- [ ] Дрель $it — [[people/p|Ира]]" }),
+            com.sonnik.pin.data.Documents(emptyList(), emptyList(), emptyList()))
+        val pages = NotePrinter(note)
+        assertEquals(3, pages.count)
+        val format = java.awt.print.PageFormat()
+        val image = BufferedImage(595, 842, BufferedImage.TYPE_INT_RGB)
+        val g = image.createGraphics()
+        try {
+            for (i in 0 until pages.count) {
+                g.color = Color.WHITE
+                g.fillRect(0, 0, image.width, image.height)
+                pages.draw(g, i)
+                assertTrue((36..80).any { y -> (36..180).any { x -> image.getRGB(x, y) != Color.WHITE.rgb } })
+                if (System.getenv("PIN_NOTES_SCREENSHOTS") == "1") {
+                    val file = File("build/screenshots/print-$i.png")
+                    file.parentFile.mkdirs()
+                    javax.imageio.ImageIO.write(image, "png", file)
+                }
+                assertEquals(java.awt.print.Printable.PAGE_EXISTS, pages.print(g, format, i))
+            }
+            assertEquals(java.awt.print.Printable.NO_SUCH_PAGE, pages.print(g, format, pages.count))
+        } finally { g.dispose() }
+    }
+
     /** Понедельник, 7 декабря 2026. */
     private val today = LocalDate.of(2026, 12, 7).toEpochDay()
 

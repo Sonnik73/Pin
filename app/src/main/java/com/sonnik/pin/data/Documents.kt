@@ -96,6 +96,7 @@ data class DocumentRef(
         /** Сначала разбираем целую строку. Иначе граница фрагмента попадает внутрь адреса ссылки. */
         fun excerpt(body: String, term: String = "", documents: Documents? = null): String {
             val first = mutableListOf<String>()
+            val needle = term.replace('ё', 'е', ignoreCase = true)
             for (line in previewBody(body).lineSequence()) {
                 if (line.isBlank() || line.all { it in "|- :" }) continue
                 val readable = readableLinks(Markdown.withoutDoneMarks(line.trim()), documents)
@@ -107,7 +108,7 @@ data class DocumentRef(
                 if (term.isEmpty()) {
                     if (first.size == 3) break
                 } else {
-                    val index = readable.indexOf(term, ignoreCase = true)
+                    val index = readable.replace('ё', 'е', ignoreCase = true).indexOf(needle, ignoreCase = true)
                     if (index >= 0) return readable.drop((index - 36).coerceAtLeast(0)).take(180)
                 }
             }
@@ -210,7 +211,15 @@ class Documents(
         }.sortedWith(compareBy<PinDocument> { editingNote != null && it.note == null }
             .thenBy { !it.title.startsWith(query, true) }).take(12).toList()
 
-    /** Пустой запрос открывает недавние. Точное имя важнее старого имени и части пути. */
+    /** В поиске участвуют видимые подписи ссылок, без скрытых адресов и дат галочек. */
+    fun matchesNote(note: NoteDraft, query: String, aliases: List<String> = emptyList()): Boolean {
+        if (query.isBlank()) return true
+        val body = DocumentRef.readableLinks(DocumentRef.previewBody(note.body), this)
+        return Search.matchesAll(query, listOf(note.title, note.folder, note.tags.takeIf { tags },
+            Markdown.withoutDoneMarks(body)) + aliases)
+    }
+
+    /** Точные названия выше старых имён, папок и содержимого. Пустой запрос открывает недавние. */
     fun quickNotes(query: String, recent: List<String>, excludeId: String? = null): List<PinDocument> {
         val q = Search.normalize(query)
         val rank = recent.withIndex().associate { it.value to it.index }
@@ -223,6 +232,7 @@ class Documents(
                     doc.aliases.any { Search.normalize(it) == q } -> 2
                     q in title -> 3
                     Search.matchesAll(q, listOf(doc.title, doc.note?.folder) + doc.aliases) -> 4
+                    matchesNote(doc.note!!, q, doc.aliases) -> 5
                     else -> return@mapNotNull null
                 }
                 score to doc
@@ -272,7 +282,7 @@ class Documents(
                     append(doc.title)
                     for (h in parents) append('/').append(DocumentRef.readableLinks(h.title, this@Documents))
                 }
-                val context = if (doc.note == null || parents.lastOrNull()?.line == line) ""
+                val context = if (parents.lastOrNull()?.line == line) ""
                     else backlinkContext(row, range)
                 add(Backlink(doc, path, parents.lastOrNull(), ref.heading, context, line))
             }

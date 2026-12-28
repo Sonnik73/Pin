@@ -361,7 +361,9 @@ internal fun PinMainWindow(
             else -> dataForNotes.byId[doc.id]?.let(actions.open)
         }
     } else null
-    CompositionLocalProvider(LocalNotes provides noteNav.takeIf { enabledNotes }, LocalDocuments provides access) {
+    CompositionLocalProvider(
+        com.sonnik.pin.ui.LocalNotePrinter provides if (Feature.PRINT.on()) ::previewNote else null,
+        LocalNotes provides noteNav.takeIf { enabledNotes }, LocalDocuments provides access) {
     MainWindowLayout(
         activeTab, onTab = { select(it) }, offline = store.offline, unsaved = store.unsaved,
         archive = archive, welcome = store.path == null,

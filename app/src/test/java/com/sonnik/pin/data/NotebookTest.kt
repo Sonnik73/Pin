@@ -110,6 +110,40 @@ class NotebookTest {
         assertEquals("  ### Утро", text.substring(headings[1].offset).substringBefore('\r'))
     }
 
+    @Test fun bodySearchUsesVisibleWordsAndPrioritizesTitles() {
+        val key = "182c0502-fafb-4970-96ab-82317300a8ea"
+        val body = "Комплект\n- [ ] Дрель — [[people/$key|Фёдор]]"
+        val docs = Documents(listOf(create(NoteDraft("Склад", body)), create(NoteDraft("Дрель"), "d")), emptyList(), emptyList())
+        assertEquals(listOf("d", "n"), docs.quickNotes("дрель", listOf("n")).map { it.id })
+        assertEquals("n", docs.quickNotes("склад Федор", emptyList()).single().id)
+        assertTrue(docs.quickNotes(key, emptyList()).isEmpty())
+    }
+
+    @Test fun printLayoutKeepsVisibleLabelsChecksAndLongLines() {
+        val draft = NoteDraft("Склад", "## Инструменты\r\n- [x] Пила — [[people/p|Ира]] ✅ 2026-04-04T15:00:00Z\n" +
+            "- [ ] Дрель\n" + "я".repeat(145) + "🔧")
+        val paper = NotePrint.from(draft, Documents(emptyList(), emptyList(), emptyList()))
+        val pages = paper.pages(32, 60) { text, _ -> text.length.toDouble() }
+        val rows = pages.flatten()
+        assertTrue(pages.size > 2)
+        assertTrue(pages.all { it.isNotEmpty() && it.last().baseline <= 60 })
+        assertEquals(listOf("Склад", "Инструменты", "[x] Пила — Ира", "[ ] Дрель"), rows.take(4).map { it.text })
+        assertEquals("я".repeat(145) + "🔧", rows.drop(4).joinToString("") { it.text })
+        assertEquals(pages, paper.pages(32, 60) { text, _ -> text.length.toDouble() })
+    }
+
+    @Test fun personReferencesCountEveryItemInOneNote() {
+        val body = "# Склад\n- Дрель — [[people/p|Ира]]\n- [x] Пила — [[Ира]]\nСтол — [[people/p|Ирина]]\n" +
+            "Телефон — [[people/b|Борис]]\n`[[Ира]]`"
+        val person = PersonEntity("p", "Ира", "other", createdAt = now, updatedAt = now)
+        val docs = Documents(listOf(create(NoteDraft("Имущество", body)),
+            create(NoteDraft("Списано", body, trashed = true), "old")), listOf(person), emptyList())
+        val refs = docs.backlinks("people/p")
+        assertEquals(listOf("Дрель", "Пила", "Стол"), refs.map { it.context })
+        assertEquals(listOf(1, 2, 3), refs.map { it.sourceLine })
+        assertTrue(refs.all { it.path == "Имущество/Склад" })
+    }
+
     @Test fun quickSwitchPrioritizesTitleAndSkipsArchivedAndTrashed() {
         val renamed = save(create(), note.copy(title = "Ремонт"), "test")
         val docs = Documents(listOf(renamed, create(note.copy(title = "Ёлка"), "tree"),
@@ -120,7 +154,7 @@ class NotebookTest {
         assertEquals("n", docs.quickNotes("смета", recent).single().id)
         assertEquals("n", docs.quickNotes("ремонт", recent).first().id)
         assertEquals("tree", docs.quickNotes("дом ел", recent).single().id)
-        assertTrue(docs.quickNotes("Банки", recent).isEmpty())
+        assertEquals(listOf("tree", "n"), docs.quickNotes("Банки", recent).map { it.id })
     }
 
     @Test fun shortNoteSurvivesReassignment() {

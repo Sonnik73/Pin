@@ -162,7 +162,7 @@ class TabStateTest {
         compose.onNodeWithContentDescription("Назад").performClick()
         compose.onNodeWithText("Краска").assertIsDisplayed()
         compose.onNodeWithContentDescription("Быстрый переход").performClick()
-        compose.onNodeWithText("Название или папка").performTextReplacement("Ремо")
+        compose.onNodeWithText("Название, текст или папка").performTextReplacement("См.")
         compose.onNodeWithText("Ремонт").performClick()
         compose.onNodeWithText("См. Смета").assertIsDisplayed()
     }

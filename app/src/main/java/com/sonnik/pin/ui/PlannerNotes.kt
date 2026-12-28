@@ -53,7 +53,13 @@ internal fun NoteBacklinks(key: String, section: String) {
     val access = LocalDocuments.current ?: return
     val docs = access.documents
     val links = remember(docs, key, section) { docs.backlinks(key, section) }
-    if (links.isEmpty()) return
+    BacklinkRows(key, section, links, access)
+}
+
+@Composable
+private fun BacklinkRows(key: String, section: String, links: List<Documents.Backlink>, access: DocumentAccess) {
+    if (links.isEmpty() && !key.startsWith("people/")) return
+    val docs = access.documents
     val nav = LocalNotes.current
     Column(Modifier.fillMaxWidth()) {
         Text(tr("Обратные ссылки") + " · " + links.size, style = MaterialTheme.typography.titleSmall)
@@ -86,14 +92,20 @@ internal fun NoteBacklinks(key: String, section: String) {
 internal fun DocumentLinks(key: String) {
     val access = LocalDocuments.current ?: return
     val docs = access.documents
-    val incoming = remember(key, docs) { if (key.startsWith("notes/")) emptyList() else docs.related(key, true) }
+    // Назначение задачи — связь, но не упоминание. Считаем только явные ссылки в тексте.
+    val mentions = remember(key, docs) { if (key.startsWith("people/")) docs.backlinks(key) else emptyList() }
+    BacklinkRows(key, "", mentions, access)
+    val incoming = remember(key, docs) {
+        val listed = mentions.mapTo(mutableSetOf()) { it.source.key }
+        if (key.startsWith("notes/")) emptyList() else docs.related(key, true).filterNot { it.key in listed }
+    }
     val outgoing = remember(key, docs) { docs.related(key, false) }
-    if (incoming.isEmpty() && outgoing.isEmpty()) return
+    if (incoming.isEmpty() && outgoing.isEmpty() && mentions.isEmpty()) return
     val nav = LocalNotes.current
     var expanded by remember(key) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         NoteStrip {
-            PinTextButton({ expanded = !expanded }) {
+            if (incoming.isNotEmpty() || outgoing.isNotEmpty()) PinTextButton({ expanded = !expanded }) {
                 Text((if (expanded) "▾ " else "▸ ") + tr("Связи") + " · " + (incoming.size + outgoing.size))
             }
             if (nav != null && !key.startsWith("notes/")) PinTextButton({ nav.show(graph = key) }) { Text(tr("Граф")) }
@@ -227,7 +239,7 @@ internal fun NotesPane(
         }
         return
     }
-    val filtered = remember(entries, notes, page, query, path, includeArchive, order, docs.tags) {
+    val filtered = remember(entries, notes, page, query, path, includeArchive, order, docs) {
         val compare = when (order) {
             NoteOrder.EDITED -> compareByDescending<EntryEntity> { it.updatedAt }
             NoteOrder.CREATED -> compareByDescending { it.createdAt }
@@ -235,8 +247,7 @@ internal fun NotesPane(
         }
         entries.filter { e ->
             val n = notes[e.id] ?: return@filter false
-            n.visible(page, path, includeArchive && query.isNotBlank()) && (query.isBlank() ||
-                Search.matchesAll(query.removePrefix("#"), listOf(n.title, n.body, n.folder, n.tags.takeIf { docs.tags })))
+            n.visible(page, path, includeArchive && query.isNotBlank()) && docs.matchesNote(n, query.removePrefix("#"))
         }.sortedWith(compareByDescending<EntryEntity> { notes[it.id]?.pinned }.then(compare).thenBy { it.id })
     }
     fun newNote() {

@@ -98,9 +98,15 @@ internal fun NoteSwitcher(docs: Documents, recent: List<String>, dismiss: () -> 
     var query by remember { mutableStateOf("") }
     val matches = remember(docs, query, recent, linkFrom) { docs.quickNotes(query, recent, linkFrom) }
     val newTitle = query.trim().ifEmpty { label }
-    val labels = matches.map { it.title to it.note!!.folder }.toMutableList()
-    if (newTitle.isNotBlank() && (matches.isEmpty() || linkFrom != null &&
-            matches.none { Markdown.sameName(it.title, newTitle) })) {
+    val labels = remember(matches, query, docs) {
+        matches.map { doc ->
+            val note = requireNotNull(doc.note)
+            val term = note.bodyTerm(query, doc.aliases)
+            val detail = term?.let { DocumentRef.excerpt(doc.body, it, docs) }.orEmpty()
+            doc.title to listOf(note.folder, detail).filter { it.isNotBlank() }.joinToString(" · ")
+        }
+    }.toMutableList()
+    if (newTitle.isNotBlank() && matches.none { Markdown.sameName(it.title, newTitle) }) {
         labels.add(("+ " + tr("Заметка") + " · " + newTitle) to "")
     }
     var selected by remember(query, matches) { mutableIntStateOf(0) }
@@ -128,7 +134,7 @@ internal fun NoteSwitcher(docs: Documents, recent: List<String>, dismiss: () -> 
                     Text(if (linkFrom == null) tr("Быстрый переход") else tr("Ссылка на заметку"), Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
                     NoteAction(Icons.Default.Close, tr("Закрыть"), dismiss)
                 }
-                NoteSearch(query, tr("Название или папка"), Modifier.focusRequester(focus), { choose(selected) }) { query = it }
+                NoteSearch(query, tr("Название, текст или папка"), Modifier.focusRequester(focus), { choose(selected) }) { query = it }
                 if (linkFrom == null && query.isBlank()) Text(if (labels.isEmpty()) tr("Здесь пока нет заметок") else tr("Недавние"),
                     Modifier.padding(10.dp), style = MaterialTheme.typography.labelLarge)
                 else Spacer(Modifier.height(8.dp))

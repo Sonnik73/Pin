@@ -24,6 +24,7 @@ import org.robolectric.annotation.Config
 class NotePreviewTest {
     @get:Rule val compose = createAndroidComposeRule<QuickAddActivity>()
     private val navigation = NoteNavigation {}
+    private var printed: NotePrint? = null
     private val notesVisible = mutableStateOf(true)
     private val changes = mutableListOf<NoteEdit>()
     private val opened = mutableListOf<String>()
@@ -39,7 +40,7 @@ class NotePreviewTest {
         compose.runOnUiThread {
             compose.activity.setContent {
                 PinTheme {
-                    CompositionLocalProvider(LocalNotes provides navigation, LocalDocuments provides access) {
+                    CompositionLocalProvider(LocalNotes provides navigation, LocalDocuments provides access, LocalNotePrinter provides { printed = it }) {
                         val tabs = rememberSaveableStateHolder()
                         if (notesVisible.value) tabs.SaveableStateProvider("NOTES") {
                             Surface {
@@ -50,6 +51,59 @@ class NotePreviewTest {
                     }
                 }
             }
+        }
+    }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun androidPrintReflowsAndDrawsSelectedPages() {
+        val body = (1..100).joinToString("\n") { "Дрель $it — [[people/p|Ира]]" }
+        val printer = AndroidNotePrinter(compose.activity,
+            NotePrint.from(NoteDraft("Склад", body), Documents(emptyList(), emptyList(), emptyList())))
+        val paper = android.print.PrintAttributes.Builder().setMinMargins(android.print.PrintAttributes.Margins.NO_MARGINS)
+        val a4 = android.print.PrintAttributes.MediaSize.ISO_A4
+        val count = printer.layout(paper.setMediaSize(a4).build())
+        assertEquals(3, count)
+        val selected = printer.selectedPages(arrayOf(android.print.PageRange(1, 1)))
+        assertEquals(listOf(1), selected)
+        val bitmap = android.graphics.Bitmap.createBitmap(596, 842, android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.WHITE)
+        printer.drawPage(android.graphics.Canvas(bitmap), selected.single())
+        assertTrue((24..55).any { y -> (24..160).any { x -> bitmap.getPixel(x, y) != android.graphics.Color.WHITE } })
+        assertTrue(printer.layout(paper.setMediaSize(a4.asLandscape()).build()) > count)
+    }
+
+    @Test fun printPreviewUsesCurrentDraft() {
+        preview("Прежний текст")
+        compose.onNodeWithText("Править").performClick()
+        compose.onNodeWithContentDescription("Текст заметки · [[ для ссылки").performTextReplacement("Новый текст")
+        compose.onNodeWithContentDescription("Ещё").performClick()
+        compose.onNodeWithText("Предпросмотр печати").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("Список", "Новый текст"), requireNotNull(printed)
+                .pages(500, 700) { s, _ -> s.length.toDouble() }.flatten().map { it.text })
+        }
+    }
+
+    @Test fun peopleLinksOpenIndividualLines() {
+        val person = PersonEntity("p", "Ира", "other", createdAt = 1, updatedAt = 1)
+        val note = EntryEntity("n", "NOTE", "Имущество", "- Пила — [[Ира]]\nДрель — [[Ира]]\nСтол — [[Ира]]", createdAt = 1, updatedAt = 1)
+        val access = DocumentAccess(Documents(listOf(note), listOf(person), emptyList())) {}
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                PinTheme {
+                    CompositionLocalProvider(LocalNotes provides navigation, LocalDocuments provides access) {
+                        androidx.compose.foundation.layout.Column { DocumentLinks("people/p") }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Обратные ссылки · 3").assertIsDisplayed()
+        compose.onNodeWithText("Пила").assertIsDisplayed()
+        compose.onNodeWithText("Стол").assertIsDisplayed()
+        compose.onNodeWithText("Дрель").performClick()
+        compose.runOnIdle {
+            assertEquals("n", navigation.request?.id)
+            assertEquals(1, navigation.request?.sourceLine)
         }
     }
 
@@ -146,6 +200,12 @@ class NotePreviewTest {
                 }
             }
         }
+    }
+
+    @Test fun librarySearchShowsMatchingLinePastFirstParagraph() {
+        library(NoteDraft("Инвентарь", "Акт\nСклад\nЯщик\nШуруповёрт 125"))
+        compose.onNodeWithText("Поиск по заметкам").performTextReplacement("инвентарь шуруповерт")
+        compose.onNodeWithText("Шуруповёрт 125", substring = true).assertIsDisplayed()
     }
 
     @Test fun holdAndDragIntoNestedFolder() {

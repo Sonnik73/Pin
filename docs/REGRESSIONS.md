@@ -68,6 +68,12 @@
 | shared | ui.PlannerLinkInputTest | closingBracketsAndCursorSurviveTypingPickingAndDeleting | Скобки без дублирования при ручном вводе и выборе подсказки |
 | shared | ui.PlannerLinkInputTest | buttonWrapsSelectionAndCodeIsLeftAlone | Выделение текста, экранирование и блоки кода |
 | shared | data.NotebookTest | outlineKeepsWindowsOffsetsAndDuplicateHeadings | Оглавление, повтор заголовков и переносы строк Windows |
+| shared | data.NotebookTest | bodySearchUsesVisibleWordsAndPrioritizesTitles | Поиск по содержимому и подписям без внутренних адресов |
+| shared | data.NotebookTest | personReferencesCountEveryItemInOneNote | Несколько предметов в одной заметке дают отдельные ссылки на человека |
+| shared | data.NotebookTest | printLayoutKeepsVisibleLabelsChecksAndLongLines | Печать сохраняет подписи, галочки и длинные строки |
+| android | ui.NotePreviewTest | peopleLinksOpenIndividualLines | Ссылки в карточке человека открывают строки имущества |
+| android | ui.NotePreviewTest | androidPrintReflowsAndDrawsSelectedPages | Выбор страниц и смена ориентации бумаги |
+| windows | desktop.TaskPrinterTest | notePreviewAndPrintHaveTheSamePages | Предпросмотр и принтер используют одинаковые страницы |
 | shared | data.NotebookTest | quickSwitchPrioritizesTitleAndSkipsArchivedAndTrashed | Быстрый переход по названию, старому имени и папке |
 | shared | data.NotebookTest | windowsClipboardKeepsLinkOffsets | Позиции ссылок после переноса строк Windows |
 | shared | data.NotebookTest | sectionSkipsFencedHeadingsAndHashesInText | Ссылка на раздел пропускает блоки кода и теги |

@@ -103,6 +103,37 @@ class NotesPaneTest {
         }
     }
 
+    @Test fun personCardListsEachItem() {
+        val people = listOf(PersonEntity("p", "Ирина", "OTHER", createdAt = 1, updatedAt = 1))
+        val entries = listOf(EntryEntity("n", "NOTE", "Имущество",
+            "- Дрель — [[Ирина]]\n- [ ] Пила — [[people/p|Ирина]]\n- Стол — [[Ирина]]", createdAt = 1, updatedAt = 1))
+        val nav = NoteNavigation {}
+        val access = DocumentAccess(Documents(entries, people, emptyList())) {}
+        Scene(640, 1050, 1f) {
+            PinTheme(dark = false) {
+                CompositionLocalProvider(LocalNotes provides nav, LocalDocuments provides access) {
+                    Surface {
+                        PersonContent(PinData(entries, people, emptyList(), emptyList(), emptyMap()), "p", 20000,
+                            { _, _, _, _, _, _ -> }, {}, {})
+                    }
+                }
+            }
+        }.use { window ->
+            if (System.getenv("PIN_NOTES_SCREENSHOTS") == "1") {
+                val out = File("build/screenshots/person-items.png")
+                out.parentFile.mkdirs()
+                javax.imageio.ImageIO.write(window.image, "png", out)
+            }
+            val lines = linkedSetOf<Int>()
+            for (y in 180..760 step 16) {
+                window.click(44, y)
+                nav.request?.sourceLine?.let { lines.add(it) }
+                if (lines.size == 3) break
+            }
+            assertEquals(listOf(0, 1, 2), lines.toList())
+        }
+    }
+
     @Test fun housesByFloorCount() {
         val body = "Рябикова 6 — [[Девятиэтажный]]\n- [ ] Рябикова 4 — [[Пятиэтажный]]\n" +
             "- Рябикова 9 — [[Девятиэтажный]]\n- [x] Рябикова 17 — [[Девятиэтажный]]\n" +

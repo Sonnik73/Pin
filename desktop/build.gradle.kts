@@ -25,7 +25,7 @@ val sharedSources = tasks.register<Sync>("sharedSources") {
     from("$rootDir/app/src/main/java") {
         include("com/sonnik/pin/engine/**")
         include(
-            "com/sonnik/pin/data/Notebook.kt", "com/sonnik/pin/data/ChatNotes.kt", "com/sonnik/pin/data/Documents.kt", "com/sonnik/pin/data/Entities.kt", "com/sonnik/pin/data/MdFiles.kt", "com/sonnik/pin/data/Archive.kt",
+            "com/sonnik/pin/data/NotePrint.kt", "com/sonnik/pin/data/Notebook.kt", "com/sonnik/pin/data/ChatNotes.kt", "com/sonnik/pin/data/Documents.kt", "com/sonnik/pin/data/Entities.kt", "com/sonnik/pin/data/MdFiles.kt", "com/sonnik/pin/data/Archive.kt",
             "com/sonnik/pin/data/Change.kt", "com/sonnik/pin/data/TaskEdits.kt", "com/sonnik/pin/data/TaskMerge.kt", "com/sonnik/pin/data/RecordEdits.kt", "com/sonnik/pin/data/RecordMerge.kt", "com/sonnik/pin/data/PersonContacts.kt", "com/sonnik/pin/data/Printout.kt",
             "com/sonnik/pin/data/Assignments.kt", "com/sonnik/pin/data/EntryLists.kt", "com/sonnik/pin/data/AesZip.kt", "com/sonnik/pin/data/SecretArchive.kt",
             "com/sonnik/pin/data/ImportEdits.kt", "com/sonnik/pin/data/IcsExport.kt",

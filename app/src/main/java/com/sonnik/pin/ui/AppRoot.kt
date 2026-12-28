@@ -346,6 +346,7 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                 )
             }
             androidx.compose.runtime.CompositionLocalProvider(
+                LocalNotePrinter provides if (com.sonnik.pin.engine.Feature.PRINT in disabled) null else context::previewNote,
                 LocalNotes provides noteNav.takeIf { Tab.NOTES.visible(disabled) },
                 LocalDocuments provides if (!Tab.NOTES.visible(disabled)) null else DocumentAccess(
                     remember(state, disabled) { com.sonnik.pin.data.Documents(state.entries.values, state.people, state.lists, disabled) }

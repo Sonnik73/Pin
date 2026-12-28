@@ -2,6 +2,12 @@ package com.sonnik.pin.engine
 
 internal object EnNotes {
     val map = mapOf(
+        "Введите часть текста в поиске по заметкам или в быстром переходе. Для печати откройте меню «Ещё» и выберите «Предпросмотр печати»." to "Search for words in a note using note search or Quick switch. To print, open More and choose Print preview.",
+        "В разделе «Обратные ссылки» каждое упоминание человека показано отдельно. Нажмите на строку, чтобы открыть исходную запись." to "Backlinks shows each mention of this person separately. Select a row to open the original entry.",
+        "Предпросмотр печати" to "Print preview",
+        "Страница {0} из {1}" to "Page {0} of {1}",
+        "Не удалось открыть печать" to "Could not open print preview",
+        "Не удалось напечатать заметку" to "Could not print the note",
         "Открыть заметку" to "Open note",
         "Действия с заметкой" to "Note actions",
         "Удалить навсегда" to "Delete permanently",
@@ -49,7 +55,7 @@ internal object EnNotes {
         "Уменьшить граф" to "Zoom out",
         "Увеличить граф" to "Zoom in",
         "Быстрый переход" to "Quick switcher",
-        "Название или папка" to "Title or folder",
+        "Название, текст или папка" to "Title, text or folder",
         "Недавние" to "Recent",
         "Очистить поиск" to "Clear search",
         "К списку заметок" to "Back to notes",

@@ -237,6 +237,12 @@ internal fun NoteList(
     }
 }
 
+/** Если запрос содержит и название, и текст, показываем фрагмент по слову из текста. */
+internal fun NoteDraft.bodyTerm(query: String, aliases: List<String> = emptyList()): String? =
+    Search.normalize(query).split(' ').firstOrNull {
+        it.isNotBlank() && !Search.matchesAll(it, listOf(title, folder) + aliases)
+    }
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NoteCard(e: EntryEntity, note: NoteDraft, query: String, today: Long, active: Boolean, tags: Boolean,
@@ -245,11 +251,12 @@ private fun NoteCard(e: EntryEntity, note: NoteDraft, query: String, today: Long
     val docs = LocalDocuments.current?.documents
     var menu by remember(e.id) { mutableStateOf(false) }
     val actionsLabel = tr("Действия с заметкой")
-    val term = query.trim().removePrefix("#").substringBefore(' ')
+    val words = Search.normalize(query.trim().removePrefix("#"))
+    val term = note.bodyTerm(words) ?: words.substringBefore(' ')
     val detail = remember(note.body, term, docs) { DocumentRef.excerpt(note.body, term, docs) }
     fun highlight(text: String) = buildAnnotatedString {
         append(text)
-        val index = if (term.isBlank()) -1 else text.indexOf(term, ignoreCase = true)
+        val index = if (term.isBlank()) -1 else text.replace('ё', 'е', ignoreCase = true).indexOf(term, ignoreCase = true)
         if (index >= 0) addStyle(SpanStyle(background = colors.primary.copy(alpha = .24f)), index, index + term.length)
     }
     Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
