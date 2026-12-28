@@ -1,5 +1,9 @@
 # Pin changelog
 
+## 1.43.1
+
+- Select a phrase in a note and press Link. If exactly one note has that title, Pin links to it immediately. Otherwise, choose an existing note or create a new one. The selected phrase stays as the link label.
+
 ## 1.43
 
 - Backlinks now appear below each note, one per line. Each path shows where the link came from, for example “Renovation/Kitchen”. Select the path to open that section.
