@@ -1,0 +1,45 @@
+name: Скачивания Pin и Telegram
+on:
+  schedule:
+    - cron: '17 16 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pin-downloads
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: github.ref == 'refs/heads/dev' && github.repository == 'Sonnik73/Pin'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/stats
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: stats
+          path: history
+      - name: Проверка расчётов
+        run: python3 -B -m unittest discover -s .github/stats
+      - name: Ежедневный срез
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B .github/stats/collect.py history
+          cat history/README.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Сохранить историю
+        working-directory: history
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md assets.json daily.csv telegram.csv
+          if ! git diff --cached --quiet; then
+            git commit -m "Pin · $(date -u +%F)"
+            git push origin HEAD:refs/heads/stats
+          fi
