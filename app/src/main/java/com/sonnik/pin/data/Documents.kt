@@ -161,6 +161,7 @@ data class PinDocument(
     val kind: String, val id: String, val title: String, val body: String, val typeName: String,
     val tags: List<String> = emptyList(), val note: NoteDraft? = null, val related: List<String> = emptyList(),
     val aliases: List<String> = emptyList(),
+    val closedTask: Boolean = false,
 ) {
     val key get() = "$kind/$id"
     val archived get() = note?.archived == true
@@ -169,6 +170,7 @@ data class PinDocument(
 
 class Documents(
     entries: Collection<EntryEntity>, people: List<PersonEntity>, lists: List<ListEntity>, disabled: Set<Feature> = emptySet(),
+    today: Long? = null,
 ) {
     val attachments = Feature.ATTACHMENTS !in disabled
     val tags = Feature.TAGS !in disabled
@@ -180,8 +182,11 @@ class Documents(
             val related = e.personIdList.map { "people/$it" } + listOfNotNull(e.listId?.let { "lists/$it" })
             val oldTitles = if (e.extra?.contains("pin_aliases") == true)
                 MdFiles.decodeExtra(e.extra)["pin_aliases"].orEmpty().lines() else emptyList()
-            add(PinDocument(MdFiles.folderOf(e.entryType), e.id, e.title, e.body,
-                Search.typeTitle(e.entryType), e.tagList, note, related, oldTitles))
+            val kind = MdFiles.folderOf(e.entryType)
+            // Как в списке задач человека, учитываем следующий открытый повтор.
+            val closed = kind == "tasks" && !Assignments.isOpenTask(if (today == null) e else e.revived(today))
+            add(PinDocument(kind, e.id, e.title, e.body,
+                Search.typeTitle(e.entryType), e.tagList, note, related, oldTitles, closedTask = closed))
         }
         if (Feature.PEOPLE !in disabled) for (p in people) if (!p.deleted)
             add(PinDocument("people", p.id, p.name, p.note, tr("Человек")))
@@ -265,8 +270,8 @@ class Documents(
     }
 
     /** Граф объединяет пары документов. Здесь нужна отдельная строка для каждого вхождения. */
-    fun backlinks(key: String, section: String = ""): List<Backlink> = buildList {
-        for (doc in related(key, incoming = true)) {
+    fun backlinks(key: String, section: String = "", sources: List<PinDocument> = related(key, incoming = true)): List<Backlink> = buildList {
+        for (doc in sources) {
             val outline = if (doc.note != null) DocumentRef.outline(doc.body) else emptyList()
             var next = 0
             val parents = mutableListOf<DocumentRef.Companion.Heading>()

@@ -71,6 +71,8 @@
 | shared | data.NotebookTest | bodySearchUsesVisibleWordsAndPrioritizesTitles | Поиск по содержимому и подписям без внутренних адресов |
 | shared | data.NotebookTest | personReferencesCountEveryItemInOneNote | Несколько предметов в одной заметке дают отдельные ссылки на человека |
 | shared | data.NotebookTest | printLayoutKeepsVisibleLabelsChecksAndLongLines | Печать сохраняет подписи, галочки и длинные строки |
+| android | ui.NotePreviewTest | personHistoryFiltersAreIndependent | В карточке фильтры задач и архива независимы, обновляют счётчики и список связей |
+| windows | desktop.NotesPaneTest | personHistoryOnNarrowWindow | В окне 320 × 480 оба фильтра меняют доступные переходы |
 | android | ui.NotePreviewTest | peopleLinksOpenIndividualLines | Ссылки в карточке человека открывают строки имущества |
 | android | ui.NotePreviewTest | androidPrintReflowsAndDrawsSelectedPages | Выбор страниц и смена ориентации бумаги |
 | windows | desktop.TaskPrinterTest | notePreviewAndPrintHaveTheSamePages | Предпросмотр и принтер используют одинаковые страницы |

@@ -18,6 +18,15 @@ class SettleTest {
     private val today = LocalDate.of(2026, 12, 9).toEpochDay()
     private val t0 = 1_780_000_000_000L
 
+    @Test fun personLinksKeepActiveRepeats() {
+        val repeat = task("repeat", "Обход", day = today - 1, rule = RepeatRule.Daily).copy(status = "DONE")
+        val entries = listOf(repeat, task("done", "Обед").copy(status = "DONE"),
+            task("missed", "Звонок").copy(status = "MISSED"), task("failed", "Ремонт").copy(status = "FAILED"),
+            task("open", "Заказ"), task("plan", "План", type = EntryType.PLAN).copy(status = "DONE"))
+        val docs = Documents(entries, emptyList(), emptyList(), today = today)
+        assertEquals(listOf("done", "missed", "failed"), docs.all.filter { it.closedTask }.map { it.id })
+    }
+
     private fun task(
         id: String, title: String, body: String = "", day: Long = today, rule: RepeatRule? = null, type: EntryType? = null,
     ): EntryEntity {

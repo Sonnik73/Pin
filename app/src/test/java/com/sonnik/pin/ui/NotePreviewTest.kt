@@ -84,6 +84,47 @@ class NotePreviewTest {
         }
     }
 
+    @Test fun personHistoryFiltersAreIndependent() {
+        val person = PersonEntity("p", "Ира", "other", createdAt = 1, updatedAt = 1)
+        val active = EntryEntity("a", "ONE_TIME", "Проверка", "Ключ — [[Ира]]", createdAt = 1, updatedAt = 1)
+        val archived = Notebook.save(null, NoteEdit("n", null,
+            NoteDraft("Склад", "Пила — [[Ира]]", archived = true)), 1L).entries.getValue("n")
+        val docs = Documents(listOf(active, archived,
+            active.copy(id = "b", status = "DONE", body = "Стол — [[Ира]]"),
+            active.copy(id = "c", status = "FAILED", body = "", personId = "p", title = "Возврат")),
+            listOf(person), emptyList())
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                PinTheme {
+                    CompositionLocalProvider(LocalDocuments provides DocumentAccess(docs) {}) {
+                        androidx.compose.foundation.layout.Column { DocumentLinks("people/p") }
+                    }
+                }
+            }
+        }
+        fun count(n: Int) = compose.onNodeWithText("Обратные ссылки · " + n).assertIsDisplayed()
+        val closed = compose.onNodeWithText("Показывать выполненные и закрытые задачи")
+        val archive = compose.onNodeWithText("Показывать заметки из архива")
+        count(1)
+        compose.onNodeWithText("Ключ").assertIsDisplayed()
+        compose.onNodeWithText("Связи", substring = true).assertDoesNotExist()
+        archive.performClick()
+        count(2)
+        compose.onNodeWithText("Пила").assertIsDisplayed()
+        compose.onNodeWithText("Стол").assertDoesNotExist()
+        closed.performClick()
+        count(3)
+        compose.onNodeWithText("Связи · 1", substring = true).performClick()
+        compose.onNodeWithText("Возврат", substring = true).assertIsDisplayed()
+        archive.performClick()
+        count(2)
+        compose.onNodeWithText("Стол").assertIsDisplayed()
+        compose.onNodeWithText("Пила").assertDoesNotExist()
+        closed.performClick()
+        count(1)
+        compose.onNodeWithText("Возврат", substring = true).assertDoesNotExist()
+    }
+
     @Test fun peopleLinksOpenIndividualLines() {
         val person = PersonEntity("p", "Ира", "other", createdAt = 1, updatedAt = 1)
         val note = EntryEntity("n", "NOTE", "Имущество", "- Пила — [[Ира]]\nДрель — [[Ира]]\nСтол — [[Ира]]", createdAt = 1, updatedAt = 1)

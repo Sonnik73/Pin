@@ -2,6 +2,10 @@ package com.sonnik.pin.engine
 
 internal object EnNotes {
     val map = mapOf(
+        "Выполненные и закрытые задачи и заметки из архива по умолчанию скрыты. Чтобы увидеть их, поставьте нужные галочки над обратными ссылками." to "Completed and closed tasks and archived notes are hidden by default. Use the checkboxes above Backlinks to show them.",
+        "Показывать выполненные и закрытые задачи" to "Show completed and closed tasks",
+        "Показывать заметки из архива" to "Show archived notes",
+        "Закрытая задача" to "Closed task",
         "Введите часть текста в поиске по заметкам или в быстром переходе. Для печати откройте меню «Ещё» и выберите «Предпросмотр печати»." to "Search for words in a note using note search or Quick switch. To print, open More and choose Print preview.",
         "В разделе «Обратные ссылки» каждое упоминание человека показано отдельно. Нажмите на строку, чтобы открыть исходную запись." to "Backlinks shows each mention of this person separately. Select a row to open the original entry.",
         "Предпросмотр печати" to "Print preview",

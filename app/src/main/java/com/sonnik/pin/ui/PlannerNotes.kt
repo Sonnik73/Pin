@@ -3,6 +3,8 @@ package com.sonnik.pin.ui
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -77,6 +79,7 @@ private fun BacklinkRows(key: String, section: String, links: List<Documents.Bac
                         append(" → ").append(docs.byKey[key]?.title.orEmpty()).append('/').append(link.targetHeading)
                     }
                     if (doc.archived) append(" · ").append(tr("Архив"))
+                    if (doc.closedTask && key.startsWith("people/")) append(" · ").append(tr("Закрытая задача"))
                 }
                 if (link.context.isEmpty()) Text(path, Modifier.fillMaxWidth())
                 else Column(Modifier.fillMaxWidth()) {
@@ -89,18 +92,44 @@ private fun BacklinkRows(key: String, section: String, links: List<Documents.Bac
 }
 
 @Composable
+private fun PersonLinkOption(label: String, checked: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = change)
+        .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked, onCheckedChange = null)
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
 internal fun DocumentLinks(key: String) {
     val access = LocalDocuments.current ?: return
     val docs = access.documents
     // Назначение задачи — связь, но не упоминание. Считаем только явные ссылки в тексте.
-    val mentions = remember(key, docs) { if (key.startsWith("people/")) docs.backlinks(key) else emptyList() }
-    BacklinkRows(key, "", mentions, access)
-    val incoming = remember(key, docs) {
-        val listed = mentions.mapTo(mutableSetOf()) { it.source.key }
-        if (key.startsWith("notes/")) emptyList() else docs.related(key, true).filterNot { it.key in listed }
+    val person = key.startsWith("people/")
+    val sources = remember(key, docs) { if (key.startsWith("notes/")) emptyList() else docs.related(key, true) }
+    val targets = remember(key, docs) { docs.related(key, false) }
+    var showClosed by rememberSaveable(key) { mutableStateOf(false) }
+    var showArchive by rememberSaveable(key) { mutableStateOf(false) }
+    if (person) {
+        if (sources.any { it.closedTask } || targets.any { it.closedTask }) {
+            PersonLinkOption(tr("Показывать выполненные и закрытые задачи"), showClosed) { showClosed = it }
+        }
+        if (sources.any { it.archived } || targets.any { it.archived }) {
+            PersonLinkOption(tr("Показывать заметки из архива"), showArchive) { showArchive = it }
+        }
     }
-    val outgoing = remember(key, docs) { docs.related(key, false) }
-    if (incoming.isEmpty() && outgoing.isEmpty() && mentions.isEmpty()) return
+    fun visible(doc: PinDocument) = !person || ((showClosed || !doc.closedTask) && (showArchive || !doc.archived))
+    // Не разбираем строки скрытых задач и архивных заметок повторно для поиска упоминаний.
+    val filtered = remember(key, docs, showClosed, showArchive) { if (person) sources.filter(::visible) else sources }
+    val shown = remember(key, docs, filtered) { if (person) docs.backlinks(key, sources = filtered) else emptyList() }
+    BacklinkRows(key, "", shown, access)
+    val incoming = remember(filtered, shown) {
+        val listed = shown.mapTo(mutableSetOf()) { it.source.key }
+        filtered.filterNot { it.key in listed }
+    }
+    val outgoing = remember(key, docs, showClosed, showArchive) { targets.filter(::visible) }
+    if (incoming.isEmpty() && outgoing.isEmpty() && shown.isEmpty()) return
     val nav = LocalNotes.current
     var expanded by remember(key) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
@@ -112,7 +141,11 @@ internal fun DocumentLinks(key: String) {
         }
         if (expanded) for ((direction, items) in listOf("↙ " to incoming, "↗ " to outgoing)) {
             for (doc in items) PinTextButton({ access.open(doc) }) {
-                Text(direction + doc.typeName + " · " + doc.title + if (doc.archived) " · " + tr("Архив") else "")
+                Text(direction + doc.typeName + " · " + doc.title + when {
+                    doc.archived -> " · " + tr("Архив")
+                    person && doc.closedTask -> " · " + tr("Закрытая задача")
+                    else -> ""
+                })
             }
         }
     }

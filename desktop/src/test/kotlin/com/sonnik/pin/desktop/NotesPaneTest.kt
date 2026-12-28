@@ -103,6 +103,42 @@ class NotesPaneTest {
         }
     }
 
+    @Test fun personHistoryOnNarrowWindow() {
+        val people = listOf(PersonEntity("p", "Ирина", "OTHER", createdAt = 1, updatedAt = 1))
+        val task = EntryEntity("open", "ONE_TIME", "Замена", "Кран — [[Ирина]]", createdAt = 1, updatedAt = 1)
+        val note = Notebook.save(null, NoteEdit("n", null,
+            NoteDraft("Склад", "Пила — [[Ирина]]", archived = true)), now).entries.getValue("n")
+        val docs = Documents(listOf(task, task.copy(id = "done", title = "Ремонт", status = "DONE"), note),
+            people, emptyList())
+        val opened = linkedSetOf<String>()
+        val access = DocumentAccess(docs) { opened.add(it.id) }
+        Scene(320, 480, 1f) {
+            PinTheme(dark = false) {
+                CompositionLocalProvider(LocalDocuments provides access) {
+                    Surface { Column { DocumentLinks("people/p") } }
+                }
+            }
+        }.use { window ->
+            fun visible(): Set<String> {
+                opened.clear()
+                for (y in 124..360 step 20) window.click(48, y)
+                return opened.toSet()
+            }
+            assertEquals(setOf("open"), visible())
+            window.click(90, 24)
+            assertEquals(setOf("open", "done"), visible())
+            window.click(90, 74)
+            assertEquals(setOf("open", "done", "n"), visible())
+            if (System.getenv("PIN_NOTES_SCREENSHOTS") == "1") {
+                val out = File("build/screenshots/person-history.png")
+                out.parentFile.mkdirs()
+                javax.imageio.ImageIO.write(window.image, "png", out)
+            }
+            window.click(90, 24)
+            assertEquals(setOf("open", "n"), visible())
+        }
+    }
+
     @Test fun personCardListsEachItem() {
         val people = listOf(PersonEntity("p", "Ирина", "OTHER", createdAt = 1, updatedAt = 1))
         val entries = listOf(EntryEntity("n", "NOTE", "Имущество",
