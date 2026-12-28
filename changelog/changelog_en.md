@@ -1,5 +1,10 @@
 # Pin changelog
 
+## 1.43.2
+
+- Backlinks now show the source line or list item, including checklist items. For example, a note called “Nine-storey buildings” can list each address separately. Select an address to jump to the original line.
+- Empty notes with incoming links open in preview mode so you can see the list right away.
+
 ## 1.43.1
 
 - Select a phrase in a note and press Link. If exactly one note has that title, Pin links to it immediately. Otherwise, choose an existing note or create a new one. The selected phrase stays as the link label.
