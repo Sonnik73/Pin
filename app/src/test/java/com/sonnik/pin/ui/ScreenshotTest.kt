@@ -12,6 +12,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sonnik.pin.MainActivity
+import com.sonnik.pin.data.Documents
+import com.sonnik.pin.data.NoteDraft
+import com.sonnik.pin.data.NoteEdit
+import com.sonnik.pin.data.Notebook
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.data.JournalEntity
@@ -673,17 +677,7 @@ class ScreenshotTest {
             settings.setStyle(PinStyle.SOFT)
             settings.setPureBlack(false)
             settings.setPalette(ThemePalette.PIN)
-            val board = ui(listOf(
-                entry("1", "Send the server report", original = today - 3, rollovers = 3, priority = 2, tags = "work"),
-                entry("2", "Book a dentist appointment", original = today - 1, rollovers = 1),
-                entry("3", "Call the supplier", time = 11 * 60, tags = "work"),
-                entry("4", "Morning stretch", repeat = RepeatRule.Daily, time = 7 * 60 + 30),
-                entry("5", "Buy groceries", tags = "home", priority = 0, body = "- [x] Eggs\n- [ ] Milk\n- [ ] Bread"),
-                entry("6", "Water the plants", repeat = RepeatRule.EveryNDays(3), day = today + 2),
-                entry("7", "Pay the internet bill", status = TaskStatus.DONE, completedDay = today).copy(completedAt = at(9, 5)),
-                entry("8", "Pick up the parcel", day = today + 1, time = 18 * 60),
-                entry("9", "Change the tires", day = today + 5, priority = 2, tags = "car"),
-            ))
+            val board = englishBoard()
             for (modeToShow in listOf(ThemeMode.DARK, ThemeMode.LIGHT)) {
                 settings.setMode(modeToShow)
                 shot("en_today_${modeToShow.name}") {
@@ -702,6 +696,79 @@ class ScreenshotTest {
                     com.sonnik.pin.engine.Focus.start(System.currentTimeMillis() - 7 * 60_000L, "1", round = 1),
                     "Send the server report", 50, {}, {}, {},
                 )
+            }
+        } finally {
+            settings.setLanguage(language)
+            settings.setMode(mode)
+            settings.setPalette(palette)
+            settings.setStyle(style)
+            settings.setPureBlack(black)
+        }
+    }
+
+    private fun englishBoard() = ui(listOf(
+        entry("1", "Send the server report", original = today - 3, rollovers = 3, priority = 2, tags = "work"),
+        entry("2", "Book a dentist appointment", original = today - 1, rollovers = 1),
+        entry("3", "Call the supplier", time = 11 * 60, tags = "work"),
+        entry("4", "Morning stretch", repeat = RepeatRule.Daily, time = 7 * 60 + 30),
+        entry("5", "Buy groceries", tags = "home", priority = 0, body = "- [x] Eggs\n- [ ] Milk\n- [ ] Bread"),
+        entry("6", "Water the plants", repeat = RepeatRule.EveryNDays(3), day = today + 2),
+        entry("7", "Pay the internet bill", status = TaskStatus.DONE, completedDay = today).copy(completedAt = at(9, 5)),
+        entry("8", "Pick up the parcel", day = today + 1, time = 18 * 60),
+        entry("9", "Change the tires", day = today + 5, priority = 2, tags = "car"),
+    ))
+
+    @Test
+    @Config(sdk = [34], qualifiers = "ru-w444dp-h956dp-xxhdpi")
+    fun crystalGallery() {
+        val settings = (compose.activity.application as com.sonnik.pin.PinApp).themeSettings
+        val language = settings.language.value
+        val mode = settings.mode.value
+        val palette = settings.palette.value
+        val style = settings.style.value
+        val black = settings.pureBlack.value
+        try {
+            settings.setStyle(PinStyle.HACKER)
+            settings.setPureBlack(false)
+            settings.setPalette(ThemePalette.CRYSTAL)
+            settings.setMode(ThemeMode.DARK)
+            for (lang in listOf(Lang.RU, Lang.EN)) {
+                settings.setLanguage(lang)
+                val prefix = "crystal_" + lang.name.lowercase()
+                val board = if (lang == Lang.RU) ui(sample) else englishBoard()
+                shot("${prefix}_android") {
+                    androidx.compose.foundation.layout.Column {
+                        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) {
+                            TodayScreen(board, {}, {}, { _, _ -> }, {})
+                        }
+                        PinNavigationBar(Tab.TODAY) {}
+                    }
+                }
+                shot("${prefix}_calendar") { CalendarScreen(board, { _, _ -> flowOf(emptyList()) }, {}, {}, { _, _ -> }, {}) }
+                shot("${prefix}_matrix") { MatrixScreen(board, {}, { _, _ -> }, { _, _ -> }, {}) }
+                shot("${prefix}_focus") {
+                    FocusScreen(com.sonnik.pin.engine.Focus.start(System.currentTimeMillis() - 7 * 60_000L, "1", round = 1),
+                        board.entries.getValue("1").title, 50, {}, {}, {})
+                }
+                val ru = lang == Lang.RU
+                val person = PersonEntity("p", if (ru) "Ирина" else "Irene", "FRIEND", createdAt = 1, updatedAt = 1)
+                val inventory = if (ru) "Инструменты" else "Tools"
+                val tools = if (ru) listOf("Дрель", "Уровень", "Пила") else listOf("Drill", "Level", "Saw")
+                val body = tools.joinToString("\n") { "- $it — [[people/p|${person.name}]]" }
+                val archive = NoteDraft(inventory, body, archived = true)
+                val items = listOf(
+                    entry("open", if (ru) "Повесить полку" else "Mount the shelf").copy(personId = "p"),
+                    entry("done", if (ru) "Купить крепёж" else "Buy brackets", status = TaskStatus.DONE).copy(personId = "p"),
+                    Notebook.save(null, NoteEdit("n", null, archive.copy(archived = false)), 1).entries.getValue("n"),
+                    Notebook.save(null, NoteEdit("old", null, archive.copy(title = "2025")), 1).entries.getValue("old"),
+                )
+                val card = ui(items).copy(people = listOf(person))
+                val access = DocumentAccess(Documents(items, card.people, emptyList(), today = today)) {}
+                shot("${prefix}_person", scrollTo = tools.last()) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalDocuments provides access) {
+                        PersonScreen(card, "p", { _, _, _, _, _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, {})
+                    }
+                }
             }
         } finally {
             settings.setLanguage(language)

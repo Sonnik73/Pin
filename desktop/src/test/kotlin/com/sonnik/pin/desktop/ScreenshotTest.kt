@@ -1,5 +1,12 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.runtime.CompositionLocalProvider
+import com.sonnik.pin.data.Documents
+import com.sonnik.pin.ui.DocumentAccess
+import com.sonnik.pin.ui.LocalDocuments
+import com.sonnik.pin.ui.LocalNotes
+import com.sonnik.pin.ui.NoteNavigation
+import com.sonnik.pin.ui.NotesPane
 import com.sonnik.pin.engine.PinStyle
 import com.sonnik.pin.ui.ThemePalette
 
@@ -76,9 +83,9 @@ class ScreenshotTest {
         blobs = emptyMap(),
     )
 
-    private fun shot(name: String, dark: Boolean = false, width: Int = 1120, height: Int = 820, palette: ThemePalette = ThemePalette.PIN, style: PinStyle = PinStyle.ENAMEL, content: @androidx.compose.runtime.Composable () -> Unit) {
+    private fun shot(name: String, dark: Boolean = false, width: Int = 1120, height: Int = 820, palette: ThemePalette = ThemePalette.PIN, style: PinStyle = PinStyle.ENAMEL, density: Float = 1f, content: @androidx.compose.runtime.Composable () -> Unit) {
         val dir = File("../app/build/screenshots").apply { mkdirs() }
-        val scene = ImageComposeScene(width, height, Density(1f)) { PinTheme(dark, palette, style) { content() } }
+        val scene = ImageComposeScene(width, height, Density(density)) { PinTheme(dark, palette, style) { content() } }
         try {
             scene.render() // первый кадр — раскладка
             val image = scene.render(1_000_000_000L)
@@ -348,37 +355,79 @@ class ScreenshotTest {
         val previous = Strings.lang
         try {
             Strings.setLang(Lang.EN)
-            val board = PinData(
-                entries = listOf(
-                    e("1", "Send the server report", today).copy(originalDay = today - 3, rollovers = 3,
-                        priority = Priority.HIGH.level, listId = "lw", tags = "work",
-                        body = "- [x] Collect logs${mark(8, 40)}\n- [ ] Update the spreadsheet"),
-                    e("2", "Book a dentist appointment", today).copy(originalDay = today - 1, rollovers = 1),
-                    e("3", "Call the supplier", today).copy(timeMinutes = 11 * 60, listId = "lw", tags = "work",
-                        attachments = "a1b2c3d4/Contract.pdf"),
-                    e("4", "Morning stretch", today, EntryType.RECURRING).copy(timeMinutes = 450, repeatRule = "daily", repeatAnchor = today - 10),
-                    e("5", "Buy groceries", today).copy(listId = "lh", body = "- [ ] Milk\n- [ ] Bread\n- [x] Eggs${mark(19, 20, 1)}"),
-                    e("6", "Water the plants", today).copy(status = TaskStatus.DONE.name, completedDay = today, completedAt = at(9, 5)),
-                    e("7", "Change the tires", today + 2).copy(listId = "lc"),
-                    e("8", "Pay the internet bill", today + 5).copy(priority = Priority.HIGH.level),
-                    data.byId.getValue("h").copy(title = "Read for 15 minutes"),
-                    data.byId.getValue("b").copy(title = "Anna’s birthday"),
-                ),
-                people = listOf(PersonEntity("p1", "Anna", "FRIEND", createdAt = t0, updatedAt = t0)),
-                lists = listOf(
-                    ListEntity("lw", "Work", "BLUE", 0, t0, t0),
-                    ListEntity("lh", "Home", "GREEN", 1, t0, t0),
-                    ListEntity("lc", "Car", "ORANGE", 2, t0, t0),
-                ),
-                journal = data.journal,
-                blobs = emptyMap(),
-            )
+            val board = englishBoard()
             for (dark in listOf(false, true)) {
                 val mode = if (dark) "DARK" else "LIGHT"
                 for (tab in listOf(Tab.TODAY, Tab.CALENDAR)) {
                     shot("en_${tab.name}_$mode", dark = dark, width = 1260) {
                         MainWindowLayout(tab, {}, offline = false, unsaved = false) {
                             if (tab == Tab.TODAY) TodayPane(board, today) else CalendarPane(board, today)
+                        }
+                    }
+                }
+            }
+        } finally {
+            Strings.setLang(previous)
+        }
+    }
+
+    private fun englishBoard() = PinData(
+        entries = listOf(
+            e("1", "Send the server report", today).copy(originalDay = today - 3, rollovers = 3,
+                priority = Priority.HIGH.level, listId = "lw", tags = "work",
+                body = "- [x] Collect logs${mark(8, 40)}\n- [ ] Update the spreadsheet"),
+            e("2", "Book a dentist appointment", today).copy(originalDay = today - 1, rollovers = 1),
+            e("3", "Call the supplier", today).copy(timeMinutes = 11 * 60, listId = "lw", tags = "work",
+                attachments = "a1b2c3d4/Contract.pdf"),
+            e("4", "Morning stretch", today, EntryType.RECURRING).copy(timeMinutes = 450, repeatRule = "daily", repeatAnchor = today - 10),
+            e("5", "Buy groceries", today).copy(listId = "lh", body = "- [ ] Milk\n- [ ] Bread\n- [x] Eggs${mark(19, 20, 1)}"),
+            e("6", "Water the plants", today).copy(status = TaskStatus.DONE.name, completedDay = today, completedAt = at(9, 5)),
+            e("7", "Change the tires", today + 2).copy(listId = "lc"),
+            e("8", "Pay the internet bill", today + 5).copy(priority = Priority.HIGH.level),
+            data.byId.getValue("h").copy(title = "Read for 15 minutes"),
+            data.byId.getValue("b").copy(title = "Anna’s birthday"),
+        ),
+        people = listOf(PersonEntity("p1", "Anna", "FRIEND", createdAt = t0, updatedAt = t0)),
+        lists = listOf(
+            ListEntity("lw", "Work", "BLUE", 0, t0, t0),
+            ListEntity("lh", "Home", "GREEN", 1, t0, t0),
+            ListEntity("lc", "Car", "ORANGE", 2, t0, t0),
+        ),
+        journal = data.journal,
+        blobs = emptyMap(),
+    )
+
+    @Test
+    fun crystalGallery() {
+        assumeTrue(System.getenv("SCREENSHOTS") == "1")
+        val previous = Strings.lang
+        try {
+            for (lang in listOf(Lang.RU, Lang.EN)) {
+                Strings.setLang(lang)
+                val ru = lang == Lang.RU
+                val board = if (ru) data else englishBoard()
+                val notes = listOf(
+                    e("workshop", if (ru) "Мастерская" else "Workshop", null, EntryType.NOTE).copy(
+                        body = if (ru) "## Полка у окна\n- [x] Снять размеры\n- [x] Купить крепёж\n- [ ] Повесить полку\n\n## Инструменты\nДрель и уровень у [[people/p1|Ани]]."
+                            else "## Window shelf\n- [x] Take measurements\n- [x] Buy brackets\n- [ ] Mount the shelf\n\n## Tools\n[[people/p1|Anna]] has the drill and the level."),
+                    e("home", if (ru) "Ремонт дома" else "Home renovation", null, EntryType.NOTE).copy(
+                        body = if (ru) "Полка у окна — [[Мастерская]]" else "Window shelf — [[Workshop]]"),
+                    e("order", if (ru) "Покупки" else "Shopping", null, EntryType.NOTE).copy(
+                        body = if (ru) "Крепёж — [[Мастерская]]" else "Brackets — [[Workshop]]"),
+                )
+                val nav = NoteNavigation {}.apply { show("workshop") }
+                val access = DocumentAccess(Documents(notes, board.people, board.lists)) {}
+                for (tab in listOf(Tab.TODAY, Tab.CALENDAR, Tab.NOTES)) {
+                    shot("crystal_${lang.name.lowercase()}_${tab.name.lowercase()}", dark = true, width = 2460,
+                        height = 1660, palette = ThemePalette.CRYSTAL, style = PinStyle.HACKER, density = 2f) {
+                        MainWindowLayout(tab, {}, offline = false, unsaved = false) {
+                            when (tab) {
+                                Tab.TODAY -> TodayPane(board, today)
+                                Tab.CALENDAR -> CalendarPane(board, today)
+                                else -> CompositionLocalProvider(LocalDocuments provides access, LocalNotes provides nav) {
+                                    NotesPane(notes, board.people, emptyList(), today, true, {}, { _, _ -> }, files = {})
+                                }
+                            }
                         }
                     }
                 }

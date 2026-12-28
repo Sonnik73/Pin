@@ -3,8 +3,8 @@
 <img src="docs/readme/icon.png" width="74" alt="">
 
 <h1>Pin</h1>
-<p><strong>Plan your day on Android and Windows</strong></p>
-<p>Track tasks and habits offline. Keep your plans in Markdown and share them between devices with one file.</p>
+<p><strong>Tasks, notes and habits for Android and Windows</strong></p>
+<p>Plan your day, link notes to people and track assignments offline. Move your Markdown files between your phone and PC in a single archive.</p>
 
 <p>
   <a href="https://github.com/Sonnik73/Pin/releases/latest"><strong>Download</strong></a> ·
@@ -50,7 +50,7 @@ Windows may show a SmartScreen warning for unsigned installers. [Check the sourc
 
 [Installation and removal](docs/DOWNLOAD.md) · [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
 
-## From a quick note to a focused session
+## From quick entry to focused work
 
 Type `tomorrow at 5pm call mom` or `next monday report #work`. Pin picks up the date, time and tag.
 Check your calendar, sort tasks by urgency and importance, then start a focus timer directly from a task.
@@ -61,9 +61,18 @@ Check your calendar, sort tasks by urgency and importance, then start a focus ti
   <a href="docs/readme/crystal/en-focus.png"><img src="docs/readme/crystal/en-focus.png" width="31%" alt="Focus timer"></a>
 </p>
 
-Open **Settings → Appearance**. Use **Themes** to choose Enamel, North, Notebook, Hacker, Soft depth or Classic. Under **Color schemes**, try Phantom for mint and violet accents or Overdrive for coral and warm sand. Both work with every theme. Pin remembers the two choices independently. Display mode and interface scale are available on both tabs.
+To match the screenshots, open **Settings → Appearance**. Turn on dark mode, choose the **Hacker** theme and select the **Crystal** color scheme.
 
-[**Browse the gallery**](docs/screenshots/README.md) · [Android · Light](docs/screenshots/en_today_LIGHT.png) · [Android · Dark](docs/readme/crystal/en-android.png) · [Windows · Light](docs/screenshots/desktop_en_CALENDAR_LIGHT.png) · [Windows · Dark](docs/readme/crystal/en-windows.png)
+## Notes and assignments
+
+Who has the drill and the level? In a Tools note, link each item to Irene. Open her card and select an item to jump to its line in the note. Separate checkboxes let you bring back links to closed tasks and archived notes.
+
+<p align="center">
+  <a href="docs/readme/crystal/en-notes.png"><img src="docs/readme/crystal/en-notes.png" width="72%" alt="Workshop checklist and backlinks on Windows"></a>
+  <a href="docs/readme/crystal/en-person.png"><img src="docs/readme/crystal/en-person.png" width="22%" alt="Irene’s card with filters and three links to tools on Android"></a>
+</p>
+
+[Full gallery](docs/screenshots/README.md) · [Windows calendar](docs/readme/crystal/en-windows-calendar.png)
 
 ## Features
 
@@ -84,13 +93,16 @@ Open **Settings → Appearance**. Use **Themes** to choose Enamel, North, Notebo
 </details>
 
 <details>
-<summary><strong>Notes, links and daily journal in version 1.39</strong></summary>
+<summary><strong>Notes, links and daily journal</strong></summary>
 
 - Open Notes and start a note. Pin saves edits automatically. Use Properties to file it in a folder, add tags, pin it or turn it into a template.
-- Type `[[` to choose a record by type. Try `[[Budget#Supplies|Costs]]` to link to a heading or `![[Budget]]` to embed the note in preview. Links shows both incoming and outgoing references.
+- Search titles and note contents. Quick switch shows a matching excerpt.
+- Select text, choose Link and pick a note. The selected words become the link label.
+- Choose More → Print preview to check the page count before printing.
+- Type `[[` to choose a record by type. Try `[[Budget#Supplies|Costs]]` to link to a heading or `![[Budget]]` to embed the note in preview. Open Links to see incoming and outgoing references.
 - Select a phrase or place the cursor in a checklist item and choose Make task. Completing the task checks the linked item.
 - Open Journal in the calendar to start a blank page or a daily summary. Use the Android widget or Share menu, or press `Ctrl+Shift+N` in the Pin window on Windows.
-- On small screens, choose More → Archive note. Archived notes remain available through links and the Archive filter. Update both apps to 1.39 before sharing a planner file.
+- On small screens, choose More → Archive note. Archived notes remain available through links and the Archive filter. Update both apps before sharing a planner file.
 
 </details>
 

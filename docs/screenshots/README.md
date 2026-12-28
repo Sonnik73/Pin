@@ -2,18 +2,38 @@
 
 [English README](../../README.md) · [Русское описание](../../README_RU.md) · [Download / Скачать](https://github.com/Sonnik73/Pin/releases/latest)
 
-Screens from the Android and Windows interfaces with sample data. Open any image at full size for details.
+## Pin 1.44.1 · Hacker · Crystal · Dark
 
-Экраны Android и Windows с демонстрационными данными. Нажмите на изображение, чтобы рассмотреть детали.
+Android and Windows with sample data. Select an image to open it at full size.
 
-## Hacker · Crystal / Хакер · Кристалл
+Android и Windows с демонстрационными данными. Тёмный режим, тема «Хакер», схема «Кристалл». Нажмите на снимок, чтобы увеличить его.
 
-[![Today in Pin with the Hacker theme and Crystal in dark mode](../readme/crystal/cover-en.png)](../readme/crystal/cover-en.png)
+[![Сегодня на Windows и Android](../readme/crystal/cover-ru.png)](../readme/crystal/cover-ru.png)
 
-| | Android | Windows |
-| --- | --- | --- |
-| English | [Today](../readme/crystal/en-android.png) · [Calendar](../readme/crystal/en-calendar.png) · [Matrix](../readme/crystal/en-matrix.png) · [Focus](../readme/crystal/en-focus.png) | [Today](../readme/crystal/en-windows.png) |
-| Русский | [Сегодня](../readme/crystal/ru-android.png) · [Календарь](../readme/crystal/ru-calendar.png) · [Матрица](../readme/crystal/ru-matrix.png) · [Фокус](../readme/crystal/ru-focus.png) | [Сегодня](../readme/crystal/ru-windows.png) |
+| Android | Windows |
+| --- | --- |
+| [Сегодня](../readme/crystal/ru-android.png) · [Календарь](../readme/crystal/ru-calendar.png) · [Матрица](../readme/crystal/ru-matrix.png) · [Фокус](../readme/crystal/ru-focus.png) · [Карточка человека](../readme/crystal/ru-person.png) | [Сегодня](../readme/crystal/ru-windows.png) · [Календарь](../readme/crystal/ru-windows-calendar.png) · [Заметки](../readme/crystal/ru-notes.png) |
+| [Today](../readme/crystal/en-android.png) · [Calendar](../readme/crystal/en-calendar.png) · [Matrix](../readme/crystal/en-matrix.png) · [Focus](../readme/crystal/en-focus.png) · [Person](../readme/crystal/en-person.png) | [Today](../readme/crystal/en-windows.png) · [Calendar](../readme/crystal/en-windows-calendar.png) · [Notes](../readme/crystal/en-notes.png) |
+
+## Calendar, priorities and focus / Календарь, приоритеты и фокус
+
+<p align="center">
+  <img src="../readme/crystal/en-calendar.png" width="31%" alt="Calendar on Android">
+  <img src="../readme/crystal/en-matrix.png" width="31%" alt="Priority matrix on Android">
+  <img src="../readme/crystal/en-focus.png" width="31%" alt="Focus timer on Android">
+</p>
+
+![Календарь на Windows](../readme/crystal/ru-windows-calendar.png)
+
+## Notes and people / Заметки и люди
+
+<p align="center">
+  <img src="../readme/crystal/ru-notes.png" width="72%" alt="Обратные ссылки на заметку в Windows">
+  <img src="../readme/crystal/ru-person.png" width="22%" alt="Фильтры в карточке человека на Android">
+</p>
+
+<details>
+<summary>Other themes and earlier examples / Другие темы и предыдущие примеры</summary>
 
 ## Today / Сегодня
 
@@ -69,15 +89,18 @@ Screens from the Android and Windows interfaces with sample data. Open any image
 | Crystal / Кристалл | [☀ Light](soft_CRYSTAL_LIGHT.png) · [☾ Dark](soft_CRYSTAL_DARK.png) | [☀ Light](desktop_soft_CRYSTAL_LIGHT.png) · [☾ Dark](desktop_soft_CRYSTAL_DARK.png) |
 | Wallpaper / Обои | [☀ Light](soft_DYNAMIC_LIGHT.png) · [☾ Dark](soft_DYNAMIC_DARK.png) | Android 12+ |
 
+</details>
+
 <details>
 <summary>Screenshot tests / Как обновить снимки</summary>
 
-Run on JDK 21 with the Android SDK and a font that includes Cyrillic characters.
+Use JDK 21, the Android SDK, ImageMagick and a font with Cyrillic support. Run from the repository root.
 
-Для отрисовки нужны JDK 21, Android SDK и шрифт с кириллицей.
+Из корня проекта запустите отрисовку, затем обновите обложки и снимки. Нужны JDK 21, Android SDK, ImageMagick и шрифт с кириллицей.
 
 ```sh
-SCREENSHOTS=1 ./gradlew :app:testReleaseUnitTest --tests '*ScreenshotTest' :desktop:test --tests '*ScreenshotTest'
+SCREENSHOTS=1 ./gradlew :app:testReleaseUnitTest --tests '*ScreenshotTest.crystalGallery' --rerun :desktop:test --tests '*ScreenshotTest.crystalGallery' --rerun
+bash docs/readme/refresh-crystal.sh
 ```
 
 Android 14 · Robolectric · Compose Desktop · [Source PNGs / Все кадры](https://github.com/Sonnik73/Pin/tree/dev/docs/screenshots)
