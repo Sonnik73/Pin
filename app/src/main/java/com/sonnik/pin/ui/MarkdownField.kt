@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -72,7 +73,7 @@ fun MarkdownField(
     val keyboard = LocalSoftwareKeyboardController.current
     var focusAfterInsert by remember { mutableStateOf(false) }
     // Кому поручаем: строка под курсором (-2) или строка предпросмотра (номер строки); -1 — окно закрыто.
-    var assignLine by rememberSaveable { mutableStateOf(-1) }
+    var assignLine by rememberSaveable { mutableIntStateOf(-1) }
     if (value.text != body) value = value.copy(text = body, selection = TextRange(body.length))
     fun update(v: TextFieldValue) {
         value = v

@@ -3,7 +3,6 @@ package com.sonnik.pin.ui
 import com.sonnik.pin.engine.HelpTopic
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,12 +41,8 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.Focus
 import com.sonnik.pin.engine.FocusPhase
 import com.sonnik.pin.engine.FocusState
-import com.sonnik.pin.engine.StatEvent
 import kotlinx.coroutines.delay
 import com.sonnik.pin.engine.tr
-
-/** Минуты фокуса за день из журнала. */
-fun focusMinutes(events: List<StatEvent>, day: Long): Int = events.filter { it.event == "FOCUS" && it.day == day }.sumOf { it.rollovers }
 
 /** Строка «Фокус 12:34 — задача» над списком «Сегодня», пока идёт таймер. */
 @Composable

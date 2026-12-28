@@ -216,11 +216,11 @@ internal object EnPhone1 {
         // Итоги (StatsScreen.kt).
         "Статистика" to "Statistics",
         "Год" to "Year",
-        "из {0} запланированных" to "of {0} planned",
+        "по плану: {0}" to "planned: {0}",
         "Вовремя" to "On time",
         "не позже исходного дня" to "no later than the original day",
         "Переносы" to "Carry-overs",
-        "пропущено повторов: {0}" to "missed occurrences: {0}",
+        "пропуски: {0}" to "total missed: {0}",
         "Серия" to "Streak",
         "{0} без долгов\nлучшая серия: {1}" to "{0} without debt\nbest streak: {1}",
         "Подпункты" to "Checklist items",

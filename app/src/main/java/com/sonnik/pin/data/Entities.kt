@@ -11,8 +11,10 @@ import com.sonnik.pin.engine.Rollover
 import com.sonnik.pin.engine.RolloverResult
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.Schedule
+import com.sonnik.pin.engine.StatEvent
 import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.TodayBoard
 import com.sonnik.pin.engine.tr
 import java.time.ZoneId
 
@@ -182,6 +184,22 @@ data class EntryEntity(
             snoozeUntil = snoozeUntil,
         )
     }
+}
+
+/** У повтора уже может быть следующий срок. Добавляем его сегодняшнее выполнение
+ * только если оно ещё не представлено самой записью. */
+internal fun todayBoard(entries: Collection<EntryEntity>, byId: Map<String, EntryEntity>, today: Long): TodayBoard {
+    val tasks = buildList {
+        for (entry in entries) {
+            if (entry.deleted || entry.disabled) continue
+            val task = entry.toSnapshot() ?: continue
+            add(task)
+            if (entry.completedDay == today && task.status != TaskStatus.DONE && entry.schedule != null) {
+                add(task.copy(status = TaskStatus.DONE, currentDay = today, originalDay = today, rollovers = 0))
+            }
+        }
+    }
+    return TodayBoard.build(tasks, today, doneDayOf = { byId[it.id]?.completedDay })
 }
 
 /**
@@ -396,6 +414,11 @@ data class JournalEntity(
      */
     val itemsDone: Int? = null,
     val itemsTotal: Int? = null,
+)
+
+fun JournalEntity.toStatEvent() = StatEvent(
+    entryId, event, day, EntryType.parse(kind) ?: EntryType.ONE_TIME, priority, rollovers, onTime,
+    occurrenceDay, itemsDone, itemsTotal, timestamp = at,
 )
 
 object JournalEvent {

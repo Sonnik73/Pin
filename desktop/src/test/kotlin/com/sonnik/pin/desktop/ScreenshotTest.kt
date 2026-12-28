@@ -149,6 +149,7 @@ class ScreenshotTest {
             com.sonnik.pin.data.momentEntry(null, "m3", "Переехали в новую квартиру", "", today - 430, null, "", 0),
         ).fold(data) { d, m -> PinData(d.entries + m, d.people, d.lists, d.journal, d.blobs) }
         shot("moments") { MomentsPane(withMoments, today, null) }
+        shot("stats_moments_narrow", width = 320, height = 1650) { StatsPane(withMoments, today) }
         shot("stats_moments", height = 1300) { StatsPane(withMoments, today) }
         shot("moments_group") { MomentsPane(withMoments, today, null, initialGroup = "Отпуска") }
         shot("moment_edit_ongoing", width = 560, height = 700) {
@@ -162,6 +163,7 @@ class ScreenshotTest {
         shot("search_done", width = 760, height = 480) { SearchPane(data, today, com.sonnik.pin.engine.SearchState.DONE, 0) }
         shot("review", width = 560, height = 620) { ReviewContent(data, today, Actions(), onClose = {}) }
         shot("stats") { StatsPane(data, today) }
+        shot("stats_narrow", width = 320, height = 480) { StatsPane(data, today) }
         shot("matrix") { MatrixPane(data, today) { _, _ -> } }
         shot("focus") { FocusPane(data, today, null) }
         shot("settings_full", height = 1500) { SettingsPane("G:\\Мой диск\\Pin\\Pin.zip", onChoose = {}, data = data, today = today) }

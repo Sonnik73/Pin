@@ -52,6 +52,20 @@ class RepositoryTest {
 
     private suspend fun today() = repo.logicalDay().today()
 
+    @Test fun statsKeepStreaksBeforeTheDetailWindow() = runBlocking {
+        val day = today()
+        fun event(offset: Long, event: String, rolls: Int = 0) = JournalEntity(
+            entryId = "task", event = event, day = day + offset, at = day + offset,
+            kind = "ONE_TIME", priority = 1, rollovers = rolls,
+        )
+        val history = listOf(event(-1000, "DONE"), event(-900, "ROLLED"), event(-900, "DONE"),
+            event(-880, "FAILED", 1), event(-870, "FOCUS"), event(-860, "-DONE"), event(-3, "DONE"))
+        db.journal().insertAll(history)
+        val actual = repo.statsJournal(day - 730).first().map { it.toStatEvent() }
+        assertEquals(899 to 899, Stats.streaks(actual, day))
+        assertEquals(day - 3, actual.last().timestamp)
+    }
+
     @Test
     fun chatNotesInRoomKeepLocalChanges() = runBlocking {
         val notes = ChatNotes.read(ChatNotesTest.archive().inputStream())

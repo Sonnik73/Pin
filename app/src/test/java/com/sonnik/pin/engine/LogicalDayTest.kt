@@ -77,4 +77,23 @@ class LogicalDayTest {
     fun `граница вне суток отвергается`() {
         LogicalDay(Clock.systemUTC(), boundaryMinutes = 24 * 60)
     }
+
+    @Test fun repeatedHourDoesNotUndoDayChange() {
+        val zone = ZoneId.of("Europe/Berlin")
+        val date = LocalDate.of(2026, 10, 25)
+        val secondPass = date.atTime(2, 10).atZone(zone).withLaterOffsetAtOverlap()
+        val day = LogicalDay(Clock.fixed(secondPass.toInstant(), zone), 150)
+        assertEquals(date.toEpochDay(), day.today())
+        assertEquals(day.startOf(date.toEpochDay() + 1), day.nextBoundary())
+    }
+
+    @Test fun springGapUsesTheSameBoundaryForSchedulingAndCounting() {
+        val zone = ZoneId.of("Europe/Berlin")
+        val date = LocalDate.of(2026, 3, 29)
+        val day = LogicalDay(Clock.fixed(date.atTime(3, 10).atZone(zone).toInstant(), zone), 150)
+        val start = day.startOf(date.toEpochDay())
+        assertEquals(date.toEpochDay() - 1, day.dayOf(start - 1))
+        assertEquals(date.toEpochDay(), day.dayOf(start))
+        assertEquals(start, day.nextBoundary())
+    }
 }

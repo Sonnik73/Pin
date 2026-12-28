@@ -43,6 +43,8 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -202,7 +204,7 @@ fun EditorScreen(
     var title by rememberSaveable { mutableStateOf(start.title) }
     var body by rememberSaveable { mutableStateOf(start.body) }
     // У существующей серии показываем текущий срок. Начало серии сохраняется отдельно в forEditorSave.
-    var day by rememberSaveable { mutableStateOf(if (draft == null) entry?.dueDay ?: start.day else start.day) }
+    var day by rememberSaveable { mutableLongStateOf(if (draft == null) entry?.dueDay ?: start.day else start.day) }
     var repeat by rememberSaveable { mutableStateOf(if (draft != null) draft.repeat?.let(RepeatRule::format) else entry?.repeatRule) }
     var pickRepeat by rememberSaveable { mutableStateOf(false) }
     var time by rememberSaveable { mutableStateOf(start.timeMinutes) }
@@ -219,7 +221,7 @@ fun EditorScreen(
     var pickDate by rememberSaveable { mutableStateOf(false) }
     var pickTime by rememberSaveable { mutableStateOf(false) }
     // Какую строку напоминания правим (-1 — никакую).
-    var pickAdvance by rememberSaveable { mutableStateOf(-1) }
+    var pickAdvance by rememberSaveable { mutableIntStateOf(-1) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     // Название стёрли, а «Отметить выполненной» просит сохранить остальное: показать, что мешает.
     var titleProblem by rememberSaveable { mutableStateOf(false) }

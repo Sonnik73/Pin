@@ -100,5 +100,5 @@ object Habits {
 
     /** Сколько привычек отмечено и сколько запланировано в день — для «Итогов» и Крепости. */
     fun dayCounts(habits: List<HabitInfo>, day: Long): Pair<Int, Int> =
-        habits.count { day in it.doneDays } to habits.count { isScheduled(it, day) }
+        habits.count { day >= it.startDay && day in it.doneDays } to habits.count { isScheduled(it, day) }
 }

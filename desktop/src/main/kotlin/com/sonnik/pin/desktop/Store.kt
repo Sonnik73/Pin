@@ -505,8 +505,14 @@ class PinStore(
         val lane = locked { fileLane }
         val attempt = Attempt<T>()
         val job = scope.launch(lane) { attempt.result = runCatching(block) }
-        withTimeoutOrNull(timeoutMs) { job.join() } ?: return null
-        return attempt.result
+        try {
+            withTimeoutOrNull(timeoutMs) { job.join() } ?: return null
+            return attempt.result
+        } finally {
+            // Отменяем ожидающий в очереди вызов. Уже начатый синхронный ввод-вывод
+            // завершается на своей полосе, не прерывая запись файла посередине.
+            job.cancel()
+        }
     }
 
     /**

@@ -30,12 +30,13 @@ class ChatNotesUiTest {
         val saved = mutableListOf<ChatNote>()
         val task = EntryEntity("my-task", "ONE_TIME", "Встреча в сервисе", createdAt = 1, updatedAt = 1,
             completedDay = java.time.LocalDate.parse("2026-11-04").toEpochDay())
+        val archive = ChatNotesTest.archive()
         var done = false
         compose.runOnUiThread {
             compose.activity.setContent {
                 PinTheme {
                     ChatNotesButton(listOf(task), emptyList(), { saved.addAll(it); it.size }, { done = true }) { picked ->
-                        { picked { ChatNotesTest.archive().inputStream() } }
+                        { picked { archive.inputStream() } }
                     }
                 }
             }
@@ -46,8 +47,10 @@ class ChatNotesUiTest {
             assertEquals(ChatNotes.prompt, clipboard())
             compose.onNodeWithText("Выбрать ZIP").assertIsDisplayed().performClick()
             compose.waitUntil(10000) {
-                compose.onAllNodesWithText("Добавить заметки").fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(hasText("Добавить заметки") or hasText("Не удалось прочитать", substring = true))
+                    .fetchSemanticsNodes().isNotEmpty()
             }
+            compose.onNodeWithText("Добавить заметки").assertIsDisplayed()
             compose.onNodeWithText("Ролик").assertIsDisplayed()
             assertTrue(saved.isEmpty())
         }

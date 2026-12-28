@@ -2,7 +2,8 @@ package com.sonnik.pin.ui
 
 import com.sonnik.pin.data.ReviewAction
 import com.sonnik.pin.BuildConfig.FDROID
-import com.sonnik.pin.data.habitDesign
+import com.sonnik.pin.data.habitInfo
+import com.sonnik.pin.data.todayBoard
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,6 +13,7 @@ import com.sonnik.pin.data.toMoment
 import com.sonnik.pin.data.Archive
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.JournalEntity
+import com.sonnik.pin.data.toStatEvent
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.data.MdFiles
 import com.sonnik.pin.data.PinRepository
@@ -283,17 +285,11 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         // последовательные flowOn сливаются в один с контекстом первого. На телефоне настоящий Recomposer всегда на
         // главном потоке — приложению это не мешало.
         withContext(Dispatchers.Default) {
-            val list = all.filter { it.dueDay != null && !it.disabled }
             val byId = all.associateBy { it.id }
             (getApplication<Application>() as PinApp).titles = byId.mapValues { it.value.title }
-            val snapshots = list.mapNotNull { it.toSnapshot() }
-            // Периодическая задача, выполненная сегодня, уже стоит на следующем повторе — показываем и её сегодняшнее выполнение.
-            val doneRecurring = list
-                .filter { it.schedule != null && it.completedDay == day }
-                .mapNotNull { e -> e.toSnapshot()?.copy(status = TaskStatus.DONE, currentDay = day, originalDay = day, rollovers = 0) }
             PinUi(
                 today = day,
-                board = TodayBoard.build(snapshots + doneRecurring, day, doneDayOf = { byId[it.id]?.completedDay }),
+                board = todayBoard(all, byId, day),
                 entries = byId,
                 settings = settings,
                 people = people,
@@ -304,10 +300,8 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
                     holidays + moments + notices.map(Occasions::describe)
                 },
                 lists = lists,
-                habits = all.filter { it.entryType == EntryType.HABIT }.sortedBy { it.createdAt }.map { e ->
-                    val marks = habitDone[e.id].orEmpty()
-                    e.habitDesign().let { style -> HabitInfo(e.id, e.rule, e.repeatAnchor ?: day, marks.keys, marks, style.breaks, style.icon, style.color) }
-                },
+                habits = all.filter { it.entryType == EntryType.HABIT && !it.disabled && !it.deleted }
+                    .sortedBy { it.createdAt }.map { it.habitInfo(day, habitDone[it.id].orEmpty()) },
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -508,11 +502,11 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Журнал для статистики — окном два года: «Итоги» показывают максимум год, а весь журнал растёт бесконечно. */
+    /** Ограничиваем подробную историю двумя годами, сохраняя серии с первого дня. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val statEvents: StateFlow<List<StatEvent>> = today.filterNotNull().flatMapLatest { day ->
-        repo.journalSince(day - 730).map { list ->
-            list.map { StatEvent(it.entryId, it.event, it.day, EntryType.parse(it.kind) ?: EntryType.ONE_TIME, it.priority, it.rollovers, it.onTime, it.occurrenceDay, it.itemsDone, it.itemsTotal, it.at) }
+        repo.statsJournal(day - 730).map { list ->
+            withContext(Dispatchers.Default) { list.map { it.toStatEvent() } }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

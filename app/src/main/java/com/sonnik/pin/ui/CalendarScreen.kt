@@ -11,8 +11,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.foundation.layout.offset
 import com.sonnik.pin.engine.Priority
 import java.time.ZoneId
 import com.sonnik.pin.engine.PhoneEvents
@@ -201,9 +201,9 @@ fun CalendarScreen(
     val fit = com.sonnik.pin.engine.Feature.CALENDAR_FIT.on()
     val density = androidx.compose.ui.platform.LocalDensity.current
     // Где кончаются подсказки — от верха экрана вкладки (в пикселях окна); меряется после раскладки.
-    var screenTop by remember { mutableStateOf(0f) }
-    var bodyTop by remember { mutableStateOf(0f) }
-    var gridPx by remember { mutableStateOf(0) }
+    var screenTop by remember { mutableFloatStateOf(0f) }
+    var bodyTop by remember { mutableFloatStateOf(0f) }
+    var gridPx by remember { mutableIntStateOf(0) }
 
     androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier.fillMaxSize().onGloballyPositioned { screenTop = it.boundsInWindow().top },
@@ -316,7 +316,7 @@ fun CalendarScreen(
                 }
             }
             // Свайп по сетке листает месяцы (или недели).
-            var drag by remember { mutableStateOf(0f) }
+            var drag by remember { mutableFloatStateOf(0f) }
             val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.toPx() }
             Box(
                 Modifier.pointerInput(weekMode, monthStart) {

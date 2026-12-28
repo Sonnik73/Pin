@@ -6,6 +6,6 @@
     android:background="@android:drawable/dialog_holo_dark_frame"
     android:contentDescription="@string/quick_note"
     android:gravity="center"
-    android:text="✎ +"
+    android:text="@string/quick_note_symbol"
     android:textColor="#FFFFFFFF"
     android:textSize="21sp" />

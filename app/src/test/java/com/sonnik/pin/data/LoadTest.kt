@@ -2,7 +2,6 @@ package com.sonnik.pin.data
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.sonnik.pin.data.PinRepository.Companion.toStatEvent
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Moments
 import com.sonnik.pin.engine.Priority

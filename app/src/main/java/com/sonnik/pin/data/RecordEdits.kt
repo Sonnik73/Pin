@@ -5,6 +5,7 @@ import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.GiftStatus
 import com.sonnik.pin.engine.Holidays
+import com.sonnik.pin.engine.HabitInfo
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.ImportAction
 import com.sonnik.pin.engine.ListColor
@@ -475,6 +476,13 @@ data class HabitDesign(val icon: String = "", val color: Int = 0, val breaks: Li
         put("habit_breaks", breaks.joinToString(";") { "${it.first}:${it.last}" })
         entries.removeAll { it.key in listOf("habit_icon", "habit_color", "habit_breaks") && (it.value.isEmpty() || it.value == "0") }
     })
+}
+
+internal fun EntryEntity.habitInfo(today: Long, marks: Map<Long, Int>): HabitInfo {
+    val start = repeatAnchor ?: today
+    val tracked = marks.filterKeys { it in start..today }
+    val style = habitDesign()
+    return HabitInfo(id, rule, start, tracked.keys, tracked, style.breaks, style.icon, style.color)
 }
 
 fun EntryEntity.habitDesign(): HabitDesign {

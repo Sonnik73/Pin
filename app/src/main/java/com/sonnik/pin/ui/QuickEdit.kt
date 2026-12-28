@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -22,10 +21,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
@@ -57,7 +56,7 @@ fun QuickEditSheet(
 fun QuickEditContent(entry: EntryEntity, today: Long, onSave: (TaskDraft) -> Unit, onExpand: (TaskDraft) -> Unit = {}) {
     val base = requireNotNull(rememberEditorEntry(entry))
     var title by rememberSaveable(entry.id) { mutableStateOf(entry.title) }
-    var day by rememberSaveable(entry.id) { mutableStateOf(entry.dueDay ?: today) }
+    var day by rememberSaveable(entry.id) { mutableLongStateOf(entry.dueDay ?: today) }
     var time by rememberSaveable(entry.id) { mutableStateOf(entry.timeMinutes) }
     var important by rememberSaveable(entry.id) { mutableStateOf(entry.entryPriority == Priority.HIGH) }
     var pickTime by rememberSaveable { mutableStateOf(false) }

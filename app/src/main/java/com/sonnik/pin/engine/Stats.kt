@@ -65,21 +65,49 @@ data class StatsSummary(
 /** Группа дней на графике: день, неделя или месяц. */
 data class StatBucket(val label: String, val from: Long, val to: Long, val done: Int, val debts: Int, val planned: Int)
 
+internal enum class StatsPeriod {
+    WEEK, MONTH, YEAR;
+
+    val title: String get() = when (this) {
+        WEEK -> tr("Неделя")
+        MONTH -> tr("Месяц")
+        YEAR -> tr("Год")
+    }
+
+    fun start(today: Long): Long = when (this) {
+        WEEK -> today - 6
+        MONTH -> today - 29
+        YEAR -> LocalDate.ofEpochDay(today).withDayOfMonth(1).minusMonths(11).toEpochDay()
+    }
+}
+
 object Stats {
     /** Не задачи: праздники — события, привычки считаются отдельно ([Habits]). */
     val NOT_TASKS = setOf(EntryType.HOLIDAY, EntryType.HABIT, EntryType.NOTE)
+
+    /** Отметки фокуса и записи об отмене не являются результатами задач. */
+    fun isTaskEvent(e: StatEvent): Boolean = e.kind !in NOT_TASKS && when (e.event) {
+        "DONE", "ROLLED", "MISSED", "FAILED" -> true
+        else -> false
+    }
+
+    fun inPlan(e: StatEvent): Boolean = isTaskEvent(e) && (e.event == "DONE" || isDebt(e))
 
     /** Сколько строк показывают в «Итогах» на телефоне и на Windows — одни числа, чтобы экраны не расходились. */
     const val STUCK_SHOWN = 5
     const val TAGS_SHOWN = 8
     const val YEARS_SHOWN = 8
 
+    /** В том же порядке и с теми же исключениями, что в «Перенесённых». */
+    fun stuck(board: TodayBoard): List<TaskSnapshot> =
+        board.rolledOver.asSequence().filter { it.rollovers > 0 }.take(STUCK_SHOWN).toList()
+
     /**
      * Цифры по дням в отрезке [from]..[to].
      * [openByDay] — открытые сейчас задачи по дням (для сегодняшнего дня: что ещё запланировано, но не сделано).
      */
     fun days(events: List<StatEvent>, from: Long, to: Long, openByDay: Map<Long, Int> = emptyMap()): List<DayStat> {
-        val byDay = events.filter { it.day in from..to && it.kind !in NOT_TASKS }.groupBy { it.day }
+        val byDay = events.filter { it.day in from..to && isTaskEvent(it) }.groupBy { it.day }
         return (from..to).map { d ->
             val list = byDay[d].orEmpty()
             val done = list.filter { it.event == "DONE" }
@@ -101,26 +129,25 @@ object Stats {
     }
 
     /**
-     * Серии дней без долгов. Текущая — от вчера назад (сегодня ещё не закончился; если сегодня уже без долгов
-     * и всё сделано, он тоже засчитывается). Дни до первого события журнала не считаются.
+     * Серии без долгов по завершённым дням с первого события задачи.
+     * Считаем промежутки между днями с долгом, включая дни без записей.
      */
     fun streaks(events: List<StatEvent>, today: Long): Pair<Int, Int> {
-        val relevant = events.filter { it.kind !in NOT_TASKS }
-        val first = relevant.minOfOrNull { it.day } ?: return 0 to 0
-        val debtDays = relevant.filter(::isDebt).mapTo(HashSet()) { it.day }
-        var best = 0
-        var run = 0
-        for (d in first until today) {
-            if (d in debtDays) run = 0 else run++
-            best = maxOf(best, run)
+        var first = today
+        val debts = sortedSetOf<Long>()
+        for (event in events) {
+            if (event.day >= today || !isTaskEvent(event)) continue
+            first = minOf(first, event.day)
+            if (isDebt(event)) debts += event.day
         }
-        var current = 0
-        var d = today - 1
-        while (d >= first && d !in debtDays) {
-            current++
-            d--
+        var best = 0L
+        var start = first
+        for (day in debts) {
+            best = maxOf(best, day - start)
+            start = day + 1
         }
-        return current to best
+        val current = today - start
+        return current.toInt() to maxOf(best, current).toInt()
     }
 
     fun summary(
@@ -132,7 +159,7 @@ object Stats {
         openByDay: Map<Long, Int> = emptyMap(),
     ): StatsSummary {
         val days = days(events, from, to, openByDay)
-        val inRange = events.filter { it.day in from..to && it.kind !in NOT_TASKS }
+        val inRange = events.filter { it.day in from..to && isTaskEvent(it) }
         val done = inRange.filter { it.event == "DONE" }
         val (current, best) = streaks(events, today)
         return StatsSummary(
@@ -147,7 +174,7 @@ object Stats {
             // При равных числах порядок устойчив — по имени типа, а не по тому, чьё первое событие раньше попалось.
             byKind = done.groupingBy { it.kind }.eachCount().toList()
                 .sortedWith(compareByDescending<Pair<EntryType, Int>> { it.second }.thenBy { it.first }),
-            byTag = done.flatMap { e -> tagsOf(e.entryId).ifEmpty { listOf("") }.map { it } }
+            byTag = done.flatMap { e -> tagsOf(e.entryId).distinct().ifEmpty { listOf("") } }
                 .groupingBy { it }.eachCount().toList()
                 .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first }),
             itemsDone = done.sumOf { it.itemsDone ?: 0 },

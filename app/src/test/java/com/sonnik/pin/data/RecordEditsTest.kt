@@ -29,6 +29,15 @@ class RecordEditsTest {
     private val today = LocalDate.of(2026, 11, 4).toEpochDay()
     private val t0 = 1_780_000_000_000L
 
+    @Test fun habitShowsOnlyMarksWithinTrackedDays() {
+        val entry = EntryEntity("h", "HABIT", "Чтение", repeatAnchor = today - 1, createdAt = t0, updatedAt = t0)
+        val marks = mapOf(today - 2 to 60, today to 80, today + 1 to 120)
+        val info = entry.habitInfo(today, marks)
+        assertEquals(setOf(today), info.doneDays)
+        assertEquals(mapOf(today to 80), info.markMinutes)
+        assertEquals(3, marks.size)
+    }
+
     /** Новые id по очереди: «a», «b»… — видно, кто кого изменил. */
     private fun ids(vararg values: String): () -> String {
         val queue = ArrayDeque(values.toList())

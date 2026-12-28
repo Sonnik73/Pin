@@ -1,5 +1,9 @@
 package com.sonnik.pin.engine
 
+/** Минуты фокуса из журнала за один день или отрезок дней включительно. */
+fun focusMinutes(events: List<StatEvent>, from: Long, to: Long = from): Int =
+    events.sumOf { if (it.event == "FOCUS" && it.day in from..to) it.rollovers else 0 }
+
 /** Фаза фокус-таймера. */
 enum class FocusPhase {
     WORK, BREAK, LONG_BREAK;
@@ -52,7 +56,7 @@ object Focus {
      */
     fun finish(state: FocusState, now: Long, config: FocusConfig = FocusConfig()): FocusStep = when (state.phase) {
         FocusPhase.WORK -> {
-            val worked = ((minOf(now, state.endsAt) - state.startedAt) / MIN).toInt()
+            val worked = ((minOf(now, state.endsAt) - state.startedAt).coerceAtLeast(0) / MIN).toInt()
             val round = state.round + 1
             val long = round % config.longEvery == 0
             val breakMinutes = if (long) config.longBreak else config.shortBreak

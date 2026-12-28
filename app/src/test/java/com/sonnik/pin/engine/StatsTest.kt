@@ -103,4 +103,18 @@ class StatsTest {
         assertEquals(listOf(0, 1), months.map { it.debts })
         assertEquals(listOf("31", "1"), Stats.buckets(days, byMonth = false).map { it.label })
     }
+
+    @Test fun chartAndSummaryCountTheSameTasks() {
+        val journal = events + listOf(ev("a", "FAILED", 999), ev("b", "FAILED", 999, rollovers = 1),
+            ev("c", "FOCUS", 999), ev("x", "-DONE", 999))
+        val summary = Stats.summary(journal, 995, today, today, { listOf("дом", "дом") })
+        assertEquals(journal.count(Stats::inPlan), summary.planned)
+        assertEquals(listOf("дом" to summary.done), summary.byTag)
+    }
+
+    @Test fun focusAndRemovedEventsDoNotStartTaskStreaks() {
+        val other = listOf(ev("timer", "FOCUS", 901), ev("deleted", "-DONE", 902))
+        assertEquals(0 to 0, Stats.streaks(other, today))
+        assertEquals(2 to 2, Stats.streaks(other + events, today))
+    }
 }

@@ -8,7 +8,6 @@ import com.sonnik.pin.engine.SharedPerson
 import androidx.room.withTransaction
 import com.sonnik.pin.engine.DayStat
 import com.sonnik.pin.engine.EntryType
-import com.sonnik.pin.engine.StatEvent
 import com.sonnik.pin.engine.Stats
 import com.sonnik.pin.engine.TodayBoard
 import com.sonnik.pin.engine.GiftInfo
@@ -67,8 +66,8 @@ class PinRepository(
 
     val journalAll: Flow<List<JournalEntity>> = journal.observeAll()
 
-    /** Журнал с дня [from]: для «Итогов» и фокуса — весь журнал не нужен, он растёт бесконечно. */
-    fun journalSince(from: Long): Flow<List<JournalEntity>> = journal.observeSince(from)
+    /** Подробные события с указанного дня и сокращённая история для серий. */
+    fun statsJournal(from: Long): Flow<List<JournalEntity>> = journal.observeStats(from)
 
     val lists: Flow<List<ListEntity>> = listDao.observe()
 
@@ -1260,10 +1259,6 @@ class PinRepository(
     }
 
     companion object {
-        fun JournalEntity.toStatEvent() = StatEvent(
-            entryId, event, day, EntryType.parse(kind) ?: EntryType.ONE_TIME, priority, rollovers, onTime, occurrenceDay, itemsDone, itemsTotal,
-        )
-
         /** События дня: праздники сегодня; и напоминания о ближайших поводах. Чистая функция над записями. */
         fun occasionNotices(all: List<EntryEntity>, people: List<PersonEntity>, today: Long): Pair<List<String>, List<OccasionNotice>> {
             val names = people.associate { it.id to it.name }

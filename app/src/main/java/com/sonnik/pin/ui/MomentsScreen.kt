@@ -33,6 +33,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -201,7 +202,7 @@ private fun MomentDialog(
     var title by rememberSaveable { mutableStateOf(moment?.title ?: "") }
     var body by rememberSaveable { mutableStateOf(moment?.body ?: "") }
     var tags by rememberSaveable { mutableStateOf(moment?.tagList?.joinToString(", ") ?: "") }
-    var day by rememberSaveable { mutableStateOf(moment?.momentDay ?: today) }
+    var day by rememberSaveable { mutableLongStateOf(moment?.momentDay ?: today) }
     // Новая дата из открытой группы — сразу в эту группу.
     var group by rememberSaveable { mutableStateOf(if (moment == null) newGroup.orEmpty() else moment.momentGroup.orEmpty()) }
     val oldEnd = moment?.momentEnd?.takeIf { e -> moment.momentDay?.let { e > it } == true }

@@ -15,6 +15,7 @@ import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.QuickAdd
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Stats
+import com.sonnik.pin.engine.focusMinutes
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.TodayBoard
 import java.io.File

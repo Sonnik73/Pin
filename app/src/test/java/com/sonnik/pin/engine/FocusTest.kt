@@ -5,6 +5,17 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class FocusTest {
+    @Test fun clockMovedBackwards() {
+        assertEquals(0, Focus.finish(Focus.start(120_000L, null), 0L).workedMinutes)
+    }
+
+    @Test fun minutesIncludeBothEndsAndOnlyFocusEvents() {
+        fun event(day: Long, name: String) = StatEvent("x", name, day, EntryType.ONE_TIME, 1, 10, true)
+        val journal = (0L..8L).map { event(it, "FOCUS") } + event(5, "ROLLED")
+        assertEquals(70, focusMinutes(journal, 1, 7))
+        assertEquals(10, focusMinutes(journal, 7))
+    }
+
     @Test
     fun `законченные перерывы сохраняют серию до смены дня`() {
         val noon = java.time.LocalDate.of(2026, 12, 24).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()

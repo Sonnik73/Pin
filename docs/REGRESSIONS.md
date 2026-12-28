@@ -6,6 +6,16 @@
 
 | Прогон | Класс | Метод | Что защищаем |
 |---|---|---|---|
+| shared | engine.LogicalDayTest | repeatedHourDoesNotUndoDayChange | При повторном прохождении часа уже начавшийся день не откатывается |
+| shared | engine.LogicalDayTest | springGapUsesTheSameBoundaryForSchedulingAndCounting | Весной будильник и определение дня используют одну границу |
+| shared | engine.StatsTest | focusAndRemovedEventsDoNotStartTaskStreaks | Таймер и отменённые отметки не начинают серию без долгов |
+| shared | engine.StatsTest | chartAndSummaryCountTheSameTasks | Состав столбца совпадает с планом, повтор тега не удваивает число задач |
+| shared | ui.PlannerStatsTest | labelsFitAndKeepBothEnds | Даты не пересекаются и не выходят за границы графика при разном масштабе |
+| shared | data.SettleTest | stuckTasksOnlyIncludeVisibleDebts | В «Самых зависших» нет выключенных, удалённых и будущих задач |
+| shared | data.SettleTest | completedOccurrenceIsShownOnce | Один выполненный повтор даёт одну строку на экране «Сегодня» |
+| shared | data.RecordEditsTest | habitShowsOnlyMarksWithinTrackedDays | Отметки привычки до начала и после сегодняшнего дня скрыты без удаления данных |
+| android | data.RepositoryTest | statsKeepStreaksBeforeTheDetailWindow | Двухлетнее окно не обрезает длинную серию и сохраняет время событий |
+| windows | desktop.PinStoreTest | expiredWritesDoNotAccumulateBehindBlockedFolder | Просроченные попытки записи не выполняются после восстановления связи |
 | shared | engine.SupportInviteTest | onlyFourthActiveDayCanShowTheInvitation | Три разных дня знакомства, пропуски и повторные запуски, единственный показ |
 | shared | engine.SupportInviteTest | laterWaitsForNextCalendarDateEvenAcrossNewYear | «Позже» переносит на следующую местную дату, в том числе через Новый год |
 | android | ui.SupportInviteUiTest | laterSurvivesRestartThenNeverStopsReminders | Приглашение ждёт свободного окна, «Позже» и «Никогда» сохраняются после перезапуска |

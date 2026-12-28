@@ -5,6 +5,7 @@ import com.sonnik.pin.engine.Markdown
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Rollover
+import com.sonnik.pin.engine.Stats
 import com.sonnik.pin.engine.TaskStatus
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -23,6 +24,27 @@ class SettleTest {
         val created = TaskEdits.create(TaskDraft(title, body, day, null, Priority.NORMAL, repeat = rule), t0, id).entries.getValue(id)
         // С повтором задача создаётся периодической; другой тип (день рождения) ставят явно.
         return if (type == null) created else created.copy(type = type.name)
+    }
+
+    @Test fun stuckTasksOnlyIncludeVisibleDebts() {
+        val active = task("live", "Дело").copy(rollovers = 2)
+        val entries = listOf(
+            active, active.copy(id = "paused", disabled = true, rollovers = 8),
+            active.copy(id = "deleted", deleted = true), active.copy(id = "future", dueDay = today + 1),
+        )
+        val board = todayBoard(entries, entries.associateBy { it.id }, today)
+        assertEquals(listOf("live"), Stats.stuck(board).map { it.id })
+        assertEquals(1, board.openCount)
+    }
+
+    @Test fun completedOccurrenceIsShownOnce() {
+        val done = task("r", "Чтение", rule = RepeatRule.Daily).copy(status = "DONE", completedDay = today)
+        val next = done.copy(status = "OPEN", dueDay = today + 1)
+        for (entry in listOf(done, next)) {
+            val board = todayBoard(listOf(entry), mapOf(entry.id to entry), today)
+            assertEquals(listOf("r"), board.done.map { it.id })
+            assertEquals(if (entry == next) 1 else 0, board.upcoming.size)
+        }
     }
 
     @Test

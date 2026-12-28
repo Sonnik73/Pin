@@ -13,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,6 +38,7 @@ private class StuckGate : FileGate() {
 
     /** Сколько обращений стоит прямо сейчас. */
     val waiting = AtomicInteger()
+    val updates = AtomicInteger()
 
     /** Время изменения, которое gate сообщает вместо настоящего: файл «менялся в ту же секунду» (флешка: шаг времени — две секунды). Размер — настоящий. */
     var fixedModified: Long? = null
@@ -70,6 +72,7 @@ private class StuckGate : FileGate() {
     }
 
     override fun <T> update(file: File, transform: (ByteArray) -> Pair<T, ByteArray>): T {
+        updates.incrementAndGet()
         pass(Call.UPDATE, file)
         return super.update(file, transform)
     }
@@ -138,6 +141,16 @@ class PinStoreTest {
 
     /** Копия на компьютере читается в фоне: дожидаемся её, прежде чем судить о состоянии. */
     private suspend fun copyRead(s: PinStore) = waitUntil("копия прочитана") { !s.readingCopy }
+
+    /** После восстановления папки повторяем попытки тем же способом, что и приложение. */
+    private suspend fun waitForSharedWrite(s: PinStore) {
+        val watcher = scope.launch { s.watch() }
+        try {
+            waitUntil("правка записана") { !s.unsaved && runCatching { onDisk().entries.size == 1 }.getOrDefault(false) }
+        } finally {
+            watcher.cancel()
+        }
+    }
 
     private fun onDisk(f: File = file): PinData = PinData.read(f.readBytes(), zone)
 
@@ -328,8 +341,7 @@ class PinStoreTest {
 
         // Папка включилась.
         StuckGate.Call.entries.forEach(gate::release)
-        s.tick()
-        waitUntil("правка записана") { !s.unsaved && runCatching { onDisk().entries.size == 1 }.getOrDefault(false) }
+        waitForSharedWrite(s)
         assertEquals("Купить хлеб", onDisk().entries.single().title)
         assertFalse("связь восстановлена", s.offline)
     }
@@ -759,10 +771,32 @@ class PinStoreTest {
         assertEquals("пока запись висит — упаковка одна", 1, packs)
 
         StuckGate.Call.entries.forEach(gate::release)
-        s.tick()
-        waitUntil("правка записана") { !s.unsaved && runCatching { onDisk().entries.size == 1 }.getOrDefault(false) }
+        waitForSharedWrite(s)
         assertEquals("общий файл взял готовые байты — второй упаковки не было", 1, packs)
         assertTrue("архив в файле — тот, что лежит в копии", file.readBytes().contentEquals(copyBytes()))
+    }
+
+    @Test fun expiredWritesDoNotAccumulateBehindBlockedFolder() = runBlocking {
+        start()
+        val gate = StuckGate()
+        val s = store(gate = gate, fileTimeoutMs = 500)
+        s.tick()
+        waitUntil("копия готова") { s.loaded?.data != null && !s.busy }
+        gate.hold(StuckGate.Call.UPDATE)
+        try {
+            assertTrue(s.commit { Edits.create(it, Draft("Первая", day = today), 1L).first })
+            waitUntil("запись началась") { gate.waiting.get() == 1 }
+            s.tick()
+            assertTrue(s.offline)
+            repeat(3) { s.tick() }
+            assertTrue(s.unsaved)
+        } finally {
+            gate.release(StuckGate.Call.UPDATE)
+        }
+        s.tick()
+        assertFalse(s.unsaved)
+        assertEquals("Первая", onDisk().entries.single().title)
+        assertEquals("начатая запись и одна актуальная попытка", 2, gate.updates.get())
     }
 
     // ---------- Внешнее изменение с той же секундой ----------

@@ -1,6 +1,7 @@
 package com.sonnik.pin.desktop
 
-import com.sonnik.pin.data.habitDesign
+import com.sonnik.pin.data.habitInfo
+import com.sonnik.pin.data.todayBoard
 import com.sonnik.pin.data.Archive
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.JournalEntity
@@ -24,7 +25,6 @@ import com.sonnik.pin.engine.Moments
 import com.sonnik.pin.engine.JournalTable
 import com.sonnik.pin.engine.MarkItem
 import com.sonnik.pin.engine.MarkKind
-import com.sonnik.pin.engine.MdDoc
 import com.sonnik.pin.engine.MonthMarks
 import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.Priority
@@ -72,20 +72,14 @@ class PinData(
         // Зависшая «выполненной» периодическая показывается открытой на сегодняшнем повторе — телефон откроет её при переносе;
         // невыполненная с прошлых дней — перенесённой на сегодня. Расчёт общий (settledToday) — тот же, что в карточке и правке.
         val dated = live.filter { it.dueDay != null }.map { it.settledToday(today) }
-        val snapshots = dated.mapNotNull { it.toSnapshot() }
-        val doneRecurring = dated
-            .filter { it.schedule != null && it.completedDay == today }
-            .mapNotNull { e -> e.toSnapshot()?.copy(status = TaskStatus.DONE, currentDay = today, originalDay = today, rollovers = 0) }
-        return TodayBoard.build(snapshots + doneRecurring, today, doneDayOf = { byId[it.id]?.completedDay })
+        return todayBoard(dated, byId, today)
     }
 
     private val habitMarks by lazy { com.sonnik.pin.data.RecordEdits.habitMarks(journal, systemZone()) }
     val habitDays by lazy { habitMarks.mapValues { it.value.keys } }
 
-    fun habitInfo(e: EntryEntity, today: Long): HabitInfo {
-        val marks = habitMarks[e.id].orEmpty()
-        return e.habitDesign().let { style -> HabitInfo(e.id, e.rule, e.repeatAnchor ?: today, marks.keys, marks, style.breaks, style.icon, style.color) }
-    }
+    fun habitInfo(e: EntryEntity, today: Long): HabitInfo =
+        e.habitInfo(today, habitMarks[e.id].orEmpty())
 
     /** Привычки на «Сегодня»: по расписанию на сегодня или уже отмеченные сегодня. */
     fun habitsFor(today: Long): List<Pair<EntryEntity, HabitInfo>> =

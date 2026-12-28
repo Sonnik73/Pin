@@ -125,9 +125,20 @@ interface JournalDao {
     @Query("SELECT * FROM journal ORDER BY at, id")
     fun observeAll(): Flow<List<JournalEntity>>
 
-    /** Журнал с дня [from] включительно: «Итогам» больше не нужно, а весь журнал растёт бесконечно. */
-    @Query("SELECT * FROM journal WHERE day >= :from ORDER BY at, id")
-    fun observeSince(from: Long): Flow<List<JournalEntity>>
+    /** Подробности за окно графика. Для старых дней нужен лишь факт события и долга,
+     * поэтому берём по одному представителю одинаковых для Stats.streaks событий. */
+    @Query("""
+        SELECT * FROM journal WHERE day >= :from
+        UNION ALL
+        SELECT * FROM journal WHERE id IN (
+            SELECT MIN(id) FROM journal
+            WHERE day < :from AND event IN ('DONE', 'ROLLED', 'MISSED', 'FAILED')
+              AND kind NOT IN ('HOLIDAY', 'HABIT', 'NOTE')
+            GROUP BY day, kind, event, (rollovers = 0)
+        )
+        ORDER BY at, id
+    """)
+    fun observeStats(from: Long): Flow<List<JournalEntity>>
 
     @Query("SELECT * FROM journal WHERE kind = 'HABIT' AND event = 'DONE' AND day >= :from")
     fun observeHabitDoneSince(from: Long): Flow<List<JournalEntity>>

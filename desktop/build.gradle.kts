@@ -41,7 +41,7 @@ val sharedTestSources = tasks.register<Sync>("sharedTestSources") {
     from("$rootDir/app/src/test/java") {
         include("com/sonnik/pin/data/ArchiveSample.kt", "com/sonnik/pin/ui/VisualCase.kt",
             "com/sonnik/pin/ui/PaletteContrastTest.kt", "com/sonnik/pin/ui/PlannerLinkInputTest.kt",
-            "com/sonnik/pin/ui/PlannerNoteGraphLayoutTest.kt")
+            "com/sonnik/pin/ui/PlannerNoteGraphLayoutTest.kt", "com/sonnik/pin/ui/PlannerStatsTest.kt")
         include("com/sonnik/pin/engine/**")
         include(
             "com/sonnik/pin/data/NotebookTest.kt", "com/sonnik/pin/data/ChatNotesTest.kt", "com/sonnik/pin/data/LoadData.kt", "com/sonnik/pin/data/TaskEditsTest.kt", "com/sonnik/pin/data/TaskMergeTest.kt", "com/sonnik/pin/data/RecordEditsTest.kt", "com/sonnik/pin/data/PersonContactsTest.kt",

@@ -3,7 +3,6 @@ package com.sonnik.pin.engine
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.ZoneId
 
 /**
@@ -33,7 +32,7 @@ class LogicalDay(
      * перевода часов полночь плюс четыре часа попадает на час раньше — на второй проход трёх часов.
      */
     fun startOf(day: Long): Long =
-        LocalDate.ofEpochDay(day).atTime(boundaryMinutes / 60, boundaryMinutes % 60).atZone(zone).toInstant().toEpochMilli()
+        boundary(LocalDate.ofEpochDay(day), zone, boundaryMinutes)
 
     /**
      * Момент начала следующего логического дня — когда произойдёт следующий перенос. Всегда в будущем: будильник на прошедшее
@@ -49,10 +48,15 @@ class LogicalDay(
         const val DEFAULT_BOUNDARY_MINUTES = 4 * 60
         const val MINUTES_PER_DAY = 24 * 60
 
-        fun dayOf(epochMillis: Long, zone: ZoneId, boundaryMinutes: Int): Long =
-            LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMillis), zone)
-                .minusMinutes(boundaryMinutes.toLong())
-                .toLocalDate()
-                .toEpochDay()
+        // В повторяющийся час atZone выбирает первую границу, в пропущенный — сдвигает её
+        // на длину разрыва. Для будильника и для отнесения записи ко дню нужен один момент.
+        private fun boundary(date: LocalDate, zone: ZoneId, minutes: Int): Long =
+            date.atTime(minutes / 60, minutes % 60).atZone(zone).toInstant().toEpochMilli()
+
+        fun dayOf(epochMillis: Long, zone: ZoneId, boundaryMinutes: Int): Long {
+            val date = Instant.ofEpochMilli(epochMillis).atZone(zone).toLocalDate()
+            val day = date.toEpochDay()
+            return if (epochMillis < boundary(date, zone, boundaryMinutes)) day - 1 else day
+        }
     }
 }
