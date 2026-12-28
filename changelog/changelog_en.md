@@ -1,5 +1,10 @@
 # Pin changelog
 
+## 1.44.1
+
+- A person’s card now hides links to completed or closed tasks and archived notes by default, making current assignments easier to find.
+- Use the two checkboxes above Backlinks to show past tasks and archived notes independently. Counts update with the visible links.
+
 ## 1.44
 
 - A person’s card now shows each link to them separately. If one note lists three items issued to Irene, each item gets its own row. Select an item to jump to the original line.
