@@ -99,6 +99,24 @@ class PersonTasksTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "ru-w320dp-h480dp-xhdpi")
+    fun phoneInPeopleListOpensPerson() {
+        assumeTrue(onDemand)
+        val compose = requireNotNull(screen)
+        val number = "+7 (000) 123-45-67 доб. 12345"
+        val people = listOf(person("a", "Анна").copy(phone = " $number "), person("b", "Борис"))
+        val state = ui(emptyList(), people)
+        var opened: String? = null
+        compose.activity.setContent {
+            PinTheme { PeopleScreen(state, { opened = it }, {}, {}) }
+        }
+        compose.onNodeWithText(number).assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals("a", opened) }
+        compose.onNodeWithText("Борис").performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText(number).assertCountEquals(1)
+    }
+
+    @Test
     fun `задачи человека — слои над карточкой, разделы как на «Сегодня», назад — уровень за уровнем`() {
         assumeTrue(onDemand)
         val compose = requireNotNull(screen)

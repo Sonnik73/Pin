@@ -156,6 +156,7 @@
 | windows | desktop.CalendarDragTest | мышь переносит заголовок и карточку между годами, обычный щелчок открывает и не переносит | Перенос мышью |
 | windows | desktop.PortableTest | settingsAndOfflineEditsFollowAMovedFolder | Перенос профиля и вложения |
 | windows | desktop.PortableTest | zipUpdateRequiresPublishedAssetFromThisRelease | Обновление из ZIP |
+| ui | ui.PersonTasksTest | phoneInPeopleListOpensPerson | Номер виден в списке людей на узком экране, нажатие открывает нужную карточку |
 | ui | ui.PersonTasksTest | задачи человека — слои над карточкой, разделы как на «Сегодня», назад — уровень за уровнем | Карточка человека и переход назад |
 | ui | ui.EntryListTest | тег и список в строке открывают свои задачи — слоями, назад — уровень за уровнем | Списки и теги |
 | ui | ui.SearchRowsTest | задачи в поиске — строками «Сегодня», план — прежней строкой результата | Строки в поиске |

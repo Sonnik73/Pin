@@ -158,7 +158,7 @@ fun PeopleScreen(
     // Ближайшие дни рождения сверху.
     val all = remember(ui.people, index) { ui.people.sortedBy { index.birthdayOf(it.id)?.dueDay ?: Long.MAX_VALUE } }
     val taskCounts = remember(index) { index.assignments.counts() }
-    // Ищем по имени, кем приходится, заметке и подаркам.
+    // Ищем по контактам, категории, заметке и подаркам.
     val people = remember(all, index, query) {
         val byId = all.associateBy { it.id }
         if (query.isBlank()) all else all.filter { p -> Search.matchesAll(query, p.contactSearchFields(byId) + index.giftsOf(p.id).map { it.title }) }
@@ -253,7 +253,8 @@ fun PeopleScreen(
                     }
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
                         Text(person.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                        // Кто это и когда день рождения — первой строкой; возраст, подарки и задачи — второй, и только когда они есть.
+                        PersonPhoneLine(person.phone)
+                        // Под контактами выводим категорию и день рождения, затем возраст, подарки и задачи.
                         // Одной строкой «жена · 🎂 10 ноября, через 6 дней · исполнится 29 · 🎁 …» рвалась где придётся.
                         val first = listOfNotNull(Relation.title(person.relation), birthday?.let { "🎂 " + birthdayLine(it, ui.today) })
                         val ideas = gifts.count { GiftStatus.parse(it.giftStatus) == GiftStatus.IDEA }

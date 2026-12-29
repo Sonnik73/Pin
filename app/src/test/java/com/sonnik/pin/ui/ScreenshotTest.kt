@@ -634,6 +634,17 @@ class ScreenshotTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "ru-w320dp-h480dp-xhdpi")
+    fun peoplePhones() {
+        val people = listOf(
+            PersonEntity("a", "Анна", "FRIEND", phone = "+7 (000) 123-45-67 доб. 12345", createdAt = 1, updatedAt = 1),
+            PersonEntity("b", "Борис", "FAMILY", createdAt = 1, updatedAt = 1),
+        )
+        val state = ui(emptyList()).copy(people = people)
+        shot("people_phones") { PeopleScreen(state, {}, {}, {}) }
+    }
+
+    @Test
     fun personContacts() {
         val people = listOf(
             PersonEntity("a", "Анна Смирнова", Relation.FRIEND.name, note = "Увлекается фотографией",

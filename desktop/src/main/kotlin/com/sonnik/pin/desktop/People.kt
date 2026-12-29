@@ -10,6 +10,7 @@ import com.sonnik.pin.ui.PinTextButton
 import com.sonnik.pin.data.ContactDraft
 import com.sonnik.pin.data.contactSearchFields
 import com.sonnik.pin.ui.ContactFields
+import com.sonnik.pin.ui.PersonPhoneLine
 import com.sonnik.pin.ui.rememberContacts
 
 import androidx.compose.foundation.background
@@ -182,6 +183,7 @@ internal fun PeoplePane(
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(row.person.name, style = MaterialTheme.typography.bodyLarge)
+                            PersonPhoneLine(row.person.phone)
                             val parts = buildList {
                                 add(Relation.title(row.person.relation))
                                 row.birthday?.let { b -> add("🎂 " + Occasions.nextBirthdayText(b.month, b.day, b.year, today)) }

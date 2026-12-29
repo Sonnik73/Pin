@@ -44,6 +44,13 @@ private val contactSaver = listSaver<ContactDraft, String>(
 )
 
 @Composable
+internal fun PersonPhoneLine(phone: String?) {
+    val number = phone?.trim() ?: return
+    if (number.isEmpty()) return
+    Text(number, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+}
+
+@Composable
 internal fun rememberContacts(person: PersonEntity?, people: List<PersonEntity>): MutableState<ContactDraft> =
     rememberSaveable(person?.id, stateSaver = contactSaver) { mutableStateOf(ContactDraft.of(person, people)) }
 

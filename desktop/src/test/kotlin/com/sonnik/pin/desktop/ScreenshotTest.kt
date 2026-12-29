@@ -97,6 +97,18 @@ class ScreenshotTest {
     }
 
     @Test
+    fun peoplePhones() {
+        assumeTrue(System.getenv("SCREENSHOTS") == "1")
+        val people = listOf(
+            PersonEntity("a", "Анна", "FRIEND", phone = "+7 (000) 123-45-67 доб. 12345", createdAt = t0, updatedAt = t0),
+            PersonEntity("b", "Борис", "FAMILY", createdAt = t0, updatedAt = t0),
+        )
+        val state = PinData(emptyList(), people, emptyList(), emptyList(), emptyMap())
+        shot("people_phones", dark = true, width = 320, height = 480,
+            palette = ThemePalette.CRYSTAL, style = PinStyle.HACKER) { PeoplePane(state, today, null) }
+    }
+
+    @Test
     fun screenshots() {
         assumeTrue(System.getenv("SCREENSHOTS") == "1")
         shot("today") { TodayPane(data, today) }
