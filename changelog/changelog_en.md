@@ -1,5 +1,11 @@
 # Pin changelog
 
+## 1.44.2
+
+- The People list now shows phone numbers under names. Open a card to dial on Android or copy the number on Windows.
+- Cards open in view mode. Empty fields and empty gift sections are hidden. Tasks and links from notes remain accessible.
+- Select Edit to change details or add a gift in the same window. New contacts open directly in the editor.
+
 ## 1.44.1
 
 - A person’s card now hides links to completed or closed tasks and archived notes by default, making current assignments easier to find.
