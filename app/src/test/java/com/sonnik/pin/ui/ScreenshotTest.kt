@@ -652,7 +652,7 @@ class ScreenshotTest {
             PersonEntity("b", "Иван Смирнов", Relation.FAMILY.name, createdAt = 0, updatedAt = 0, spouseId = "a"),
         )
         val data = ui(emptyList()).copy(people = people)
-        shot("person_contacts", scrollTo = "Идей пока нет.") {
+        shot("person_contacts") {
             PersonScreen(data, "a", { _, _, _, _, _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, {})
         }
     }

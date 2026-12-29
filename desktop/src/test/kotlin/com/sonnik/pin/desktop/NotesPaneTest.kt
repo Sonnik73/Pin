@@ -139,6 +139,32 @@ class NotesPaneTest {
         }
     }
 
+    @OptIn(InternalComposeUiApi::class)
+    @Test fun personCardEditInPlace() {
+        val person = PersonEntity("p", "Анна", "FRIEND", phone = "+7 000", createdAt = 1, updatedAt = 1)
+        val data = PinData(emptyList(), listOf(person), emptyList(), emptyList(), emptyMap())
+        var saved: Pair<String, String?>? = null
+        Scene(560, 600, 1f) {
+            PinTheme(dark = false) {
+                Surface {
+                    PersonContent(data, "p", 20000, { name, _, _, _, _, contacts ->
+                        saved = name to contacts.cleanPhone
+                    }, {}, { fail("Карточка закрылась") })
+                }
+            }
+        }.use { window ->
+            window.click(490, 560) // Редактировать
+            assertNull(saved)
+            window.click(320, 56) // конец имени
+            val key = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_TYPED, 0, 0, AwtKeyEvent.VK_UNDEFINED, 'Я')
+            assertTrue(window.scene.sendKeyEvent(KeyEvent(Key.Unknown, KeyEventType.Unknown, 'Я'.code, nativeEvent = key)))
+            window.render()
+            window.render()
+            window.click(490, 560) // Сохранить
+            assertEquals("АннаЯ" to "+7 000", saved)
+        }
+    }
+
     @Test fun personCardListsEachItem() {
         val people = listOf(PersonEntity("p", "Ирина", "OTHER", createdAt = 1, updatedAt = 1))
         val entries = listOf(EntryEntity("n", "NOTE", "Имущество",

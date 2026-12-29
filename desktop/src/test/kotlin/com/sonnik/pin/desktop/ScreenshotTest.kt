@@ -106,6 +106,10 @@ class ScreenshotTest {
         val state = PinData(emptyList(), people, emptyList(), emptyList(), emptyMap())
         shot("people_phones", dark = true, width = 320, height = 480,
             palette = ThemePalette.CRYSTAL, style = PinStyle.HACKER) { PeoplePane(state, today, null) }
+        shot("person_contacts", dark = true, width = 360, height = 480,
+            palette = ThemePalette.CRYSTAL, style = PinStyle.HACKER) {
+            PersonContent(state, "a", today, { _, _, _, _, _, _ -> }, {}, {})
+        }
     }
 
     @Test

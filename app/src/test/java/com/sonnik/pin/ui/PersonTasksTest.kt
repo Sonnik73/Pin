@@ -117,6 +117,29 @@ class PersonTasksTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "ru-w320dp-h480dp-xhdpi")
+    fun personCardEditInPlace() {
+        assumeTrue(onDemand)
+        val compose = requireNotNull(screen)
+        val anna = person("a", "Анна").copy(phone = "+7 000", note = "  ")
+        val state = ui(emptyList(), listOf(anna))
+        compose.activity.setContent {
+            PinTheme {
+                PersonScreen(state, "a", { _, _, _, _, _, _ -> error("Сохранение без подтверждения") },
+                    {}, { _, _ -> }, { _, _ -> }, {}, { error("Карточка закрылась") })
+            }
+        }
+        compose.onNodeWithText("+7 000").assertIsDisplayed()
+        for (label in listOf("Заметка", "Супруг или супруга", "День рождения", "Пол", "Подарки", "Имя")) {
+            compose.onNodeWithText(label).assertDoesNotExist()
+        }
+        compose.onNodeWithText("Редактировать").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Имя").assertIsDisplayed()
+        compose.onNodeWithText("Заметка").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("+7 000").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun `задачи человека — слои над карточкой, разделы как на «Сегодня», назад — уровень за уровнем`() {
         assumeTrue(onDemand)
         val compose = requireNotNull(screen)
@@ -181,6 +204,10 @@ class PersonTasksTest {
         // В карточке — счётчик, сходящийся со списком, а не прежний список задач.
         compose.onNodeWithText("Задачи · 6").assertExists()
         compose.onNodeWithText("Помыть машину").assertDoesNotExist()
+        compose.onNodeWithText("Номер телефона").assertDoesNotExist()
+        compose.onNodeWithText("Заметка").assertDoesNotExist()
+        compose.onNodeWithText("Сохранить").assertDoesNotExist()
+        compose.onNodeWithText("Редактировать").performClick()
         compose.onNodeWithText("Заметка").performTextInput("Любит пионы")
 
         fun openList() {

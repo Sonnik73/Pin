@@ -40,7 +40,7 @@ internal object EnHelp {
         "Откройте карточку, чтобы уточнить даты или описание. Продолжительность Pin рассчитает по датам." to "Open the card to update dates or details. Pin calculates the duration from the dates.",
         "Добавьте человека и укажите день рождения. Год можно пропустить. Выберите, за сколько дней напомнить." to "Add a person and their birthday. The year is optional. Choose how many days in advance to be reminded.",
         "В карточке можно записать идею подарка и посмотреть порученные человеку задачи." to "Use the person’s card to save gift ideas and review tasks assigned to them.",
-        "Укажите имя. Телефон, ссылки и заметки заполняйте по желанию." to "Enter a name. Phone number, links and notes are optional.",
+        "В карточке видны заполненные поля. Чтобы изменить данные или добавить подарок, нажмите «Редактировать»." to "The card shows filled fields. Select Edit to change details or add a gift.",
         "Начните вводить имя супруга и выберите его карточку. Связь появится у обоих после сохранения. Введённое вручную имя без выбора карточки останется текстом." to "Type a spouse’s name and select their card. Saving links the two cards. A name entered without selecting a card stays as text.",
         "Идеи подарков" to "Gift ideas",
         "Откройте человека, добавьте идею и укажите повод. Цена и ссылка помогут вернуться к покупке." to "Open a person, add a gift idea and choose the occasion. Save a price and a link for later.",

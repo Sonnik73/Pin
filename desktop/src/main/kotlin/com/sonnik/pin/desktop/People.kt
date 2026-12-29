@@ -11,6 +11,8 @@ import com.sonnik.pin.data.ContactDraft
 import com.sonnik.pin.data.contactSearchFields
 import com.sonnik.pin.ui.ContactFields
 import com.sonnik.pin.ui.PersonPhoneLine
+import com.sonnik.pin.ui.PersonOverview
+import com.sonnik.pin.ui.PersonDetail
 import com.sonnik.pin.ui.rememberContacts
 
 import androidx.compose.foundation.background
@@ -349,6 +351,7 @@ internal fun PersonContent(
     index: Assignments.Index = remember(data, today) { Assignments.index(data.people, data.entries, today) },
 ) {
     val person = id?.let { pid -> data.people.firstOrNull { it.id == pid } }
+    var editingPerson by remember(id) { mutableStateOf(id == null) }
     // Правка подарка: null — закрыта, "" — новая идея.
     var giftEditing by remember(id) { mutableStateOf<String?>(null) }
     val birthday = remember(id) { id?.let { Edits.birthdayOf(data, it) } }
@@ -377,10 +380,16 @@ internal fun PersonContent(
     // «Выход» спрашивает о набранном: окно отмечает себя, пока «Сохранить» есть чем нажать.
     val draftKey = remember { Any() }
     DisposableEffect(draftKey) { onDispose { Drafts.forget(draftKey) } }
-    SideEffect { if (!unchanged) Drafts.set(draftKey) else Drafts.forget(draftKey) }
+    SideEffect { if (editingPerson && !unchanged) Drafts.set(draftKey) else Drafts.forget(draftKey) }
 
     DialogBody(
         buttons = {
+            if (!editingPerson) {
+                Spacer(Modifier.weight(1f))
+                PinOutlinedButton(onClick = onClose) { Text(tr("Закрыть")) }
+                PinButton(onClick = { editingPerson = true }) { Text(tr("Редактировать")) }
+                return@DialogBody
+            }
             if (person != null) TwoStepButton(askDelete, tr("Удалить"), tr("Удалить человека?"))
             Spacer(Modifier.weight(1f))
             PinOutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
@@ -393,49 +402,53 @@ internal fun PersonContent(
         },
         error = error,
     ) {
-        OutlinedTextField(
-            name, { name = it; error = null },
-            label = { Text(tr("Имя")) }, textStyle = fieldTextStyle, singleLine = true,
-            // Имя со знаками «[ ] |» — ошибка сразу: из него не собрать упоминание «[[Имя]]», и поручения молча не работали.
-            // Пустое — после неудачного «Сохранить».
-            isError = nameProblem != null && (error != null || name.isNotBlank()),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        FieldLabel(tr("Кто это"))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            (Relation.entries.map { it.name to it.title } + Relation.customOf(data.people.map { it.relation }).map { it to it }).forEach { (key, title) ->
-                PinFilterChip(selected = Relation.key(relation) == Relation.key(key), onClick = { relation = key }, label = { Text(title) })
+        if (!editingPerson && person != null) {
+            PersonOverview(person, contacts, birthday, remind, today)
+        } else {
+            OutlinedTextField(
+                name, { name = it; error = null },
+                label = { Text(tr("Имя")) }, textStyle = fieldTextStyle, singleLine = true,
+                // Имя со знаками «[ ] |» — ошибка сразу: из него не собрать упоминание «[[Имя]]», и поручения молча не работали.
+                // Пустое — после неудачного «Сохранить».
+                isError = nameProblem != null && (error != null || name.isNotBlank()),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            FieldLabel(tr("Кто это"))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                (Relation.entries.map { it.name to it.title } + Relation.customOf(data.people.map { it.relation }).map { it to it }).forEach { (key, title) ->
+                    PinFilterChip(selected = Relation.key(relation) == Relation.key(key), onClick = { relation = key }, label = { Text(title) })
+                }
             }
+            OutlinedTextField(
+                if (Relation.known(relation) == null) relation else "",
+                { relation = it },
+                label = { Text(tr("Или своя категория")) },
+                textStyle = fieldTextStyle,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                date, { date = it; error = null },
+                label = { Text(tr("День рождения")) },
+                textStyle = fieldTextStyle,
+                singleLine = true,
+                isError = date.isNotBlank() && (parsed == null || parsed.year?.let { it > year } == true),
+                supportingText = {
+                    Text(parsed?.let { Occasions.nextBirthdayText(it.month, it.day, it.year, today) } ?: tr("29.11.1975, год можно не писать"))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                remind, { remind = it; error = null },
+                label = { Text(tr("Напомнить за, дней")) },
+                textStyle = fieldTextStyle,
+                singleLine = true,
+                // «за неделю» и «100» раньше отбрасывались молча — напоминаний не было вовсе.
+                isError = remindDaysProblem(remind) != null,
+                supportingText = { Text(tr("числа от 1 до 60 через запятую, например 7, 1; пусто — не напоминать")) },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
-        OutlinedTextField(
-            if (Relation.known(relation) == null) relation else "",
-            { relation = it },
-            label = { Text(tr("Или своя категория")) },
-            textStyle = fieldTextStyle,
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            date, { date = it; error = null },
-            label = { Text(tr("День рождения")) },
-            textStyle = fieldTextStyle,
-            singleLine = true,
-            isError = date.isNotBlank() && (parsed == null || parsed.year?.let { it > year } == true),
-            supportingText = {
-                Text(parsed?.let { Occasions.nextBirthdayText(it.month, it.day, it.year, today) } ?: tr("29.11.1975, год можно не писать"))
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            remind, { remind = it; error = null },
-            label = { Text(tr("Напомнить за, дней")) },
-            textStyle = fieldTextStyle,
-            singleLine = true,
-            // «за неделю» и «100» раньше отбрасывались молча — напоминаний не было вовсе.
-            isError = remindDaysProblem(remind) != null,
-            supportingText = { Text(tr("числа от 1 до 60 через запятую, например 7, 1; пусто — не напоминать")) },
-            modifier = Modifier.fillMaxWidth(),
-        )
         // Задачи — над заметкой: вход в список виден, как только открылась карточка, каким бы длинным ни был текст заметки.
         if (person != null) {
             // Счётчик сходится со списком: его считает то же правило, что раскладывает задачи по разделам.
@@ -444,26 +457,28 @@ internal fun PersonContent(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PinTextButton(onClick = onOpenTasks) { Text(tr("Задачи · {0} →", tasks)) }
                 Spacer(Modifier.weight(1f))
-                if (com.sonnik.pin.engine.Feature.PRINT.on()) PinTextButton(onClick = { onPrintTasks(person.id) }, enabled = tasks > 0) { Text(tr("Печать задач…")) }
+                if (tasks > 0 && com.sonnik.pin.engine.Feature.PRINT.on()) PinTextButton(onClick = { onPrintTasks(person.id) }) { Text(tr("Печать задач…")) }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
         person?.let { com.sonnik.pin.ui.DocumentLinks("people/" + it.id) }
-        OutlinedTextField(note, { note = it }, label = { Text(tr("Заметка: что любит, размеры…")) }, minLines = 3, modifier = Modifier.fillMaxWidth())
-        ContactFields(data.people, id, contacts, spouse, textStyle = fieldTextStyle) { contacts = it }
-        if (person != null) {
+        if (editingPerson) {
+            OutlinedTextField(note, { note = it }, label = { Text(tr("Заметка: что любит, размеры…")) }, minLines = 3, modifier = Modifier.fillMaxWidth())
+            ContactFields(data.people, id, contacts, spouse, textStyle = fieldTextStyle) { contacts = it }
+        } else PersonDetail(tr("Заметка"), note)
+        val gifts = remember(data, person) { person?.let { data.giftsOf(it.id) }.orEmpty() }
+        if (person != null && (editingPerson || gifts.isNotEmpty())) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FieldLabel(tr("Подарки"))
                 Spacer(Modifier.weight(1f))
-                PinTextButton(onClick = { giftEditing = "" }) { Text(tr("+ Идея")) }
+                if (editingPerson) PinTextButton(onClick = { giftEditing = "" }) { Text(tr("+ Идея")) }
             }
-            val gifts = remember(data, person.id) { data.giftsOf(person.id) }
-            if (gifts.isEmpty()) Hint(tr("Идеи подарков: что подарить, цена, ссылка. Щелчок по статусу: идея → куплен → подарен."))
+            if (editingPerson && gifts.isEmpty()) Hint(tr("Идеи подарков: что подарить, цена, ссылка. Щелчок по статусу: идея → куплен → подарен."))
             gifts.forEach { g ->
                 val status = GiftStatus.parse(g.giftStatus)
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { giftEditing = g.id }.padding(vertical = 6.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).then(if (editingPerson) Modifier.clickable { giftEditing = g.id } else Modifier).padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -471,7 +486,7 @@ internal fun PersonContent(
                         val meta = listOfNotNull(g.price, occasionTitle(data, g.occasionId)?.let { tr("к: {0}", it) }, g.link)
                         if (meta.isNotEmpty()) Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    PinFilterChip(
+                    if (!editingPerson) Text(status.title) else PinFilterChip(
                         selected = status != GiftStatus.IDEA,
                         onClick = { onGiftStatus(g.id, GiftStatus.entries[(status.ordinal + 1) % GiftStatus.entries.size]) },
                         label = { Text(status.title) },

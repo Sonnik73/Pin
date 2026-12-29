@@ -321,6 +321,7 @@ internal object EnDesktop1 {
         "Сохранено: {0}. Этот .zip можно переслать в Telegram — на телефоне откройте его в Pin." to
             "Saved: {0}. This .zip can be sent via Telegram — open it in Pin on the phone.",
         "Не удалось сохранить: {0}" to "Could not save: {0}",
+        "Редактировать" to "Edit",
         "Новый человек" to "New person",
         "В файле не нашлось людей. Подойдёт .zip или .vcf из «Поделиться людьми», .vcf из контактов или .txt, где на каждой строке имя и дата: «Аня 10.11.1997»." to
             "No people were found in the file. Use a .zip or .vcf from “Share people”, a .vcf from contacts, or a .txt with a name and a date on each line: “Ann 10.11.1997”.",

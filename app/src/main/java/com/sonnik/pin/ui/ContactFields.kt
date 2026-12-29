@@ -31,6 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.PopupProperties
 import com.sonnik.pin.data.ContactDraft
+import com.sonnik.pin.data.RecordEdits
+import com.sonnik.pin.engine.Occasions
+import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.data.PersonGender
 import com.sonnik.pin.engine.Relation
@@ -70,9 +73,6 @@ internal fun ContactFields(
     dial: ((String) -> Unit)? = null,
     onChange: (ContactDraft) -> Unit,
 ) {
-    val clipboard = LocalClipboardManager.current
-    val browser = LocalUriHandler.current
-    var notice by remember(draft) { mutableStateOf<String?>(null) }
     var menu by remember(selfId) { mutableStateOf(false) }
     var searching by rememberSaveable(selfId) { mutableStateOf(false) }
     val candidates = remember(people, selfId) {
@@ -153,34 +153,87 @@ internal fun ContactFields(
         }
     }
 
-    OutlinedTextField(
-        draft.phone, { onChange(draft.copy(phone = it)) },
-        label = { Text(tr("Номер телефона")) }, singleLine = true, textStyle = textStyle,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-        trailingIcon = draft.cleanPhone?.let { number -> {
-            PinTextButton(onClick = {
-                notice = if (dial != null) {
-                    runCatching { dial(number) }.exceptionOrNull()?.let { tr("Не удалось открыть набор номера") }
-                } else {
-                    runCatching { clipboard.setText(AnnotatedString(number)) }.fold({ tr("Текст скопирован") }, { tr("Не удалось скопировать текст") })
-                }
-            }) { Text(if (dial != null) tr("Набрать") else tr("Копировать")) }
-        } },
-        modifier = Modifier.fillMaxWidth(),
-    )
-    OutlinedTextField(
-        draft.socialLinks, { onChange(draft.copy(socialLinks = it)) },
-        label = { Text(tr("Ссылки на соцсети")) },
-        supportingText = { Text(tr("Каждая ссылка с новой строки")) },
-        textStyle = textStyle, maxLines = 5, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-        modifier = Modifier.fillMaxWidth(),
-    )
+    ContactActions(draft, dial, textStyle, onChange)
+}
+
+@Composable
+internal fun PersonOverview(
+    person: PersonEntity, contacts: ContactDraft, birthday: RecordEdits.Birthday?, reminder: String, today: Long,
+    dial: ((String) -> Unit)? = null,
+) {
+    Column {
+        Text(person.name, style = MaterialTheme.typography.headlineSmall)
+        if (person.relation.isNotBlank()) Text(Relation.title(person.relation), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    ContactActions(contacts, dial)
+    contacts.gender?.takeIf { it.isNotBlank() }?.let { PersonDetail(tr("Пол"), PersonGender.title(it)) }
+    PersonDetail(tr("Супруг или супруга"), contacts.cleanName)
+    if (birthday != null) {
+        val date = RuText.formatDayMonth(birthday.day, birthday.month, birthday.year)
+        val next = Occasions.nextBirthdayText(birthday.month, birthday.day, birthday.year, today)
+        PersonDetail(tr("День рождения"), "$date\n$next")
+        PersonDetail(tr("Напомнить за, дней"), reminder)
+    }
+}
+
+@Composable
+internal fun PersonDetail(label: String, value: String) {
+    if (value.isBlank()) return
+    Column {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value.trim())
+    }
+}
+
+@Composable
+private fun ContactActions(
+    draft: ContactDraft, dial: ((String) -> Unit)?,
+    textStyle: TextStyle = MaterialTheme.typography.bodyLarge, onChange: ((ContactDraft) -> Unit)? = null,
+) {
+    val clipboard = LocalClipboardManager.current
+    val browser = LocalUriHandler.current
+    var notice by remember(draft) { mutableStateOf<String?>(null) }
+    val phoneAction: @Composable (String) -> Unit = { number ->
+        PinTextButton(onClick = {
+            notice = if (dial != null) {
+                runCatching { dial(number) }.exceptionOrNull()?.let { tr("Не удалось открыть набор номера") }
+            } else {
+                runCatching { clipboard.setText(AnnotatedString(number)) }.fold({ tr("Текст скопирован") }, { tr("Не удалось скопировать текст") })
+            }
+        }) { Text(if (dial != null) tr("Набрать") else tr("Копировать")) }
+    }
+    if (onChange == null) {
+        draft.cleanPhone?.let { number ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(number, Modifier.weight(1f), style = textStyle)
+                phoneAction(number)
+            }
+        }
+    } else {
+        OutlinedTextField(
+            draft.phone, { onChange(draft.copy(phone = it)) },
+            label = { Text(tr("Номер телефона")) }, singleLine = true, textStyle = textStyle,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            trailingIcon = draft.cleanPhone?.let { number -> {
+                phoneAction(number)
+            } },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            draft.socialLinks, { onChange(draft.copy(socialLinks = it)) },
+            label = { Text(tr("Ссылки на соцсети")) },
+            supportingText = { Text(tr("Каждая ссылка с новой строки")) },
+            textStyle = textStyle, maxLines = 5, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
     draft.cleanSocialLinks?.lines()?.forEach { line ->
-        socialUrl(line)?.let { url ->
+        val url = socialUrl(line)
+        if (url != null) {
             PinTextButton(onClick = {
                 notice = runCatching { browser.openUri(url) }.exceptionOrNull()?.let { tr("Не удалось открыть ссылку") }
-            }) { Text("↗ $line", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        }
+            }) { Text("↗ $line") }
+        } else if (onChange == null) Text(line)
     }
     notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
 }

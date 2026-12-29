@@ -384,6 +384,10 @@ class ScreenGuardsTest {
                     onDelete = {}, onSaveGift = { _, _ -> }, onGiftStatus = { _, _ -> }, onDeleteEntry = {}, onClose = {})
             }
         }
+        compose.onNodeWithText("Номер телефона").assertDoesNotExist()
+        compose.onNodeWithText("Заметка").assertDoesNotExist()
+        compose.onNodeWithText("Сохранить").assertDoesNotExist()
+        compose.onNodeWithText("Редактировать").performClick()
         compose.onNodeWithContentDescription("Найти супруга").performScrollTo().assertHasClickAction()
         compose.onNodeWithText("Супруг или супруга").performTextInput("Бор")
         compose.onNodeWithText("Борис").performClick()
@@ -455,6 +459,9 @@ class ScreenGuardsTest {
                 PersonScreen(ui(gifts, listOf(anya)), "p1", onSave = { _, _, _, _, _, _ -> }, onDelete = {}, onSaveGift = { _, _ -> }, onGiftStatus = { id, s -> statuses += id to s }, onDeleteEntry = {}, onClose = {})
             }
         }
+        compose.onNodeWithText("+ Идея").assertDoesNotExist()
+        compose.onNodeWithText("подарен").assertExists()
+        compose.onNodeWithText("Редактировать").performClick()
         compose.onNodeWithText("подарен").performScrollTo().performClick()
         assertEquals("«подарен» не возвращается в «идею»", emptyList<Pair<String, GiftStatus>>(), statuses)
         compose.onNodeWithText("идея").performScrollTo().performClick()

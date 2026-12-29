@@ -8,6 +8,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -339,10 +340,23 @@ fun PersonScreen(
         if (ui.people.any { !it.deleted && it.id != person?.id && Markdown.sameName(it.name, typed) }) confirmTwin = true else write()
     }
 
+    var editingPerson by rememberSaveable(personId) { mutableStateOf(personId == null) }
+    val dial: (String) -> Unit = { number ->
+        context.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", number, null)))
+    }
     BackHandler(onBack = onClose)
     Scaffold(
         topBar = {
-            EntryEditorBar(
+            if (!editingPerson) TopAppBar(
+                title = { Text(tr("Человек")) },
+                navigationIcon = {
+                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) }
+                },
+                actions = {
+                    HelpButton(HelpTopic.PERSON)
+                    PinTextButton(onClick = { editingPerson = true }) { Text(tr("Редактировать")) }
+                },
+            ) else EntryEditorBar(
                 help = HelpTopic.PERSON,
                 title = if (person == null) tr("Новый человек") else person.name,
                 canSave = canSave,
@@ -353,79 +367,83 @@ fun PersonScreen(
         },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(androidx.compose.runtime.key(editingPerson) { rememberScrollState() }).padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text(tr("Имя")) },
-                singleLine = true,
-                // Имя со знаками [ ] | не подходит для «[[Имя]]» — поле говорит об этом сразу, а не молча принимает.
-                isError = nameProblem != null,
-                supportingText = nameProblem?.let { problem -> { Text(problem) } },
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-            )
-            Text(tr("Кто это"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Relation.entries.forEach { r ->
-                    PinFilterChip(
-                        selected = !customRelation && Relation.known(relation) == r,
-                        onClick = { relation = r.name; customRelation = false },
-                        label = { Text(r.title) },
-                    )
-                }
-                // Свои категории, уже заданные другим людям, и текущая своя у этого человека.
-                (Relation.customOf(ui.people.map { it.relation }) + listOfNotNull(relation.takeIf { Relation.known(it) == null }))
-                    .distinct()
-                    .forEach { c ->
+            if (!editingPerson && person != null) {
+                PersonOverview(person, contacts, parsedDate?.let { RecordEdits.Birthday(it.month, it.day, it.year) }, remind, ui.today, dial)
+            } else {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(tr("Имя")) },
+                    singleLine = true,
+                    // Имя со знаками [ ] | не подходит для «[[Имя]]» — поле говорит об этом сразу, а не молча принимает.
+                    isError = nameProblem != null,
+                    supportingText = nameProblem?.let { problem -> { Text(problem) } },
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                )
+                Text(tr("Кто это"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Relation.entries.forEach { r ->
                         PinFilterChip(
-                            selected = !customRelation && relation == c,
-                            onClick = { relation = c; customRelation = false },
-                            label = { Text(c) },
+                            selected = !customRelation && Relation.known(relation) == r,
+                            onClick = { relation = r.name; customRelation = false },
+                            label = { Text(r.title) },
                         )
                     }
-                PinFilterChip(
-                    selected = customRelation,
-                    onClick = { customRelation = true },
-                    label = { Text(tr("+ Своя…")) },
-                )
-            }
-            if (customRelation) {
-                OutlinedTextField(
-                    value = customText,
-                    onValueChange = { customText = it },
-                    label = { Text(tr("Своя категория")) },
-                    placeholder = { Text(tr("крёстный, тренер, сосед")) },
-                    singleLine = true,
+                    // Свои категории, уже заданные другим людям, и текущая своя у этого человека.
+                    (Relation.customOf(ui.people.map { it.relation }) + listOfNotNull(relation.takeIf { Relation.known(it) == null }))
+                        .distinct()
+                        .forEach { c ->
+                            PinFilterChip(
+                                selected = !customRelation && relation == c,
+                                onClick = { relation = c; customRelation = false },
+                                label = { Text(c) },
+                            )
+                        }
+                    PinFilterChip(
+                        selected = customRelation,
+                        onClick = { customRelation = true },
+                        label = { Text(tr("+ Своя…")) },
+                    )
+                }
+                if (customRelation) {
+                    OutlinedTextField(
+                        value = customText,
+                        onValueChange = { customText = it },
+                        label = { Text(tr("Своя категория")) },
+                        placeholder = { Text(tr("крёстный, тренер, сосед")) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                DateField(
+                    digits = date,
+                    onDigits = { date = it },
+                    label = tr("День рождения"),
+                    isError = dateError != null,
+                    // Когда дата введена целиком — сразу видно ближайший день рождения и сколько исполнится.
+                    supportingText = dateError ?: when {
+                        parsedDate != null && date.length == 8 ->
+                            "🎂 " + Occasions.nextBirthdayText(parsedDate.month, parsedDate.day, parsedDate.year, ui.today)
+                        parsedDate != null && date.length == 4 ->
+                            "🎂 " + Occasions.nextBirthdayText(parsedDate.month, parsedDate.day, null, ui.today) + tr(" · год можно не указывать")
+                        else -> tr("ДД.ММ.ГГГГ — год, чтобы видеть возраст")
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
-            }
-            DateField(
-                digits = date,
-                onDigits = { date = it },
-                label = tr("День рождения"),
-                isError = dateError != null,
-                // Когда дата введена целиком — сразу видно ближайший день рождения и сколько исполнится.
-                supportingText = dateError ?: when {
-                    parsedDate != null && date.length == 8 ->
-                        "🎂 " + Occasions.nextBirthdayText(parsedDate.month, parsedDate.day, parsedDate.year, ui.today)
-                    parsedDate != null && date.length == 4 ->
-                        "🎂 " + Occasions.nextBirthdayText(parsedDate.month, parsedDate.day, null, ui.today) + tr(" · год можно не указывать")
-                    else -> tr("ДД.ММ.ГГГГ — год, чтобы видеть возраст")
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (parsedDate != null) {
-                OutlinedTextField(
-                    value = remind,
-                    onValueChange = { v -> remind = v.filter { it.isDigit() || it == ',' || it == ' ' } },
-                    label = { Text(tr("Напомнить за, дней")) },
-                    supportingText = { Text(tr("Через запятую; в сам день появится задача «Поздравить»")) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (parsedDate != null) {
+                    OutlinedTextField(
+                        value = remind,
+                        onValueChange = { v -> remind = v.filter { it.isDigit() || it == ',' || it == ' ' } },
+                        label = { Text(tr("Напомнить за, дней")) },
+                        supportingText = { Text(tr("Через запятую; в сам день появится задача «Поздравить»")) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
             // Задачи — над заметкой: вход в список виден, как только открылась карточка, каким бы длинным ни был текст заметки.
             if (person != null) {
@@ -442,22 +460,21 @@ fun PersonScreen(
                 HorizontalDivider()
             }
             person?.let { DocumentLinks("people/" + it.id) }
-            OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text(tr("Заметка")) }, minLines = 2, modifier = Modifier.fillMaxWidth(), keyboardOptions = SENTENCES)
-            ContactFields(ui.people, personId, contacts, spouse, dial = { number ->
-                context.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", number, null)))
-            }) { contacts = it }
-
-            if (person != null) {
+            if (editingPerson) {
+                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text(tr("Заметка")) }, minLines = 2, modifier = Modifier.fillMaxWidth(), keyboardOptions = SENTENCES)
+                ContactFields(ui.people, personId, contacts, spouse, dial = dial) { contacts = it }
+            } else PersonDetail(tr("Заметка"), note)
+            val gifts = person?.let { index.giftsOf(it.id) }.orEmpty()
+            if (person != null && (editingPerson || gifts.isNotEmpty())) {
                 HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Подарки"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    PinTextButton(onClick = { giftEditor = "" }) { Text(tr("+ Идея")) }
+                    if (editingPerson) PinTextButton(onClick = { giftEditor = "" }) { Text(tr("+ Идея")) }
                 }
-                val gifts = index.giftsOf(person.id)
-                if (gifts.isEmpty()) {
+                if (editingPerson && gifts.isEmpty()) {
                     Text(tr("Идей пока нет."), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                gifts.forEach { gift -> GiftRow(gift, ui, onClick = { giftEditor = gift.id }, onStatus = { onGiftStatus(gift.id, it) }) }
+                gifts.forEach { gift -> GiftRow(gift, ui, editingPerson, onClick = { giftEditor = gift.id }, onStatus = { onGiftStatus(gift.id, it) }) }
             }
             Spacer(Modifier.height(32.dp))
         }
@@ -504,10 +521,10 @@ private fun occasionTitle(ui: PinUi, occasionId: String?): String? {
 }
 
 @Composable
-private fun GiftRow(gift: EntryEntity, ui: PinUi, onClick: () -> Unit, onStatus: (GiftStatus) -> Unit) {
+private fun GiftRow(gift: EntryEntity, ui: PinUi, editable: Boolean, onClick: () -> Unit, onStatus: (GiftStatus) -> Unit) {
     val status = GiftStatus.parse(gift.giftStatus)
     val uri = LocalUriHandler.current
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().then(if (editable) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(gift.title)
             val meta = listOfNotNull(gift.price, occasionTitle(ui, gift.occasionId)?.let { tr("к: {0}", it) })
@@ -526,7 +543,7 @@ private fun GiftRow(gift: EntryEntity, ui: PinUi, onClick: () -> Unit, onStatus:
         }
         // Нажатие двигает статус дальше: идея → куплен → подарен — и не по кругу. Случайное нажатие на «подарен» возвращало
         // подарок в «идею», и напоминание «купить подарок» срабатывало заново. Вернуть статус можно в окне подарка.
-        PinAssistChip(
+        if (!editable) Text(status.title) else PinAssistChip(
             onClick = { GiftStatus.entries.getOrNull(status.ordinal + 1)?.let(onStatus) },
             label = { Text(status.title) },
         )

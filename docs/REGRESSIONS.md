@@ -157,6 +157,8 @@
 | windows | desktop.PortableTest | settingsAndOfflineEditsFollowAMovedFolder | Перенос профиля и вложения |
 | windows | desktop.PortableTest | zipUpdateRequiresPublishedAssetFromThisRelease | Обновление из ZIP |
 | ui | ui.PersonTasksTest | phoneInPeopleListOpensPerson | Номер виден в списке людей на узком экране, нажатие открывает нужную карточку |
+| ui | ui.PersonTasksTest | personCardEditInPlace | На ширине 320 карточка открывается без пустых полей и переключается в редактирование на месте |
+| windows | desktop.NotesPaneTest | personCardEditInPlace | После перехода из просмотра в редактор новое имя сохраняется вместе с прежним телефоном |
 | ui | ui.PersonTasksTest | задачи человека — слои над карточкой, разделы как на «Сегодня», назад — уровень за уровнем | Карточка человека и переход назад |
 | ui | ui.EntryListTest | тег и список в строке открывают свои задачи — слоями, назад — уровень за уровнем | Списки и теги |
 | ui | ui.SearchRowsTest | задачи в поиске — строками «Сегодня», план — прежней строкой результата | Строки в поиске |
