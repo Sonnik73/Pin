@@ -145,10 +145,16 @@ internal fun Modifier.wallpaper(previewLevel: Int? = null): Modifier {
     val shadows = LocalShadows.current
     val muted = shadows == null && previewLevel == null
     val scene = style.panorama
-    val still = if (scene == null) cityBackdrop(image, strength, muted, previewLevel != null)
-        else panoramaBackdrop(image, scene, strength * (if (muted) .18f else 1f), previewLevel != null)
-    val base = if (previewLevel == null && ambientMotion()) {
-        still.liveBackdrop(scene, IntSize(image.width, image.height / 2 - 2), strength * (if (muted) .18f else 1f))
+    val live = previewLevel == null && ambientMotion()
+    val motion = if (live && LocalPlanner.current.parallaxEnabled) {
+        rememberWallpaperMotion(scene, MaterialTheme.colorScheme.background.luminance() < .5f)
+    } else null
+    val input = if (motion != null) parallaxInput(motion) else this
+    val opacity = strength * (if (muted) .18f else 1f)
+    val still = if (scene == null) input.cityBackdrop(image, strength, muted, previewLevel != null, motion)
+        else input.panoramaBackdrop(image, scene, opacity, previewLevel != null, motion)
+    val base = if (live) {
+        still.liveBackdrop(scene, IntSize(image.width, image.height / 2 - 2), opacity, motion)
     } else still
     if (shadows == null) return base
     val colors = MaterialTheme.colorScheme
@@ -180,7 +186,9 @@ internal fun Panorama.frame(view: Size, source: IntSize, preview: Boolean = fals
 }
 
 @Composable
-private fun Modifier.panoramaBackdrop(image: ImageBitmap, scene: Panorama, alpha: Float, preview: Boolean): Modifier {
+private fun Modifier.panoramaBackdrop(
+    image: ImageBitmap, scene: Panorama, alpha: Float, preview: Boolean, motion: WallpaperMotion?,
+): Modifier {
     val colors = MaterialTheme.colorScheme
     val palette = LocalPalette.current
     val background = colors.background
@@ -199,7 +207,8 @@ private fun Modifier.panoramaBackdrop(image: ImageBitmap, scene: Panorama, alpha
             startX = frame.left.toFloat(), endX = frame.right.toFloat(),
         ) else null
         val tint = PanoramaTint(palette, background, colors.primary, colors.tertiary, dark)
-        val filter = tint.filter
+        val depth = WallpaperDepth(scene, frame, dark, background == Color.Black, tint::sky)
+        val artwork = WallpaperArtwork(image, frame, source, slice, tint.filter, motion)
         val sky = lerp(background, tint.sky(original), alpha)
         val start = top - h * if (size.width < size.height) .10f else .32f
         val upper = Brush.verticalGradient(listOf(background, sky), startY = start, endY = top)
@@ -208,9 +217,9 @@ private fun Modifier.panoramaBackdrop(image: ImageBitmap, scene: Panorama, alpha
             drawRect(background)
             if (frame.width > 0 && frame.height > 0) clipRect {
                 drawRect(upper, size = size.copy(height = top))
-                drawImage(image, srcOffset = source, srcSize = slice, dstOffset = frame.topLeft, dstSize = frame.size,
-                    colorFilter = filter, alpha = alpha)
+                artwork.draw(this, depth, alpha)
                 drawRect(fade, topLeft = Offset(0f, top), size = size.copy(height = h))
+                depth.drawLight(this, alpha)
                 if (edges != null) drawRect(edges)
             }
         }

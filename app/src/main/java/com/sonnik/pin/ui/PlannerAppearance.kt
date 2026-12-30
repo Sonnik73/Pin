@@ -179,6 +179,20 @@ internal fun WallpaperFields() {
                     intensity(Modifier.fillMaxWidth())
                 }
             }
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .toggleable(planner.parallaxEnabled, role = Role.Switch, onValueChange = { planner.parallaxEnabled = it })
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(tr("Параллакс фона"), style = MaterialTheme.typography.titleSmall)
+                    val hint = if (planner.motionMode != MotionMode.FULL) tr("Работает в режиме полных анимаций")
+                        else parallaxHint()
+                    Text(hint, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+                Switch(checked = planner.parallaxEnabled, onCheckedChange = null)
+            }
         }
     }
 }

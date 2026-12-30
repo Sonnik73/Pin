@@ -46,6 +46,10 @@ internal class PlannerOptions(
         get() = this["wallpaper"] != "0"
         set(value) { this["wallpaper"] = if (value) "1" else "0" }
 
+    var parallaxEnabled: Boolean
+        get() = this["parallax"] != "0"
+        set(value) { this["parallax"] = if (value) "1" else "0" }
+
     fun wallpaperLevel(style: PinStyle) = this["wallpaper.${style.name}"].toIntOrNull()?.coerceIn(0, 100)
         ?: style.panorama?.level ?: 100
 

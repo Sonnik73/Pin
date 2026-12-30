@@ -1,5 +1,11 @@
 # Pin changelog
 
+## 1.46
+
+- Backgrounds in all six themes now have more depth. Light and shadow separate the foreground, the main subjects and the distant scenery.
+- Tilt your Android phone slightly or move the mouse pointer across the Pin window on Windows. The layers shift gently relative to each other while text and buttons stay in place.
+- Parallax is on by default when Pin animations are set to Full. To keep other animations and turn off just this effect, open Settings → Appearance and switch off Background parallax. Pin remembers your choice.
+
 ## 1.45
 
 - Find text in an open note on Android and Windows. Select the magnifying glass or open More → Find in note. Use the arrows to move between highlighted matches, even while editing. Search ignores case and treats the Russian letters е and ё as equivalent.

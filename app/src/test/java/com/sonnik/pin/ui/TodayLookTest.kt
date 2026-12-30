@@ -21,7 +21,10 @@ import com.sonnik.pin.engine.tr
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -49,6 +52,9 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -375,21 +381,47 @@ class TodayLookTest {
     }
 
     @Test
+    fun lakeLayersFollowTheNightSliceOnAndroid() {
+        // Фрагмент с котом и причалом без масштабирования. У ночного среза
+        // верхняя кромка настила на три пикселя выше дневной.
+        val frame = IntRect(-1000, -244, 774, 197)
+        val bitmap = Bitmap.createBitmap(220, 197, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = androidx.compose.ui.graphics.Canvas(bitmap.asImageBitmap())
+            for (dark in listOf(false, true)) {
+                val layers = WallpaperLayers(Panorama.LAKE, frame, dark)
+                CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, canvas, Size(220f, 197f)) {
+                    layers.distant(this) { drawRect(ComposeColor.Blue) }
+                    layers.main(this) { drawRect(ComposeColor.Green) }
+                    layers.foreground(this) { drawRect(ComposeColor.Red) }
+                }
+                assertEquals(Color.GREEN, bitmap.getPixel(120, 60)) // кот
+                assertEquals(Color.RED, bitmap.getPixel(196, 136)) // настил
+                assertEquals(Color.BLUE, bitmap.getPixel(196, 160)) // вода под настилом
+                assertEquals(if (dark) Color.RED else Color.BLUE, bitmap.getPixel(196, 126))
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
     fun wallpapersFollowStyleAndPaletteWithoutMovingAddButton() {
         val theme = (compose.activity.application as PinApp).themeSettings
         val style = theme.style.value
         val palette = theme.palette.value
         val mode = theme.mode.value
+        val black = theme.pureBlack.value
         val enabled = theme.planner["wallpaper"]
-        // Фрагмент горизонта над кнопкой, без текста и карточек.
-        fun lights(): List<Int> {
+        // Свободные от текста участки неба и горизонта.
+        fun lights(from: Int = 82, to: Int = 90): List<Int> {
             compose.waitForIdle()
             return compose.runOnUiThread {
                 val view = compose.activity.window.decorView
                 val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
                 view.draw(Canvas(bitmap))
                 val pixels = buildList {
-                    for (y in view.height * 82 / 100 until view.height * 90 / 100 step 3) {
+                    for (y in view.height * from / 100 until view.height * to / 100 step 3) {
                         for (x in view.width * 63 / 100 until view.width * 97 / 100 step 3) {
                             add(bitmap.getPixel(x, y))
                         }
@@ -402,6 +434,7 @@ class TodayLookTest {
         try {
             theme.planner.wallpaperEnabled = true
             theme.setMode(ThemeMode.DARK)
+            theme.setPureBlack(false)
             theme.setPalette(ThemePalette.CRYSTAL)
             theme.setStyle(PinStyle.HACKER)
             // До и после возврата рисунка сравниваются пиксели одного статичного кадра.
@@ -409,6 +442,11 @@ class TodayLookTest {
             val add = compose.onNodeWithText("Задача")
             val pos = add.fetchSemanticsNode().boundsInRoot
             assertTrue(lights().count { Color.blue(it) - Color.red(it) > 80 } > 100)
+            // Выше самой иллюстрации свет виден и без анимации. Чёрный фон остаётся чёрным.
+            assertTrue(lights(61, 65).distinct().size > 5)
+            theme.setPureBlack(true)
+            assertEquals(listOf(Color.BLACK), lights(61, 65).distinct())
+            theme.setPureBlack(false)
             theme.setPalette(ThemePalette.OVERDRIVE)
             assertTrue(lights().count { Color.red(it) - Color.blue(it) > 60 } > 100)
             assertEquals(pos, add.fetchSemanticsNode().boundsInRoot)
@@ -431,6 +469,7 @@ class TodayLookTest {
             assertEquals(colors, lights())
         } finally {
             theme.planner["wallpaper"] = enabled
+            theme.setPureBlack(black)
             theme.setStyle(style)
             theme.setPalette(palette)
             theme.setMode(mode)

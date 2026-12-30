@@ -39,7 +39,7 @@ val sharedSources = tasks.register<Sync>("sharedSources") {
 // общие с тестами телефона: ядро собирается в Windows из тех же файлов, значит и проверяется теми же тестами.
 val sharedTestSources = tasks.register<Sync>("sharedTestSources") {
     from("$rootDir/app/src/test/java") {
-        include("com/sonnik/pin/data/ArchiveSample.kt", "com/sonnik/pin/ui/VisualCase.kt",
+        include("com/sonnik/pin/data/ArchiveSample.kt", "com/sonnik/pin/ui/VisualCase.kt", "com/sonnik/pin/ui/WallpaperChecks.kt",
             "com/sonnik/pin/ui/PaletteContrastTest.kt", "com/sonnik/pin/ui/PlannerLinkInputTest.kt",
             "com/sonnik/pin/ui/PlannerNoteGraphLayoutTest.kt", "com/sonnik/pin/ui/PlannerStatsTest.kt")
         include("com/sonnik/pin/engine/**")

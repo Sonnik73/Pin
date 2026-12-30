@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.PinStyle
 import com.sonnik.pin.ui.*
@@ -88,7 +89,7 @@ class MotionTest {
         for (style in PinStyle.entries) {
             val scene = ImageComposeScene(480, 160, Density(1f)) {
                 Canvas(Modifier.fillMaxSize()) {
-                    SceneLights(size.width, size.height, Color.Cyan, opacity.value).draw(this, style.panorama, time.value)
+                    SceneLights(IntSize(480, 160), style.panorama, true, Color.Cyan, opacity.value).draw(this, time.value)
                 }
             }
             try {
@@ -101,6 +102,21 @@ class MotionTest {
                 time.value += .05f
                 assertArrayEquals(style.name, off, scene.frame(48))
             } finally { scene.close() }
+        }
+    }
+
+    @Test
+    fun lakeReflectionPassesBehindThePier() {
+        val lights = SceneLights(IntSize(887, 220), Panorama.LAKE, false, Color.Cyan, 1f)
+        Scene(887, 220, 1f) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawRect(Color.Black)
+                lights.draw(this, .135f)
+            }
+        }.use { window ->
+            // Один блик на уровне настила, виден только левее его края.
+            assertFalse(window.has(523, 192, Color.Black))
+            assertTrue(window.has(554, 192, Color.Black))
         }
     }
 

@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.IntOffset
@@ -86,7 +87,9 @@ internal fun cityFrame(size: Size, preview: Boolean = false): IntRect {
 }
 
 @Composable
-internal fun Modifier.cityBackdrop(image: ImageBitmap, strength: Float, muted: Boolean, preview: Boolean): Modifier {
+internal fun Modifier.cityBackdrop(
+    image: ImageBitmap, strength: Float, muted: Boolean, preview: Boolean, motion: WallpaperMotion?,
+): Modifier {
     val colors = MaterialTheme.colorScheme
     val dark = colors.background.luminance() < .5f
     val filter = cityFilter(banner = false)
@@ -96,6 +99,8 @@ internal fun Modifier.cityBackdrop(image: ImageBitmap, strength: Float, muted: B
     }
     return drawWithCache {
         val frame = cityFrame(size, preview)
+        val depth = WallpaperDepth(null, frame, dark, sky == Color.Black) { if (filter == null) it else colors.primary }
+        val artwork = WallpaperArtwork(image, frame, IntOffset.Zero, IntSize(image.width, image.height), filter, motion)
         val top = frame.top.toFloat()
         val h = frame.height
         val fade = Brush.verticalGradient(listOf(sky, sky.copy(alpha = 0f)), startY = top, endY = top + h * .22f)
@@ -103,10 +108,11 @@ internal fun Modifier.cityBackdrop(image: ImageBitmap, strength: Float, muted: B
         val alpha = strength * (if (muted) .18f else if (dark) .96f else .76f)
         onDrawBehind {
             drawRect(sky)
-            if (h > 0 && frame.width > 0) {
-                drawImage(image, dstOffset = frame.topLeft, dstSize = frame.size, colorFilter = filter, alpha = alpha)
+            if (h > 0 && frame.width > 0) clipRect {
+                artwork.draw(this, depth, alpha)
                 drawRect(fade)
                 drawRect(side)
+                depth.drawLight(this, alpha)
             }
         }
     }

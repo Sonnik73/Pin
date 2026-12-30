@@ -1,20 +1,26 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.PinStyle
+import com.sonnik.pin.ui.LocalPlanner
 import com.sonnik.pin.ui.Panorama
 import com.sonnik.pin.ui.PlannerOptions
 import com.sonnik.pin.ui.ThemePalette
 import com.sonnik.pin.ui.TodayWallpaper
 import com.sonnik.pin.ui.WallpaperFields
+import com.sonnik.pin.ui.WallpaperLayers
 import com.sonnik.pin.ui.frame
 import com.sonnik.pin.ui.wallpaperShadow
 import org.junit.Assert.assertEquals
@@ -23,6 +29,71 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CityTest {
+    @Test
+    fun `при обрезке силуэт и передний план остаются на своих местах днём и ночью`() {
+        // Координаты внутри объектов и в просветах между ними, в пикселях дневной иллюстрации.
+        fun check(scene: Panorama?, far: Pair<Int, Int>, subject: Pair<Int, Int>, front: Pair<Int, Int>) {
+            val city = scene == null
+            val h = if (city) 887 else 441
+            val frame = IntRect(-420, 10, 467, 10 + h / 2)
+            for (dark in listOf(false, true)) {
+                val layers = WallpaperLayers(scene, frame, dark)
+                Scene(420, 460, 1f) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        // На прозрачном поле щель видна даже при сглаживании в один пиксель.
+                        layers.artwork(this, .5f) { drawRect(Color.White, alpha = it) }
+                    }
+                }.use { window ->
+                    fun sample(point: Pair<Int, Int>, expected: IntRange) {
+                        val x = frame.left + point.first * frame.width / 1774
+                        val y = frame.top + (point.second - if (dark && !city) 3 else 0) * frame.height / h
+                        val alpha = window.image.getRGB(x, y) ushr 24
+                        assertTrue("$scene / $dark / $point / $alpha", alpha in expected)
+                    }
+                    sample(far, 115..117)
+                    sample(subject, 143..145)
+                    sample(front, 126..129)
+                    val pixels = window.image.getRGB(0, frame.top, 420, frame.height, null, 0, 420)
+                    assertTrue("$scene / $dark", pixels.all { (it ushr 24) in 115..146 })
+                }
+            }
+        }
+        check(null, 1431 to 289, 1494 to 420, 1520 to 600)
+        check(Panorama.LAKE, 1196 to 404, 1120 to 303, 1196 to 380)
+        check(Panorama.TOWN, 1218 to 212, 1181 to 226, 1608 to 286)
+        check(Panorama.SKETCH, 1217 to 394, 1112 to 205, 1104 to 381)
+        check(Panorama.CLOUDS, 1131 to 243, 1131 to 272, 1658 to 269)
+        check(Panorama.WAVES, 1104 to 287, 1146 to 292, 1146 to 371)
+    }
+
+    @Test
+    fun `рассеянный свет над панорамой следует за интенсивностью без анимации`() {
+        val options = PlannerOptions()
+        val style = mutableStateOf(PinStyle.HACKER)
+        Scene(400, 640, 1f) {
+            PinTheme(true, ThemePalette.CRYSTAL, style.value, active = false) {
+                CompositionLocalProvider(LocalPlanner provides options) {
+                    TodayWallpaper { backdrop -> Box(Modifier.fillMaxSize().then(backdrop)) }
+                }
+            }
+        }.use { window ->
+            // Полоса выше всех шести рисунков и их перехода к основному фону.
+            fun spread(level: Int): Int {
+                options.setWallpaperLevel(style.value, level)
+                repeat(2) { window.render() }
+                val sky = window.image.getRGB(0, 340, 400, 50, null, 0, 400)
+                val brightness = sky.map { (it shr 16 and 255) + (it shr 8 and 255) + (it and 255) }
+                return brightness.max() - brightness.min()
+            }
+            for (s in PinStyle.entries) {
+                style.value = s
+                assertEquals(s.name, 0, spread(0))
+                val half = spread(50)
+                assertTrue(s.name, half > 0 && spread(100) > half)
+            }
+        }
+    }
+
     @Test
     fun `панорама сохраняет пропорции и кота на телефоне и широком экране`() {
         val slice = IntSize(1774, 441)

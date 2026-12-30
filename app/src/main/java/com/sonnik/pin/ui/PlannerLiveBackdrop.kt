@@ -12,6 +12,8 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.PI
 import kotlin.math.cos
@@ -29,7 +31,9 @@ private fun backdropClock(): State<Float> {
 }
 
 @Composable
-internal fun Modifier.liveBackdrop(scene: Panorama?, source: IntSize, opacity: Float): Modifier {
+internal fun Modifier.liveBackdrop(
+    scene: Panorama?, source: IntSize, opacity: Float, motion: WallpaperMotion?,
+): Modifier {
     val clock = backdropClock()
     val colors = MaterialTheme.colorScheme
     val dark = colors.background.luminance() < .5f
@@ -40,11 +44,11 @@ internal fun Modifier.liveBackdrop(scene: Panorama?, source: IntSize, opacity: F
         val frame = scene?.frame(size, source) ?: cityFrame(size)
         val width = frame.width.toFloat()
         val height = frame.height.toFloat()
-        val lights = SceneLights(width, height, light, opacity)
+        val lights = SceneLights(frame.size, scene, dark, light, opacity, motion)
         onDrawBehind {
             if (width > 0 && height > 0) clipRect {
                 translate(frame.left.toFloat(), frame.top.toFloat()) {
-                    clipRect(0f, 0f, width, height) { lights.draw(this, scene, clock.value) }
+                    clipRect(0f, 0f, width, height) { lights.draw(this, clock.value) }
                 }
             }
         }
@@ -53,21 +57,30 @@ internal fun Modifier.liveBackdrop(scene: Panorama?, source: IntSize, opacity: F
 
 /** Координаты привязаны к исходной панораме, включая её обрезку на телефоне.
  * У неонового города собственное кадрирование (scene == null). */
-internal class SceneLights(private val w: Float, private val h: Float, private val ink: Color, private val opacity: Float) {
+internal class SceneLights(
+    private val sizePx: IntSize, private val scene: Panorama?, dark: Boolean, private val ink: Color,
+    private val opacity: Float, private val motion: WallpaperMotion? = null,
+) {
+    private val w = sizePx.width.toFloat()
+    private val h = sizePx.height.toFloat()
+    // Здесь начало координат уже перенесено в угол рисунка. Кадр и маски
+    // не меняются при движении бликов.
+    private val layers = WallpaperLayers(scene, IntRect(IntOffset.Zero, sizePx), dark)
     private val halo = Brush.radialGradient(listOf(ink, ink.copy(alpha = 0f)), Offset.Zero, 1f)
-    private fun at(x: Float, y: Float) = Offset(w * x, h * y)
+    private fun at(x: Float, y: Float): Offset {
+        val point = Offset(w * x, h * y)
+        if (layers.shift == Offset.Zero || motion == null) return point
+        return point + layers.shift * motion.relief.at(x, y)
+    }
 
     private fun DrawScope.glow(x: Float, y: Float, rx: Float, ry: Float, power: Float) {
-        if (power <= 0f) return
-        withTransform({
-            translate(x * w, y * h)
-            scale(rx * h, ry * h, Offset.Zero)
-        }) { drawCircle(halo, 1f, Offset.Zero, alpha = power * opacity) }
+        drawHalo(halo, at(x, y), rx * h, ry * h, power * opacity)
     }
 
     private fun pulse(t: Float) = (.5 - .5 * cos(2 * PI * t)).toFloat()
 
-    fun draw(scope: DrawScope, scene: Panorama?, time: Float) = with(scope) {
+    fun draw(scope: DrawScope, time: Float) = with(scope) {
+        layers.shift = wallpaperShift(sizePx, motion)
         when (scene) {
             null -> {
                 // Окна башен и короткие дорожки света на воде.
@@ -80,7 +93,7 @@ internal class SceneLights(private val w: Float, private val h: Float, private v
                     glow(x, .84f + .06f * power, .012f, .095f, power * .52f)
                 }
                 val x = (time * 3f) % 1f
-                glow(x, .765f, .115f, .018f, .8f)
+                layers.distant(this) { glow(x, .765f, .115f, .018f, .8f) }
             }
             Panorama.TOWN -> {
                 // Фонарь на крыше, мансарда и циферблат.
@@ -88,7 +101,7 @@ internal class SceneLights(private val w: Float, private val h: Float, private v
                 glow(.963f, .63f, .12f, .16f, .46f * pulse(time * 3 + .2f))
                 glow(.518f, .49f, .07f, .10f, .5f * pulse(time * 4 + .6f))
             }
-            Panorama.LAKE -> {
+            Panorama.LAKE -> layers.distant(this) {
                 glow(.35f + .26f * pulse(time), .25f, .91f, .14f, .22f * pulse(time * 2))
                 for (i in 0..8) {
                     val t = (time * 3 + i * .381f) % 1f
@@ -110,15 +123,17 @@ internal class SceneLights(private val w: Float, private val h: Float, private v
             }
             Panorama.CLOUDS -> {
                 glow(.64f, .38f, .37f, .39f, .34f * pulse(time * 5))
-                for (i in 0..5) {
-                    val t = (time * 2 + i * .37f) % 1f
-                    glow(.19f + i * .12f + .07f * t, .74f - .5f * t, .019f, .019f, .78f * pulse(t))
+                layers.distant(this) {
+                    for (i in 0..5) {
+                        val t = (time * 2 + i * .37f) % 1f
+                        glow(.19f + i * .12f + .07f * t, .74f - .5f * t, .019f, .019f, .78f * pulse(t))
+                    }
                 }
             }
             Panorama.WAVES -> {
                 val x = (time * 2f) % 1f
                 val y = .86f - .086f * cos(2 * PI * (x - .066f) / .81f).toFloat()
-                glow(x, y, .25f, .036f, .70f * pulse(x))
+                layers.distant(this) { glow(x, y, .25f, .036f, .70f * pulse(x)) }
                 glow(.893f, .428f, .19f, .19f, .34f * pulse(time * 4))
             }
         }
