@@ -49,6 +49,8 @@ enum class Relation(
 enum class GiftStatus {
     IDEA, BOUGHT, GIVEN;
 
+    fun next(): GiftStatus? = entries.getOrNull(ordinal + 1)
+
     /** Название на экране — на языке интерфейса; геттер, потому что язык меняется при работающем приложении. */
     val title: String
         get() = when (this) {
@@ -114,7 +116,15 @@ object Occasions {
         return age.takeIf { it in 0..150 }
     }
 
-    /** Дни, за сколько напоминать: «7,1» → [7, 1]. */
+    /** Для формы проверяем каждое число до разбора. */
+    fun remindDaysProblem(text: String): String? {
+        val invalid = text.split(',', ' ', ';').map(String::trim).any {
+            it.isNotEmpty() && it.toIntOrNull()?.let { n -> n in 1..60 } != true
+        }
+        return if (invalid) tr("Напомнить за — числа от 1 до 60 через запятую, например 7, 1") else null
+    }
+
+    /** При чтении прежних записей сохраняем все допустимые интервалы. */
     fun parseRemindDays(text: String?): List<Int> =
         text?.split(',', ' ', ';')?.mapNotNull { it.trim().toIntOrNull() }?.filter { it in 1..60 }?.distinct()?.sortedDescending()
             ?: DEFAULT_REMIND_DAYS

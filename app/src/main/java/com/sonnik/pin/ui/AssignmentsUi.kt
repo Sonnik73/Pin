@@ -67,9 +67,9 @@ class PeopleLookup(private val people: List<PersonEntity>, val open: (String) ->
 
 val LocalPeople = compositionLocalOf { PeopleLookup(emptyList()) {} }
 
-/** Люди, кого можно назвать в строке описания: у тёзки имени не хватает — «[[Имя]]» не скажет, кто из двоих. */
+/** Окно передаёт id выбранного человека, в том числе для тёзок. */
 internal fun List<PersonEntity>.mentionable(): List<PersonEntity> =
-    filter { !it.deleted && Assignments.personIdFor(it.name, this) == it.id }
+    filterNot { it.deleted }
 
 /**
  * Выбор человека: кто выполняет строку описания. Сверху строка поиска — по имени, «кто это» и заметке; «без человека»
@@ -207,6 +207,7 @@ private fun PersonPickerBody(
 ) {
     // Живёт, пока окно открыто: каждый раз начинают с пустого запроса.
     var query by remember { mutableStateOf("") }
+    val labels = remember(listed) { Assignments.pickerLabels(listed) }
     val found = remember(listed, query) { Assignments.find(listed, query) }
     // Людей много — клавиатура открывается сама: листать такое число дольше, чем набрать две буквы.
     val focus = remember { FocusRequester() }
@@ -233,7 +234,7 @@ private fun PersonPickerBody(
                     PinFilterChip(
                         selected = chosen,
                         onClick = { onToggle(p.id) },
-                        label = { Text(p.name) },
+                        label = { Text(labels[p.id] ?: p.name) },
                         leadingIcon = if (chosen) {
                             { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
                         } else null,

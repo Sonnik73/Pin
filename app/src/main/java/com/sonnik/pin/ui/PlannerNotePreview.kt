@@ -36,7 +36,7 @@ private fun tableCells(row: String): List<String>? {
 }
 
 @Composable
-private fun NoteTable(rows: List<List<String>>) {
+private fun NoteTable(rows: List<List<String>>, line: Int, find: NoteFind?) {
     val header = rows.getOrNull(1)?.all(tableRule::matches) == true
     val columns = rows.maxOf { it.size }
     val colors = MaterialTheme.colorScheme
@@ -57,8 +57,9 @@ private fun NoteTable(rows: List<List<String>>) {
                 if (index > 0) HorizontalDivider(color = grid)
                 val title = header && index == 0
                 Row(Modifier.fillMaxWidth().then(if (title) Modifier.background(colors.surfaceContainerHighest) else Modifier)) {
-                    for (cell in cells) {
-                        Text(cell, Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium,
+                    for ((column, cell) in cells.withIndex()) {
+                        NoteFindText(AnnotatedString(cell), find, line + index, Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 8.dp),
+                            column = column, style = MaterialTheme.typography.bodyMedium,
                             fontWeight = if (title) FontWeight.SemiBold else null)
                     }
                     if (cells.size < columns) Spacer(Modifier.weight((columns - cells.size).toFloat()))
@@ -69,7 +70,8 @@ private fun NoteTable(rows: List<List<String>>) {
 }
 
 @Composable
-internal fun NotePreview(body: String, path: Set<String>, embeds: Int = 24, focusLine: Int? = null, anchor: ((Int, Int) -> Unit)? = null, toggle: ((Int) -> Unit)? = null) {
+internal fun NotePreview(body: String, path: Set<String>, embeds: Int = 24, focusLine: Int? = null,
+    find: NoteFind? = null, anchor: ((Int, Int) -> Unit)? = null, toggle: ((Int) -> Unit)? = null) {
     val access = LocalDocuments.current ?: return
     val nav = LocalNotes.current
     val uri = LocalUriHandler.current
@@ -87,7 +89,7 @@ internal fun NotePreview(body: String, path: Set<String>, embeds: Int = 24, focu
         val raw = row.trimStart()
         if (fence.isNotEmpty()) {
             if (raw.startsWith(fence)) fence = ""
-            else Text(row, Modifier.fillMaxWidth().background(mono), fontFamily = FontFamily.Monospace)
+            else NoteFindText(AnnotatedString(row), find, line, Modifier.fillMaxWidth().background(mono), fontFamily = FontFamily.Monospace)
             continue
         }
         if (raw.startsWith("```") || raw.startsWith("~~~")) { fence = raw.take(3); continue }
@@ -102,7 +104,7 @@ internal fun NotePreview(body: String, path: Set<String>, embeds: Int = 24, focu
                 }
             }
             tableEnd = line + rows.size
-            NoteTable(rows)
+            NoteTable(rows, line, find)
             continue
         }
         val check = checks[line]
@@ -161,7 +163,7 @@ internal fun NotePreview(body: String, path: Set<String>, embeds: Int = 24, focu
                     Checkbox(check.checked, onCheckedChange = null, enabled = toggle != null)
                 }
             }
-            Text(formatted, style = when (heading?.trim()?.length) {
+            NoteFindText(formatted, find, line, style = when (heading?.trim()?.length) {
                 1 -> MaterialTheme.typography.headlineSmall
                 2 -> MaterialTheme.typography.titleLarge
                 null -> MaterialTheme.typography.bodyLarge

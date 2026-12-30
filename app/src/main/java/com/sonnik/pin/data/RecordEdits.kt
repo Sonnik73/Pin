@@ -67,10 +67,14 @@ object RecordEdits {
         contacts: ContactDraft? = null,
     ): Pair<Change, String> {
         val c = Change()
+        if (id != null && book.person(id)?.deleted != false) return c to id
         val personId = personInto(c, book, id, name, relation, note, birthday, remindDays, today, now, newId)
         if (contacts != null) Spouses.save(c, book, personId, contacts, now, newId)
         val was = book.person(personId)?.name
-        if (was != null && !Markdown.sameName(was, name)) renameMentionsInto(c, entries, was, name.trim())
+        if (was != null && !Markdown.sameName(was, name) && Assignments.personIdFor(was, book.people) == id) {
+            val stable = Assignments.needsAddress(personId, name, book.people)
+            renameMentionsInto(c, entries, was, name.trim(), personId.takeIf { stable })
+        }
         return c to personId
     }
 
@@ -80,11 +84,12 @@ object RecordEdits {
      * у устройства, отставшего от синхронизации, перебивали бы настоящие правки, сделанные на другом («позднее побеждает»).
      * На другие устройства новое имя уезжает с самой записью человека, а упоминания в задачах — с их текстом при слиянии.
      */
-    private fun renameMentionsInto(c: Change, entries: List<EntryEntity>, was: String, became: String) {
-        for (e in entries) {
+    private fun renameMentionsInto(c: Change, entries: List<EntryEntity>, was: String, became: String, personId: String?) {
+        for (entry in entries) {
+            val e = c.entries[entry.id] ?: entry
             if (e.deleted) continue
-            val body = Markdown.renameMention(e.body, was, became)
-            val done = e.completedBody?.let { Markdown.renameMention(it, was, became) }
+            val body = Markdown.renameMention(e.body, was, became, personId)
+            val done = e.completedBody?.let { Markdown.renameMention(it, was, became, personId) }
             if (body == null && done == null) continue
             c.put(e.copy(body = body ?: e.body, completedBody = done ?: e.completedBody))
         }
@@ -135,7 +140,7 @@ object RecordEdits {
     /**
      * Удалить человека. Его день рождения и подарки удаляются (пометкой). Задачи остаются — он снимается
      * с ответственных, другие ответственные остаются: дело никуда не делось, пусть и без его имени.
-     * [own] — всё человека, включая удалённое; уже удалённое не трогается.
+     * [own] — все записи, в том числе поручения только в тексте, включая удалённое; уже удалённое не трогается.
      *
      * С записей человека снимает без нового времени правки: у устройства, отставшего от синхронизации, записи старые
      * (ещё «открытые», когда на другом их уже выполнили), и с новым временем они перебивали бы настоящие правки.
@@ -144,10 +149,13 @@ object RecordEdits {
         val c = Change().put(person.copy(deleted = true, updatedAt = now))
         Spouses.unlink(c, person, people, now)
         for (e in own) {
-            if (e.deleted) continue
+            if (e.deleted || person.id !in e.personIdList) continue
             val ownRecord = e.entryType == EntryType.BIRTHDAY || e.entryType == EntryType.GIFT
             c.put(if (ownRecord) e.copy(deleted = true, updatedAt = now) else e.withResponsible(e.personIdList - person.id))
         }
+        // Сохраняем подпись, но тёзка не должен унаследовать ссылки после удаления.
+        if (Assignments.personIdFor(person.name, people) == person.id)
+            renameMentionsInto(c, own, person.name, person.name, person.id)
         return c
     }
 
@@ -232,6 +240,14 @@ object RecordEdits {
         val status: GiftStatus,
         val body: String = "",
     )
+
+    /** Проверяется в той же транзакции, что и запись, в том числе при открытом редакторе. */
+    fun checkGift(id: String?, old: EntryEntity?, owner: PersonEntity?) {
+        require(owner?.deleted == false) { tr("Карточка человека удалена. Изменения не сохранены.") }
+        require(id == null || (old != null && !old.deleted && old.entryType == EntryType.GIFT && old.personId == owner.id)) {
+            tr("Этой записи нет в файле — её удалили на другом устройстве. Изменения не сохранены.")
+        }
+    }
 
     /** Сохранить подарок; [old] = null — новый с id [id]. */
     fun saveGift(old: EntryEntity?, id: String, gift: GiftDraft, now: Long): Change = Change().put(

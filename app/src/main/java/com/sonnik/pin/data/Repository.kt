@@ -487,6 +487,7 @@ class PinRepository(
                 peopleBook(), id, name, relation, note, birthday, remindDays, today, at, { UUID.randomUUID().toString() },
                 entries = entries.all(), contacts = contacts,
             )
+            require(!c.isEmpty) { tr("Карточка человека удалена. Изменения не сохранены.") }
             apply(c)
             touch(at)
             personId
@@ -500,7 +501,7 @@ class PinRepository(
         val at = now()
         db.withTransaction {
             val person = peopleDao.get(id) ?: return@withTransaction
-            apply(RecordEdits.deletePerson(person, entries.forPerson(id), at, peopleDao.allWithDeleted()))
+            apply(RecordEdits.deletePerson(person, entries.all(), at, peopleDao.allWithDeleted()))
             touch(at)
         }
         onChanged?.invoke()
@@ -522,7 +523,9 @@ class PinRepository(
         val at = now()
         val giftId = id ?: UUID.randomUUID().toString()
         db.withTransaction {
-            apply(RecordEdits.saveGift(entries.get(giftId), giftId, draft, at))
+            val old = entries.get(giftId)
+            RecordEdits.checkGift(id, old, draft.personId?.let { peopleDao.get(it) })
+            apply(RecordEdits.saveGift(old, giftId, draft, at))
             touch(at)
         }
         onChanged?.invoke()

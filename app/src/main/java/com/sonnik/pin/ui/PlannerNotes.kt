@@ -32,6 +32,7 @@ internal class NoteNavigation(val activate: () -> Unit) {
         activate()
     }
     var plan by mutableStateOf<String?>(null)
+    var editorOpen by mutableStateOf(false)
     var fullScreen by mutableStateOf(false)
     var request by mutableStateOf<NoteRequest?>(null)
     fun show(id: String? = null, day: Long? = null, draft: NoteDraft? = null, heading: String = "", graph: String? = null, headingLine: Int? = null, sourceLine: Int? = null) {
@@ -294,6 +295,14 @@ internal fun NotesPane(
     val note = notes[id] ?: pending?.takeIf { it.first == id }?.second
     // В двухпанельном режиме меню слева и ещё не сохранённый редактор справа работают с одним черновиком.
     val buffer = remember(folderKey, id, note != null) { if (id != null && note != null) NoteBuffer(id, note, save) else null }
+    // Ссылка меняет заметку в том же редакторе. При выходе к списку возвращаем и навигацию окна.
+    if (desktop && buffer != null) DisposableEffect(nav) {
+        nav.editorOpen = true
+        onDispose {
+            nav.editorOpen = false
+            nav.fullScreen = false
+        }
+    }
     var moving by rememberSaveable { mutableStateOf<String?>(null) }
     var addingFolder by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
@@ -378,13 +387,13 @@ internal fun NotesPane(
                 true
             } else false
         }) {
-        val split = desktop && maxWidth >= 740.dp
+        val split = desktop && !nav.fullScreen && maxWidth >= 740.dp
         val wide = split && maxWidth >= 980.dp
         val sidebar = wide && library.showFolders
+        val folderScroll = rememberScrollState()
         Row(Modifier.fillMaxSize().then(if (switching) Modifier.clearAndSetSemantics {} else Modifier)) {
             if (sidebar) {
-                val scroll = rememberScrollState()
-                Column(Modifier.width(194.dp).padding(horizontal = 10.dp).scrollNoteFolders(drag, scroll).verticalScroll(scroll)) {
+                Column(Modifier.width(194.dp).padding(horizontal = 10.dp).scrollNoteFolders(drag, folderScroll).verticalScroll(folderScroll)) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 60.dp)) {
                         Text(tr("Заметки"), Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleLarge)
                         NoteAction(Icons.Default.Menu, tr("Скрыть папки")) { library.showFolders = false }

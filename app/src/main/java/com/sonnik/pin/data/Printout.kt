@@ -114,7 +114,7 @@ object Printout {
 
     /** Пункты без имени самого человека: в его листе оно лишнее. */
     private fun withoutSelf(inlines: List<Markdown.Inline>, person: PersonEntity): List<Markdown.Inline> {
-        val out = inlines.filterNot { it is Markdown.Inline.Mention && Markdown.sameName(it.text, person.name) }.toMutableList()
+        val out = inlines.filterNot { it is Markdown.Inline.Mention && (it.text == "people/${person.id}" || Markdown.sameName(it.text, person.name)) }.toMutableList()
         val last = out.lastOrNull()
         if (last is Markdown.Inline.Plain) out[out.lastIndex] = last.copy(text = last.text.trimEnd())
         return out

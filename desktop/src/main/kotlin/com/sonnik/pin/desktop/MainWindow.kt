@@ -28,8 +28,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
@@ -469,10 +472,32 @@ internal fun MainWindowLayout(
     content: @Composable () -> Unit,
 ) {
     val help = LocalMainHelp.current ?: remember { WindowHelp() }
+    val notes = LocalNotes.current?.takeIf { tab == Tab.NOTES && it.editorOpen && !welcome }
+    val hidden = notes?.fullScreen == true
+    val toggle = remember(notes) { notes?.let { nav -> { nav.fullScreen = !nav.fullScreen } } }
+    DisposableEffect(help, toggle, notes?.switching) {
+        help.toggleNotePanels = toggle.takeUnless { notes?.switching == true }
+        onDispose { help.toggleNotePanels = null }
+    }
     Row(Modifier.fillMaxSize()) {
-        MainWindowRail(tab, onTab, offline, unsaved)
+        if (!hidden) MainWindowRail(tab, onTab, offline, unsaved)
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            help.Bar(tab.helpTopic(archive, welcome, help.appearance), notices)
+            help.Bar(tab.helpTopic(archive, welcome, help.appearance)) {
+                notices()
+                if (toggle != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        if (hidden) FileStatus(offline, unsaved, inRail = false)
+                    }
+                    // Щелчок не забирает курсор у заголовка или текста заметки. С клавиатуры доступен F11.
+                    PinTextButton(toggle, Modifier.height(40.dp).focusProperties { canFocus = false }, enabled = notes?.switching != true) {
+                        Icon(if (hidden) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            null, Modifier.size(20.dp))
+                        Text(if (hidden) tr("Показать панели") else tr("Скрыть панели"))
+                        Text("F11", Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
             Box(Modifier.weight(1f).fillMaxWidth().motionShift(tab.ordinal.toLong())) { content() }
         }
     }
@@ -531,16 +556,23 @@ private fun MainWindowRail(tab: Tab, onTab: (Tab) -> Unit, offline: Boolean, uns
             com.sonnik.pin.ui.ordered(Tab.entries, Appearance.planner["tabs"]) { it.name }.filter { it != Tab.SETTINGS && it.feature?.on() != false }.forEach { item(it) }
         }
         item(Tab.SETTINGS)
-        // Правки ещё не легли в файл (Google Диск держит его) — тихая отметка вместо плашки.
-        if (offline) {
-            Text(tr("● нет связи\nс файлом"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiaryInk, textAlign = TextAlign.Center)
-            Spacer(Modifier.padding(top = 4.dp))
-        }
-        if (unsaved) {
-            Text(tr("● не\nсохранено"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiaryInk, textAlign = TextAlign.Center)
-        }
+        FileStatus(offline, unsaved, inRail = true)
         Spacer(Modifier.padding(bottom = 12.dp))
     }
+}
+
+/** При скрытой навигации состояние файла остаётся в верхней строке. */
+@Composable
+private fun FileStatus(offline: Boolean, unsaved: Boolean, inRail: Boolean) {
+    @Composable fun label(text: String) {
+        Text(if (inRail) text else text.replace('\n', ' '), Modifier.padding(horizontal = if (inRail) 0.dp else 12.dp),
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiaryInk, textAlign = TextAlign.Center)
+    }
+    if (offline) {
+        label(tr("● нет связи\nс файлом"))
+        if (inRail) Spacer(Modifier.padding(top = 4.dp))
+    }
+    if (unsaved) label(tr("● не\nсохранено"))
 }
 
 /**

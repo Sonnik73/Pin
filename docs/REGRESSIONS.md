@@ -28,6 +28,18 @@
 | android | ui.SupportInviteUiTest | allActionsFitWithCatHeader | Заголовок с котом и все пять действий видны на экране 320 × 480 |
 | windows | desktop.SupportInviteDesktopTest | onlyExplicitClicksOpenLinks | Кот виден справа от заголовка, щелчок по нему ничего не открывает, каждая ссылка срабатывает только по своей кнопке |
 | windows | desktop.SupportInviteDesktopTest | smallWindow | Все пять кнопок работают без прокрутки в окне 320 × 480 |
+| shared | data.NotebookTest | linksSurviveTaskPlanConversion | При переходе между задачами и планами ссылки работают в обе стороны, старое откладывание сбрасывается |
+| shared | data.NotebookTest | undatedAndDisabledTasksKeepLocalChecks | У задач без даты и отключённых задач отметка в заметке остаётся локальной |
+| shared | data.NotebookTest | searchIndexesFolderAndVisibleLabels | Общий поиск находит папку и подпись ссылки, скрытый адрес исключён |
+| shared | data.AssignmentsTest | stableAssignmentsUseIdsAndKeepVisibleNames | Поручение относится к выбранному человеку даже при совпадении имён и знаках разметки |
+| shared | data.RecordEditsTest | ambiguousRenameDoesNotGuessOwner | При переименовании тёзки не переписываются неоднозначные упоминания |
+| shared | data.RecordEditsTest | staleGiftCannotOverwriteDeletion | Старая форма не воскрешает удалённый подарок |
+| shared | data.RecordEditsTest | giftStatusStopsAtGiven | Щелчок по статусу не возвращает подаренное в идеи |
+| android | data.RepositoryTest | deletedPersonRejectsLateEditsInRoom | Удалённая карточка не возвращается при запоздалой правке |
+| android | data.RepositoryTest | renameOnlyReferencesInRoom | В коде и экранированных фрагментах имя не меняется |
+| android | data.RepositoryTest | replanPreservesLinksAndResetsSnoozeInRoom | Сохранение плана в Room не разрывает ссылку и не возвращает старое уведомление |
+| android | sync.SyncEngineTest | ambiguousPersonRenameOnDriveKeepsLiteralReferences | Переименование файла на Диске не приписывает старую ссылку одному из тёзок |
+| windows | desktop.EditsTest | deletedOwnerIsNotReplacedByNamesake | После открытия архива поручения удалённого человека не переходят новой карточке |
 | shared | data.NotebookTest | backlinksKeepPathsOccurrencesAndExactSection | Каждое вхождение с путём к разделу, без кода и удалённых заметок |
 | shared | ui.PlannerLinkInputTest | selectionRejectsCodeMultilineAndExistingLinks | Выделение внутри кода и готовых ссылок не превращается во вложенную ссылку |
 | android | ui.NotePreviewTest | selectedWordsLinkToAnotherNoteWithoutChangingLabel | Выделенная фраза сохраняется и открывает выбранную заметку |
@@ -96,6 +108,13 @@
 | shared | data.NotebookTest | linksAreTypedAndPeopleKeepAssignments | Одноимённые документы и поручения |
 | windows | desktop.NotesPaneTest | compactLinksKeepEveryVisibleCursorPosition | Положение курсора при компактном показе адресов ссылок |
 | windows | desktop.NotesPaneTest | quickSwitchShortcutAndSidebarCreation | Быстрый переход, создание шаблона и режим чтения |
+| windows | desktop.NotesPaneTest | fullWidthNoteKeepsDraftAndRestoresPanels | Кнопка и F11 скрывают панели, черновик и курсор сохраняются, выход к списку возвращает навигацию |
+| shared | ui.PlannerLinkInputTest | noteFindOrdersVisibleMatchesAndWraps | Поиск в заметке учитывает порядок строк и ячеек, одинаково находит «ё» и «е» и переходит по кругу |
+| shared | ui.PlannerLinkInputTest | flushKeepsTypingDuringSave | Новая правка во время сохранения остаётся в черновике и записывается один раз |
+| android | ui.NotePreviewTest | autosaveWaitsForPauseAfterLastEdit | Короткие паузы при вводе не вызывают запись, через 800 мс после последней правки сохраняется один черновик |
+| android | ui.NotePreviewTest | findInNoteFollowsVisibleMatchesOnly | Переход к совпадению в таблице и обратно, без скрытых адресов и текста встроенной заметки |
+| android | ui.NotePreviewTest | findInDraftKeepsLinkAndMovesCaret | Поиск выделенной подписи через меню на узком экране, возврат к правке в найденном месте |
+| windows | desktop.NotesPaneTest | findInNoteWithKeyboard | Ctrl+F, Enter, Shift+Enter и Esc в просмотре и при редактировании, правка в найденном месте |
 | windows | desktop.NotesPaneTest | commitAndCheckFromWindows | Задача из заметки, её выполнение и отмена |
 | windows | desktop.NotesPaneTest | previewAfterTypingInLongNote | Просмотр длинной заметки сразу после ввода, повторная правка через Ctrl+E и проверка текста после открытия архива |
 | android | ui.NotePreviewTest | previewKeepsLastEditInLongNote | Последние символы в просмотре длинной заметки и фокус при возврате к правке |

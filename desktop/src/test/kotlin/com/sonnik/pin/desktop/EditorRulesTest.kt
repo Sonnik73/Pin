@@ -171,10 +171,11 @@ class EditorRulesTest {
         assertEquals("День рождения — в виде 29.11.1975 или 29.11", personProblem("Аня", "29.02.2001", null, "7, 1", 2026))
         assertEquals("Год рождения позже нынешнего — проверьте дату", personProblem("Аня", "10.11.2030", RecordEdits.Birthday(11, 10, 2030), "7, 1", 2026))
         assertNull(personProblem("Аня", "10.11.1997", RecordEdits.Birthday(11, 10, 1997), "7, 1", 2026))
-        assertEquals("Напомнить за — числа от 1 до 60 через запятую, например 7, 1", personProblem("Аня", "", null, "за неделю", 2026))
-        assertEquals("Напомнить за — числа от 1 до 60 через запятую, например 7, 1", personProblem("Аня", "", null, "100", 2026))
+        assertEquals("Напомнить за — числа от 1 до 60 через запятую, например 7, 1", personProblem("Аня", "10.11", RecordEdits.Birthday(11, 10, null), "за неделю", 2026))
+        assertEquals("Напомнить за — числа от 1 до 60 через запятую, например 7, 1", personProblem("Аня", "10.11", RecordEdits.Birthday(11, 10, null), "100", 2026))
         // Пустое поле — не напоминать, не ошибка.
         assertNull(personProblem("Аня", "", null, "", 2026))
+        assertNull(personProblem("Аня", "", null, "100", 2026))
     }
 
     @Test

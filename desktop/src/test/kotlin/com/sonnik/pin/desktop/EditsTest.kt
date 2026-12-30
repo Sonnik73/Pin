@@ -514,7 +514,7 @@ class EditsTest {
         val task = roundTrip(Edits.deletePerson(after, pid, t0 + 2000)).byId.getValue(id)
         assertFalse(task.deleted)
         assertNull(task.personId)
-        assertEquals("- [ ] Выключить автомат [[Мама]]", task.body)
+        assertEquals("- [ ] Выключить автомат [[people/$pid|Мама]]", task.body)
     }
 
     @Test
@@ -1074,5 +1074,25 @@ class EditsTest {
             DesktopReminders.setUntimed(oldTime)
             DesktopReminders.switch(oldEnabled)
         }
+    }
+
+    @Test fun deletedGiftRejectsLateEdits() {
+        val (first, owner) = Edits.savePerson(data(), null, "Аня", "FRIEND", "", null, emptyList(), today, t0)
+        val gift = RecordEdits.GiftDraft("Книга", owner, null, "", "", com.sonnik.pin.engine.GiftStatus.IDEA)
+        val (withGift, id) = Edits.saveGift(first, null, gift, t0 + 1)
+        val removed = roundTrip(Edits.delete(withGift, id, t0 + 2))
+        val failure = runCatching { Edits.saveGift(removed, id, gift.copy(title = "Шарф"), t0 + 3) }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+    }
+
+    @Test fun deletedOwnerIsNotReplacedByNamesake() {
+        val (first, original) = Edits.savePerson(data(), null, "Аня", "FRIEND", "", null, emptyList(), today, t0)
+        val (withTask, task) = Edits.create(first, Draft("Склад", "- [ ] Дрель [[Аня]]", day = today), t0)
+        val removed = Edits.deletePerson(withTask, original, t0 + 1000)
+        val (next, id) = Edits.savePerson(removed, null, "Аня", "FRIEND", "", null, emptyList(), today, t0 + 2000)
+        val read = roundTrip(next)
+        val other = read.people.single { it.id == id }
+        assertTrue(Assignments.of(other, read.people, read.entries).isEmpty())
+        assertEquals("- [ ] Дрель [[people/$original|Аня]]", read.byId.getValue(task).body)
     }
 }

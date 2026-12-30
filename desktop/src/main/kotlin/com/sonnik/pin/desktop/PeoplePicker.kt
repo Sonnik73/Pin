@@ -59,6 +59,7 @@ internal fun PeopleChoice(
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
             val found = remember(people, query) { Assignments.find(people, query) }
+            val labels = remember(people) { Assignments.pickerLabels(people) }
             // Ширина строки — как у самого широкого пункта меню: список не меняет ширину, пока печатают.
             PersonSearchLine(
                 query, { query = it }, focus,
@@ -71,7 +72,7 @@ internal fun PeopleChoice(
                     Text(tr("Никого не нашлось"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            found.forEach { p -> DropdownMenuItem(text = { Text(p.name) }, onClick = { onPick(p); open = false }) }
+            found.forEach { p -> DropdownMenuItem(text = { Text(labels[p.id] ?: p.name) }, onClick = { onPick(p); open = false }) }
         }
     }
 }
@@ -95,6 +96,7 @@ internal fun PeopleChoiceMulti(current: List<PersonEntity>, people: List<PersonE
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
             val found = remember(people, query) { Assignments.find(people, query) }
+            val labels = remember(people) { Assignments.pickerLabels(people) }
             // Отметить или снять — и вернуть курсор в строку поиска: пункт меню забирает фокус себе.
             fun toggle(id: String) {
                 chosen = if (id in chosen) chosen - id else chosen + id
@@ -114,7 +116,7 @@ internal fun PeopleChoiceMulti(current: List<PersonEntity>, people: List<PersonE
             // Отмеченные — с галочкой в отдельном столбце: имена стоят в одну линию.
             found.forEach { p ->
                 val checked = p.id in chosen
-                DropdownMenuItem(text = { Text(p.name) }, onClick = { toggle(p.id) }, leadingIcon = { if (checked) Text("✓") })
+                DropdownMenuItem(text = { Text(labels[p.id] ?: p.name) }, onClick = { toggle(p.id) }, leadingIcon = { if (checked) Text("✓") })
             }
             HorizontalDivider()
             DropdownMenuItem(text = { Text(tr("Готово")) }, onClick = { onChange(chosen); open = false })
@@ -160,16 +162,17 @@ internal fun PersonPickerDialog(people: List<PersonEntity>, onClose: () -> Unit,
         // Курсор — в строке поиска с открытия: можно сразу набирать.
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
         val found = remember(people, query) { Assignments.find(people, query) }
+        val labels = remember(people) { Assignments.pickerLabels(people) }
         DialogBody(
             buttons = {
                 Spacer(Modifier.weight(1f))
                 PinOutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
             },
         ) {
-            PersonSearchLine(query, { query = it }, focus, onEnter = { found.firstOrNull()?.let { onPick(it.name); onClose() } }, Modifier.fillMaxWidth())
+            PersonSearchLine(query, { query = it }, focus, onEnter = { found.firstOrNull()?.let { onPick(Assignments.mention(it)); onClose() } }, Modifier.fillMaxWidth())
             if (found.isEmpty()) Hint(tr("Никого не нашлось"))
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                found.forEach { p -> PickRow("👤 ${p.name}") { onPick(p.name); onClose() } }
+                found.forEach { p -> PickRow("👤 ${labels[p.id] ?: p.name}") { onPick(Assignments.mention(p)); onClose() } }
             }
         }
     }

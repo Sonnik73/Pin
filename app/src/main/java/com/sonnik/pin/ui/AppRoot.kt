@@ -481,11 +481,19 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                             snackbar = snackbar,
                             editor = id?.let { { taskEditor(it) } },
                             card = { onOpenTasks ->
+                                var saving by remember(personId) { mutableStateOf(false) }
                                 PersonScreen(
+                                    saving = saving,
                                     ui = state,
                                     personId = personId,
                                     onSave = { name, relation, note, birthday, remind, contacts ->
-                                        viewModel.savePerson(personId, name, relation, note, birthday, remind, contacts)
+                                        if (!saving) {
+                                            saving = true
+                                            viewModel.savePerson(personId, name, relation, note, birthday, remind, contacts) { saved ->
+                                                saving = false
+                                                if (saved && screen == current) closeScreen()
+                                            }
+                                        }
                                     },
                                     onDelete = { personId?.let(viewModel::deletePerson) },
                                     onSaveGift = viewModel::saveGift,

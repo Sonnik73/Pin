@@ -115,9 +115,9 @@ class RecordEditsTest {
         assertTrue(none.birthday("a").deleted)
         assertEquals(t0 + 3, none.birthday("a").updatedAt)
 
-        // Удалённый человек с тем же id оживает, а не задаёт двойника.
+        // Запоздалая правка не воскрешает удалённого человека.
         val revived = RecordEdits.savePerson(book(listOf(person("a", "Аня", deleted = true))), "a", "Аня", "жена", "", null, listOf(7), today, t0 + 4, ids("x")).first
-        assertFalse(revived.people.getValue("a").deleted)
+        assertTrue(revived.isEmpty)
     }
 
     @Test
@@ -567,5 +567,28 @@ class RecordEditsTest {
         // Праздник — событие, а не задача: в журнал не попадает.
         val holiday = RecordEdits.saveHoliday(null, "h", "День", 1, 1, listOf(1), today - 400, t0).entries.getValue("h")
         assertTrue(holiday.rolloverEvents(Rollover.apply(holiday.toSnapshot()!!, today, holiday.schedule)!!, start).isEmpty())
+    }
+
+    @Test fun ambiguousRenameDoesNotGuessOwner() {
+        val people = listOf(person("a", "Аня"), person("b", "Аня"))
+        val n = EntryEntity("n", "NOTE", "Склад", "[[Аня]]", createdAt = t0, updatedAt = t0)
+        val result = RecordEdits.savePerson(book(people), "a", "Мария", "FRIEND", "", null, emptyList(), today, t0, ids("new"), listOf(n))
+        assertFalse(result.first.entries.containsKey("n"))
+    }
+
+    @Test fun staleGiftCannotOverwriteDeletion() {
+        val owner = person("a", "Аня")
+        val item = EntryEntity("g", "GIFT", "Цветы", personId = owner.id, createdAt = t0, updatedAt = t0)
+        RecordEdits.checkGift(null, null, owner)
+        RecordEdits.checkGift(item.id, item, owner)
+        assertThrows(IllegalArgumentException::class.java) { RecordEdits.checkGift(item.id, item.copy(deleted = true), owner) }
+        assertThrows(IllegalArgumentException::class.java) { RecordEdits.checkGift(item.id, null, owner) }
+        assertThrows(IllegalArgumentException::class.java) { RecordEdits.checkGift(null, null, owner.copy(deleted = true)) }
+    }
+
+    @Test fun giftStatusStopsAtGiven() {
+        assertEquals(GiftStatus.BOUGHT, GiftStatus.IDEA.next())
+        assertEquals(GiftStatus.GIVEN, GiftStatus.BOUGHT.next())
+        assertNull(GiftStatus.GIVEN.next())
     }
 }

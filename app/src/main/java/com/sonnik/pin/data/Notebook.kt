@@ -52,9 +52,11 @@ val EntryEntity.inOrdinarySearch: Boolean get() = entryType != EntryType.NOTE ||
 data class NoteRevision(val at: Long, val title: String, val body: String, val tags: String)
 
 /** Ссылка проверяется по точному id ещё раз при записи. Повтор или дело без даты галочкой заметки не закрываем. */
+private val EntryEntity.canSyncNoteCheck: Boolean
+    get() = entryType == EntryType.ONE_TIME && dueDay != null && !deleted && !disabled
+
 data class NoteCheck(val id: String, val done: Boolean) {
-    fun matches(task: EntryEntity): Boolean = task.id == id && task.entryType == EntryType.ONE_TIME &&
-        task.dueDay != null && !task.deleted && !task.disabled
+    fun matches(task: EntryEntity): Boolean = task.id == id && task.canSyncNoteCheck
 }
 
 data class NoteEdit(val id: String, val before: NoteDraft?, val after: NoteDraft,
@@ -153,7 +155,7 @@ object Notebook {
     }
 
     private fun linkedId(row: String): String? = DocumentRef.parse(row)
-        .singleOrNull { !it.embed && it.target.startsWith("tasks/") }?.target?.removePrefix("tasks/")
+        .singleOrNull { !it.embed && (it.target.startsWith("tasks/") || it.target.startsWith("plans/")) }?.target?.substringAfter('/')
 
     /** Одна правка для редактора и хранилища, включая другие пункты той же задачи. */
     fun toggle(id: String, note: NoteDraft, line: Int, entries: Collection<EntryEntity>): NoteEdit? {
@@ -173,11 +175,11 @@ object Notebook {
 
     /** Только явная связь пункта с задачей. Обычные галочки не зависят от совпадений заголовков. */
     fun checkedBody(body: String, tasks: Map<String, EntryEntity>): String = syncChecks(body) { id ->
-        tasks[id]?.takeIf { !it.deleted && it.entryType == EntryType.ONE_TIME }?.let { it.entryStatus == TaskStatus.DONE }
+        tasks[id]?.takeIf { it.canSyncNoteCheck }?.let { it.entryStatus == TaskStatus.DONE }
     }
 
     private inline fun syncChecks(body: String, done: (String) -> Boolean?): String {
-        if ("[[tasks/" !in body) return body
+        if ("[[tasks/" !in body && "[[plans/" !in body) return body
         val lines = body.split('\n').toMutableList()
         var changed = false
         for (item in Markdown.parse(body).filterIsInstance<Markdown.Block.Task>()) {

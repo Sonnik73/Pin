@@ -104,7 +104,7 @@ internal object TaskPrinter {
                     is Markdown.Inline.Code -> "<code>" + escape(i.text) + "</code>"
                     is Markdown.Inline.Link -> escape(i.text) + if (i.url == i.text) "" else " <font size=-1>" + escape(i.url) + "</font>"
                     // Кто выполняет пункт — в скобках: на бумаге не нажать, но видно, чьё это дело.
-                    is Markdown.Inline.Mention -> "(" + escape(i.text) + ")"
+                    is Markdown.Inline.Mention -> "(" + escape(i.label) + ")"
                 },
             )
         }

@@ -313,3 +313,14 @@ private fun SpouseRow(person: PersonEntity, modifier: Modifier = Modifier) {
         )
     }
 }
+
+/** Выход из редактирования не должен молча стирать черновик. */
+@Composable
+internal fun DiscardPersonChanges(onDiscard: () -> Unit, onContinue: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onContinue,
+        title = { Text(tr("Отменить изменения в карточке?")) },
+        confirmButton = { PinTextButton(onClick = onDiscard) { Text(tr("Не сохранять")) } },
+        dismissButton = { PinTextButton(onClick = onContinue) { Text(tr("Продолжить редактирование")) } },
+    )
+}

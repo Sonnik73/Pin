@@ -83,7 +83,7 @@ internal class NoteMarkup(private val ink: Color, private val docs: Documents? =
         val refs = DocumentRef.parse(text.text)
         val hidden = refs.mapNotNull { ref ->
             val gap = ref.addressIn(text.text, docs) ?: return@mapNotNull null
-            val title = if (text.text[gap.last] == '|') "" else ref.displayLabel(docs?.byKey?.get(ref.target))
+            val title = if (text.text[gap.last] == '|') "" else ref.displayLabel(docs?.byAddress(ref.target))
             Hidden(gap, title)
         }
         val offsets = if (hidden.isEmpty()) OffsetMapping.Identity else LinkOffsets(hidden)

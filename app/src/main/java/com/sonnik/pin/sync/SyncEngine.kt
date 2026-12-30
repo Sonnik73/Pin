@@ -1,6 +1,8 @@
 package com.sonnik.pin.sync
 
 import com.sonnik.pin.data.MdFiles
+import com.sonnik.pin.data.Assignments
+import kotlinx.coroutines.flow.first
 import com.sonnik.pin.data.PinRepository
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Markdown
@@ -116,9 +118,16 @@ class SyncEngine(private val repo: PinRepository, private val store: DriveStore,
             edits += file.path to MdDoc(fields, doc.body).render()
             if (file.key.startsWith("p:")) renamedPeople += Triple(file.key.removePrefix("p:"), current, name)
         }
+        val beforeRename = if (renamedPeople.isEmpty()) emptyList() else repo.people.first()
         if (edits.isNotEmpty()) repo.importFiles(edits)
-        // После импорта: в заголовках записей уже стоит новое имя человека, менять в них надо только описания.
-        for ((id, was, became) in renamedPeople) if (!Markdown.sameName(was, became)) renameMentions(id, was, became)
+        // Сначала проверяем, кому принадлежало имя. При обмене именами не переименовываем одну ссылку дважды.
+        val afterRename = if (renamedPeople.isEmpty()) emptyList() else repo.people.first()
+        for ((id, was, became) in renamedPeople) {
+            if (Markdown.sameName(was, became) || afterRename.none { it.id == id && it.name == became }) continue
+            val unique = Assignments.personIdFor(was, beforeRename) == id
+            val stable = Assignments.needsAddress(id, became, beforeRename) || Assignments.needsAddress(id, became, afterRename)
+            renameMentions(id, was, became, unique, stable)
+        }
         if (edits.isNotEmpty()) after = null
 
         /** Имя на Диске дал пользователь (запись называется так же) — оно остаётся, когда Pin перезаписывает файл. */
@@ -181,7 +190,9 @@ class SyncEngine(private val repo: PinRepository, private val store: DriveStore,
      * с устройства, отставшего от синхронизации. Поэтому правка идёт через импорт с прежним «updated»: при равенстве
      * времени побеждает другое содержимое.
      */
-    private suspend fun renameMentions(personId: String, was: String, became: String) {
+    private suspend fun renameMentions(personId: String, was: String, became: String, unique: Boolean, stable: Boolean) {
+        fun renamed(text: String): String? =
+            if (unique) Markdown.renameMention(text, was, became, personId.takeIf { stable }) else null
         val birthday = repo.allEntries().firstOrNull { it.entryType == EntryType.BIRTHDAY && it.personId == personId }
         val edits = repo.exportFiles().mapNotNull { f ->
             if (!f.key.startsWith("e:")) return@mapNotNull null
@@ -190,8 +201,8 @@ class SyncEngine(private val repo: PinRepository, private val store: DriveStore,
             if (birthday != null && f.key == MdFiles.entryKey(birthday.id) && birthday.title.endsWith(was)) {
                 fields["title"] = birthday.title.removeSuffix(was) + became
             }
-            val body = Markdown.renameMention(doc.body, was, became)
-            (doc.fields["completed_body"] as? String)?.let { done -> Markdown.renameMention(done, was, became)?.let { fields["completed_body"] = it } }
+            val body = renamed(doc.body)
+            (doc.fields["completed_body"] as? String)?.let { done -> renamed(done)?.let { fields["completed_body"] = it } }
             if (body == null && fields == doc.fields) return@mapNotNull null
             f.path to MdDoc(fields, body ?: doc.body).render()
         }

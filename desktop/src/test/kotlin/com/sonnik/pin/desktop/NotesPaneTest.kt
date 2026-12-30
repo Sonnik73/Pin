@@ -33,6 +33,141 @@ class NotesPaneTest {
     private val empty = PinData(emptyList(), emptyList(), emptyList(), emptyList(), emptyMap())
 
     @OptIn(InternalComposeUiApi::class)
+    @Test fun findInNoteWithKeyboard() {
+        val note = NoteDraft("Учёт домов", "## Осмотр фасадов\n- [ ] Рябикова, 6 — [[notes/t|девятиэтажный]]\n" +
+            "- [x] Рябикова, 9 — пятиэтажный\n- [ ] Рябикова, 17 — девятиэтажный\n" +
+            "## Документы\nСверить адреса с актом осмотра.", "осмотр", "Объекты")
+        val data = Edits.saveNote(Edits.saveNote(empty, NoteEdit("n", null, note), now),
+            NoteEdit("t", null, NoteDraft("Девятиэтажные дома")), now)
+        val access = DocumentAccess(Documents(data.entries, emptyList(), emptyList())) {}
+        val nav = NoteNavigation {}.apply { show("n") }
+        val edits = mutableListOf<NoteEdit>()
+        Scene(1240, 680, 1f) {
+            PinTheme(dark = true) {
+                CompositionLocalProvider(LocalNotes provides nav, LocalDocuments provides access) {
+                    Surface {
+                        MainWindowLayout(Tab.NOTES, {}, offline = false, unsaved = false) {
+                            NotesPane(data.entries, emptyList(), emptyList(), 20000, true, edits::add, { _, _ -> }, files = {})
+                        }
+                    }
+                }
+            }
+        }.use { window ->
+            fun press(key: Key, code: Int, ctrl: Boolean = false, shift: Boolean = false) {
+                val flags = if (ctrl) AwtKeyEvent.CTRL_DOWN_MASK else if (shift) AwtKeyEvent.SHIFT_DOWN_MASK else 0
+                val event = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_PRESSED, 0, flags, code, AwtKeyEvent.CHAR_UNDEFINED)
+                assertTrue(key.toString(), window.scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown, 0,
+                    isCtrlPressed = ctrl, isShiftPressed = shift, nativeEvent = event)))
+                val release = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_RELEASED, 0, flags, code, AwtKeyEvent.CHAR_UNDEFINED)
+                window.scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp, 0,
+                    isCtrlPressed = ctrl, isShiftPressed = shift, nativeEvent = release))
+                repeat(3) { window.render() }
+            }
+            fun type(text: String) {
+                for (ch in text) {
+                    val event = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_TYPED, 0, 0, AwtKeyEvent.VK_UNDEFINED, ch)
+                    assertTrue(window.scene.sendKeyEvent(KeyEvent(Key.Unknown, KeyEventType.Unknown, ch.code, nativeEvent = event)))
+                    window.render()
+                }
+            }
+            press(Key.F, AwtKeyEvent.VK_F, ctrl = true)
+            type("рябикова")
+            press(Key.Enter, AwtKeyEvent.VK_ENTER)
+            if (System.getenv("PIN_NOTES_SCREENSHOTS") == "1") {
+                val out = File("build/screenshots/notes-find.png")
+                out.parentFile.mkdirs()
+                javax.imageio.ImageIO.write(window.image, "png", out)
+            }
+            press(Key.Escape, AwtKeyEvent.VK_ESCAPE)
+            assertTrue(edits.isEmpty())
+            press(Key.E, AwtKeyEvent.VK_E, ctrl = true)
+            press(Key.F, AwtKeyEvent.VK_F, ctrl = true)
+            type("рябикова")
+            press(Key.Enter, AwtKeyEvent.VK_ENTER, shift = true)
+            press(Key.Escape, AwtKeyEvent.VK_ESCAPE)
+            type("ул. ")
+            nav.flushEditor!!()
+            assertEquals(note.body.replace("Рябикова, 17", "ул. Рябикова, 17"), edits.last().after.body)
+        }
+    }
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test fun fullWidthNoteKeepsDraftAndRestoresPanels() {
+        val note = draft.copy(body = "## Материалы\n- [ ] Заказать краску\n- [x] Снять размеры\n\nСм. [[Смета]]")
+        val data = Edits.saveNote(Edits.saveNote(empty, NoteEdit("n", null, note), now),
+            NoteEdit("s", null, NoteDraft("Смета", "Краска для стен", folder = "Дом/Ремонт")), now)
+        val access = DocumentAccess(Documents(data.entries, emptyList(), emptyList())) {}
+        val help = WindowHelp()
+        fun f11(down: Boolean): Boolean {
+            val native = AwtKeyEvent(Canvas(), if (down) AwtKeyEvent.KEY_PRESSED else AwtKeyEvent.KEY_RELEASED,
+                0, 0, AwtKeyEvent.VK_F11, AwtKeyEvent.CHAR_UNDEFINED)
+            return help.onKey(KeyEvent(Key.F11, if (down) KeyEventType.KeyDown else KeyEventType.KeyUp, 0, nativeEvent = native))
+        }
+        for (width in listOf(1320, 920, 480, 320)) {
+            val nav = NoteNavigation {}.apply { show("n") }
+            val edits = mutableListOf<NoteEdit>()
+            Scene(width, if (width <= 480) 480 else 720, 1f) {
+                PinTheme(dark = width != 920) {
+                    CompositionLocalProvider(LocalMainHelp provides help, LocalNotes provides nav, LocalDocuments provides access) {
+                        Surface {
+                            MainWindowLayout(Tab.NOTES, {}, offline = width == 480, unsaved = width == 480) {
+                                NotesPane(data.entries, emptyList(), emptyList(), 20000, true, edits::add, { _, _ -> }, files = {})
+                            }
+                        }
+                    }
+                }
+            }.use { window ->
+                fun snap(name: String) {
+                    if (System.getenv("PIN_NOTES_SCREENSHOTS") != "1") return
+                    repeat(3) { window.render() }
+                    val out = File("build/screenshots/notes-$width-$name.png")
+                    out.parentFile.mkdirs()
+                    javax.imageio.ImageIO.write(window.image, "png", out)
+                }
+                val editor = requireNotNull(nav.flushEditor)
+                window.render()
+                snap("panels")
+                window.click(width - 144, 20)
+                assertTrue("Скрыть панели при ширине $width", nav.fullScreen)
+                snap("full")
+                window.click(width - 144, 20)
+                assertFalse(nav.fullScreen)
+                val key = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_PRESSED, 0, AwtKeyEvent.CTRL_DOWN_MASK, AwtKeyEvent.VK_E, 'e')
+                assertTrue(window.scene.sendKeyEvent(KeyEvent(Key.E, KeyEventType.KeyDown, 'e'.code, isCtrlPressed = true, nativeEvent = key)))
+                window.render()
+                fun type(ch: Char) {
+                    val event = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_TYPED, 0, 0, AwtKeyEvent.VK_UNDEFINED, ch)
+                    assertTrue(window.scene.sendKeyEvent(KeyEvent(Key.Unknown, KeyEventType.Unknown, ch.code, nativeEvent = event)))
+                }
+                type('А')
+                assertTrue(f11(true))
+                assertTrue(f11(true))
+                assertTrue(f11(false))
+                window.render()
+                assertTrue(nav.fullScreen)
+                type('Б')
+                snap("writing")
+                window.click(width - 144, 20)
+                assertFalse(nav.fullScreen)
+                assertSame(editor, nav.flushEditor)
+                type('В')
+                editor()
+                assertEquals("АБВ" + note.body, edits.last().after.body)
+                window.click(width - 144, 20)
+                nav.show("s")
+                repeat(3) { window.render() }
+                assertTrue(nav.fullScreen)
+                window.click(30, 68) // Вся левая часть теперь принадлежит редактору. Назад к первой заметке.
+                assertTrue(nav.fullScreen)
+                window.click(30, 68) // К списку
+                assertFalse(nav.fullScreen)
+                assertNull(nav.flushEditor)
+                assertFalse(f11(true))
+            }
+        }
+    }
+
+    @OptIn(InternalComposeUiApi::class)
     @Test fun selectedTextLinksFromToolbar() {
         for (width in listOf(320, 600)) {
             val entries = listOf(
@@ -154,6 +289,8 @@ class NotesPaneTest {
             }
         }.use { window ->
             window.click(490, 560) // Редактировать
+            window.click(360, 560) // Отмена без правок возвращает к просмотру.
+            window.click(490, 560) // Снова редактировать в том же окне.
             assertNull(saved)
             window.click(320, 56) // конец имени
             val key = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_TYPED, 0, 0, AwtKeyEvent.VK_UNDEFINED, 'Я')

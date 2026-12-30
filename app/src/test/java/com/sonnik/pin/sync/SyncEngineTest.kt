@@ -179,6 +179,20 @@ class SyncEngineTest {
         assertEquals("Отчёт (версия B)", b.get(id)!!.title)
     }
 
+    @Test fun ambiguousPersonRenameOnDriveKeepsLiteralReferences() = runBlocking {
+        val drive = FakeDrive(::millis)
+        val a = device()
+        val id = a.create(TaskDraft("Отчёт", body = "Спросить [[Аня]]", day = a.logicalDay().today()))
+        val person = a.savePerson(null, "Аня", Relation.FRIEND.name, "", null, emptyList())
+        a.savePerson(null, "Аня", Relation.OTHER.name, "", null, emptyList())
+        SyncEngine(a, drive, zone).sync()
+        drive.rename("p:$person", "Анна Петрова.md")
+        tick()
+        SyncEngine(a, drive, zone).sync()
+        assertEquals("name: Анна Петрова", nameLine(a.exportFiles().single { it.key == "p:$person" }.text))
+        assertEquals("Спросить [[Аня]]", a.get(id)!!.body)
+    }
+
     private fun nameLine(text: String) = text.lineSequence().first { it.startsWith("name: ") }
 
     @Test

@@ -381,7 +381,7 @@ class ScreenGuardsTest {
         show {
             Surface(Modifier.fillMaxSize()) {
                 PersonScreen(ui(emptyList(), people), "a", onSave = { _, _, _, _, _, c -> saved = c },
-                    onDelete = {}, onSaveGift = { _, _ -> }, onGiftStatus = { _, _ -> }, onDeleteEntry = {}, onClose = {})
+                    onDelete = {}, onSaveGift = { _, _, _ -> }, onGiftStatus = { _, _ -> }, onDeleteEntry = {}, onClose = {})
             }
         }
         compose.onNodeWithText("Номер телефона").assertDoesNotExist()
@@ -409,7 +409,7 @@ class ScreenGuardsTest {
         val savedNames = mutableListOf<String>()
         show {
             Surface(Modifier.fillMaxSize()) {
-                PersonScreen(ui(emptyList(), listOf(anya)), null, onSave = { name, _, _, _, _, _ -> savedNames += name }, onDelete = {}, onSaveGift = { _, _ -> }, onGiftStatus = { _, _ -> }, onDeleteEntry = {}, onClose = {})
+                PersonScreen(ui(emptyList(), listOf(anya)), null, onSave = { name, _, _, _, _, _ -> savedNames += name }, onDelete = {}, onSaveGift = { _, _, _ -> }, onGiftStatus = { _, _ -> }, onDeleteEntry = {}, onClose = {})
             }
         }
         fun nameField() = compose.onAllNodes(hasSetTextAction())[0]
@@ -456,7 +456,7 @@ class ScreenGuardsTest {
         val statuses = mutableListOf<Pair<String, GiftStatus>>()
         show {
             Surface(Modifier.fillMaxSize()) {
-                PersonScreen(ui(gifts, listOf(anya)), "p1", onSave = { _, _, _, _, _, _ -> }, onDelete = {}, onSaveGift = { _, _ -> }, onGiftStatus = { id, s -> statuses += id to s }, onDeleteEntry = {}, onClose = {})
+                PersonScreen(ui(gifts, listOf(anya)), "p1", onSave = { _, _, _, _, _, _ -> }, onDelete = {}, onSaveGift = { _, _, _ -> }, onGiftStatus = { id, s -> statuses += id to s }, onDeleteEntry = {}, onClose = {})
             }
         }
         compose.onNodeWithText("+ Идея").assertDoesNotExist()
@@ -601,7 +601,7 @@ class ScreenGuardsTest {
                         card = { onOpenTasks ->
                             PersonScreen(
                                 state, "a",
-                                onSave = { _, _, _, _, _, _ -> }, onDelete = {}, onSaveGift = { _, _ -> }, onGiftStatus = { _, _ -> },
+                                onSave = { _, _, _, _, _, _ -> }, onDelete = {}, onSaveGift = { _, _, _ -> }, onGiftStatus = { _, _ -> },
                                 onDeleteEntry = {}, onClose = { closed++ }, onOpenTasks = onOpenTasks,
                             )
                         },

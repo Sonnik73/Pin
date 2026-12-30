@@ -14,33 +14,16 @@ data class DocumentRef(
 
     companion object {
         private val identifier = Regex("(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
-        private val token = Regex("""(!?)\[\[([^\[\]|\r\n]+)(?:\|([^\[\]\r\n]*))?]]""")
         private val headingLine = Regex("""^(#{1,6})[ \t]+(.+)$""")
-
-        /** Код в ограждениях пропускаем одинаково в графе, карточках и переходах к разделу. */
-        private inline fun prose(text: String, visit: (String, Int, Int) -> Unit) {
-            var fence = ""
-            var offset = 0
-            for ((index, row) in text.lineSequence().withIndex()) {
-                val line = row.trimStart()
-                if (fence.isNotEmpty()) {
-                    if (line.startsWith(fence)) fence = ""
-                } else if (line.startsWith("~~~") || line.startsWith("```")) {
-                    fence = line.take(3)
-                } else visit(row, index, offset)
-                offset += row.length
-                offset += if (text.startsWith("\r\n", offset)) 2 else 1
-            }
-        }
 
         /** Та же граница кода и экранирования, что у готовой ссылки. */
         fun canLink(text: String, start: Int): Boolean {
             val opening = if (text.getOrNull(start - 1) == '!') start - 1 else start
             if (text.getOrNull(opening - 1) == '\\') return false
-            prose(text) { row, _, offset ->
+            WikiLinks.prose(text) { row, _, offset ->
                 if (offset > opening) return false
                 if (opening <= offset + row.length) {
-                    return row.take(opening - offset).count { it == '`' } % 2 == 0
+                    return WikiLinks.CodeScan(row).isProse(opening - offset)
                 }
             }
             return false
@@ -54,19 +37,14 @@ data class DocumentRef(
         }
 
         internal fun visitLinks(text: String, visit: (DocumentRef, String, Int, IntRange) -> Unit) {
-            prose(text) { row, line, offset ->
-                var cursor = 0
-                var code = false
-                for (m in token.findAll(row)) {
-                    while (cursor < m.range.first) if (row[cursor++] == '`') code = !code
-                    if (code || row.getOrNull(m.range.first - 1) == '\\') continue
-                    val (_, raw, alias) = m.destructured
-                    val target = raw.substringBefore('#').trim().removeSuffix(".md")
-                    val ref = DocumentRef(target, alias.ifBlank { target.substringAfterLast('/') },
-                        raw.substringAfter('#', "").trim(), m.value.startsWith("!"),
-                        (offset + m.range.first)..(offset + m.range.last))
-                    visit(ref, row, line, m.range)
-                }
+            WikiLinks.visit(text) { row, line, offset, m ->
+                val (_, raw, alias) = m.destructured
+                val address = WikiLinks.withoutHeading(raw)
+                val target = address.trim().removeSuffix(".md")
+                val ref = DocumentRef(target, alias.ifBlank { target.substringAfterLast('/') },
+                    raw.drop(address.length + 1).trim(), m.value.startsWith("!"),
+                    (offset + m.range.first)..(offset + m.range.last))
+                visit(ref, row, line, m.range)
             }
         }
 
@@ -86,7 +64,9 @@ data class DocumentRef(
                 var from = 0
                 for (ref in refs) {
                     append(text, from, ref.range.first)
-                    append(ref.displayLabel(documents?.byKey?.get(ref.target)))
+                    val document = if ('/' in ref.target && ref.label == ref.target.substringAfterLast('/'))
+                        documents?.byAddress(ref.target) else null
+                    append(ref.displayLabel(document))
                     from = ref.range.last + 1
                 }
                 append(text, from, text.length)
@@ -124,7 +104,7 @@ data class DocumentRef(
 
         /** Позиции относятся к исходному Markdown, даже с CRLF и повторяющимися заголовками. */
         fun outline(body: String): List<Heading> = buildList {
-            prose(body) { row, index, offset ->
+            WikiLinks.prose(body) { row, index, offset ->
                 val m = headingLine.matchEntire(row.trimStart()) ?: return@prose
                 val title = m.groupValues[2].trim()
                 if (title.isNotEmpty()) add(Heading(title, m.groupValues[1].length, index, offset))
@@ -140,7 +120,7 @@ data class DocumentRef(
             if (heading.isBlank()) return Section(body, 0)
             var first = -1
             var level = 0
-            prose(body) { row, index, _ ->
+            WikiLinks.prose(body) { row, index, _ ->
                 val match = headingLine.matchEntire(row.trimStart()) ?: return@prose
                 val depth = match.groupValues[1].length
                 if (first < 0 && (headingLineIndex == null || index == headingLineIndex) && Markdown.sameName(match.groupValues[2].trim(), heading)) {
@@ -197,8 +177,20 @@ class Documents(
     private val byName by lazy { all.groupBy { Search.normalize(it.title) } }
     private val aliases by lazy { all.flatMap { doc -> doc.aliases.map { Search.normalize(it) to doc } }.groupBy({ it.first }, { it.second }) }
 
-    fun resolve(target: String, source: PinDocument? = null): PinDocument? {
+    fun byAddress(target: String): PinDocument? {
         byKey[target]?.let { return it }
+        // Перенос между задачами и планами сохраняет id записи.
+        val other = when (target.substringBefore('/')) {
+            "tasks" -> "plans"
+            "plans" -> "tasks"
+            else -> null
+        }
+        if (other != null && '/' in target) byKey["$other/${target.substringAfter('/')}"]?.let { return it }
+        return null
+    }
+
+    fun resolve(target: String, source: PinDocument? = null): PinDocument? {
+        byAddress(target)?.let { return it }
         if (target.isBlank()) return source
         val kind = target.substringBefore('/', "")
         val name = Search.normalize(target.substringAfterLast('/'))
@@ -216,12 +208,13 @@ class Documents(
         }.sortedWith(compareBy<PinDocument> { editingNote != null && it.note == null }
             .thenBy { !it.title.startsWith(query, true) }).take(12).toList()
 
+    internal fun searchableNoteBody(body: String): String =
+        Markdown.withoutDoneMarks(DocumentRef.readableLinks(DocumentRef.previewBody(body), this))
+
     /** В поиске участвуют видимые подписи ссылок, без скрытых адресов и дат галочек. */
     fun matchesNote(note: NoteDraft, query: String, aliases: List<String> = emptyList()): Boolean {
         if (query.isBlank()) return true
-        val body = DocumentRef.readableLinks(DocumentRef.previewBody(note.body), this)
-        return Search.matchesAll(query, listOf(note.title, note.folder, note.tags.takeIf { tags },
-            Markdown.withoutDoneMarks(body)) + aliases)
+        return Search.matchesAll(query, listOf(note.title, note.folder, note.tags.takeIf { tags }, searchableNoteBody(note.body)) + aliases)
     }
 
     /** Точные названия выше старых имён, папок и содержимого. Пустой запрос открывает недавние. */
@@ -304,5 +297,31 @@ class Documents(
     }
     fun related(key: String, incoming: Boolean) = edges.mapNotNull { (a, b) ->
         if (incoming && b == key) byKey[a] else if (!incoming && a == key) byKey[b] else null
+    }
+}
+
+/** Обе платформы индексируют подписи ссылок, папку и прежние названия заметки одинаково. */
+fun buildSearchItems(
+    entries: Map<String, EntryEntity>, people: List<PersonEntity>, lists: Map<String, ListEntity>,
+    disabled: Set<Feature> = emptySet(),
+): List<SearchItem> {
+    val docs = Documents(entries.values, people, lists.values.toList(), disabled)
+    val names = people.associate { it.id to it.name }
+    return entries.values.mapNotNull { e ->
+        if (e.deleted || e.disabled || !Feature.visible(e.entryType, disabled)) return@mapNotNull null
+        val note = if (e.entryType == EntryType.NOTE) NoteDraft.of(e) else null
+        if (note != null && (note.archived || note.trashed)) return@mapNotNull null
+        val extra = listOfNotNull(
+            note?.folder,
+            if (note != null && e.extra?.contains("pin_aliases") == true) MdFiles.decodeExtra(e.extra)["pin_aliases"] else null,
+            e.personIdList.mapNotNull(names::get).joinToString(" ").takeIf { it.isNotEmpty() },
+            e.occasionId?.let { entries[it]?.title },
+            e.price,
+            e.listId?.let { lists[it]?.name },
+            e.commentsText().takeIf { it.isNotEmpty() },
+        ).joinToString(" ")
+        val body = if (note != null) docs.searchableNoteBody(e.body) else DocumentRef.readableLinks(e.body, docs)
+        SearchItem(e.id, e.entryType, e.title, body, e.tagList, e.entryPriority, e.entryStatus,
+            e.dueDay ?: e.momentDay, extra, e.completedDay, e.updatedAt)
     }
 }

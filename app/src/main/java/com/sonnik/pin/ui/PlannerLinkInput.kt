@@ -13,7 +13,7 @@ internal fun DocumentRef.addressIn(text: String, docs: Documents?): IntRange? {
     val end = range.last - 1
     val pipe = text.substring(start, end).indexOf('|')
     // Обычное имя с косой чертой должно оставаться доступным для ввода.
-    if (pipe < 0 && docs?.byKey?.containsKey(target) != true && displayLabel(null) == label) return null
+    if (pipe < 0 && docs?.byAddress(target) == null && displayLabel(null) == label) return null
     return start until if (pipe < 0) end else start + pipe + 1
 }
 
@@ -66,7 +66,7 @@ internal fun TextFieldValue.noteLinkChange(next: TextFieldValue, docs: Documents
             if (first >= label && end <= ref.range.last - 1 && text[gap.last] == '|') continue
             if (text[gap.last] != '|' && first >= gap.first && end <= label) {
                 // У старой ссылки название подставлено для показа. При правке создаём явную подпись.
-                val title = ref.displayLabel(docs?.byKey?.get(ref.target))
+                val title = ref.displayLabel(docs?.byAddress(ref.target))
                 val before = if (first == label) title else ""
                 val after = if (end == gap.first) title else ""
                 val alias = "|" + before + typed + after

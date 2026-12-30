@@ -49,7 +49,6 @@ import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.doneLabel
-import com.sonnik.pin.data.inOrdinarySearch
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.GiftStatus
 import com.sonnik.pin.engine.PlanScope
@@ -57,6 +56,8 @@ import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.Search
 import com.sonnik.pin.engine.SearchFilter
+import com.sonnik.pin.data.buildSearchItems
+import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.SearchItem
 import com.sonnik.pin.engine.SearchState
 import com.sonnik.pin.engine.TaskSnapshot
@@ -65,19 +66,8 @@ import com.sonnik.pin.engine.tr
 import java.time.ZoneId
 
 /** Записи в виде, удобном для поиска: с именем человека и названием повода. */
-fun PinUi.searchItems(): List<SearchItem> {
-    val names = people.associate { it.id to it.name }
-    return entries.values.filter { !it.deleted && !it.disabled && it.inOrdinarySearch }.map { e ->
-        val extra = listOfNotNull(
-            e.personIdList.mapNotNull(names::get).joinToString(" ").takeIf { it.isNotEmpty() },
-            e.occasionId?.let { entries[it]?.title },
-            e.price,
-            e.listId?.let { listsById[it]?.name },
-            e.commentsText().takeIf { it.isNotEmpty() },
-        ).joinToString(" ")
-        SearchItem(e.id, e.entryType, e.title, e.body, e.tagList, e.entryPriority, e.entryStatus, e.dueDay ?: e.momentDay, extra, e.completedDay, e.updatedAt)
-    }
-}
+fun PinUi.searchItems(disabled: Set<Feature> = emptySet()): List<SearchItem> =
+    buildSearchItems(entries, people, listsById, disabled)
 
 /** Поиск и «Все записи» с фильтрами по типу, тегу, важности и состоянию. Задачи здесь — теми же строками, что на «Сегодня» ([TaskLine]). */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -111,7 +101,7 @@ fun AllEntriesScreen(
     }
     val filter = SearchFilter(settledQuery, types, if (com.sonnik.pin.engine.Feature.TAGS.on()) tag else null, important, state)
     val disabled = LocalDisabledFeatures.current
-    val all = remember(ui, disabled) { ui.searchItems().filter { com.sonnik.pin.engine.Feature.visible(it.type, disabled) } }
+    val all = remember(ui, disabled) { ui.searchItems(disabled) }
     val results = remember(all, filter, ui.today, list) {
         Search.filter(all, filter, ui.today) { ui.entries[it]?.rollovers ?: 0 }
             .let { found -> if (list == null) found else found.filter { ui.entries[it.id]?.listId == list } }

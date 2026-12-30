@@ -1,5 +1,13 @@
 # Pin changelog
 
+## 1.45
+
+- Find text in an open note on Android and Windows. Select the magnifying glass or open More → Find in note. Matches are highlighted. Use the arrows to move between them, even while editing.
+- On Windows, press Ctrl+F to search, Enter or Shift+Enter to move between matches, and Esc to return to the note. Select Hide panels or press F11 to use the full width of the window.
+- Notes autosave 0.8 seconds after the last edit. Leaving a note or switching to preview still saves immediately. Fixed an issue that could save the same edit twice.
+- Global search and quick navigation now include folders and visible link text. Moving a task to Plans and back preserves its links to notes.
+- People with the same name are easier to tell apart when assigning tasks. Fixed mentions after renaming a person, saving contact and gift details, and reminders when rescheduling a task.
+
 ## 1.44.2
 
 - The People list now shows phone numbers under names. Open a card to dial on Android or copy the number on Windows.

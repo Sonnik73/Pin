@@ -427,6 +427,7 @@ object TaskEdits {
     fun moveToPlans(old: EntryEntity, now: Long): Change = Change().put(
         old.copy(
             type = EntryType.PLAN.name,
+            snoozeUntil = null,
             status = TaskStatus.OPEN.name,
             dueDay = null,
             originalDay = null,
@@ -574,7 +575,7 @@ object TaskEdits {
     fun planToTask(old: EntryEntity, day: Long, timeMinutes: Int?, now: Long): Change = Change().put(
         old.copy(
             type = EntryType.ONE_TIME.name, status = TaskStatus.OPEN.name, dueDay = day, originalDay = day, planScope = null, rollovers = 0,
-            timeMinutes = timeMinutes, updatedAt = now,
+            timeMinutes = timeMinutes, snoozeUntil = null, updatedAt = now,
         ),
     )
 }

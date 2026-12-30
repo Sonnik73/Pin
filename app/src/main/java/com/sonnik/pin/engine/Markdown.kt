@@ -61,10 +61,10 @@ object Markdown {
     private val HEADING = Regex("""^(#{1,6})\s+(.*?)\s*#*\s*$""")
     private val RULE = Regex("""^\s*([-*_])(\s*\1){2,}\s*$""")
     /** Забор кода — три и больше бэктиков или тильд (CommonMark). */
-    private val FENCE = Regex("""^\s*(`{3,}|~{3,})""")
+    internal val FENCE = Regex("""^\s*(`{3,}|~{3,})""")
 
     /** Закрывает ли строка забор [open]: тот же знак, не короче. */
-    private fun closesFence(line: String, open: String): Boolean =
+    internal fun closesFence(line: String, open: String): Boolean =
         FENCE.find(line)?.groupValues?.get(1)?.let { it[0] == open[0] && it.length >= open.length } == true
 
     /**
@@ -163,10 +163,9 @@ object Markdown {
      * разбор её не сохраняет.
      */
     private const val MENTION_PATTERN = """\[\[([^\[\]|]+)(?:\|[^\[\]]*)?]]"""
-    private val MENTION = Regex(MENTION_PATTERN)
     private fun documentTarget(target: String) = target.substringBefore('/', "") in DOCUMENT_PATHS
     private val DOCUMENT_PATHS = setOf(
-        "notes", "tasks", "plans", "lists", "moments", "habits", "gifts", "holidays", "birthdays",
+        "notes", "tasks", "plans", "people", "lists", "moments", "habits", "gifts", "holidays", "birthdays",
     )
 
     /**
@@ -194,6 +193,7 @@ object Markdown {
         var bold = bolds.next(0)
         var pos = 0
         var m = INLINE.find(text)
+        val code = WikiLinks.CodeScan(text)
         // Берётся то, что начинается раньше. Начала совпали — решает порядок веток прежнего общего выражения: жирный
         // (в том числе «__текст__») и жирный курсив раньше курсива, ссылка раньше человека «[[Аня]]». Ссылка начинается
         // не тем знаком, что жирный и курсив, — в одном месте с ними не встречается.
@@ -237,6 +237,7 @@ object Markdown {
                         g[3].isNotEmpty() -> Inline.Strike(g[3])
                         g[4].isNotEmpty() -> Inline.Code(g[4])
                         g[5].isNotEmpty() -> Inline.Link(g[5], g[5])
+                        !code.isProse(match.range.first) -> Inline.Plain(match.value)
                         else -> if (documentTarget(g[6])) {
                             Inline.Mention(g[6], match.value.removeSuffix("]]").substringAfter('|', g[6]))
                         } else Inline.Mention(mentionName(g[6]))
@@ -472,7 +473,7 @@ object Markdown {
     }
 
     /** Имя из цели ссылки Obsidian: «[[Папка/Аня#Заголовок]]», «[[Аня^12]]» → «Аня». */
-    fun mentionName(target: String): String = target.trim().substringAfterLast('/').substringBefore('#').substringBefore('^').trim()
+    fun mentionName(target: String): String = WikiLinks.withoutHeading(target.trim().substringAfterLast('/')).substringBefore('^').trim()
 
     /** Имена в упоминании и у человека совпадают — без разницы регистра и «е»/«ё»: «[[аня]]» — тоже Аня. */
     fun sameName(a: String, b: String): Boolean = Search.normalize(a) == Search.normalize(b)
@@ -482,20 +483,23 @@ object Markdown {
      * Ссылку узнаём и с папкой, и с частью после «#» или «^» («[[Люди/Аня#Заметки]]»): меняется только имя;
      * подпись после «|» («[[аня|А.]]») снимается — она была у прежнего имени.
      */
-    fun renameMention(text: String, from: String, to: String): String? {
-        var changed = false
-        val out = MENTION.replace(text) { m ->
-            val target = m.groupValues[1]
-            if (documentTarget(target) || !sameName(mentionName(target), from)) return@replace m.value
-            changed = true
-            val nameStart = target.lastIndexOf('/').let { if (it < 0) 0 else it + 1 }
+    fun renameMention(text: String, from: String, to: String, personId: String? = null): String? {
+        if ("[[" !in text) return null
+        var start = 0
+        val out = StringBuilder()
+        WikiLinks.visit(text) { _, _, offset, m ->
+            val (embed, target, alias) = m.destructured
+            if (documentTarget(target) || !sameName(mentionName(target), from)) return@visit
+            val nameStart = target.lastIndexOf('/') + 1
             val rest = target.substring(nameStart)
-            val nameEnd = rest.indexOfFirst { it == '#' || it == '^' }.let { if (it < 0) rest.length else it }
-            val head = target.substring(0, nameStart)
-            val tail = target.substring(nameStart + nameEnd)
-            "[[" + head + to.trim() + tail + "]]"
+            val tail = rest.drop(WikiLinks.withoutHeading(rest).substringBefore('^').length)
+            out.append(text, start, offset + m.range.first).append(embed).append("[[")
+            if (personId == null) out.append(target.take(nameStart)).append(to.trim()).append(tail)
+            else out.append("people/").append(personId).append(tail).append('|').append(alias.ifBlank { to.trim() })
+            out.append("]]")
+            start = offset + m.range.last + 1
         }
-        return if (changed) out else null
+        return if (start == 0) null else out.append(text, start, text.length).toString()
     }
 
     /**
@@ -577,7 +581,7 @@ object Markdown {
      * есть «[», «]» или «|», из них упоминания не собрать.
      */
     fun insertMention(text: String, cursor: Int, name: String, isPerson: (String) -> Boolean = { true }): Pair<String, Int>? {
-        if (nameProblem(name) != null) return null
+        if (nameProblem(if (name.startsWith("people/")) name.substringAfter('|') else name) != null) return null
         val at = cursor.coerceIn(0, text.length)
         val start = if (at == 0) 0 else text.lastIndexOf('\n', at - 1) + 1
         val end = text.indexOf('\n', at).let { if (it < 0) text.length else it }
@@ -604,22 +608,35 @@ object Markdown {
     private fun mentioned(line: String, name: String?, isPerson: (String) -> Boolean): String? {
         val who = name?.trim()?.takeIf(String::isNotEmpty)
         // Короткие ссылки на заметки тоже выглядят как [[Имя]]. Меняем только реальные поручения.
-        fun person(match: MatchResult): Boolean {
-            val target = match.groupValues[1]
-            return !documentTarget(target) && isPerson(mentionName(target))
+        val found = mutableListOf<MatchResult>()
+        WikiLinks.visit(line) { _, _, _, match ->
+            val (embed, target) = match.destructured
+            if (embed.isEmpty() && (target.startsWith("people/") || !documentTarget(target) && isPerson(mentionName(target)))) {
+                found += match
+            }
         }
-        val found = MENTION.findAll(line).filter(::person).toList()
         // Уже упомянут в тексте пункта — вторая ссылка не нужна.
-        if (who != null && found.size > 1 && found.any { sameName(mentionName(it.groupValues[1]), who) }) return line
+        if (who != null && found.size > 1 && found.any {
+            val target = it.groupValues[2]
+            if (target.startsWith("people/")) target == who.substringBefore('|')
+            else sameName(mentionName(target), who.substringAfter('|'))
+        }) return line
         val mark = DONE_MARK.find(line)?.value.orEmpty()
-        val body = line.substring(0, line.length - mark.length)
-        // Снятое упоминание не должно оставлять двойных пробелов; отступ строки слева — не трогаем.
-        val bare = (if (who == null || found.size <= 1) MENTION.replace(body) { if (person(it)) "" else it.value } else body).trimEnd().replace(MANY_SPACES, " ")
+        val body = line.dropLast(mark.length)
+        // Удаляем только распознанные ссылки, сохраняя буквальные примеры и отступ строки.
+        val bare = if (found.isEmpty() || (who != null && found.size > 1)) body.trimEnd() else buildString {
+            var start = 0
+            for (match in found) {
+                val at = match.range.first
+                append(body, start, at)
+                start = match.range.last + 1
+                if (endsWith(' ') && body.getOrNull(start) == ' ') start++
+            }
+            append(body, start, body.length)
+        }.trimEnd()
         if (!TASK.matches(bare)) return null
         return bare + (who?.let { " [[$it]]" } ?: "") + mark
     }
-
-    private val MANY_SPACES = Regex("""(?<=\S) {2,}""")
 
     /** Текст пункта ([rest] — то, что за галочкой) без момента отметки и сам момент (epoch millis); момента нет — [rest] и null. */
     fun splitDoneMark(rest: String): Pair<String, Long?> {
@@ -796,6 +813,58 @@ object Markdown {
             scheme.isEmpty() && (LOCAL_PATH.matches(text) || text.startsWith("//")) -> text
             scheme.isEmpty() && text.none { it.isWhitespace() } && SITE_HOST.matches(text.substringBefore('/').lowercase()) -> "https://$text"
             else -> null
+        }
+    }
+}
+
+/** Общие границы ссылок для графа, предпросмотра и правки поручений. */
+internal object WikiLinks {
+    /** В старых поручениях «Анна #2» — имя с номером. Раздел у ссылки пишется вплотную к имени. */
+    fun withoutHeading(raw: String): String {
+        val hash = raw.indexOf('#')
+        if (hash < 0 || (hash > 0 && raw[hash - 1] == ' ' && hash < raw.lastIndex &&
+                raw.substring(hash + 1).all(Char::isDigit))) return raw
+        return raw.substring(0, hash)
+    }
+
+    private val token = Regex("""(!?)\[\[([^\[\]|\r\n]+)(?:\|([^\[\]\r\n]*))?]]""")
+    /** Код в ограждениях пропускаем одинаково в графе, карточках и переходах к разделу. */
+    inline fun prose(text: String, visit: (String, Int, Int) -> Unit) {
+        var fence: String? = null
+        var offset = 0
+        for ((index, row) in text.lineSequence().withIndex()) {
+            if (fence == null) {
+                fence = Markdown.FENCE.find(row)?.groupValues?.get(1)
+                if (fence == null) visit(row, index, offset)
+            } else if (Markdown.closesFence(row, fence)) fence = null
+            offset += row.length
+            offset += if (text.startsWith("\r\n", offset)) 2 else 1
+        }
+    }
+
+    /** Проверяем начала ссылок слева направо. Код закрывает столько же обратных кавычек, сколько открыло. */
+    class CodeScan(private val row: String) {
+        private var cursor = 0
+        private var ticks = 0
+        fun isProse(at: Int): Boolean {
+            while (cursor < at) {
+                if (row[cursor++] != '`') continue
+                val start = cursor - 1
+                while (cursor < at && row[cursor] == '`') cursor++
+                val count = cursor - start
+                if (ticks == 0) ticks = count else if (ticks == count) ticks = 0
+            }
+            return ticks == 0 && row.getOrNull(at - 1) != '\\'
+        }
+    }
+
+    fun visit(text: String, visit: (String, Int, Int, MatchResult) -> Unit) {
+        prose(text) { row, line, offset ->
+            val code = CodeScan(row)
+            for (m in token.findAll(row)) {
+                if (!code.isProse(m.range.first)) continue
+                visit(row, line, offset, m)
+            }
         }
     }
 }

@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -27,22 +28,26 @@ internal val LocalNotePrinter = staticCompositionLocalOf<((NotePrint) -> Unit)?>
 
 private enum class EditMode { WRITE, PREVIEW, OPTIONS, HISTORY, TASK, FILES }
 
+private const val NOTE_AUTOSAVE_DELAY_MS = 800L
+
 internal class NoteBuffer(val id: String, initial: NoteDraft, val save: (NoteEdit) -> Unit) {
     var base = initial
     var value by mutableStateOf(initial)
     var text by mutableStateOf(TextFieldValue(initial.body))
     var pending: NoteDraft? = null
-    fun flush(check: NoteCheck? = null) {
-        if (value == base) return
-        save(NoteEdit(id, base, value, check = check))
-        pending = value
-        base = value
+    // Автосохранение и переход в просмотр могут совпасть. Подтверждаем только отправленный снимок.
+    @Synchronized fun flush(check: NoteCheck? = null) {
+        val draft = value
+        if (draft == base) return
+        save(NoteEdit(id, base, draft, check = check))
+        pending = draft
+        base = draft
     }
     fun replace(next: NoteDraft) {
         text = TextFieldValue(next.body, TextRange(next.body.length))
         value = next
     }
-    fun accept(stored: NoteDraft) {
+    @Synchronized fun accept(stored: NoteDraft) {
         if (pending != null) {
             val p = requireNotNull(pending)
             if (stored.body != p.body || stored.title != p.title.trim().ifBlank { tr("Без названия") } ||
@@ -104,7 +109,10 @@ internal fun NoteEditor(
         onDispose { if (main && heading.isBlank()) positions[id] = scroll.value }
     }
     LaunchedEffect(stored) { buffer.accept(stored) }
-    LaunchedEffect(note) { delay(400); buffer.flush() }
+    LaunchedEffect(note) {
+        delay(NOTE_AUTOSAVE_DELAY_MS)
+        buffer.flush()
+    }
     val active = LocalPaneVisible.current
     LaunchedEffect(active) { if (!active) buffer.flush() }
     val navigation = LocalNotes.current
@@ -152,7 +160,8 @@ internal fun NoteEditor(
             it.note != null && Markdown.sameName(it.title, query) }) {
         labels.add(("+ " + tr("Заметка") + " · " + query) to "")
     }
-    val suggesting = !hide && labels.isNotEmpty()
+    var find by remember { mutableStateOf<NoteFind?>(null) }
+    val suggesting = find == null && !hide && labels.isNotEmpty()
     var index by remember(query, choices) { mutableIntStateOf(0) }
     val pick: (Int) -> Unit = pick@{ i ->
         if (i !in labels.indices || input == null) return@pick
@@ -192,6 +201,40 @@ internal fun NoteEditor(
         if (heading.isBlank()) DocumentRef.outline(note.body) else emptyList()
     }
     val pageFocus = remember { FocusRequester() }
+    var restoreFocus by remember { mutableStateOf<FocusRequester?>(null) }
+    fun startFind() {
+        find?.let { it.focus.requestFocus(); return }
+        val selected = if (mode == EditMode.WRITE && !field.selection.collapsed) {
+            val visible = NoteMarkup(colors.primary, docs).filter(AnnotatedString(field.text))
+            val map = visible.offsetMapping
+            visible.text.text.substring(map.originalToTransformed(at), map.originalToTransformed(end))
+                .takeIf { '\n' !in it && '\r' !in it }.orEmpty()
+        } else ""
+        if (heading.isNotBlank()) clearHeading()
+        find = NoteFind(selected)
+    }
+    fun closeFind() {
+        val hit = find?.current
+        find = null
+        if (mode == EditMode.WRITE && hit != null && hit.part.line == 0) {
+            val map = NoteMarkup(colors.primary, docs).filter(AnnotatedString(field.text)).offsetMapping
+            val cursor = map.transformedToOriginal(hit.start)
+            buffer.text = field.copy(selection = TextRange(cursor))
+        }
+        restoreFocus = when {
+            mode == EditMode.WRITE -> if (hit?.part?.line == -1) titleFocus else bodyFocus
+            desktop -> pageFocus
+            else -> null
+        }
+    }
+    // Поле ввода возвращается в композицию после закрытия строки поиска.
+    restoreFocus?.let { target ->
+        LaunchedEffect(target) {
+            target.requestFocus()
+            restoreFocus = null
+        }
+    }
+    back(active && find != null, ::closeFind)
     // В Windows узел фокуса страницы должен оставаться на месте, пока исчезает
     // активное поле ввода. Меняем только доступность страницы для фокуса.
     val pageModifier = if (desktop) Modifier.focusRequester(pageFocus)
@@ -199,6 +242,9 @@ internal fun NoteEditor(
     LaunchedEffect(mode) { if (desktop && mode == EditMode.PREVIEW) pageFocus.requestFocus() }
     Column(Modifier.fillMaxSize().onPreviewKeyEvent { key ->
         when {
+            main && key.isCtrlPressed && key.key == Key.F && key.type == KeyEventType.KeyDown -> { startFind(); true }
+            find != null && key.key == Key.Escape && key.type == KeyEventType.KeyDown -> { closeFind(); true }
+            find != null -> false
             suggesting && key.chooseNote(labels.size, index, { index = it }, { hide = true }, pick) -> true
             key.type != KeyEventType.KeyDown -> false
             key.key == Key.Escape && !main -> { done(); true }
@@ -206,8 +252,14 @@ internal fun NoteEditor(
             else -> false
         }
     }.then(pageModifier)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+        val search = find
+        if (search != null) NoteFindBar(search, ::closeFind)
+        else BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
             val compact = maxWidth < 440.dp
+            val tight = desktop && maxWidth < 280.dp
+            val jumpInMenu = tight && !split && outline.isNotEmpty()
+            val findInMenu = maxWidth < (if (split || outline.isEmpty()) 300.dp else 342.dp) ||
+                (!compact && maxWidth < 504.dp)
             val archiveTitle = if (note.archived) tr("Из архива") else tr("В архив")
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                 if (!main) {
@@ -226,10 +278,11 @@ internal fun NoteEditor(
                     }
                     if (note.trashed) {
                         Spacer(Modifier.weight(1f))
+                        if (!tight) NoteAction(Icons.Default.Search, tr("Найти в заметке"), ::startFind)
                         PinButton({ action(NoteCommand.RESTORE) }) { Text(tr("Восстановить")) }
                         NoteAction(Icons.Default.Delete, tr("Удалить навсегда")) { action(NoteCommand.DELETE) }
                     } else {
-                        if (!split) NoteAction(PinIcons.Jump, tr("Быстрый переход")) { navigation?.switch() }
+                        if (!split && !jumpInMenu) NoteAction(PinIcons.Jump, tr("Быстрый переход")) { navigation?.switch() }
                         if (outline.isNotEmpty()) NoteOutline(outline) { h ->
                             if (mode == EditMode.WRITE) {
                                 bodyFocus.requestFocus()
@@ -237,6 +290,7 @@ internal fun NoteEditor(
                             } else anchors[h.line]?.let { scope.launch { scroll.scrollTo(it) } }
                         }
                         Spacer(Modifier.weight(1f))
+                        if (!findInMenu) NoteAction(Icons.Default.Search, tr("Найти в заметке"), ::startFind)
                         if (!compact) {
                             IconButton({ buffer.value = note.copy(pinned = !note.pinned) }) {
                                 Icon(Icons.Default.Star, if (note.pinned) tr("Открепить") else tr("Закрепить"),
@@ -244,7 +298,7 @@ internal fun NoteEditor(
                             }
                             PinTextButton({ panel(EditMode.OPTIONS) }) { Text(tr("Свойства")) }
                         }
-                        PinOutlinedButton(::toggleMode, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        PinOutlinedButton(::toggleMode, contentPadding = PaddingValues(horizontal = if (tight) 6.dp else 12.dp)) {
                             Text(if (mode == EditMode.WRITE) tr("Просмотр") else tr("Править"))
                         }
                         var help by remember { mutableStateOf(false) }
@@ -253,6 +307,11 @@ internal fun NoteEditor(
                         Box {
                             NoteAction(Icons.Default.MoreVert, tr("Ещё")) { menu = true }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                if (findInMenu) DropdownMenuItem({ Text(tr("Найти в заметке")) }, { menu = false; startFind() })
+                                if (jumpInMenu) DropdownMenuItem({ Text(tr("Быстрый переход")) }, {
+                                    menu = false
+                                    navigation?.switch()
+                                })
                                 if (compact) {
                                     DropdownMenuItem({ Text(tr("Свойства")) }, { menu = false; panel(EditMode.OPTIONS) })
                                     DropdownMenuItem({ Text(if (note.pinned) tr("Открепить") else tr("Закрепить")) },
@@ -281,7 +340,8 @@ internal fun NoteEditor(
             }
         }
         HorizontalDivider(color = colors.outlineVariant)
-        Column(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 800.dp).fillMaxWidth()
+        val pageWidth = if (desktop && navigation?.fullScreen == true) Modifier else Modifier.widthIn(max = 800.dp)
+        Column(Modifier.weight(1f).align(Alignment.CenterHorizontally).then(pageWidth).fillMaxWidth()
             .verticalScroll(scroll).padding(horizontal = if (desktop) 26.dp else 18.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (main) {
@@ -289,20 +349,26 @@ internal fun NoteEditor(
                     note.folder.takeIf { it.isNotBlank() }?.replace("/", "  /  "),
                     Tags.parse(note.tags).joinToString("  ") { "#" + it }.takeIf { docs.tags && it.isNotBlank() })
                 if (parts.isNotEmpty() || note.pinned) Row(Modifier.fillMaxWidth().then(if (note.trashed) Modifier else
-                    Modifier.clickable { panel(EditMode.OPTIONS) }), verticalAlignment = Alignment.CenterVertically,
+                    Modifier.clickable(enabled = search == null) { panel(EditMode.OPTIONS) }), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(if (note.pinned) Icons.Default.Star else PinIcons.Folder, null, Modifier.size(16.dp), folderColor(note.color))
                     Text(parts.joinToString("   ·   ").ifBlank { tr("Закреплено") }, style = style.labelLarge,
                         color = folderColor(note.color), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (mode != EditMode.WRITE) Text(note.title, style = style.headlineSmall, fontWeight = FontWeight.Bold)
+            if (mode != EditMode.WRITE || search != null) NoteFindText(AnnotatedString(note.title), search, -1,
+                style = style.headlineSmall, fontWeight = FontWeight.Bold)
             when (mode) {
                 EditMode.WRITE -> {
-                    NoteFields(note, field, titleFocus, bodyFocus, { buffer.value = note.copy(title = it) }) { next ->
+                    if (search != null) {
+                        val visible = remember(field.text, docs, colors.primary) {
+                            NoteMarkup(colors.primary, docs).filter(AnnotatedString(field.text)).text
+                        }
+                        NoteFindText(visible, search, 0, Modifier.fillMaxWidth(), style = style.bodyLarge)
+                    } else NoteFields(note, field, titleFocus, bodyFocus, { buffer.value = note.copy(title = it) }) { next ->
                         update(buffer.text.markdownChange(next))
                     }
-                    if (templates.isNotEmpty() && note.body.isBlank()) NoteWrap {
+                    if (search == null && templates.isNotEmpty() && note.body.isBlank()) NoteWrap {
                         for (template in templates) PinAssistChip({ buffer.replace(note.copy(body = template.body, tags = template.tags)) },
                             { Text(template.title) })
                     }
@@ -311,7 +377,7 @@ internal fun NoteEditor(
                     if (heading.isNotBlank()) PinTextButton(clearHeading) { Text("§ " + heading + " · " + tr("Показать целиком")) }
                     val shown = remember(note.body, heading, headingLine) { DocumentRef.sectionWithPosition(note.body, heading, headingLine) }
                     val jump = pendingLine?.minus(shown.firstLine)
-                    NotePreview(shown.text, setOf("notes/" + id), focusLine = jump, anchor = { line, y ->
+                    NotePreview(shown.text, setOf("notes/" + id), focusLine = jump, find = search, anchor = { line, y ->
                         anchors[line] = y
                         if (line == jump) {
                             pendingLine = null
@@ -391,7 +457,7 @@ internal fun NoteEditor(
             }
             Spacer(Modifier.height(10.dp))
         }
-        if (mode == EditMode.WRITE) {
+        if (mode == EditMode.WRITE && search == null) {
             if (invalidSelection) Text(tr("Выделите обычный текст в одной строке без ссылок и квадратных скобок."),
                 Modifier.padding(horizontal = 12.dp), style = style.bodySmall)
             if (suggesting) NoteChoices(labels, index, Modifier.fillMaxWidth().heightIn(max = 144.dp).padding(horizontal = 6.dp), pick)

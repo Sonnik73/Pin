@@ -1464,4 +1464,62 @@ class RepositoryTest {
         assertEquals(TaskStatus.DONE, repo.get(id)!!.entryStatus)
         assertTrue(repo.get(id)!!.shownComments().single().text.endsWith("Проверили утром"))
     }
+
+    @Test fun deletedPersonRejectsLateEditsInRoom() = runBlocking {
+        val id = repo.savePerson(null, "Анна", "FRIEND", "", null, emptyList())
+        val task = repo.create(TaskDraft("Склад", "- [ ] Дрель [[Анна]]", today()))
+        repo.deletePerson(id)
+        val error = runCatching { repo.savePerson(id, "Мария", "FRIEND", "", null, emptyList()) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(repo.people.first().none { it.id == id })
+        val other = repo.savePerson(null, "Анна", "FRIEND", "", null, emptyList())
+        val people = repo.people.first()
+        assertTrue(Assignments.of(people.single { it.id == other }, people, listOf(repo.get(task)!!)).isEmpty())
+    }
+
+    @Test fun renameOnlyReferencesInRoom() = runBlocking {
+        val id = repo.savePerson(null, "Анна", "FRIEND", "", null, emptyList())
+        val literal = "~~~\n[[Анна]]\n~~~\n`[[Анна]]` и \\[[Анна]]"
+        repo.saveNote(NoteEdit("n", null, NoteDraft("Пример", "$literal\n[[Анна]]")))
+        repo.savePerson(id, "Мария", "FRIEND", "", null, emptyList())
+        assertEquals("$literal\n[[Мария]]", repo.get("n")!!.body)
+    }
+
+    @Test fun replanPreservesLinksAndResetsSnoozeInRoom() = runBlocking {
+        val day = today()
+        val key = repo.create(TaskDraft("Отчёт", day = day, timeMinutes = 1020))
+        repo.snooze(key, now.atZone(zone).toInstant().toEpochMilli() + 60_000)
+        repo.saveNote(NoteEdit("n", null, NoteDraft("Запись", DocumentRef.link("tasks", key, "Отчёт"))))
+        repo.moveToPlans(key)
+        val docs = Documents(listOf(repo.get(key)!!, repo.get("n")!!), emptyList(), emptyList())
+        assertEquals(1, docs.backlinks("plans/$key").size)
+        repo.planToTask(key, day + 7)
+        val restored = repo.get(key)!!
+        assertEquals(day + 7, restored.dueDay)
+        assertNull(restored.snoozeUntil)
+    }
+
+    @Test fun deletedGiftRejectsLateEditsInRoom() = runBlocking {
+        val owner = repo.savePerson(null, "Анна", "FRIEND", "", null, emptyList())
+        val gift = RecordEdits.GiftDraft("Книга", owner, null, "", "", GiftStatus.IDEA)
+        val id = repo.saveGift(null, gift)
+        repo.delete(id)
+        val failure = runCatching { repo.saveGift(id, gift.copy(title = "Шарф")) }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+        assertTrue(repo.get(id)!!.deleted)
+        assertEquals("Книга", repo.get(id)!!.title)
+    }
+
+    @Test fun formerPlanKeepsCheckInBothDirections() = runBlocking {
+        val today = today()
+        val key = repo.create(TaskDraft("Отчёт", day = today))
+        repo.moveToPlans(key)
+        val row = "- [ ] " + DocumentRef.link("plans", key, "Отчёт")
+        repo.saveNote(NoteEdit("n", null, NoteDraft("Список", row)))
+        repo.planToTask(key, today)
+        repo.setDone(key, true)
+        assertEquals(row.replace("[ ]", "[x]"), repo.get("n")!!.body)
+        repo.saveNote(Notebook.toggle("n", NoteDraft.of(repo.get("n")!!), 0, listOf(repo.get(key)!!))!!)
+        assertEquals(TaskStatus.OPEN, repo.get(key)!!.entryStatus)
+    }
 }

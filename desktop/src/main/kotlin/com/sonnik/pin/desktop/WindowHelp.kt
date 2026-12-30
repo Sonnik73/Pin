@@ -22,7 +22,14 @@ internal class WindowHelp {
 
     var quickNote: (() -> Unit)? = null
     var switchNote: (() -> Unit)? = null
+    var toggleNotePanels: (() -> Unit)? = null
     fun onKey(event: KeyEvent): Boolean {
+        if (event.key == Key.F11 && !event.isCtrlPressed && !event.isAltPressed && !event.isShiftPressed &&
+            !event.isMetaPressed && !open && toggleNotePanels != null) {
+            // Удержание клавиши не должно многократно переключать панели.
+            if (event.type == KeyEventType.KeyUp) toggleNotePanels?.invoke()
+            return true
+        }
         if (event.isCtrlPressed && !event.isShiftPressed && !event.isAltPressed && event.key == Key.O && switchNote != null) {
             if (event.type == KeyEventType.KeyDown) switchNote?.invoke()
             return true

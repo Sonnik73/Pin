@@ -295,7 +295,7 @@ object Edits {
     /** Удалить человека: день рождения и подарки удаляются (пометкой), задачи остаются — он снимается с ответственных, другие остаются. */
     fun deletePerson(data: PinData, id: String, now: Long): PinData {
         val person = data.people.firstOrNull { it.id == id } ?: return data
-        return data.withChange(RecordEdits.deletePerson(person, data.entries.filter { id in it.personIdList }, now, data.people))
+        return data.withChange(RecordEdits.deletePerson(person, data.entries, now, data.people))
     }
 
     private fun peopleBook(data: PinData) = RecordEdits.PeopleBook(data.people, data.entries)
@@ -335,7 +335,9 @@ object Edits {
 
     fun saveGift(data: PinData, id: String?, gift: RecordEdits.GiftDraft, now: Long): Pair<PinData, String> {
         val giftId = id ?: UUID.randomUUID().toString()
-        return data.withChange(RecordEdits.saveGift(data.byId[giftId], giftId, gift, now)) to giftId
+        val old = data.byId[giftId]
+        RecordEdits.checkGift(id, old, data.people.firstOrNull { it.id == gift.personId })
+        return data.withChange(RecordEdits.saveGift(old, giftId, gift, now)) to giftId
     }
 
     fun setGiftStatus(data: PinData, id: String, status: GiftStatus, now: Long): PinData {

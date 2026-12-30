@@ -87,9 +87,10 @@ fun MarkdownField(
         focusAfterInsert = true
     }
 
+    val docs = LocalDocuments.current?.documents
     // Набор с клавиатуры: Enter после пункта списка продолжает список.
     fun typed(v: TextFieldValue) {
-        update(value.markdownChange(v))
+        update(value.markdownChange(value.noteLinkChange(v, docs)))
     }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -150,6 +151,7 @@ fun MarkdownField(
             OutlinedTextField(
                 value = value,
                 onValueChange = ::typed,
+                visualTransformation = NoteMarkup(MaterialTheme.colorScheme.primary, docs),
                 placeholder = { Text(tr("- [ ] подпункт\n**жирный**, *курсив*, [ссылка](https://…)")) },
                 minLines = 5,
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
@@ -172,7 +174,7 @@ fun MarkdownField(
             title = if (line >= 0) tr("Кто выполняет") else tr("Кому поручить строку"),
             selected = if (line >= 0) lookup.assignedOn(body, line) else null,
             onPick = { id ->
-                val name = people.firstOrNull { it.id == id }?.name
+                val name = people.firstOrNull { it.id == id }?.let(com.sonnik.pin.data.Assignments::mention)
                 if (line >= 0) {
                     update(TextFieldValue(Markdown.setMention(body, line, name, ::isPerson)))
                 } else {

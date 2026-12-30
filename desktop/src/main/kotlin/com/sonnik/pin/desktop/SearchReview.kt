@@ -84,7 +84,6 @@ import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.ListEntity
 import com.sonnik.pin.data.doneLabel
-import com.sonnik.pin.data.inOrdinarySearch
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.Priority
@@ -92,6 +91,7 @@ import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.Search
 import com.sonnik.pin.engine.SearchFilter
+import com.sonnik.pin.data.buildSearchItems
 import com.sonnik.pin.engine.SearchItem
 import com.sonnik.pin.engine.SearchState
 import com.sonnik.pin.engine.TaskSnapshot
@@ -102,19 +102,8 @@ import java.time.LocalDate
 import kotlinx.coroutines.delay
 
 /** Записи для поиска: с именем человека, поводом и списком (как на телефоне). Задачи показываются карточкой задачи ([TaskCard]). */
-internal fun PinData.searchItems(): List<SearchItem> {
-    val names = people.associate { it.id to it.name }
-    return entries.filter { !it.deleted && !it.disabled && it.inOrdinarySearch }.map { e ->
-        val extra = listOfNotNull(
-            e.personIdList.mapNotNull(names::get).joinToString(" ").takeIf { it.isNotEmpty() },
-            e.occasionId?.let { byId[it]?.title },
-            e.price,
-            e.listId?.let { listsById[it]?.name },
-            e.commentsText().takeIf { it.isNotEmpty() },
-        ).joinToString(" ")
-        SearchItem(e.id, e.entryType, e.title, e.body, e.tagList, e.entryPriority, e.entryStatus, e.dueDay ?: e.momentDay, extra, e.completedDay, e.updatedAt)
-    }
-}
+internal fun PinData.searchItems(disabled: Set<Feature> = emptySet()): List<SearchItem> =
+    buildSearchItems(byId, people, listsById, disabled)
 
 private fun typeLabel(e: EntryEntity): String = when (e.entryType) {
     EntryType.ONE_TIME -> tr("задача")
@@ -512,7 +501,7 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
     var toDay by remember(key) { mutableStateOf<Long?>(null) }
     val filter = SearchFilter(asked, types, importantOnly = important, tags = if (Feature.TAGS.on()) tags else emptySet(), states = states, fromDay = fromDay, toDay = toDay)
     val disabled = DesktopFeatures.disabled
-    val all = remember(data, disabled) { data.searchItems().filter { com.sonnik.pin.engine.Feature.visible(it.type, disabled) } }
+    val all = remember(data, disabled) { data.searchItems(disabled) }
     val allTags = remember(data) { data.entries.filter { !it.deleted }.flatMap { it.tagList }.distinct().sorted() }
     val lists = remember(data) { data.lists.filter { !it.deleted }.sortedBy { it.sortOrder } }
     val results = remember(all, filter, today, inLists) {

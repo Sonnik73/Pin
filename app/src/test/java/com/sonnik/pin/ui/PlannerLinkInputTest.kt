@@ -6,11 +6,53 @@ import androidx.compose.ui.text.TextRange
 import com.sonnik.pin.data.DocumentRef
 import com.sonnik.pin.data.Documents
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.NoteDraft
+import com.sonnik.pin.data.NoteEdit
 import androidx.compose.ui.text.input.TextFieldValue
 import org.junit.Assert.*
 import org.junit.Test
 
 class PlannerLinkInputTest {
+    @Test fun flushKeepsTypingDuringSave() {
+        val original = NoteDraft("Список")
+        val first = original.copy(body = "Краска")
+        val next = first.copy(body = "Краска и кисть")
+        val edits = mutableListOf<NoteEdit>()
+        lateinit var buffer: NoteBuffer
+        buffer = NoteBuffer("n", original) {
+            edits.add(it)
+            if (edits.size == 1) buffer.replace(next)
+        }
+        buffer.replace(first)
+        buffer.flush()
+        buffer.accept(first)
+        buffer.flush()
+        buffer.flush()
+        assertEquals(listOf(NoteEdit("n", original, first), NoteEdit("n", first, next)), edits)
+    }
+
+    @Test fun noteFindOrdersVisibleMatchesAndWraps() {
+        val find = NoteFind()
+        find.parts[FindPart(2, 1)] = "всё"
+        find.parts[FindPart(2, 0)] = "все все"
+        find.parts[FindPart(-1)] = "📌 ВСЁ"
+        find.change("все")
+        assertEquals(4, find.hits.size)
+        assertEquals(FindHit(FindPart(-1), 3, 6), find.current)
+        find.step(false)
+        assertEquals(FindPart(2, 1), find.current?.part)
+        find.step(true)
+        assertEquals(0, find.index)
+        find.step(true)
+        find.step(true)
+        assertEquals(FindHit(FindPart(2), 4, 7), find.current)
+        find.change(".*")
+        find.step(false)
+        assertNull(find.current)
+        find.change(" ")
+        assertTrue(find.hits.isEmpty())
+    }
+
     @Test fun selectionRejectsCodeMultilineAndExistingLinks() {
         for (text in listOf("   ", "a\nb", "[a]", "!abc", "`abc`", "[[notes/a|abc]]")) {
             val start = text.indexOf("abc").coerceAtLeast(0)

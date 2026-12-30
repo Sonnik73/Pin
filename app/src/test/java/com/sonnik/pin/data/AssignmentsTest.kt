@@ -554,4 +554,32 @@ class AssignmentsTest {
         assertTrue(EntryList(EntryList.Kind.DAY, "${today - 10}").rows(entries, today).isEmpty())
         assertTrue(EntryList(EntryList.Kind.TAG, "работа").sections(entries, today).all.isEmpty())
     }
+
+    @Test fun escapedAssignment() {
+        val body = "- [ ] Пример \\[[Аня]]"
+        val person = person("a", "Аня")
+        val t = task("t", "Проверка", body)
+        assertTrue(Assignments.of(person, listOf(person), listOf(t)).isEmpty())
+    }
+
+    @Test fun stableAssignmentsUseIdsAndKeepVisibleNames() {
+        for (name in listOf("Аня #2", "Аня/офис", "Аня^2", "Аня")) {
+            val owner = person("p", name)
+            val book = people + owner + person("other", name)
+            val labels = Assignments.pickerLabels(book)
+            assertFalse(labels[owner.id] == labels[book.last().id])
+            val row = Markdown.setMention("- [ ] Полка", 0, Assignments.mention(owner))
+            val items = listOf(task("t", "Склад", row))
+            assertEquals(1, Assignments.of(owner, book, items).size)
+            assertTrue(Assignments.of(book.last(), book, items).isEmpty())
+            assertEquals("p", Assignments.personIdFor("people/p", book))
+            assertEquals("- [ ] Полка", Markdown.setMention(row, 0, null))
+            assertEquals("- [ ] Полка [[people/p|$name]]", row)
+        }
+        val numbered = person("p", "Аня #2")
+        val list = people + numbered
+        val tasks = listOf(task("t", "Склад", "- [ ] Полка [[Аня #2]]"))
+        assertTrue(Assignments.of(anya, list, tasks).isEmpty())
+        assertEquals(1, Assignments.of(numbered, list, tasks).size)
+    }
 }

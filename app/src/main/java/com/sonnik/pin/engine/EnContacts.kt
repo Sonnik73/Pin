@@ -2,6 +2,9 @@ package com.sonnik.pin.engine
 
 internal object EnContacts {
     val map = mapOf(
+        "Отменить изменения в карточке?" to "Discard changes to this contact?",
+        "Не сохранять" to "Discard",
+        "Продолжить редактирование" to "Continue editing",
         "Пол" to "Gender",
         "Не указан" to "Unspecified",
         "Мужской" to "Male",

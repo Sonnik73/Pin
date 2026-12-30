@@ -774,13 +774,21 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
     fun savePerson(
         id: String?, name: String, relation: String, note: String, birthday: RecordEdits.Birthday?, remindDays: List<Int>,
         contacts: com.sonnik.pin.data.ContactDraft? = null,
+        onResult: (Boolean) -> Unit = {},
     ) {
+        saveFromCard(onResult) { repo.savePerson(id, name, relation, note, birthday, remindDays, contacts) }
+    }
+
+    private fun saveFromCard(onResult: (Boolean) -> Unit, save: suspend () -> Unit) {
         viewModelScope.launch {
-            try {
-                repo.savePerson(id, name, relation, note, birthday, remindDays, contacts)
+            val saved = try {
+                save()
+                true
             } catch (e: IllegalArgumentException) {
                 message.value = e.message
+                false
             }
+            onResult(saved)
         }
     }
 
@@ -788,8 +796,8 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.deletePerson(id) }
     }
 
-    fun saveGift(id: String?, draft: RecordEdits.GiftDraft) {
-        viewModelScope.launch { repo.saveGift(id, draft) }
+    fun saveGift(id: String?, draft: RecordEdits.GiftDraft, onResult: (Boolean) -> Unit) {
+        saveFromCard(onResult) { repo.saveGift(id, draft) }
     }
 
     fun setGiftStatus(id: String, status: GiftStatus) {

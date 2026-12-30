@@ -482,4 +482,17 @@ class MarkdownTest {
         assertNull(Markdown.itemText(text, 2))
         assertNull(Markdown.itemText(text, 3))
     }
+
+    @Test fun literalExamplesStayIntact() {
+        val body = "~~~~\r\n~~~\r\n[[Аня]]\r\n~~~~\r\n"
+        assertEquals(body + "[[Яна]]", Markdown.renameMention(body + "[[Аня]]", "Аня", "Яна"))
+    }
+    @Test fun changeOnlyLiveAssignments() {
+        val body = "- [ ] Пример `[[Аня]]` и \\[[Аня]]"
+        assertEquals(body, Markdown.setMention("$body [[people/anna|Аня]]", 0, null))
+    }
+    @Test fun doubleBacktickExample() {
+        val body = "``[[Аня]]`` и "
+        assertEquals(body + "[[Яна]]", Markdown.renameMention(body + "[[Аня]]", "Аня", "Яна"))
+    }
 }

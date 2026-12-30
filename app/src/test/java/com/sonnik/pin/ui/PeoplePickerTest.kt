@@ -147,12 +147,13 @@ class PeoplePickerTest {
 
     private fun search() {
         val s = Steps()
-        val twin = person("p11", "Аня")
+        val twin = person("p11", "Аня").copy(phone = "+7 000")
         val deleted = person("p12", "Гриша").copy(deleted = true)
         show(s.multi(many + twin + deleted, setOf("p1")))
         compose.onNodeWithText("Гриша").assertDoesNotExist()
-        // Тёзок в выборе нет — скрыты обе Ани, хотя одна из них отмечена.
-        compose.onNodeWithText("Аня").assertDoesNotExist()
+        // Обе карточки видны с разными подписями. Первая выбрана, вторая нет.
+        compose.onNodeWithText("Аня · знакомый · №1").assertIsSelected()
+        compose.onNodeWithText("Аня · +7 000 · №2").assertIsNotSelected()
 
         compose.onNode(hasSetTextAction()).performTextInput("петр")
         compose.onNodeWithText("Иван Петров").assertExists()
@@ -161,7 +162,7 @@ class PeoplePickerTest {
         compose.onNodeWithText("Иван Петров").performClick()
 
         compose.onNodeWithText("Готово").performClick()
-        // Отмеченная до поиска Аня осталась, хоть её и не было в списке.
+        // Отмеченная до поиска Аня осталась после фильтрации.
         assertEquals(listOf(listOf("p1", "p8")), s.done.map { it.toList() })
     }
 

@@ -332,4 +332,39 @@ class NotebookTest {
         assertTrue("Зарядка" in journal && "Жду ответ" in journal)
         assertFalse("Зарядка" in Notebook.journal(20001, listOf(habit), listOf(event)))
     }
+
+    @Test fun linksSurviveTaskPlanConversion() {
+        val task = TaskEdits.create(TaskDraft("Отчёт", day = 20000L), now, "t").entries.getValue("t")
+        val plan = TaskEdits.moveToPlans(TaskEdits.snooze(task, now + 60_000).entries.getValue("t"), now + 1).entries.getValue("t")
+        assertNull(plan.snoozeUntil)
+        val link = create(note.copy(body = "[[tasks/t|Отчёт]]"))
+        val plans = Documents(listOf(plan, link), emptyList(), emptyList())
+        assertEquals("plans/t", plans.resolve("tasks/t")?.key)
+        assertEquals(1, plans.backlinks("plans/t").size)
+        val restored = TaskEdits.planToTask(plan.copy(snoozeUntil = now + 60_000), 20007, null, now + 2).entries.getValue("t")
+        val row = "- [ ] [[plans/t|Отчёт]]"
+        val draft = note.copy(body = row)
+        val tasks = Documents(listOf(restored, create(draft)), emptyList(), emptyList())
+        assertEquals(1, tasks.backlinks("tasks/t").size)
+        assertEquals(NoteCheck("t", true), Notebook.toggle("n", draft, 0, listOf(restored))?.check)
+        assertFalse(Reminders.moments(restored.toSnapshot()!!, ZoneOffset.UTC, 240).any { it.first == now + 60_000 })
+    }
+
+    @Test fun undatedAndDisabledTasksKeepLocalChecks() {
+        val row = "- [ ] [[tasks/t|Полка]]"
+        val task = EntryEntity("t", "ONE_TIME", "Полка", createdAt = now, updatedAt = now)
+        for (entry in listOf(task, task.copy(dueDay = 20000, disabled = true))) {
+            val edit = Notebook.toggle("n", note.copy(body = row), 0, listOf(entry))!!
+            assertNull(edit.check)
+            assertTrue(edit.after.body.startsWith("- [x]"))
+            assertEquals(edit.after.body, Notebook.checkedBody(edit.after.body, mapOf("t" to entry)))
+        }
+    }
+
+    @Test fun searchIndexesFolderAndVisibleLabels() {
+        val n = create(note.copy(body = "краска [[tasks/hidden-id|Кисть]]"))
+        val items = buildSearchItems(mapOf(n.id to n), emptyList(), emptyMap())
+        assertEquals(1, Search.filter(items, SearchFilter("ремонт краска кисть"), 20000L).size)
+        assertTrue(Search.filter(items, SearchFilter("hidden-id"), 20000L).isEmpty())
+    }
 }

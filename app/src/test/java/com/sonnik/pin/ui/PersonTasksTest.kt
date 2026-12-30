@@ -126,7 +126,7 @@ class PersonTasksTest {
         compose.activity.setContent {
             PinTheme {
                 PersonScreen(state, "a", { _, _, _, _, _, _ -> error("Сохранение без подтверждения") },
-                    {}, { _, _ -> }, { _, _ -> }, {}, { error("Карточка закрылась") })
+                    {}, { _, _, _ -> }, { _, _ -> }, {}, { error("Карточка закрылась") })
             }
         }
         compose.onNodeWithText("+7 000").assertIsDisplayed()
@@ -137,6 +137,16 @@ class PersonTasksTest {
         compose.onNodeWithText("Имя").assertIsDisplayed()
         compose.onNodeWithText("Заметка").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("+7 000").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Редактировать").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Имя").performTextInput("123")
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Продолжить редактирование").performClick()
+        compose.onNodeWithText("123", substring = true).assertExists()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Не сохранять").performClick()
+        compose.onNodeWithText("Редактировать").assertIsDisplayed()
+        compose.onNodeWithText("123", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -184,7 +194,7 @@ class PersonTasksTest {
                             card = { onOpenTasks ->
                                 PersonScreen(
                                     ui, "a",
-                                    onSave = { _, _, _, _, _, _ -> }, onDelete = {}, onSaveGift = { _, _ -> }, onGiftStatus = { _, _ -> },
+                                    onSave = { _, _, _, _, _, _ -> }, onDelete = {}, onSaveGift = { _, _, _ -> }, onGiftStatus = { _, _ -> },
                                     onDeleteEntry = {}, onClose = { closed++ }, onOpenTasks = onOpenTasks,
                                 )
                             },
@@ -296,8 +306,12 @@ class PersonTasksTest {
         openList()
         compose.onAllNodesWithContentDescription("Назад").onLast().performClick()
         compose.onAllNodesWithText("Перенесённые").assertCountEquals(0)
-        // Теперь «назад» — за карточкой.
-        compose.activity.onBackPressedDispatcher.onBackPressed()
+        // Черновик по-прежнему в редакторе. Отказ возвращает к просмотру.
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Не сохранять").performClick()
+        compose.onNodeWithText("Редактировать").assertExists()
+        assertEquals(0, closed)
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         assertEquals(1, closed)
 
         // Задач нет — сказано, откуда они берутся.

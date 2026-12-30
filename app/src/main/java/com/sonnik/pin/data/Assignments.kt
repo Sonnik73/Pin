@@ -145,7 +145,10 @@ object Assignments {
         private val ids: Map<String, String> =
             people.filter { !it.deleted }.groupBy { Search.normalize(it.name) }.filterValues { it.size == 1 }.mapValues { it.value.single().id }
 
-        fun idOf(name: String): String? = ids[Search.normalize(name)]
+        private val live = people.filterNot { it.deleted }.mapTo(hashSetOf()) { it.id }
+        fun idOf(name: String): String? = if (name.startsWith("people/"))
+            name.removePrefix("people/").substringBefore('#').takeIf { it in live }
+        else ids[Search.normalize(name)]
     }
 
     /** Сортировка списка человека: день без даты — в конце, в один день раньше идёт задача с более ранним временем. */
@@ -175,12 +178,32 @@ object Assignments {
         snoozeUntil = e.snoozeUntil,
     )
 
+    /** Короткая ссылка с таким именем стала бы неоднозначной или ссылкой на раздел. */
+    fun needsAddress(id: String, name: String, people: List<PersonEntity>): Boolean =
+        name.any { it in "#^/" } || people.any { !it.deleted && it.id != id && Markdown.sameName(it.name, name) }
+
+    /** Для тёзок добавляем данные карточки. Номер различает даже две одинаковые подписи. */
+    fun pickerLabels(people: List<PersonEntity>): Map<String, String> = buildMap {
+        for (group in people.filterNot { it.deleted }.groupBy { Search.normalize(it.name) }.values) {
+            if (group.size < 2) continue
+            group.forEachIndexed { index, p ->
+                val detail = p.phone?.takeIf { it.isNotBlank() } ?: Relation.title(p.relation)
+                put(p.id, "${p.name} · $detail · №${index + 1}")
+            }
+        }
+    }
+
+    /** Поле выбора знает id даже для тёзок и имён со знаками разметки. */
+    fun mention(person: PersonEntity): String = "people/${person.id}|${person.name}"
+
     /**
      * id живого человека с именем из «[[Имя]]». null — такого нет или их несколько: тогда упоминание никого не обозначает,
      * чтобы один пункт не достался двум людям с одним именем.
      */
     fun personIdFor(name: String, people: List<PersonEntity>): String? =
-        people.filter { !it.deleted && Markdown.sameName(it.name, name) }.singleOrNull()?.id
+        if (name.startsWith("people/")) name.removePrefix("people/").substringBefore('#').takeIf { id ->
+            people.any { it.id == id && !it.deleted }
+        } else people.singleOrNull { !it.deleted && Markdown.sameName(it.name, name) }?.id
 
     /** Людей больше — выбирать приходится поиском: телефон открывает выбор с клавиатурой, Windows даёт «Поручить…» в правом щелчке. */
     const val MANY_PEOPLE = 8

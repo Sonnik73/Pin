@@ -31,6 +31,15 @@ class SpouseSearchTest {
                 }
             }
         }.use { f ->
+            fun key(key: Key, code: Int) {
+                for (type in listOf(KeyEventType.KeyDown, KeyEventType.KeyUp)) {
+                    val event = if (type == KeyEventType.KeyDown) AwtKeyEvent.KEY_PRESSED else AwtKeyEvent.KEY_RELEASED
+                    val input = AwtKeyEvent(Canvas(), event, 0, 0, code, AwtKeyEvent.CHAR_UNDEFINED)
+                    f.scene.sendKeyEvent(KeyEvent(key, type, 0, nativeEvent = input))
+                    f.render()
+                }
+                f.render()
+            }
             fun search(query: String) {
                 f.click(f.dp(493f), f.dp(34f))
                 for (ch in query) {
@@ -41,11 +50,11 @@ class SpouseSearchTest {
                 f.render()
             }
             search("смир")
-            f.click(f.dp(447f), f.dp(61f)) // Закрыть поиск.
+            key(Key.Escape, AwtKeyEvent.VK_ESCAPE)
             assertEquals(original, draft.value)
             search("ален смир")
             assertEquals(original, draft.value)
-            f.click(f.dp(180f), f.dp(190f))
+            key(Key.Enter, AwtKeyEvent.VK_ENTER)
             assertEquals(original.copy(spouseId = "b", spouseName = "Алёна Смирнова"), draft.value)
         }
     }

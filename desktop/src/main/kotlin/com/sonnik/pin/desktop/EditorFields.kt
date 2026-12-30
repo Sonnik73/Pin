@@ -42,6 +42,9 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.sonnik.pin.ui.noteLinkChange
+import com.sonnik.pin.ui.NoteMarkup
+import com.sonnik.pin.ui.LocalDocuments
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.data.ListEntity
@@ -294,6 +297,7 @@ internal fun BodyField(
     /** «💬» у пункта предпросмотра — комментарий к нему: номер строки исходного текста; null — знака нет (у новой задачи). */
     onComment: ((Int) -> Unit)? = null,
 ) {
+    val docs = LocalDocuments.current?.documents
     val shown = body()
     com.sonnik.pin.ui.WikiSuggestions(shown, onBody)
     val focus = remember { FocusRequester() }
@@ -310,14 +314,16 @@ internal fun BodyField(
             PinOutlinedButton(onClick = { insertItem(checkbox = true) }) { Text(tr("☐ пункт")) }
             PinOutlinedButton(onClick = { insertItem(checkbox = false) }) { Text(tr("• список")) }
             if (who.isNotEmpty()) {
-                PeopleChoice(tr("👤 кому"), who, onPick = { onAssignAtCursor(it.name) })
+                PeopleChoice(tr("👤 кому"), who, onPick = { onAssignAtCursor(Assignments.mention(it)) })
             }
         }
     }
     OutlinedTextField(
         value = shown,
+        visualTransformation = NoteMarkup(MaterialTheme.colorScheme.primary, docs),
         onValueChange = { new ->
-            onBody(body().markdownChange(new))
+            val current = body()
+            onBody(current.markdownChange(current.noteLinkChange(new, docs)))
         },
         minLines = 6,
         modifier = Modifier.fillMaxWidth().focusRequester(focus),
@@ -332,7 +338,8 @@ internal fun BodyField(
                     if (who.size > Assignments.MANY_PEOPLE) {
                         listOf(tr("Снять") to { onAssignLine(line, null) }, tr("Поручить…") to { onPickLine(line) })
                     } else {
-                        listOf(tr("Снять") to { onAssignLine(line, null) }) + who.map { p -> p.name to { onAssignLine(line, p.name) } }
+                        val labels = Assignments.pickerLabels(who)
+                        listOf(tr("Снять") to { onAssignLine(line, null) }) + who.map { p -> (labels[p.id] ?: p.name) to { onAssignLine(line, Assignments.mention(p)) } }
                     }
                 }),
                 people = who,

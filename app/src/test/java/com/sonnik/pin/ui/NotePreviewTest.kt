@@ -72,6 +72,51 @@ class NotePreviewTest {
         assertTrue(printer.layout(paper.setMediaSize(a4.asLandscape()).build()) > count)
     }
 
+    @Test fun findInNoteFollowsVisibleMatchesOnly() {
+        preview("## Отчёт\n- [ ] [[notes/s|Отчёт]] и **отчёт**\n![[notes/s|Ссылка]]\n" +
+            "Строка\n".repeat(50) + "| Итого | Отчёт в таблице |")
+        compose.onNodeWithContentDescription("Найти в заметке").performClick()
+        val input = compose.onNodeWithContentDescription("Найти в заметке")
+        input.performTextReplacement("notes/s")
+        compose.onNodeWithText("0/0").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Следующее совпадение").assertIsNotEnabled()
+        input.performTextReplacement("Чужая строка")
+        compose.onNodeWithText("0/0").assertIsDisplayed()
+        input.performTextReplacement("ОТЧЕТ")
+        compose.onNodeWithText("1/4").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Предыдущее совпадение").performClick()
+        compose.onNodeWithText("4/4").assertIsDisplayed()
+        compose.onNodeWithText("Отчёт в таблице").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Следующее совпадение").performClick()
+        compose.onNodeWithText("1/4").assertIsDisplayed()
+        compose.onNodeWithText("Отчёт").assertIsDisplayed()
+        input.performTextReplacement("Список")
+        compose.onNodeWithText("1/1").assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Править").assertIsDisplayed()
+        compose.runOnIdle { assertTrue(changes.isEmpty()) }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Config(sdk = [34], qualifiers = "ru-w320dp-h480dp-xhdpi")
+    @Test fun findInDraftKeepsLinkAndMovesCaret() {
+        preview("## Дом\nСм. [[notes/s|Смета]]")
+        compose.onNodeWithText("Править").performClick()
+        val editor = compose.onNodeWithContentDescription("Текст заметки · [[ для ссылки")
+        val raw = "## Дом\nСм. [[notes/s|Смета]] и смета"
+        editor.performTextReplacement(raw)
+        editor.performTextInputSelection(TextRange(raw.indexOf("Смета"), raw.indexOf("]]")))
+        compose.onNodeWithContentDescription("Ещё").performClick()
+        compose.onNodeWithText("Найти в заметке").performClick()
+        compose.onNodeWithText("1/2").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Следующее совпадение").performClick()
+        compose.onNodeWithText("2/2").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Закрыть поиск").performClick()
+        editor.assertIsFocused().performTextInput("новая ")
+        compose.onNodeWithText("Просмотр").performClick()
+        compose.runOnIdle { assertEquals("## Дом\nСм. [[notes/s|Смета]] и новая смета", changes.last().after.body) }
+    }
+
     @Test fun printPreviewUsesCurrentDraft() {
         preview("Прежний текст")
         compose.onNodeWithText("Править").performClick()
@@ -434,6 +479,26 @@ class NotePreviewTest {
         compose.onNode(isToggleable()).performTouchInput { click() }
         compose.runOnIdle { navigation.flushEditor?.invoke() }
         assertEquals(body.replace("[ ]", "[x]"), changes.single().after.body)
+    }
+
+    @Test fun autosaveWaitsForPauseAfterLastEdit() {
+        preview("Дом")
+        compose.onNodeWithText("Править").performClick()
+        val field = compose.onNodeWithContentDescription("Текст заметки · [[ для ссылки")
+        field.assertIsFocused()
+        compose.mainClock.autoAdvance = false
+        try {
+            field.performTextReplacement("Дом 1")
+            compose.mainClock.advanceTimeBy(500)
+            compose.runOnIdle { assertTrue(changes.isEmpty()) }
+            field.performTextReplacement("Дом 17")
+            compose.mainClock.advanceTimeBy(500)
+            compose.runOnIdle { assertTrue(changes.isEmpty()) }
+            compose.mainClock.advanceTimeBy(350)
+            compose.runOnIdle { assertEquals("Дом 17", changes.single().after.body) }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     @OptIn(ExperimentalTestApi::class)

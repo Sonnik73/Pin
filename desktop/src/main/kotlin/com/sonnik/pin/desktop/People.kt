@@ -241,10 +241,12 @@ internal fun PeoplePane(
     }
     if (store != null && (creating || editing != null)) {
         val id = editing
+        val requestClose = remember(id) { mutableStateOf<(() -> Unit)?>(null) }
         // 720, а не 640: строка «Задачи» помещается без прокрутки.
-        EditDialog(if (id == null) tr("Новый человек") else tr("Человек"), 720, topic = HelpTopic.PERSON, onClose = { creating = false; editing = null }) {
+        EditDialog(if (id == null) tr("Новый человек") else tr("Человек"), 720, topic = HelpTopic.PERSON, onClose = { requestClose.value?.invoke() }) {
             PersonContent(
                 data, id, today,
+                registerClose = { requestClose.value = it },
                 onSave = { name, relation, note, birthday, remind, contacts ->
                     // Записи уже нет (удалили на другом устройстве) — окно не закрывают: набранное ещё можно забрать.
                     if (store.commitPerson(id) { Edits.savePerson(it, id, name, relation, note, birthday, remind, today, System.currentTimeMillis(), contacts).first }) {
@@ -254,7 +256,7 @@ internal fun PeoplePane(
                 },
                 onDelete = { pid -> store.commit { Edits.deletePerson(it, pid, System.currentTimeMillis()) }; editing = null },
                 onClose = { creating = false; editing = null },
-                onSaveGift = { gid, gift -> store.commitEdit(gid) { Edits.saveGift(it, gid, gift, System.currentTimeMillis()).first } },
+                onSaveGift = { gid, gift -> store.commitEditOrNotice(gid) { Edits.saveGift(it, gid, gift, System.currentTimeMillis()).first } },
                 onGiftStatus = { gid, status -> store.commitEdit(gid) { Edits.setGiftStatus(it, gid, status, System.currentTimeMillis()) } },
                 onDeleteGift = { gid -> store.commit { Edits.delete(it, gid, System.currentTimeMillis()) } },
                 onOpenTasks = { id?.let(onOpenTasks) },
@@ -310,11 +312,7 @@ internal fun parseBirthday(text: String): RecordEdits.Birthday? {
 
 /** Дни напоминания из поля («7, 1»): null — всё разобралось (пусто — не напоминать), иначе текст ошибки. Раньше «за неделю»
  *  и «100» отбрасывались молча — напоминаний не было вовсе, а поле выглядело принятым. */
-internal fun remindDaysProblem(text: String): String? {
-    val parts = text.split(',', ' ', ';').map(String::trim).filter(String::isNotEmpty)
-    val bad = parts.any { it.toIntOrNull()?.let { n -> n in 1..60 } != true }
-    return if (bad) tr("Напомнить за — числа от 1 до 60 через запятую, например 7, 1") else null
-}
+internal fun remindDaysProblem(text: String): String? = Occasions.remindDaysProblem(text)
 
 /** «Человек» карточка: проверка полей — null — всё верно, иначе текст ошибки. */
 internal fun personProblem(
@@ -328,6 +326,7 @@ internal fun personProblem(
     Markdown.nameProblem(name) != null -> Markdown.nameProblem(name)
     dateText.isNotBlank() && birthday == null -> tr("День рождения — в виде 29.11.1975 или 29.11")
     birthday?.year?.let { it > year } == true -> tr("Год рождения позже нынешнего — проверьте дату")
+    birthday == null -> null
     else -> remindDaysProblem(remindText)
 }
 
@@ -340,7 +339,8 @@ internal fun PersonContent(
     onSave: (String, String, String, RecordEdits.Birthday?, List<Int>, ContactDraft) -> Unit,
     onDelete: (String) -> Unit,
     onClose: () -> Unit,
-    onSaveGift: (String?, RecordEdits.GiftDraft) -> Unit = { _, _ -> },
+    registerClose: ((() -> Unit) -> Unit)? = null,
+    onSaveGift: (String?, RecordEdits.GiftDraft) -> Boolean = { _, _ -> false },
     onGiftStatus: (String, GiftStatus) -> Unit = { _, _ -> },
     onDeleteGift: (String) -> Unit = {},
     /** Открыть задачи этого человека — окном над карточкой, строками «Сегодня». */
@@ -350,12 +350,12 @@ internal fun PersonContent(
     /** Задачи людей, посчитанные одним проходом на смену данных; без параметра карточка считает их сама. */
     index: Assignments.Index = remember(data, today) { Assignments.index(data.people, data.entries, today) },
 ) {
-    val person = id?.let { pid -> data.people.firstOrNull { it.id == pid } }
+    val person = id?.let { pid -> data.people.firstOrNull { it.id == pid && !it.deleted } }
     var editingPerson by remember(id) { mutableStateOf(id == null) }
     // Правка подарка: null — закрыта, "" — новая идея.
     var giftEditing by remember(id) { mutableStateOf<String?>(null) }
-    val birthday = remember(id) { id?.let { Edits.birthdayOf(data, it) } }
-    val remindOld = remember(id) {
+    val birthday = remember(id, data) { id?.let { Edits.birthdayOf(data, it) } }
+    val remindOld = remember(id, data) {
         data.entries.firstOrNull { !it.deleted && it.entryType == EntryType.BIRTHDAY && it.personId == id }?.remindDays
     }
     var name by remember(id) { mutableStateOf(person?.name ?: "") }
@@ -363,8 +363,10 @@ internal fun PersonContent(
     var note by remember(id) { mutableStateOf(person?.note ?: "") }
     var contacts by rememberContacts(person, data.people)
     val spouse = contacts.match(data.people, id, name)
-    var date by remember(id) { mutableStateOf(birthday?.let { b -> "${b.day}.%02d".format(b.month) + (b.year?.let { ".$it" } ?: "") } ?: "") }
-    var remind by remember(id) { mutableStateOf(Occasions.parseRemindDays(remindOld ?: "7,1").joinToString(", ")) }
+    val initialDate = birthday?.let { b -> "${b.day}.%02d".format(b.month) + (b.year?.let { ".$it" } ?: "") } ?: ""
+    val initialRemind = Occasions.parseRemindDays(remindOld ?: "7,1").joinToString(", ")
+    var date by remember(id) { mutableStateOf(initialDate) }
+    var remind by remember(id) { mutableStateOf(initialRemind) }
     var error by remember(id) { mutableStateOf<String?>(null) }
     val parsed = if (date.isBlank()) null else parseBirthday(date)
     val remindDays = Occasions.parseRemindDays(remind)
@@ -373,14 +375,37 @@ internal fun PersonContent(
     // «Сохранить» недоступен, пока ничего не менялось: пустое сохранение переписывало человека, его день рождения и весь файл.
     // Дни напоминания сверяются, только когда день рождения есть: без него они никуда не записываются.
     val unchanged = person != null && person.name == name.trim() && person.relation == Relation.key(relation) && person.note == note &&
-        birthday == parsed && (parsed == null || remindOld == Occasions.formatRemindDays(remindDays)) &&
+        birthday == parsed && (parsed == null || (remindDaysProblem(remind) == null && Occasions.parseRemindDays(remindOld) == remindDays)) &&
         contacts == ContactDraft.of(person, data.people)
     // Удаление человека — в два шага: уходят его день рождения и все подарки, отмены в Windows-версии нет.
     val askDelete = rememberAsk(id) { person?.let { onDelete(it.id) } }
     // «Выход» спрашивает о набранном: окно отмечает себя, пока «Сохранить» есть чем нажать.
     val draftKey = remember { Any() }
     DisposableEffect(draftKey) { onDispose { Drafts.forget(draftKey) } }
-    SideEffect { if (editingPerson && !unchanged) Drafts.set(draftKey) else Drafts.forget(draftKey) }
+    var askDiscard by remember(id) { mutableStateOf(false) }
+    val dirty = name != person?.name.orEmpty() || note != person?.note.orEmpty() ||
+        relation != (person?.relation ?: Relation.FRIEND.name) || date != initialDate ||
+        remind != initialRemind || contacts != ContactDraft.of(person, data.people)
+    fun discard() {
+        askDiscard = false
+        if (person == null) return onClose()
+        name = person.name
+        note = person.note
+        relation = person.relation
+        date = initialDate
+        remind = initialRemind
+        contacts = ContactDraft.of(person, data.people)
+        error = null
+        editingPerson = false
+    }
+    fun back() {
+        if (!editingPerson) onClose() else if (dirty) askDiscard = true else discard()
+    }
+    if (askDiscard) com.sonnik.pin.ui.DiscardPersonChanges(::discard) { askDiscard = false }
+    SideEffect {
+        registerClose?.invoke(::back)
+        if (editingPerson && dirty) Drafts.set(draftKey) else Drafts.forget(draftKey)
+    }
 
     DialogBody(
         buttons = {
@@ -392,7 +417,7 @@ internal fun PersonContent(
             }
             if (person != null) TwoStepButton(askDelete, tr("Удалить"), tr("Удалить человека?"))
             Spacer(Modifier.weight(1f))
-            PinOutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
+            PinOutlinedButton(onClick = ::back) { Text(tr("Отмена")) }
             // Ошибка проверки показывается по нажатию — строкой над кнопками, всегда на виду (раньше она была в конце полей,
             // за нижней кромкой окна).
             PinButton(enabled = !unchanged && spouse.problem == null, onClick = {
@@ -403,7 +428,7 @@ internal fun PersonContent(
         error = error,
     ) {
         if (!editingPerson && person != null) {
-            PersonOverview(person, contacts, birthday, remind, today)
+            PersonOverview(person, ContactDraft.of(person, data.people), birthday, initialRemind, today)
         } else {
             OutlinedTextField(
                 name, { name = it; error = null },
@@ -438,7 +463,7 @@ internal fun PersonContent(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            if (parsed != null) OutlinedTextField(
                 remind, { remind = it; error = null },
                 label = { Text(tr("Напомнить за, дней")) },
                 textStyle = fieldTextStyle,
@@ -486,9 +511,9 @@ internal fun PersonContent(
                         val meta = listOfNotNull(g.price, occasionTitle(data, g.occasionId)?.let { tr("к: {0}", it) }, g.link)
                         if (meta.isNotEmpty()) Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    if (!editingPerson) Text(status.title) else PinFilterChip(
+                    if (!editingPerson || status == GiftStatus.GIVEN) Text(status.title) else PinFilterChip(
                         selected = status != GiftStatus.IDEA,
-                        onClick = { onGiftStatus(g.id, GiftStatus.entries[(status.ordinal + 1) % GiftStatus.entries.size]) },
+                        onClick = { status.next()?.let { onGiftStatus(g.id, it) } },
                         label = { Text(status.title) },
                     )
                 }
@@ -500,7 +525,7 @@ internal fun PersonContent(
         EditDialog(if (giftId.isEmpty()) tr("Идея подарка") else tr("Подарок"), 560, topic = HelpTopic.GIFTS, onClose = { giftEditing = null }) {
             GiftContent(
                 data, person, giftId.ifEmpty { null },
-                onSave = { gift -> onSaveGift(giftId.ifEmpty { null }, gift); giftEditing = null },
+                onSave = { gift -> if (onSaveGift(giftId.ifEmpty { null }, gift)) giftEditing = null },
                 onDelete = { onDeleteGift(giftId); giftEditing = null },
                 onClose = { giftEditing = null },
             )
@@ -524,10 +549,11 @@ internal fun GiftContent(data: PinData, person: PersonEntity, id: String?, onSav
     var title by remember(id) { mutableStateOf(gift?.title ?: "") }
     var price by remember(id) { mutableStateOf(gift?.price ?: "") }
     var link by remember(id) { mutableStateOf(gift?.link ?: "") }
+    var status by remember(id) { mutableStateOf(GiftStatus.parse(gift?.giftStatus)) }
     var occasion by remember(id) { mutableStateOf(gift?.occasionId ?: birthday?.id) }
     // «Сохранить» недоступен, пока ничего не менялось: пустое сохранение переписывало запись и весь файл.
     val unchanged = gift != null && gift.title == title.trim() && gift.price == price.trim().ifEmpty { null } && gift.link == link.trim().ifEmpty { null } &&
-        gift.occasionId == occasion
+        gift.occasionId == occasion && status == GiftStatus.parse(gift.giftStatus)
     val askDelete = rememberAsk(id) { onDelete() }
     // «Выход» спрашивает о набранном: окно отмечает себя, пока «Сохранить» есть чем нажать.
     val draftKey = remember { Any() }
@@ -544,7 +570,7 @@ internal fun GiftContent(data: PinData, person: PersonEntity, id: String?, onSav
             PinOutlinedButton(onClick = onClose) { Text(tr("Отмена")) }
             PinButton(
                 enabled = title.isNotBlank() && !unchanged,
-                onClick = { onSave(RecordEdits.GiftDraft(title, person.id, occasion, price, link, GiftStatus.parse(gift?.giftStatus), gift?.body ?: "")) },
+                onClick = { onSave(RecordEdits.GiftDraft(title, person.id, occasion, price, link, status, gift?.body ?: "")) },
             ) { Text(tr("Сохранить")) }
         },
     ) {
@@ -552,6 +578,11 @@ internal fun GiftContent(data: PinData, person: PersonEntity, id: String?, onSav
         OutlinedTextField(title, { title = it }, label = { Text(tr("Что подарить")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(price, { price = it }, label = { Text(tr("Цена")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(link, { link = it }, label = { Text(tr("Ссылка")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            GiftStatus.entries.forEach { choice ->
+                PinFilterChip(selected = status == choice, onClick = { status = choice }, label = { Text(choice.title) })
+            }
+        }
         FieldLabel(tr("Повод"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             PinFilterChip(selected = occasion == null, onClick = { occasion = null }, label = { Text(tr("Без повода")) })

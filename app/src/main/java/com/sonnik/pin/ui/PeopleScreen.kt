@@ -285,7 +285,7 @@ fun PersonScreen(
     personId: String?,
     onSave: (name: String, relation: String, note: String, birthday: RecordEdits.Birthday?, remindDays: List<Int>, contacts: ContactDraft) -> Unit,
     onDelete: () -> Unit,
-    onSaveGift: (String?, RecordEdits.GiftDraft) -> Unit,
+    onSaveGift: (String?, RecordEdits.GiftDraft, (Boolean) -> Unit) -> Unit,
     onGiftStatus: (String, GiftStatus) -> Unit,
     onDeleteEntry: (String) -> Unit,
     onClose: () -> Unit,
@@ -293,6 +293,7 @@ fun PersonScreen(
     onOpenTasks: () -> Unit = {},
     /** Записи, прочитанные один раз на смену данных; без параметра карточка читает их сама. */
     index: PeopleIndex = remember(ui) { PeopleIndex(ui) },
+    saving: Boolean = false,
 ) {
     val person: PersonEntity? = personId?.let { id -> ui.people.firstOrNull { it.id == id } }
     val birthday = person?.let { index.birthdayOf(it.id) }
@@ -307,7 +308,8 @@ fun PersonScreen(
     val spouse = contacts.match(ui.people, personId, name)
     val context = androidx.compose.ui.platform.LocalContext.current
     var date by rememberSaveable { mutableStateOf(initialDate) }
-    var remind by rememberSaveable { mutableStateOf(Occasions.formatRemindDays(Occasions.parseRemindDays(birthday?.remindDays))) }
+    val initialRemind = Occasions.formatRemindDays(Occasions.parseRemindDays(birthday?.remindDays))
+    var remind by rememberSaveable { mutableStateOf(initialRemind) }
     var giftEditor by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     // Просят сохранить человека под именем тёзки — ждём подтверждения.
@@ -320,7 +322,8 @@ fun PersonScreen(
     val nameOk = Markdown.nameProblem(name) == null
     val nameProblem = Markdown.nameProblem(name)?.takeIf { name.isNotBlank() }
     // Своя степень родства должна быть названа: пустая строка сохранилась бы как «знакомый».
-    val canSave = nameOk && dateError == null && (!customRelation || customText.isNotBlank()) && spouse.problem == null
+    val remindError = if (parsedDate == null) null else Occasions.remindDaysProblem(remind)
+    val canSave = !saving && nameOk && remindError == null && dateError == null && (!customRelation || customText.isNotBlank()) && spouse.problem == null
 
     fun write() {
         onSave(
@@ -331,7 +334,6 @@ fun PersonScreen(
             Occasions.parseRemindDays(remind),
             contacts,
         )
-        onClose()
     }
     fun save() {
         if (!canSave) return
@@ -344,7 +346,29 @@ fun PersonScreen(
     val dial: (String) -> Unit = { number ->
         context.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", number, null)))
     }
-    BackHandler(onBack = onClose)
+    var askDiscard by rememberSaveable(personId) { mutableStateOf(false) }
+    fun discard() {
+        askDiscard = false
+        if (person == null) return onClose()
+        name = person.name
+        note = person.note
+        relation = person.relation
+        contacts = ContactDraft.of(person, ui.people)
+        customRelation = false
+        customText = ""
+        date = initialDate
+        remind = initialRemind
+        editingPerson = false
+    }
+    fun back() {
+        if (!editingPerson) return onClose()
+        val dirty = name != person?.name.orEmpty() || note != person?.note.orEmpty() ||
+            relation != (person?.relation ?: Relation.FRIEND.name) || customRelation ||
+            date != initialDate || remind != initialRemind || contacts != ContactDraft.of(person, ui.people)
+        if (dirty) askDiscard = true else discard()
+    }
+    if (askDiscard) DiscardPersonChanges(::discard) { askDiscard = false }
+    BackHandler(onBack = ::back)
     Scaffold(
         topBar = {
             if (!editingPerson) TopAppBar(
@@ -360,7 +384,7 @@ fun PersonScreen(
                 help = HelpTopic.PERSON,
                 title = if (person == null) tr("Новый человек") else person.name,
                 canSave = canSave,
-                onClose = onClose,
+                onClose = ::back,
                 onSave = ::save,
                 onDelete = if (person == null) null else ({ confirmDelete = true }),
             )
@@ -437,9 +461,10 @@ fun PersonScreen(
                 if (parsedDate != null) {
                     OutlinedTextField(
                         value = remind,
-                        onValueChange = { v -> remind = v.filter { it.isDigit() || it == ',' || it == ' ' } },
+                        onValueChange = { remind = it },
+                        isError = remindError != null,
                         label = { Text(tr("Напомнить за, дней")) },
-                        supportingText = { Text(tr("Через запятую; в сам день появится задача «Поздравить»")) },
+                        supportingText = { Text(remindError ?: tr("Через запятую; в сам день появится задача «Поздравить»")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -482,11 +507,20 @@ fun PersonScreen(
 
     val editing = giftEditor
     if (editing != null && person != null) {
+        var writing by remember(editing) { mutableStateOf(false) }
         GiftDialog(
             ui = ui,
             person = person,
             gift = if (editing.isEmpty()) null else ui.entries[editing],
-            onSave = { onSaveGift(if (editing.isEmpty()) null else editing, it); giftEditor = null },
+            onSave = { gift ->
+                if (!writing) {
+                    writing = true
+                    onSaveGift(editing.ifEmpty { null }, gift) { saved ->
+                        writing = false
+                        if (saved && giftEditor == editing) giftEditor = null
+                    }
+                }
+            },
             onDelete = { onDeleteEntry(editing); giftEditor = null },
             onDismiss = { giftEditor = null },
         )
@@ -544,7 +578,7 @@ private fun GiftRow(gift: EntryEntity, ui: PinUi, editable: Boolean, onClick: ()
         // Нажатие двигает статус дальше: идея → куплен → подарен — и не по кругу. Случайное нажатие на «подарен» возвращало
         // подарок в «идею», и напоминание «купить подарок» срабатывало заново. Вернуть статус можно в окне подарка.
         if (!editable) Text(status.title) else PinAssistChip(
-            onClick = { GiftStatus.entries.getOrNull(status.ordinal + 1)?.let(onStatus) },
+            onClick = { status.next()?.let(onStatus) },
             label = { Text(status.title) },
         )
     }

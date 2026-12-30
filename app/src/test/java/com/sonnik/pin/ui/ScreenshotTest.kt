@@ -408,7 +408,7 @@ class ScreenshotTest {
         big("moments_group") {
             MomentsScreen(ui(moments), { _, _, _, _, _, _, _, _, _ -> }, {}, {}, initialGroup = "Отпуска")
         }
-        big("person") { PersonScreen(anyas, "p1", { _, _, _, _, _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, {}) }
+        big("person") { PersonScreen(anyas, "p1", { _, _, _, _, _, _ -> }, {}, { _, _, _ -> }, { _, _ -> }, {}, {}) }
         // Люди настоящие: иначе «[[Аня]]» в пункте не узнаёт человека и остаётся как набрано.
         val known = PeopleLookup(people) {}
         val personTasks: @Composable () -> Unit = {
@@ -446,7 +446,7 @@ class ScreenshotTest {
         shot("21_all_entries") { AllEntriesScreen(full, {}, {}) }
         shot("8_today_events") { TodayScreen(full, {}, {}, { _, _ -> }, {}) }
         shot("9_people") { PeopleScreen(full, {}, {}, {}) }
-        shot("10_person") { PersonScreen(anyas, "p1", { _, _, _, _, _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, {}) }
+        shot("10_person") { PersonScreen(anyas, "p1", { _, _, _, _, _, _ -> }, {}, { _, _, _ -> }, { _, _ -> }, {}, {}) }
         shot("34_person_tasks") { personTasks() }
         // Поле матрицы «Сделать быстро» и день календаря — списки без разделов «Сегодня»: строки считает то же правило,
         // что матрицу и панель дня; у каждой строки поля — звёздочка важности.
@@ -653,7 +653,7 @@ class ScreenshotTest {
         )
         val data = ui(emptyList()).copy(people = people)
         shot("person_contacts") {
-            PersonScreen(data, "a", { _, _, _, _, _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, {})
+            PersonScreen(data, "a", { _, _, _, _, _, _ -> }, {}, { _, _, _ -> }, { _, _ -> }, {}, {})
         }
     }
 
@@ -777,7 +777,7 @@ class ScreenshotTest {
                 val access = DocumentAccess(Documents(items, card.people, emptyList(), today = today)) {}
                 shot("${prefix}_person", scrollTo = tools.last()) {
                     androidx.compose.runtime.CompositionLocalProvider(LocalDocuments provides access) {
-                        PersonScreen(card, "p", { _, _, _, _, _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, {})
+                        PersonScreen(card, "p", { _, _, _, _, _, _ -> }, {}, { _, _, _ -> }, { _, _ -> }, {}, {})
                     }
                 }
             }
