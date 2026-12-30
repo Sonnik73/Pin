@@ -124,7 +124,7 @@ add_tasks() {  # несколько задач строкой быстрого �
 }
 
 check_tasks() {
-  local text attempt missing
+  local text attempt missing p x y
   for attempt in 1 2 3; do
     if dump; then
       cp "$OUT/ui.xml" "$OUT/$1-update.xml" || exit 1
@@ -137,6 +137,12 @@ check_tasks() {
         return 0
       fi
       echo "$2 не найдены задачи: $missing"
+      # Праздники под строкой ввода сдвигают последние задачи за край экрана.
+      # После прокрутки проверяем все четыре названия заново в одном снимке.
+      if [ "$attempt" -lt 3 ] && p=$(center 'class="android.view.View"[^>]*scrollable="true"'); then
+        read -r x y <<< "$p"
+        adb shell input swipe "$x" "$((y + y / 2))" "$x" "$y" 400 || exit 1
+      fi
     fi
     sleep 2
   done
