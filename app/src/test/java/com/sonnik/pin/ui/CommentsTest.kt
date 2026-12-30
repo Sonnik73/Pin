@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -139,7 +141,10 @@ class CommentsTest {
         await(compose, "заметки к прошедшему повтору") { viewModel.ui.value?.entries?.get(daily)?.pastComments(today + 1)?.get(today)?.size == 2 }
         // Раздел выполненных по умолчанию свёрнут. Открываем его, как на телефоне.
         compose.onAllNodesWithText("💬 2").assertCountEquals(0)
-        compose.onNodeWithText("Выполнено").performScrollTo().performClick()
+        // Лента праздников и раскрытая задача могут вытеснить заголовок за пределы LazyColumn.
+        val list = compose.onNode(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        list.performScrollToKey("header-Выполнено")
+        compose.onNodeWithText("Выполнено").assertIsDisplayed().performClick()
         // Строка закрытого повтора осталась на «Сегодня» — с записями этого повтора (у «Отчёта» один комментарий, у «Зарядки» два).
         // Она внизу списка: прокручивают в экран — иначе щелчок по чипу попадает мимо экрана, — и так же записи под строкой.
         compose.waitUntil(15_000) { compose.onAllNodesWithText("💬 2").fetchSemanticsNodes().isNotEmpty() }

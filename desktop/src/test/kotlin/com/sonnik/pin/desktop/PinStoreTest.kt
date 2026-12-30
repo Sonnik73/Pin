@@ -39,6 +39,7 @@ private class StuckGate : FileGate() {
     /** Сколько обращений стоит прямо сейчас. */
     val waiting = AtomicInteger()
     val updates = AtomicInteger()
+    val completedUpdates = AtomicInteger()
 
     /** Время изменения, которое gate сообщает вместо настоящего: файл «менялся в ту же секунду» (флешка: шаг времени — две секунды). Размер — настоящий. */
     var fixedModified: Long? = null
@@ -74,7 +75,7 @@ private class StuckGate : FileGate() {
     override fun <T> update(file: File, transform: (ByteArray) -> Pair<T, ByteArray>): T {
         updates.incrementAndGet()
         pass(Call.UPDATE, file)
-        return super.update(file, transform)
+        return super.update(file, transform).also { completedUpdates.incrementAndGet() }
     }
 }
 
@@ -790,9 +791,12 @@ class PinStoreTest {
             assertTrue(s.offline)
             repeat(3) { s.tick() }
             assertTrue(s.unsaved)
+            assertEquals("пока папка недоступна, начата только первая запись", 1, gate.updates.get())
         } finally {
             gate.release(StuckGate.Call.UPDATE)
         }
+        // release только снимает блокировку. Не тратим таймаут следующей попытки на завершение первой.
+        waitUntil("начатая запись завершилась") { gate.completedUpdates.get() > 0 }
         s.tick()
         assertFalse(s.unsaved)
         assertEquals("Первая", onDisk().entries.single().title)

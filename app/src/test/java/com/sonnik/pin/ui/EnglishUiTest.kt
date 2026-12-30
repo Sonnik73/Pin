@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -22,9 +23,9 @@ import com.sonnik.pin.PinApp
 import com.sonnik.pin.data.MdFiles
 import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.data.TaskMerge
+import com.sonnik.pin.engine.Holidays
 import com.sonnik.pin.engine.Lang
 import com.sonnik.pin.engine.Strings
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Assert.assertTrue
@@ -114,17 +115,18 @@ class EnglishUiTest {
     fun `на каждой вкладке и в настройках — ни одной русской надписи, кроме данных`() {
         assumeTrue(onDemand)
         val compose = requireNotNull(screen)
-        val app = compose.activity.application as PinApp
-
-        // Приложение рисует вкладки, когда данные загружены; на медленной машине это дольше, чем занимает запуск правила.
-        compose.waitUntil(20_000) { compose.onAllNodes(tab).fetchSemanticsNodes().isNotEmpty() }
+        // Вкладки могут появиться до записи встроенных праздников. Берём названия из того же
+        // состояния, что показывает экран, когда в нём уже появились все праздники.
+        val model = ViewModelProvider(compose.activity)[PinViewModel::class.java]
+        compose.waitUntil(20_000) {
+            compose.onAllNodes(tab).fetchSemanticsNodes().isNotEmpty() &&
+                model.ui.value?.entries?.let { entries -> Holidays.RU.all { it.entryId in entries } } == true
+        }
 
         // Что не переводится: названия записей, имена, списки и теги пользователя.
-        val data = runBlocking {
-            val repo = app.repository
-            (repo.allEntries.first().map { it.title } + repo.people.first().mapNotNull { it.name } + repo.lists.first().map { it.name })
-                .filter { it.isNotBlank() }
-        }
+        val ui = requireNotNull(model.ui.value)
+        val data = (ui.entries.values.map { it.title } + ui.people.mapNotNull { it.name } + ui.lists.map { it.name })
+            .filter { it.isNotBlank() }
         val problems = ArrayList<String>()
         var checked = 0
         fun check(where: String) {
