@@ -21,6 +21,7 @@ class AesZipTest {
     val temp = TemporaryFolder()
 
     private val password = "тест-пароль 42".toCharArray()
+    private val wrongPasswords = listOf("не тот пароль", "", "тест-пароль 43")
     private val name = "Pin.zip"
 
     @Test
@@ -59,10 +60,24 @@ class AesZipTest {
 
     @Test
     fun `неверный пароль узнаётся сразу, без чтения всего файла`() {
-        val archive = AesZip.toBytes(name, password) { it.write(ByteArray(100_000)) }
-        assertThrows(AesZip.BadPassword::class.java) { AesZip.open(archive, "не тот пароль".toCharArray()) }
-        assertThrows(AesZip.BadPassword::class.java) { AesZip.open(archive, "".toCharArray()) }
-        assertThrows(AesZip.BadPassword::class.java) { AesZip.open(archive, "тест-пароль 43".toCharArray()) }
+        // Ранний отказ проверяем на неизменном эталоне. Для нового архива обязательна полная проверка.
+        val archive = winRarArchive()
+        for (wrong in wrongPasswords) {
+            assertThrows(AesZip.BadPassword::class.java) { AesZip.open(archive, wrong.toCharArray()) }
+        }
+    }
+
+    @Test
+    fun `новый архив Pin проходит проверку только с верным паролем`() {
+        val content = ByteArray(100_000)
+        val archive = AesZip.toBytes(name, password) { it.write(content) }
+        assertArrayEquals(content, readFully(archive))
+        for (wrong in wrongPasswords) {
+            val error = assertThrows(IOException::class.java) {
+                AesZip.open(archive, wrong.toCharArray()).use { it.verify() }
+            }
+            assertTrue(error is AesZip.BadPassword || error is AesZip.Damaged)
+        }
     }
 
     @Test
@@ -175,13 +190,16 @@ class AesZipTest {
      * проверяет и извлекает (выполнено вручную: `t` и `x` с паролем — код 0, внутри исходный текст); из теста WinRAR не
      * запускается: из рабочего процесса Gradle графическая программа сразу выходит с кодом 10.
      */
-    @Test
-    fun `архив, собранный WinRAR, читается — эталон формата от чужой программы`() {
-        val bytes = java.util.Base64.getDecoder().decode(
+    private fun winRarArchive(): ByteArray =
+        java.util.Base64.getDecoder().decode(
             "UEsDBBQACQBjANgFj10AAAAALQAAAA8AAAAKAAsAc291cmNlLnR4dAGZBwACAEFFAwgAW9uYzwNx4Ni+VAaLbbXEOuLPOWxD+GuDB0wg7PyjFq63l/8bRGRvenkkVjfs" +
                 "UEsHCAAAAAAtAAAADwAAAFBLAQIfABQACQBjANgFj10AAAAALQAAAA8AAAAKAC8AAAAAAAAA" +
                 "IAAAAAAAAABzb3VyY2UudHh0CgAgAAAAAAABABgA5n/bPQyM3QHmf9s9DIzdAfFY2z0MjN0BAZkHAAIAQUUDCABQSwUGAAAAAAEAAQBnAAAAcAAAAAAA",
         )
+
+    @Test
+    fun `архив, собранный WinRAR, читается — эталон формата от чужой программы`() {
+        val bytes = winRarArchive()
         val pass = "Pin-Test-742"
         assertTrue(AesZip.looksEncrypted(bytes))
         val element = AesZip.open(bytes, pass.toCharArray()).use { reader -> reader.readBytes().also { reader.verify() } }
