@@ -2,7 +2,7 @@
 
 ## 1.45
 
-- Find text in an open note on Android and Windows. Select the magnifying glass or open More → Find in note. Matches are highlighted. Use the arrows to move between them, even while editing.
+- Find text in an open note on Android and Windows. Select the magnifying glass or open More → Find in note. Use the arrows to move between highlighted matches, even while editing. Search ignores case and treats the Russian letters е and ё as equivalent.
 - On Windows, press Ctrl+F to search, Enter or Shift+Enter to move between matches, and Esc to return to the note. Select Hide panels or press F11 to use the full width of the window.
 - Notes autosave 0.8 seconds after the last edit. Leaving a note or switching to preview still saves immediately. Fixed an issue that could save the same edit twice.
 - Global search and quick navigation now include folders and visible link text. Moving a task to Plans and back preserves its links to notes.
