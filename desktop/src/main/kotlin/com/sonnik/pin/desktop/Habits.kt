@@ -6,6 +6,9 @@ import com.sonnik.pin.ui.primaryInk
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinFilterChip
 import com.sonnik.pin.ui.PinOutlinedButton
+import com.sonnik.pin.ui.pauseLabel
+import com.sonnik.pin.ui.HabitDetails
+import com.sonnik.pin.data.HabitDesign
 import com.sonnik.pin.data.habitDesign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,7 +61,7 @@ import java.time.format.TextStyle
 
 @Composable
 internal fun HabitsPane(data: PinData, today: Long, store: PinStore?) {
-    var editing by remember { mutableStateOf<String?>(null) }
+    val open = LocalActions.current.open
     var creating by remember { mutableStateOf(false) }
     val habits = remember(data) { data.entries.filter { !it.deleted && it.entryType == EntryType.HABIT }.sortedBy { it.createdAt } }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -69,29 +72,60 @@ internal fun HabitsPane(data: PinData, today: Long, store: PinStore?) {
             if (habits.isEmpty()) item { Hint(tr("Привычек пока нет. Например: «Зарядка», «Читать 20 страниц».")) }
             items(habits, key = { it.id }) { h ->
                 val info = data.habitInfo(h, today)
-                HabitCard(h, info, today, onOpen = { editing = h.id }, onToggle = { day ->
+                HabitCard(h, info, today, onOpen = { open(h) }, onToggle = { day ->
                     store?.commit { Edits.toggleHabit(it, h.id, day, today, System.currentTimeMillis()) }
                 })
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
-    if (store != null && (creating || editing != null)) {
-        val id = editing
-        EditDialog(if (id == null) tr("Новая привычка") else tr("Привычка"), 520, topic = HelpTopic.HABITS, onClose = { creating = false; editing = null }) {
-            HabitContent(
-                data, id,
-                today = today, onSave = { title, rule, remind, design ->
-                    // Записи уже нет (удалили на другом устройстве) — окно не закрывают: набранное ещё можно забрать.
-                    if (store.commitEditOrNotice(id) { Edits.saveHabit(it, id, title, rule, remind, today, System.currentTimeMillis(), design).first }) {
-                        creating = false
-                        editing = null
-                    }
-                },
-                onDelete = { hid -> store.commit { Edits.delete(it, hid, System.currentTimeMillis()) }; editing = null },
-                onClose = { creating = false; editing = null },
-            )
-        }
+    if (creating && store != null) HabitWindow(data, null, today, store) { creating = false }
+}
+
+@Composable
+internal fun HabitWindow(data: PinData, id: String?, today: Long, store: PinStore, close: () -> Unit) {
+    EditDialog(if (id == null) tr("Новая привычка") else tr("Привычка"), 760, topic = HelpTopic.HABITS, onClose = close) {
+        HabitContent(
+            data, id, today,
+            onSave = { title, rule, remind, design ->
+                store.commitEditOrNotice(id) { Edits.saveHabit(it, id, title, rule, remind, today, System.currentTimeMillis(), design).first }
+            },
+            onToggle = { day -> if (id != null) store.commit { Edits.toggleHabit(it, id, day, today, System.currentTimeMillis()) } },
+            onPause = { days ->
+                if (id != null) store.commitEditOrNotice(id) { Edits.pauseHabit(it, id, days, today, System.currentTimeMillis()) }
+            },
+            onDelete = { hid -> store.commit { Edits.delete(it, hid, System.currentTimeMillis()) }; close() },
+            onClose = close,
+        )
+    }
+}
+
+@Composable
+internal fun HabitContent(
+    data: PinData, id: String?, today: Long,
+    onSave: (String, RepeatRule?, Int?, HabitDesign) -> Boolean,
+    onToggle: (Long) -> Unit, onDelete: (String) -> Unit, onClose: () -> Unit,
+    onPause: (Int) -> Unit,
+) {
+    var editing by remember(id) { mutableStateOf(id == null) }
+    fun back() {
+        if (id == null) onClose() else editing = false
+    }
+    if (editing) {
+        HabitEditor(data, id, today, onSave = { title, rule, remind, design ->
+            // Оставляем черновик открытым при ошибке записи или удалении с другого устройства.
+            if (onSave(title, rule, remind, design)) back()
+        }, onDelete = onDelete, onClose = ::back)
+        return
+    }
+    val habit = id?.let(data.byId::get)?.takeUnless { it.deleted }
+    DialogBody(buttons = {
+        Spacer(Modifier.weight(1f))
+        PinOutlinedButton(onClick = onClose) { Text(tr("Закрыть")) }
+        if (habit != null) PinButton(onClick = { editing = true }) { Text(tr("Редактировать")) }
+    }) {
+        if (habit == null) Text(tr("Записи больше нет"))
+        else HabitDetails(habit.title, data.habitInfo(habit, today), today, habit.timeMinutes, onToggle, onPause, fieldTextStyle)
     }
 }
 
@@ -103,7 +137,7 @@ internal fun HabitCard(h: EntryEntity, info: HabitInfo, today: Long, onOpen: () 
             Column(Modifier.weight(1f)) {
                 Text(listOf(info.icon,h.title).filter { it.isNotBlank() }.joinToString(" "), color = com.sonnik.pin.ui.habitInk(info.color), style = MaterialTheme.typography.bodyLarge)
                 val parts = buildList {
-                    if (info.breaks.any { today in it }) add(tr("Пауза"))
+                    info.pauseLabel(today)?.let { add(it) }
                     add(h.rule?.let(RepeatRule::describe) ?: tr("каждый день"))
                     h.timeMinutes?.let { add("⏰ " + RuText.time(it)) }
                     if (stats.best > stats.current) add(tr("лучшее {0}", stats.best))
@@ -152,16 +186,16 @@ internal fun habitRuleAfterEdit(stored: RepeatRule?, picked: Set<DayOfWeek>?): R
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun HabitContent(
+private fun HabitEditor(
     data: PinData,
     id: String?,
     today: Long,
-    onSave: (String, RepeatRule?, Int?, com.sonnik.pin.data.HabitDesign) -> Unit,
+    onSave: (String, RepeatRule?, Int?, HabitDesign) -> Unit,
     onDelete: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     val habit = id?.let(data.byId::get)
-    val initial = habit?.habitDesign() ?: com.sonnik.pin.data.HabitDesign()
+    val initial = habit?.habitDesign() ?: HabitDesign()
     var design by remember(id) { mutableStateOf(initial) }
     val stored = habit?.rule
     var picked by remember(id) { mutableStateOf<Set<DayOfWeek>?>(null) }
@@ -213,7 +247,7 @@ internal fun HabitContent(
                 )
             }
         }
-        com.sonnik.pin.ui.HabitOptions(design, today) { design = it }
+        com.sonnik.pin.ui.HabitOptions(design, today, fieldTextStyle) { design = it }
         OutlinedTextField(
             remind, { remind = it; error = null },
             label = { Text(tr("Напомнить в")) },

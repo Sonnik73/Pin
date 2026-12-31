@@ -877,6 +877,18 @@ class PinRepository(
         return habitId
     }
 
+    suspend fun pauseHabit(id: String, days: Int) {
+        val changed = db.withTransaction {
+            val habit = entries.get(id) ?: return@withTransaction false
+            val at = now()
+            val change = RecordEdits.pauseHabit(habit, logicalDay().today(), days, at) ?: return@withTransaction false
+            apply(change)
+            touch(at)
+            true
+        }
+        if (changed) onChanged?.invoke()
+    }
+
     /**
      * Убрать задвоенные события журнала: одно и то же событие (запись, тип, день, время до секунды) — один раз.
      * Двойники появлялись при синхронизации до 0.38. Возвращает, сколько удалено.

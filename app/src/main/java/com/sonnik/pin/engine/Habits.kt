@@ -24,7 +24,13 @@ data class HabitStats(
     val rate30: Double?,
     val doneToday: Boolean,
     val scheduledToday: Boolean,
-)
+    /** Все фактические отметки, включая дни вне плана. */
+    val total: Int,
+    val planned: Int,
+    val completedPlanned: Int,
+) {
+    val rate: Double? get() = if (planned == 0) null else completedPlanned.toDouble() / planned
+}
 
 /** Клетка тепловой карты. */
 data class HeatCell(val day: Long, val scheduled: Boolean, val done: Boolean, val future: Boolean)
@@ -42,6 +48,20 @@ fun HabitInfo.averageMark(from: Long, today: Long, boundary: Int): Int? {
 }
 
 object Habits {
+    /** Сколько дней текущей паузы осталось, включая сегодняшний день. */
+    fun remainingPauseDays(breaks: List<LongRange>, today: Long): Long =
+        breaks.firstOrNull { today in it }?.let { it.last - today + 1 } ?: 0L
+
+    // \X проверяет один видимый знак целиком, в том числе флаг, оттенок кожи и связки через ZWJ.
+    // Цифра, # или * становятся эмодзи только в составе изображения клавиши.
+    private val iconPattern by lazy {
+        Regex("""[0-9#*]\uFE0F?\u20E3|(?=[\p{S}‼⁉〰〽\x{1F000}-\x{1FAFF}])\X""")
+    }
+
+    fun parseIcon(input: String): String? = input.trim().takeIf {
+        it.length in 1..64 && !it.endsWith('\u200D') && iconPattern.matches(it)
+    }
+
     /**
      * Неделя привычки для кольца: сколько отмечено с понедельника по [today] и сколько дней по плану на всю неделю.
      * Дни до начала привычки не считаются.
@@ -61,29 +81,35 @@ object Habits {
     }
 
     fun stats(habit: HabitInfo, today: Long): HabitStats {
-        val done = habit.doneDays
-        // Текущая: от сегодня (если отмечена) или от вчера назад, по запланированным дням.
-        var current = 0
-        var d = if (today in done) today else today - 1
-        while (d >= habit.startDay) {
-            if (isScheduled(habit, d) || d in done) {
-                if (d in done) current++ else break
-            }
-            d--
-        }
         var best = 0
         var run = 0
+        var total = 0
+        var planned = 0
+        var completed = 0
+        var planned30 = 0
+        var completed30 = 0
         for (day in habit.startDay..today) {
             val scheduled = isScheduled(habit, day)
-            when {
-                day in done -> { run++; best = maxOf(best, run) }
-                scheduled && day < today -> run = 0
+            val done = day in habit.doneDays
+            // Дополнительная отметка идёт в серию и общее число, но не в выполнение плана.
+            if (done) {
+                total++
+                run++
+                best = maxOf(best, run)
+            } else if (scheduled && day < today) run = 0
+            // Пока день не закончился, отсутствие отметки не считается пропуском.
+            if (scheduled && (day < today || done)) {
+                planned++
+                if (done) completed++
+                if (day >= today - 29) {
+                    planned30++
+                    if (done) completed30++
+                }
             }
         }
-        val from = maxOf(habit.startDay, today - 29)
-        val planned = (from..today).filter { isScheduled(habit, it) && (it < today || it in done) }
-        val rate = if (planned.isEmpty()) null else planned.count { it in done }.toDouble() / planned.size
-        return HabitStats(current, best, rate, today in done, isScheduled(habit, today))
+        val rate30 = if (planned30 == 0) null else completed30.toDouble() / planned30
+        return HabitStats(run, best, rate30, today >= habit.startDay && today in habit.doneDays,
+            isScheduled(habit, today), total, planned, completed)
     }
 
     /** Тепловая карта: недели (столбцы, с понедельника) за [weeks] недель до текущей включительно. */
@@ -93,7 +119,7 @@ object Habits {
         return (0 until weeks).map { w ->
             (0 until 7).map { i ->
                 val day = first + w * 7 + i
-                HeatCell(day, isScheduled(habit, day), day in habit.doneDays, day > today)
+                HeatCell(day, isScheduled(habit, day), day in habit.startDay..today && day in habit.doneDays, day > today)
             }
         }
     }

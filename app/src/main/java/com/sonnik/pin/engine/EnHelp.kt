@@ -48,8 +48,14 @@ internal object EnHelp {
         "Создайте карточку человека в разделе «Люди». В задаче выберите одного или нескольких ответственных." to "Add a person under People. In a task, select one or more assignees.",
         "Можно поручить отдельный пункт описания. В карточке человека проверьте, какие дела и пункты ему назначены." to "You can assign a single checklist item. A person’s card shows the tasks and items assigned to them.",
         "Назначение сохраняется в Pin. Человеку не отправляется сообщение." to "Assignments stay in Pin. No message is sent to the person.",
-        "Добавьте привычку, выберите дни и при желании задайте время напоминания." to "Add a habit, select the days and optionally set a reminder time.",
-        "Отмечайте выполнение на экране «Сегодня». В статистике смотрите серии и пропуски." to "Mark each completed habit in Today. Check statistics for streaks and missed days.",
+        "Откройте привычку, чтобы увидеть серии и календарь. Нажмите на день, чтобы узнать время выполнения. Отметки за последние семь дней можно менять под календарём." to
+            "Open a habit to see streaks and the calendar. Select a day to see the completion time. Change check-ins for the last seven days below the calendar.",
+        "Общее число включает все отметки. Процент учитывает только дни по расписанию без пауз. Сегодняшний день входит в расчёт после отметки." to
+            "The total includes all check-ins. The percentage counts scheduled days and excludes pauses. Today counts once you check in.",
+        "Нажмите «Редактировать», чтобы изменить расписание или напоминание. В разделе «Свой значок» вставьте эмодзи. Чтобы убрать значок, выберите «—»." to
+            "Choose Edit to change your schedule or reminder. Use Custom icon to enter an emoji. Select “—” to remove it.",
+        "В карточке нажмите «Пауза», выберите или введите число дней, включая сегодня. Напоминания отключатся, серия сохранится. Чтобы вернуться раньше, нажмите «Снять паузу»." to
+            "On the habit card, choose Pause and select or enter the number of days, including today. Reminders stop and your streak stays intact. Choose Resume to return early.",
         "Запустите таймер для одной задачи или начните отдельный сеанс. На время сеанса сосредоточьтесь на одном деле." to "Start a timer for a task or begin a standalone session. Work on one thing at a time.",
         "После сеанса проверьте накопленные минуты в итогах. Завершение таймера не ставит галочку у задачи." to "After the session, check your minutes in Statistics. Finishing the timer does not check off the task.",
         "Выберите период. Сравните, сколько задач завершено и сколько пришлось перенести." to "Choose a period. Compare the number of tasks completed with those carried over.",

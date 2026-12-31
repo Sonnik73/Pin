@@ -347,7 +347,7 @@ class ScreenGuardsTest {
         val toggled = mutableListOf<Long>()
         var saved: RepeatRule? = null
         show {
-            HabitScreen(state, "h", onSave = { _, r, _ -> saved = r }, onToggle = { toggled += it }, onDelete = {}, onClose = {})
+            HabitScreen(state, "h", onSave = { _, r, _ -> saved = r }, onPause = {}, onToggle = { toggled += it }, onDelete = {}, onClose = {})
         }
         // Привычку начали вести в пятницу 11-го: понедельник–среда (8, 9, 10) кружки не нажимаются.
         compose.onNodeWithText("8").performScrollTo().assertHasNoClickAction()
@@ -362,11 +362,13 @@ class ScreenGuardsTest {
 
         // Правило «каждые 3 дня» пришло из файла: карточка умеет только «каждый день» и дни недели — пока дни не выбраны,
         // сохраняется прежнее расписание, а не «каждый день».
+        compose.onNodeWithText("Редактировать").performClick()
         compose.onNode(clickableText("Каждый день")).assertIsNotSelected()
         compose.onNode(clickableText("вт")).assertIsNotSelected()
         compose.onNodeWithText("каждые 3 дня", substring = true).assertExists()
         compose.onNodeWithText("Сохранить").performClick()
         assertEquals(rule, saved)
+        compose.onNodeWithText("Редактировать").performClick()
         compose.onNode(clickableText("вт")).performClick()
         compose.onNode(clickableText("вт")).assertIsSelected()
         compose.onNodeWithText("Сохранить").performClick()

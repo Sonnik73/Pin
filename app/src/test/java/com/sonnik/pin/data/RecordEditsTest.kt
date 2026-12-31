@@ -4,17 +4,21 @@ import com.sonnik.pin.engine.Attachment
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.GiftStatus
+import com.sonnik.pin.engine.HabitAlarm
+import com.sonnik.pin.engine.Habits
 import com.sonnik.pin.engine.Holidays
 import com.sonnik.pin.engine.ListColor
 import com.sonnik.pin.engine.PlanScope
 import com.sonnik.pin.engine.Priority
 import com.sonnik.pin.engine.Relation
+import com.sonnik.pin.engine.Reminders
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Rollover
 import com.sonnik.pin.engine.RolloverResult
 import com.sonnik.pin.engine.SharedPerson
 import com.sonnik.pin.engine.TaskStatus
 import java.time.LocalDate
+import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -36,6 +40,43 @@ class RecordEditsTest {
         assertEquals(setOf(today), info.doneDays)
         assertEquals(mapOf(today to 80), info.markMinutes)
         assertEquals(3, marks.size)
+    }
+
+    @Test fun quickPauseChangesOnlyTheCurrentBreakAndKeepsPastDays() {
+        val design = HabitDesign("🏊", 3, listOf(today - 8..today - 7))
+        val habit = EntryEntity("h", "HABIT", "Бассейн", repeatAnchor = today - 10,
+            repeatRule = "weekly mon,wed", timeMinutes = 480, extra = design.encode(null), createdAt = t0, updatedAt = t0)
+        val change = requireNotNull(RecordEdits.pauseHabit(habit, today, 7, t0 + 1))
+        val paused = change.entries.getValue("h")
+        assertEquals(habit.copy(updatedAt = t0 + 1, extra = design.pause(today, 7).encode(null)), paused)
+        assertTrue(change.added.isEmpty() && change.removed.isEmpty())
+        assertNull(RecordEdits.pauseHabit(paused, today + 1, 6, t0 + 2))
+        val shorter = RecordEdits.pauseHabit(paused, today + 1, 3, t0 + 3)!!.entries.getValue("h")
+        assertEquals(3L, Habits.remainingPauseDays(shorter.habitDesign().breaks, today + 1))
+        val resumed = RecordEdits.pauseHabit(shorter, today + 2, 0, t0 + 4)!!.entries.getValue("h")
+        assertEquals(setOf(today - 8, today - 7, today, today + 1), resumed.habitDesign().breaks.flatten().toSet())
+        assertNull(RecordEdits.pauseHabit(resumed, today + 2, 0, t0 + 5))
+        assertNull(RecordEdits.pauseHabit(habit, today, -1, t0))
+        assertNull(RecordEdits.pauseHabit(habit.copy(deleted = true), today, 7, t0))
+        assertNull(RecordEdits.pauseHabit(habit.copy(type = "TASK"), today, 7, t0))
+    }
+
+    @Test fun customHabitPauseKeepsPastDaysAndResumesOnTime() {
+        val first = HabitDesign("💧", 2).pause(today - 2, 14)
+        val design = first.pause(today, 5)
+        val saved = RecordEdits.saveHabit(null, "h", "Вода", null, 600, today - 3, t0, design).entries.getValue("h")
+        val info = saved.habitInfo(today + 5, mapOf(today - 3 to 600))
+        assertEquals(listOf(today - 2..today - 1, today..today + 4), info.breaks)
+        val alarm = HabitAlarm(info, "Вода", 600)
+        for (day in today - 2..today + 4) {
+            assertFalse(Habits.isScheduled(info, day))
+            val start = LocalDate.ofEpochDay(day).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
+            assertTrue(Reminders.habitsDue(listOf(alarm), day, start, start + 86_399_999, ZoneOffset.UTC, 240).isEmpty())
+        }
+        assertTrue(Habits.isScheduled(info, today + 5))
+        assertEquals(1, Habits.stats(info, today + 5).current)
+        val resume = Reminders.habitMoments(alarm, today + 4, ZoneOffset.UTC, 240).single()
+        assertEquals(LocalDate.ofEpochDay(today + 5).atTime(10, 0).toInstant(ZoneOffset.UTC).toEpochMilli(), resume.at)
     }
 
     /** Новые id по очереди: «a», «b»… — видно, кто кого изменил. */

@@ -10,10 +10,8 @@ import com.sonnik.pin.engine.RuText
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.TimePicker
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +19,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,9 +26,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.ui.text.style.TextOverflow
+import com.sonnik.pin.data.habitInfo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -39,7 +38,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -52,18 +50,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.sonnik.pin.engine.HabitInfo
 import com.sonnik.pin.engine.Habits
 import com.sonnik.pin.engine.RepeatRule
 import java.time.DayOfWeek
 import kotlin.math.roundToInt
 import com.sonnik.pin.engine.tr
+
+// Ширину ограничивает сама форма. На плотном экране системный расчёт ширины
+// окна по содержимому может запустить повторные измерения поля ввода.
+internal val HabitInputWindow = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+internal fun Modifier.habitInputInsets() = keyboardAware().padding(horizontal = 16.dp)
+internal fun habitIconHint() = tr("Выберите эмодзи на клавиатуре или вставьте его из буфера обмена.")
 
 /** Дни недели — на языке интерфейса, поэтому список геттер, а не значение: язык меняется при работающем приложении. */
 private val WEEK: List<Pair<DayOfWeek, String>>
@@ -92,7 +94,7 @@ internal fun HabitRow(title: String, habit: HabitInfo, today: Long, onToggle: ()
     ) {
         // Кольцо — неделя (отмечено из запланированного), внутри — отметка за сегодня (зелёная: успех).
         val (doneFill, doneMark) = doneColors(colors.background.luminance() < 0.5f)
-        val toggle = guardToggle(habit.doneDays) { onToggle() }
+        val toggle = guardHabitToggle(habit.doneDays) { onToggle() }
         ProgressRing(
             fraction = if (week.second == 0) 0f else week.first.toFloat() / week.second,
             size = 44.dp,
@@ -114,7 +116,7 @@ internal fun HabitRow(title: String, habit: HabitInfo, today: Long, onToggle: ()
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(listOf(habit.icon, title).filter { it.isNotBlank() }.joinToString(" "), style = MaterialTheme.typography.bodyLarge)
-            if (habit.breaks.any { today in it }) Text(tr("Пауза"))
+            habit.pauseLabel(today)?.let { Text(it) }
             Text(
                 buildList {
                     habit.markMinutes[today]?.let { add("✓ " + RuText.time(it)) }
@@ -146,12 +148,45 @@ fun HabitScreen(
     onToggle: (day: Long) -> Unit,
     onDelete: () -> Unit,
     onClose: () -> Unit,
+    onPause: (days: Int) -> Unit,
     onStyledSave: ((String, RepeatRule?, Int?, com.sonnik.pin.data.HabitDesign) -> Unit)? = null,
 ) {
     val entry = habitId?.let { ui.entries[it] }
+    var editing by rememberSaveable(habitId) { mutableStateOf(habitId == null) }
+    fun back() {
+        if (editing && habitId != null) editing = false else onClose()
+    }
+    BackHandler(onBack = ::back)
+    if (!editing) {
+        if (entry == null || entry.deleted) {
+            LaunchedEffect(habitId) { onClose() }
+            return
+        }
+        val habit = ui.habits.firstOrNull { it.id == habitId } ?: entry.habitInfo(ui.today, emptyMap())
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(tr("Привычка"), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium) },
+                    navigationIcon = {
+                        IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) }
+                    },
+                    actions = {
+                        HelpButton(HelpTopic.HABITS)
+                        PinTextButton(onClick = { editing = true }) { Text(tr("Редактировать")) }
+                    },
+                )
+            },
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp)) {
+                HabitDetails(entry.title, habit, ui.today, entry.timeMinutes, onToggle, onPause)
+            }
+        }
+        return
+    }
     var designFields by rememberSaveable(habitId) { mutableStateOf(entry?.extra) }
     val design = remember(designFields) { com.sonnik.pin.data.decodeHabitDesign(designFields) }
-    val habit = ui.habits.firstOrNull { it.id == habitId }
     var title by rememberSaveable { mutableStateOf(entry?.title ?: "") }
     val stored = entry?.rule
     val initialMask = (stored as? RepeatRule.Weekly)?.days?.fold(0) { acc, d -> acc or (1 shl d.ordinal) } ?: 0x7f
@@ -170,11 +205,10 @@ fun HabitScreen(
         mask == 0x7f || mask == 0 -> null
         else -> RepeatRule.Weekly(DayOfWeek.entries.filter { mask and (1 shl it.ordinal) != 0 }.toSet())
     }
-    BackHandler(onBack = onClose)
     fun save() {
         if (title.isBlank()) return
         if (onStyledSave == null) onSave(title, rule, remindAt) else onStyledSave(title, rule, remindAt, design)
-        onClose()
+        back()
     }
 
     Scaffold(
@@ -183,7 +217,7 @@ fun HabitScreen(
                 help = HelpTopic.HABITS,
                 title = if (entry == null) tr("Новая привычка") else tr("Привычка"),
                 canSave = title.isNotBlank(),
-                onClose = onClose,
+                onClose = ::back,
                 onSave = ::save,
                 onDelete = if (entry == null) null else ({ confirmDelete = true }),
             )
@@ -239,18 +273,6 @@ fun HabitScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (habit != null) {
-                val stats = Habits.stats(habit, ui.today)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatTile(tr("Серия"), "🔥 ${stats.current}", Modifier.weight(1f))
-                    StatTile(tr("Лучшая"), "${stats.best}", Modifier.weight(1f))
-                    StatTile(tr("30 дней"), stats.rate30?.let { "${(it * 100).roundToInt()}%" } ?: "—", Modifier.weight(1f))
-                }
-                Text(tr("Год"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Heatmap(habit, ui.today)
-                // Пояснение «сегодняшний день — кружком, прошлые — кружками ниже» убрано: оно описывает то, что видно под ним.
-                LastWeek(habit, ui.today, onToggle)
-            }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -274,108 +296,6 @@ fun HabitScreen(
             confirmButton = { PinTextButton(onClick = { confirmDelete = false; onDelete(); onClose() }) { Text(tr("Удалить")) } },
             dismissButton = { PinTextButton(onClick = { confirmDelete = false }) { Text(tr("Отмена")) } },
         )
-    }
-}
-
-@Composable
-private fun StatTile(title: String, value: String, modifier: Modifier) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(14.dp), modifier = modifier.softCard(14.dp)) {
-        Column(Modifier.padding(12.dp)) {
-            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-/**
- * Кружок привычки не отправляет одно и то же дважды. Быстрое двойное нажатие приходило, пока база ещё не ответила: «отметить»
- * и следом «снять» отменяли друг друга — визуально ничего не происходило. Теперь, пока ответ не пришёл (не изменились
- * [key] — отметки привычки), то же желаемое состояние повторно не уходит; ответ так и не пришёл — кружок снова нажимается.
- */
-@Composable
-private fun guardToggle(vararg key: Any?, onToggle: () -> Unit): (Boolean) -> Unit {
-    var pending by remember(*key) { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(pending) {
-        if (pending != null) {
-            kotlinx.coroutines.delay(REJECT_RESET_MS)
-            pending = null
-        }
-    }
-    return { want: Boolean ->
-        if (pending != want) {
-            pending = want
-            onToggle()
-        }
-    }
-}
-
-/** Последние 7 дней: отметить или снять отметку за прошедший день. */
-@Composable
-private fun LastWeek(habit: HabitInfo, today: Long, onToggle: (Long) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-        // Неделя привычки: отмеченные дни — зелёные (успех), обводка плана — акцентом.
-        val (doneFill, doneMark) = doneColors(colors.background.luminance() < 0.5f)
-        for (d in today - 6..today) {
-            // Дни до того, как привычку начали вести, не нажимаются и не красятся: правило такую отметку не ставит, серия
-            // и кольцо её не считают — а раньше здесь светились зелёные кружки, которых в счёте не было.
-            val tracked = d >= habit.startDay
-            val done = tracked && d in habit.doneDays
-            val scheduled = Habits.isScheduled(habit, d)
-            val toggle = guardToggle(habit.doneDays, d) { onToggle(d) }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                val dow = java.time.LocalDate.ofEpochDay(d).dayOfWeek
-                Text(
-                    WEEK.first { it.first == dow }.second,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (d == today) colors.primary else colors.onSurfaceVariant,
-                )
-                Box(
-                    Modifier
-                        .padding(top = 4.dp)
-                        .size(36.dp)
-                        .background(if (done) doneFill else colors.surface, CircleShape)
-                        .border(1.5.dp, if (scheduled) colors.primary else colors.outlineVariant, CircleShape)
-                        .then(if (tracked) Modifier.clickable { toggle(!done) } else Modifier),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        java.time.LocalDate.ofEpochDay(d).dayOfMonth.toString(),
-                        color = if (done) doneMark else if (tracked) colors.onSurface else colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-                habit.markMinutes[d]?.let { Text(RuText.time(it), style = MaterialTheme.typography.labelSmall) }
-            }
-        }
-    }
-}
-
-/** Тепловая карта года: столбец — неделя, строка — день недели. */
-@Composable
-private fun Heatmap(habit: HabitInfo, today: Long) {
-    val cells = remember(habit, today) { Habits.heatmap(habit, today) }
-    // Отмеченные дни — зелёные, как отметки привычки.
-    val done = doneColors(MaterialTheme.colorScheme.background.luminance() < 0.5f).first
-    val missed = MaterialTheme.colorScheme.surfaceVariant
-    val off = MaterialTheme.colorScheme.surfaceContainer
-    Canvas(Modifier.fillMaxWidth().aspectRatio(cells.size / 7f)) {
-        val weeks = cells.size
-        val gap = 2.dp.toPx()
-        val cell = minOf((size.width - gap * (weeks - 1)) / weeks, (size.height - gap * 6) / 7)
-        cells.forEachIndexed { w, week ->
-            week.forEachIndexed { i, c ->
-                if (c.future) return@forEachIndexed
-                // Дни до начала привычки — как выходные: отметка за них (могла остаться от прежних версий) не считается и не светится.
-                val color = when {
-                    c.day < habit.startDay -> off
-                    c.done -> done
-                    c.scheduled -> missed
-                    else -> off
-                }
-                drawRoundRect(color, Offset(w * (cell + gap), i * (cell + gap)), Size(cell, cell), CornerRadius(cell / 4))
-            }
-        }
     }
 }
 

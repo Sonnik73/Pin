@@ -937,6 +937,10 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.saveHabit(id, title, rule, remindAt, design) }
     }
 
+    fun pauseHabit(id: String, days: Int) {
+        viewModelScope.launch { repo.pauseHabit(id, days) }
+    }
+
     fun toggleHabit(id: String, day: Long) {
         viewModelScope.launch { repo.toggleHabit(id, day) }
     }

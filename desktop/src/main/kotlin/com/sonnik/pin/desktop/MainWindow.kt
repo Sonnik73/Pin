@@ -129,6 +129,7 @@ internal fun PinMainWindow(
     /** Окно правки записи, которой в файле уже нет: открыт разговор о нём (запись удалена на другом устройстве). */
     var goneKey by remember { mutableStateOf<Int?>(null) }
     var reviewing by remember { mutableStateOf(false) }
+    var habitToOpen by remember(store.path) { mutableStateOf<String?>(null) }
     /** Человек, чью карточку открывают с другого экрана (метка «👤» у задачи): «Люди» → его окно. */
     var personToOpen by remember { mutableStateOf<String?>(null) }
     /** Какие списки задач открыты окном (TaskListsWindow), снизу вверх: задачи человека из карточки (строка «Задачи»), тег или список
@@ -287,7 +288,7 @@ internal fun PinMainWindow(
                     EntryType.NOTE -> noteNav.show(e.id)
                     EntryType.PLAN -> { noteNav.plan = e.id; tab = Tab.PLANS }
                     EntryType.MOMENT -> tab = Tab.MOMENTS
-                    EntryType.HABIT -> tab = Tab.HABITS
+                    EntryType.HABIT -> habitToOpen = e.id
                     EntryType.BIRTHDAY, EntryType.GIFT -> tab = Tab.PEOPLE
                     EntryType.HOLIDAY -> tab = Tab.CALENDAR
                 }
@@ -428,6 +429,14 @@ internal fun PinMainWindow(
             onChoose = { chooseFile(window, store) },
             onCreate = { createNewFile(window, store) },
         )
+    }
+
+    habitToOpen?.let { id ->
+        store.loaded?.data?.let { data ->
+            androidx.compose.runtime.key(store.path, id) {
+                HabitWindow(data, id, today, store) { habitToOpen = null }
+            }
+        }
     }
 
     // Разбор перенесённых, окно списков и окна правки — поверх главного окна.

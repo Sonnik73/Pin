@@ -588,6 +588,7 @@ private fun AppContent(viewModel: PinViewModel, app: com.sonnik.pin.PinApp) {
                                 onStyledSave = { title, rule, time, design -> viewModel.saveHabit(habitId, title, rule, time, design) },
                                 onSave = { title, rule, remindAt -> viewModel.saveHabit(habitId, title, rule, remindAt) },
                                 onToggle = { day -> habitId?.let { viewModel.toggleHabit(it, day) } },
+                                onPause = { days -> habitId?.let { viewModel.pauseHabit(it, days) } },
                                 onDelete = { habitId?.let(viewModel::delete) },
                                 onClose = ::closeScreen,
                             )

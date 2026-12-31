@@ -52,6 +52,26 @@ class RepositoryTest {
 
     private suspend fun today() = repo.logicalDay().today()
 
+    @Test fun quickHabitPauseUpdatesAlarmsAndKeepsMarksInRoom() = runBlocking {
+        val day = today()
+        val design = HabitDesign("🏊", 2)
+        val id = repo.saveHabit(null, "Плавание", null, 480, design)
+        repo.markHabit(id, day)
+        var updates = 0
+        repo.onChanged = { updates++ }
+        repo.pauseHabit(id, 7)
+        assertEquals(design.pause(day, 7), repo.get(id)!!.habitDesign())
+        assertEquals(listOf(day..day + 6), repo.habitAlarms().single().habit.breaks)
+        repo.pauseHabit(id, 7)
+        assertEquals(1, updates)
+        repo.pauseHabit(id, 0)
+        val alarm = repo.habitAlarms().single()
+        assertTrue(alarm.habit.breaks.isEmpty())
+        assertEquals(480, alarm.timeMinutes)
+        assertEquals(setOf(day), alarm.habit.doneDays)
+        assertEquals(2, updates)
+    }
+
     @Test fun statsKeepStreaksBeforeTheDetailWindow() = runBlocking {
         val day = today()
         fun event(offset: Long, event: String, rolls: Int = 0) = JournalEntity(

@@ -435,6 +435,11 @@ object Edits {
         return data.withChange(RecordEdits.saveHabit(data.byId[habitId], habitId, title, rule, remindAt, today, now, design)) to habitId
     }
 
+    fun pauseHabit(data: PinData, id: String, days: Int, today: Long, now: Long): PinData {
+        val habit = data.byId[id] ?: return data
+        return data.withChange(RecordEdits.pauseHabit(habit, today, days, now) ?: return data)
+    }
+
     /** Отметить привычку за [day] или снять отметку. Будущие дни не отмечаются. */
     fun toggleHabit(data: PinData, id: String, day: Long, today: Long, now: Long): PinData {
         if (day > today) return data

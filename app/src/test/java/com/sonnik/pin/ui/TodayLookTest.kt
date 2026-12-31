@@ -1,6 +1,9 @@
 package com.sonnik.pin.ui
 
 import com.sonnik.pin.data.ReviewAction
+import com.sonnik.pin.data.HabitDesign
+import com.sonnik.pin.data.RecordEdits
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -46,7 +49,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
@@ -497,7 +502,7 @@ class TodayLookTest {
 
     @Test
     fun habitPauseHasDistinctDurationsAndCanBeCancelled() {
-        val design = androidx.compose.runtime.mutableStateOf(com.sonnik.pin.data.HabitDesign())
+        val design = mutableStateOf(HabitDesign())
         compose.runOnUiThread {
             compose.activity.setContent {
                 PinTheme {
@@ -507,12 +512,214 @@ class TodayLookTest {
                 }
             }
         }
+        compose.onNodeWithText("Свой срок").performClick()
+        compose.onNodeWithText("Готово").assertIsNotEnabled()
+        compose.onNodeWithText("Сколько дней").performTextInput("45")
+        compose.onNodeWithText("Готово").performClick()
+        assertEquals(listOf(today..today + 44), design.value.breaks)
         for (n in listOf(1, 7, 14, 30)) {
             compose.onNodeWithText(if (n == 1) "1 день" else "$n дней").performClick()
             assertEquals(listOf(today..today + n - 1), design.value.breaks)
         }
         compose.onNodeWithText("Без паузы").performClick()
         assertTrue(design.value.breaks.isEmpty())
+    }
+
+    @Test
+    fun newHabitStartsInEditor() {
+        var saved: String? = null
+        var closed = 0
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                PinTheme {
+                    HabitScreen(ui(emptyList()), null, onSave = { title, _, _ -> saved = title },
+                        onPause = {}, onToggle = {}, onDelete = {}, onClose = { closed++ })
+                }
+            }
+        }
+        compose.onNodeWithText("Редактировать").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextInput("Зарядка")
+        compose.onNodeWithText("Сохранить").performClick()
+        assertEquals("Зарядка", saved)
+        assertEquals(1, closed)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "ru-w320dp-h480dp-mdpi")
+    fun habitOpensInViewModeAndDiscardRestoresTheDetails() {
+        val entry = entry("h", "Плавание", day = null, type = EntryType.HABIT)
+            .copy(repeatAnchor = today - 5, timeMinutes = 480)
+        val info = com.sonnik.pin.engine.HabitInfo("h", startDay = today - 5,
+            doneDays = setOf(today - 5, today - 4, today - 3, today - 1),
+            markMinutes = mapOf(today - 1 to 490), icon = "🏊")
+        val state = ui(listOf(entry)).copy(habits = listOf(info))
+        var closed = 0
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                PinTheme {
+                    HabitScreen(state, "h", onSave = { _, _, _ -> error("save") },
+                        onPause = {}, onToggle = { error("toggle") }, onDelete = { error("delete") }, onClose = { closed++ })
+                }
+            }
+        }
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithText("🏊 Плавание").assertIsDisplayed()
+        for (text in listOf("Текущая серия", "1", "Лучшая серия", "3", "Всего выполнений", "4",
+            "Выполнение плана", "80%", "По плану за всё время: 4 из 5", "Календарь отметок",
+            "14 декабря 2026 · По плану", "Последние 7 дней", "08:10")) {
+            compose.onNodeWithText(text).performScrollTo().assertIsDisplayed()
+        }
+        // Воскресенье прошлой недели. В нижней полосе справа остаётся место под ещё один столбец.
+        compose.onNode(hasContentDescription(" – 14 декабря 2026", substring = true)).performScrollTo()
+            .performTouchInput { click(androidx.compose.ui.geometry.Offset(width - 25f, height - 8f)) }
+        compose.onNodeWithText("13 декабря 2026 · Выполнено · 08:10").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Редактировать").assertIsDisplayed().performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("Черновик")
+        compose.onNode(hasContentDescription("Назад")).performClick()
+        compose.onNodeWithText("🏊 Плавание").assertIsDisplayed()
+        compose.onNodeWithText("Редактировать").performClick()
+        compose.onNode(hasSetTextAction() and hasText("Плавание")).assertIsDisplayed()
+        assertEquals(0, closed)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "ru-w320dp-h480dp-mdpi")
+    fun habitCardPausesChangesDurationAndResumesWithoutEditing() {
+        val current = mutableStateOf(entry("h", "Плавание", day = null, type = EntryType.HABIT)
+            .copy(extra = HabitDesign("🏊", 2).encode(null), repeatAnchor = today - 10, timeMinutes = 480))
+        val requests = mutableListOf<Int>()
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                PinTheme {
+                    HabitScreen(ui(listOf(current.value)), "h", onSave = { _, _, _ -> error("save") },
+                        onPause = { days ->
+                            requests += days
+                            current.value = RecordEdits.pauseHabit(current.value, today, days, 1000L)!!.entries.getValue("h")
+                        },
+                        onToggle = { error("toggle") }, onDelete = { error("delete") }, onClose = { error("close") })
+                }
+            }
+        }
+        fun tap(text: String) = compose.onNodeWithText(text).assertIsDisplayed().performClick()
+        tap("Пауза")
+        compose.onNodeWithText("Готово").assertIsNotEnabled()
+        tap("7 дней")
+        compose.onNodeWithText("Возврат 21 декабря 2026").assertIsDisplayed()
+        tap("Готово")
+        compose.onNodeWithText("Пауза · ещё 7 дней").assertIsDisplayed()
+        compose.onNodeWithText("Возврат 21 декабря 2026").assertIsDisplayed()
+        tap("Изменить срок")
+        compose.onNodeWithText("Сколько дней").performTextReplacement("3")
+        tap("Отмена")
+        assertEquals(listOf(7), requests)
+        tap("Изменить срок")
+        compose.onNodeWithText("7 дней").assertIsSelected()
+        compose.onNodeWithText("Сколько дней").performTextReplacement("5")
+        tap("Готово")
+        compose.onNodeWithText("Пауза · ещё 5 дней").assertIsDisplayed()
+        compose.onNodeWithText("Возврат 19 декабря 2026").assertIsDisplayed()
+        tap("Снять паузу")
+        compose.onNodeWithText("Пауза").assertIsDisplayed()
+        compose.onNodeWithText("🏊 Плавание").assertIsDisplayed()
+        compose.onNodeWithText("Редактировать").assertIsDisplayed()
+        assertEquals(listOf(7, 5, 0), requests)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "ru-w320dp-h480dp-mdpi")
+    fun customHabitIconCanBeReplacedClearedAndSaved() {
+        val initial = HabitDesign("💧", 2).pause(today, 5)
+        val habit = entry("h", "Плавание", day = null, type = EntryType.HABIT)
+            .copy(extra = initial.encode(null), repeatAnchor = today - 10)
+        val saved = mutableListOf<HabitDesign>()
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                PinTheme {
+                    HabitScreen(ui(listOf(habit)), "h", onSave = { _, _, _ -> error("missing design") },
+                        onPause = {}, onToggle = {}, onDelete = {}, onClose = {}, onStyledSave = { _, _, _, design -> saved += design })
+                }
+            }
+        }
+        compose.onNodeWithText("Редактировать").assertIsDisplayed().performClick()
+        fun chip(label: String) = compose.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+        fun field() = compose.onNodeWithText("Эмодзи")
+        fun paste(text: String) {
+            compose.runOnUiThread {
+                compose.activity.getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("test", text))
+            }
+            compose.onNodeWithText("Вставить").assertIsDisplayed().performClick()
+        }
+        chip("Свой значок").performClick()
+        compose.onNodeWithText("Готово").assertIsNotEnabled()
+        field().performTextInput("😺🌿")
+        compose.onNodeWithText("Введите один эмодзи").assertIsDisplayed()
+        compose.onNodeWithText("Готово").assertIsNotEnabled()
+        field().performTextReplacement("😺")
+        compose.onNodeWithText("Отмена").performClick()
+        chip("💧").assertIsSelected()
+        chip("Свой значок").performClick()
+        field().performTextInput("😺")
+        compose.onNodeWithText("Готово").performClick()
+        chip("Свой значок · 😺").assertIsSelected().performClick()
+        compose.onNodeWithText("😺").assertIsDisplayed()
+        paste("текст из буфера")
+        compose.onNodeWithText("Скопируйте один эмодзи").assertIsDisplayed()
+        compose.onNodeWithText("😺").assertIsDisplayed()
+        paste("👍🏽")
+        field().performImeAction()
+        chip("Свой значок · 👍🏽").assertIsSelected()
+        chip("🌿").performClick()
+        chip("🌿").assertIsSelected()
+        compose.onNode(hasContentDescription("Без значка")).performScrollTo().performClick()
+        compose.onNode(hasContentDescription("Без значка")).assertIsSelected()
+        chip("Свой значок").performClick()
+        paste("🏊🏽‍♀️")
+        compose.onNodeWithText("Готово").performClick()
+        chip("Свой значок · 🏊🏽‍♀️").assertIsSelected()
+        assertTrue(saved.isEmpty())
+        compose.onNode(hasContentDescription("Сохранить")).assertIsDisplayed().performClick()
+        assertEquals(listOf(initial.copy(icon = "🏊🏽‍♀️")), saved)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "ru-w320dp-h480dp-mdpi")
+    fun customHabitPauseCanBeEditedAndSavedOnSmallScreen() {
+        val initial = HabitDesign("💧", 3).pause(today - 2, 5)
+        val habit = entry("h", "Вода", day = null, type = EntryType.HABIT)
+            .copy(extra = initial.encode(null), repeatAnchor = today - 10)
+        val saved = mutableListOf<HabitDesign>()
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                PinTheme {
+                    HabitScreen(ui(listOf(habit)), "h", onSave = { _, _, _ -> error("missing design") },
+                        onPause = {}, onToggle = {}, onDelete = {}, onClose = {}, onStyledSave = { _, _, _, design -> saved += design })
+                }
+            }
+        }
+        compose.onNodeWithText("Редактировать").assertIsDisplayed().performClick()
+        fun custom(days: String) = compose.onNodeWithText("Свой срок · $days").performScrollTo().assertIsSelected()
+        fun field() = compose.onNodeWithText("Сколько дней")
+        custom("3 дня").performClick()
+        compose.onNodeWithText("3").assertIsDisplayed()
+        for (invalid in listOf("", "0", "-2", "1.5", "99999999999")) {
+            field().performTextReplacement(invalid)
+            compose.onNodeWithText("Готово").assertIsNotEnabled()
+        }
+        field().performTextReplacement("10")
+        compose.onNodeWithText("Возврат 24 декабря 2026").assertIsDisplayed()
+        compose.onNodeWithText("Отмена").performClick()
+        custom("3 дня").performClick()
+        field().performTextReplacement("21")
+        compose.onNodeWithText("Возврат 4 января 2027").assertIsDisplayed()
+        compose.onNodeWithText("Готово").performClick()
+        custom("21 день").performClick()
+        field().performTextReplacement("5")
+        field().performImeAction()
+        custom("5 дней")
+        assertTrue(saved.isEmpty())
+        compose.onNode(hasContentDescription("Сохранить")).assertIsDisplayed().performClick()
+        assertEquals(listOf(initial.pause(today, 5)), saved)
     }
 
     @Test

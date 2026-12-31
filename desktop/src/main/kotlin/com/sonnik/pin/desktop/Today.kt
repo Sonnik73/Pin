@@ -441,8 +441,9 @@ internal fun SectionTitle(
 /** Привычка на «Сегодня»: кружок отмечает сегодняшний день. Выполненное — зелёным (успех). */
 @Composable
 internal fun HabitTodayRow(entry: EntryEntity, done: Boolean, streak: Int, minute: Int? = null, info: HabitInfo? = null, today: Long = 0, part: TodayPart = TodayPart(true, true), onToggle: () -> Unit) {
+    val open = LocalActions.current.open
     val (fill, mark) = doneColors(MaterialTheme.colorScheme.background.luminance() < 0.5f)
-    Surface(shape = part.shape(LocalStyle.current.cardRadius(16)), color = MaterialTheme.colorScheme.surfaceContainerLow,
+    Surface(onClick = { open(entry) }, shape = part.shape(LocalStyle.current.cardRadius(16)), color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth().todayFrame(part, 16.dp, 62.dp)) {
         Column {
             Row(Modifier.padding(horizontal = 18.dp, vertical = if (Appearance.planner.compact) 4.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {

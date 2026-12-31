@@ -128,9 +128,11 @@ internal fun StatsPane(data: PinData, today: Long, onFocus: () -> Unit = {}) {
             if (Feature.HABITS.on()) {
                 val habits = data.entries.filter { !it.deleted && !it.disabled && it.entryType == EntryType.HABIT }
                 if (habits.isNotEmpty()) StatCard(tr("Привычки")) {
+                    val open = LocalActions.current.open
                     habits.forEach { habit ->
                         val average = data.habitInfo(habit, today).averageMark(from, today, DesktopPrefs.boundaryMinutes)
-                        Text(habit.title + " · " + tr("Среднее время отметки: {0}", average?.let(RuText::time) ?: "—"))
+                        Text(habit.title + " · " + tr("Среднее время отметки: {0}", average?.let(RuText::time) ?: "—"),
+                            Modifier.fillMaxWidth().clickable { open(habit) }.padding(vertical = 6.dp))
                     }
                 }
             }

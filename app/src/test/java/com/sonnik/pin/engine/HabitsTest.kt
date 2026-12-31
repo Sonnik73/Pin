@@ -10,6 +10,16 @@ import org.junit.Test
 
 class HabitsTest {
     @Test
+    fun customIconKeepsOneWholeEmoji() {
+        for (emoji in listOf("😺", "❤️", "👍🏽", "🏊🏽‍♀️", "👨‍👩‍👧‍👦", "🇷🇺", "1️⃣", "#️⃣", "🏳️‍🌈", "🫠")) {
+            assertEquals(emoji, Habits.parseIcon(" $emoji\n"))
+        }
+        for (invalid in listOf("", " ", "а", "abc", "0", "💧🌿", "❤️❤️", "🇷🇺🇨🇦", "\uD83D", "\u200D", "😺\u200D")) {
+            assertNull(invalid, Habits.parseIcon(invalid))
+        }
+    }
+
+    @Test
     fun `среднее за период учитывает полночь, снятые отметки и дни без времени`() {
         val h = HabitInfo("h", startDay = 1, doneDays = setOf(1L, 2L, 3L, 4L),
             markMinutes = mapOf(1L to 600, 2L to 1430, 3L to 10, 5L to 300))
@@ -20,6 +30,43 @@ class HabitsTest {
 
     // Понедельник 2 ноября 2026.
     private val monday = LocalDate.of(2026, 11, 2).toEpochDay()
+
+    @Test
+    fun allTimeStatsExcludePausesAndUnfinishedTodayFromThePlan() {
+        val today = monday + 42
+        val pattern = RepeatRule.Weekly(setOf(DayOfWeek.MONDAY))
+        val h = HabitInfo("h", pattern, monday,
+            setOf(monday - 1, monday, monday + 7, monday + 8, monday + 35, today + 1),
+            breaks = listOf(monday + 14..monday + 21))
+        val stats = Habits.stats(h, today)
+        assertEquals(4, stats.total)
+        assertEquals(3, stats.best)
+        assertEquals(1, stats.current)
+        assertEquals(4, stats.planned)
+        assertEquals(3, stats.completedPlanned)
+        assertEquals(0.75, stats.rate!!, 1e-9)
+        assertEquals(0.5, stats.rate30!!, 1e-9)
+        val marked = Habits.stats(h.copy(doneDays = h.doneDays + today), today)
+        assertEquals(5, marked.total)
+        assertEquals(2, marked.current)
+        assertEquals(0.8, marked.rate!!, 1e-9)
+        val calendar = Habits.heatmap(h, today)
+        assertEquals(53, calendar.size)
+        assertEquals(4, calendar.flatten().count { it.done })
+        assertFalse(calendar.last()[1].done)
+        assertFalse(calendar.first { it[0].day == monday + 14 }[0].scheduled)
+    }
+
+    @Test
+    fun noElapsedDaysAndZeroCompletionsAreDifferent() {
+        val habit = HabitInfo("h", null, monday, emptySet())
+        assertNull(Habits.stats(habit, monday).rate)
+        assertEquals(0.0, Habits.stats(habit, monday + 1).rate!!, 1e-9)
+        val paused = habit.copy(breaks = listOf(monday..monday + 20), doneDays = setOf(monday + 1))
+        val stats = Habits.stats(paused, monday + 5)
+        assertEquals(1, stats.total)
+        assertNull(stats.rate)
+    }
 
     @Test
     fun `ежедневная — серии и доля`() {

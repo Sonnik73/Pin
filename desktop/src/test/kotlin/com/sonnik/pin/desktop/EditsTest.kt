@@ -3,6 +3,9 @@ package com.sonnik.pin.desktop
 import com.sonnik.pin.data.ReviewAction
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.HabitDesign
+import com.sonnik.pin.data.habitDesign
+import com.sonnik.pin.ui.pauseLabel
 import com.sonnik.pin.data.RecordEdits
 import com.sonnik.pin.data.TaskMerge
 import com.sonnik.pin.data.bodyFor
@@ -29,6 +32,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EditsTest {
+    @Test
+    fun customEmojiSurvivesArchiveAndCanBeRemovedWithoutChangingPause() {
+        val design = HabitDesign("🏊🏽‍♀️", 3).pause(today, 5)
+        val (data, id) = Edits.saveHabit(PinData.EMPTY, null, "Плавание", null, 600, today, t0, design)
+        val opened = roundTrip(data)
+        val entry = opened.byId.getValue(id)
+        assertEquals(design, entry.habitDesign())
+        assertEquals(design.icon, opened.habitInfo(entry, today).icon)
+        val cleared = Edits.saveHabit(opened, id, entry.title, null, 600, today, t0 + 1,
+            entry.habitDesign().copy(icon = "")).first
+        assertEquals(design.copy(icon = ""), roundTrip(cleared).byId.getValue(id).habitDesign())
+    }
+
+    @Test
+    fun customHabitPauseSurvivesArchiveAndCanBeCancelledEarly() {
+        val design = HabitDesign("💧", 2)
+        val (data, id) = Edits.saveHabit(PinData.EMPTY, null, "Вода", null, 600, today - 1, t0, design)
+        val marked = Edits.toggleHabit(data, id, today - 1, today, t0 + 1)
+        val reopened = roundTrip(Edits.pauseHabit(marked, id, 45, today, t0 + 2))
+        val entry = reopened.byId.getValue(id)
+        assertEquals(design.pause(today, 45), entry.habitDesign())
+        assertTrue(reopened.habitsFor(today + 44).isEmpty())
+        val info = reopened.habitsFor(today + 45).single().second
+        assertEquals("Пауза · ещё 3 дня", info.pauseLabel(today + 42))
+        assertEquals("Пауза · ещё 1 день", info.pauseLabel(today + 44))
+        assertNull(info.pauseLabel(today + 45))
+        val resumed = Edits.pauseHabit(reopened, id, 0, today + 3, t0 + 3)
+        val active = roundTrip(resumed).habitsFor(today + 3).single().second
+        assertEquals(listOf(today..today + 2), active.breaks)
+        assertEquals(setOf(today - 1), active.doneDays)
+    }
+
     @Test
     fun spouseChangeMergesWithLaterPhoneEdit() {
         fun save(data: PinData, id: String?, name: String, time: Long, draft: com.sonnik.pin.data.ContactDraft? = null) =

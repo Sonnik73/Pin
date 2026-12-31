@@ -417,7 +417,7 @@ class ScreenshotTest {
             }
         }
         big("person_tasks") { personTasks() }
-        big("habit") { HabitScreen(full, "hb1", { _, _, _ -> }, {}, {}, {}) }
+        big("habit") { HabitScreen(full, "hb1", { _, _, _ -> }, {}, {}, {}, {}) }
         big("all_entries") { AllEntriesScreen(full, {}, {}) }
         big("review") { ReviewScreen(full, { _, _ -> }, {}) }
         big("lists") { ListsScreen(lists, mapOf("lw" to 2, "lh" to 3, "lc" to 1), { _, _, _ -> }, {}, {}) }
@@ -430,7 +430,7 @@ class ScreenshotTest {
                 {}, {}, {},
             )
         }
-        shot("23_habit") { HabitScreen(full, "hb1", { _, _, _ -> }, {}, {}, {}) }
+        shot("23_habit") { HabitScreen(full, "hb1", { _, _, _ -> }, {}, {}, {}, {}) }
         shot("24_stats_habits") { StatsScreen(full, emptyList(), {}, {}) }
         shot("22_review") { ReviewScreen(full, { _, _ -> }, {}) }
         // Разбор с описанием длиннее экрана: карточка занимает место, какое осталось после кнопок, и прокручивается сама —

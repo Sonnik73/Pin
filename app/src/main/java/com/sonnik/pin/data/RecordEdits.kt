@@ -6,6 +6,7 @@ import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.GiftStatus
 import com.sonnik.pin.engine.Holidays
 import com.sonnik.pin.engine.HabitInfo
+import com.sonnik.pin.engine.Habits
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.ImportAction
 import com.sonnik.pin.engine.ListColor
@@ -385,6 +386,15 @@ object RecordEdits {
         (old ?: EntryEntity(id = id, type = EntryType.HABIT.name, title = "", repeatAnchor = today, createdAt = now, updatedAt = now))
             .copy(extra = if (design == null) old?.extra else design.encode(old?.extra), title = title.trim(), repeatRule = rule?.let { RepeatRule.format(it) }, timeMinutes = remindAt, updatedAt = now),
     )
+
+    /** Меняем только паузу в актуальной записи. Ноль дней означает досрочное возобновление. */
+    fun pauseHabit(habit: EntryEntity, today: Long, days: Int, now: Long): Change? {
+        if (habit.deleted || habit.entryType != EntryType.HABIT || days < 0) return null
+        val design = habit.habitDesign()
+        if (Habits.remainingPauseDays(design.breaks, today) == days.toLong()) return null
+        val extra = design.pause(today, days).encode(habit.extra)
+        return Change().put(habit.copy(extra = extra, updatedAt = now))
+    }
 
     /**
      * Отметить привычку за [day] или снять отметку ([existing] — отметка за этот день из журнала, null — её нет).
