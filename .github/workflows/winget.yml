@@ -1,0 +1,88 @@
+name: Submit Pin to WinGet
+
+# workflow_run срабатывает после сборки main, даже если релиз опубликован через GITHUB_TOKEN.
+on:
+  workflow_run:
+    workflows: [Build APK]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Тег для пробной проверки без подачи. Пустое поле выбирает последний стабильный релиз.
+        required: false
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: winget-${{ github.event.workflow_run.head_sha || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  winget:
+    if: >-
+      github.repository == 'Sonnik73/Pin' && (
+        github.event_name == 'workflow_dispatch' || (
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.head_repository.full_name == 'Sonnik73/Pin' &&
+          github.event.workflow_run.head_branch == 'main' &&
+          (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+        )
+      )
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      # Для workflow_run берётся проверенный код ветки по умолчанию, а не содержимое артефактов сборки.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Install manifest validation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends msitools python3-jsonschema python3-yaml
+
+      - name: Validate published MSI and manifests
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ github.event.workflow_run.id }}
+          PREVIEW_TAG: ${{ inputs.tag }}
+        run: |
+          args=(--output "$RUNNER_TEMP/winget")
+          if [[ -n "$BUILD_RUN" ]]; then
+            args+=(--run-id "$BUILD_RUN")
+          elif [[ -n "$PREVIEW_TAG" ]]; then
+            args+=(--tag "$PREVIEW_TAG")
+          fi
+          /usr/bin/python3 .github/winget/submit.py prepare "${args[@]}"
+          if [[ -f "$RUNNER_TEMP/winget/submission.json" ]]; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check credentials in preview
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::warning::WINGET_TOKEN is not configured. Live submissions require this Actions secret.'
+          else
+            test "$(gh api user --jq '.login | ascii_downcase')" = sonnik73
+            gh api repos/Sonnik73/winget-pkgs --jq '.permissions.push' | grep -Fx true
+            echo 'WinGet credential can access the submission fork.'
+          fi
+
+      - name: Open WinGet update pull request
+        if: github.event_name == 'workflow_run' && steps.prepare.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::error::Configure the WINGET_TOKEN Actions secret for the Sonnik73 WinGet submission account.'
+            exit 1
+          fi
+          /usr/bin/python3 .github/winget/submit.py submit "$RUNNER_TEMP/winget"
