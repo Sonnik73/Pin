@@ -5,6 +5,8 @@ import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
@@ -421,6 +423,43 @@ class PinStoreTest {
         assertEquals(listOf("Из файла B"), titles(s.loaded?.data))
         assertEquals("копия B — с данными B", listOf("Из файла B"), titles(local.load(b.path, zone)?.data))
         assertEquals("файл B не тронут", listOf("Из файла B"), titles(PinData.read(b.readBytes(), zone)))
+    }
+
+    @Test
+    fun localCopyKeepsEditRequestedWhilePreviousWriteStops() = runBlocking {
+        start()
+        val gate = StuckGate()
+        val failOnce = AtomicBoolean(false)
+        val saving = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val copy = LocalCopy(File(root, "local")) { path ->
+            if (failOnce.compareAndSet(true, false)) {
+                saving.countDown()
+                check(finish.await(10, TimeUnit.SECONDS))
+                throw java.io.IOException("Разовый сбой записи копии")
+            }
+            path
+        }
+        val s = store(gate = gate, copy = copy)
+        s.tick()
+        waitUntil("начальная копия записана") { s.loaded != null && !s.readingCopy && !s.busy }
+        gate.hold(StuckGate.Call.UPDATE)
+        try {
+            failOnce.set(true)
+            assertTrue(s.commit { Edits.create(it, Draft("Один", day = today), 1L).first })
+            assertTrue(saving.await(10, TimeUnit.SECONDS))
+            assertTrue(s.commit { Edits.create(it, Draft("Два", day = today), 2L).first })
+            finish.countDown()
+            // Не вызываем tick или повторную запись. Общий файл пока недоступен.
+            waitUntil("обе правки в локальной копии") {
+                local.load(file.path, zone)?.let { it.unsaved && titles(it.data)?.toSet() == setOf("Один", "Два") } == true
+            }
+            assertTrue(onDisk().entries.isEmpty())
+        } finally {
+            finish.countDown()
+            gate.release(StuckGate.Call.UPDATE)
+        }
+        waitUntil("обе правки в общем файле") { !s.unsaved && onDisk().entries.size == 2 }
     }
 
     @Test

@@ -94,6 +94,7 @@
 | shared | data.NotebookTest | partialMarkdownEditRetainsArchivedStateAndRevisions | Короткая шапка сохраняет архив и историю, полная снимает флаги |
 | shared | data.NotebookTest | shortNoteSurvivesReassignment | Смена ответственного сохраняет короткую ссылку на заметку |
 | windows | desktop.PinStoreTest | lastNoteEditBeforeExitAndProfileSwitch | Последняя правка перед выходом и сменой файла |
+| windows | desktop.PinStoreTest | localCopyKeepsEditRequestedWhilePreviousWriteStops | Новая правка попадает в локальную копию при завершении предыдущей записи, даже если общий файл недоступен |
 | android | data.RepositoryTest | archivedNoteReflectsTaskAndUndoInRoom | Выполнение связанной задачи и отмена при архивации заметки |
 | ui | ui.TabStateTest | notePauseThenFollowSuggestionAndBacklink | Пауза редактора, вставка ссылки из подсказок, переход туда и обратно |
 | ui | ui.TabStateTest | systemBackRetracesNoteLinks | Системная кнопка «Назад» проходит две ссылки в обратном порядке и лишь затем открывает список, даже если заметки появились после открытия вкладки |

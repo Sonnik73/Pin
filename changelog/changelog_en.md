@@ -6,6 +6,7 @@
 - Select a day in the yearly calendar to see when you checked in. You can correct check-ins for the last seven days below the calendar.
 - Choose Pause on the habit card for 1, 7, 14 or 30 days, or enter your own duration. The pause includes today. Pin shows the return date, silences reminders during the break and keeps your streak. You can change the duration or resume early.
 - Choose Edit to change the schedule, set a reminder or use your own emoji as the habit icon.
+- On Windows, the local copy now picks up edits that arrive just as the previous write finishes, without waiting for the next refresh.
 
 ## 1.46
 

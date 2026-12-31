@@ -220,6 +220,8 @@ class PinStore(
     private var packing: PinData? = null
     private var worker: Job? = null
     private var copyJob: Job? = null
+    /** После последней проверки очереди поступил ещё один запрос на запись копии. */
+    private var copyRequested = false
     /** Поколение чтения копии: меняется при смене файла и перечитывании копии — результат прежнего не принимается. */
     private var copyGen = 0
     /** Копия какого файла читается прямо сейчас: пока читают, копию этого файла не переписывают ([copyLoop]). */
@@ -784,7 +786,10 @@ class PinStore(
     /** Копия на этом компьютере пишется, как только правка появилась, — своей очередью, не за общим файлом. */
     private fun keepCopy() {
         locked {
-            if (copyJob?.isActive == true) return // уже пишет: в конце увидет новую правку
+            if (copyJob?.isActive == true) {
+                copyRequested = true
+                return
+            }
             val data = pending ?: loaded?.data ?: return
             val holds = copyHolds
             if (holds != null && holds.first === data && holds.second == (pending != null)) return
@@ -800,6 +805,7 @@ class PinStore(
         try {
             while (true) {
                 val (gen, job) = locked {
+                    copyRequested = false
                     val p = path ?: return
                     val data = pending ?: loaded?.data ?: return
                     val waits = pending != null
@@ -847,8 +853,12 @@ class PinStore(
             }
         } finally {
             locked {
-                if (copyJob === me) copyJob = null
-                packing = null
+                if (copyJob === me) {
+                    copyJob = null
+                    packing = null
+                    // Между решением выйти из цикла и этим блоком keepCopy мог увидеть ещё активную запись.
+                    if (copyRequested && me?.isActive == true) keepCopy()
+                }
             }
         }
     }
