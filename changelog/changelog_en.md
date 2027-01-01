@@ -1,5 +1,10 @@
 # Pin changelog
 
+## 1.47.1
+
+- On Windows, lists scroll more smoothly with parallax enabled. When the mouse stops moving, Pin reuses the last background frame as you scroll.
+- On Android and Windows, Pin now redraws only a narrow strip of the background for the moving highlight in the Hacker theme.
+
 ## 1.47
 
 - On Android and Windows, opening a habit now shows its details first. See your current and best streaks, total check-ins and completion percentage. The percentage counts scheduled days and excludes pauses.
