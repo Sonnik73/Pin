@@ -1,6 +1,7 @@
 package com.sonnik.pin.data
 
 import com.sonnik.pin.engine.*
+import java.util.concurrent.ConcurrentHashMap
 
 /** В файле остаётся обычная wiki-ссылка. Тип документа задаёт каталог, подпись можно менять независимо. */
 data class DocumentRef(
@@ -32,12 +33,12 @@ data class DocumentRef(
         fun parse(text: String): List<DocumentRef> {
             if ("[[" !in text) return emptyList()
             val found = mutableListOf<DocumentRef>()
-            visitLinks(text) { ref, _, _, _ -> found.add(ref) }
+            visitLinks(text, withLines = false) { ref, _, _, _ -> found.add(ref) }
             return found
         }
 
-        internal fun visitLinks(text: String, visit: (DocumentRef, String, Int, IntRange) -> Unit) {
-            WikiLinks.visit(text) { row, line, offset, m ->
+        internal fun visitLinks(text: String, withLines: Boolean = true, visit: (DocumentRef, String, Int, IntRange) -> Unit) {
+            WikiLinks.visit(text, withLines) { row, line, offset, m ->
                 val (_, raw, alias) = m.destructured
                 val address = WikiLinks.withoutHeading(raw)
                 val target = address.trim().removeSuffix(".md")
@@ -58,19 +59,17 @@ data class DocumentRef(
         }
 
         fun readableLinks(text: String, documents: Documents? = null): String {
-            val refs = parse(text)
-            if (refs.isEmpty()) return text
-            return buildString {
-                var from = 0
-                for (ref in refs) {
-                    append(text, from, ref.range.first)
-                    val document = if ('/' in ref.target && ref.label == ref.target.substringAfterLast('/'))
-                        documents?.byAddress(ref.target) else null
-                    append(ref.displayLabel(document))
-                    from = ref.range.last + 1
-                }
-                append(text, from, text.length)
+            if ("[[" !in text) return text
+            val out = StringBuilder(text.length)
+            var from = 0
+            visitLinks(text, withLines = false) { ref, _, _, _ ->
+                out.append(text, from, ref.range.first)
+                val document = if ('/' in ref.target && ref.label == ref.target.substringAfterLast('/'))
+                    documents?.byAddress(ref.target) else null
+                out.append(ref.displayLabel(document))
+                from = ref.range.last + 1
             }
+            return if (from == 0) text else out.append(text, from, text.length).toString()
         }
 
         /** Сначала разбираем целую строку. Иначе граница фрагмента попадает внутрь адреса ссылки. */
@@ -200,37 +199,87 @@ class Documents(
         return matches.singleOrNull { it.kind == "people" } ?: matches.singleOrNull()
     }
 
-    /** В заметке сначала предлагаем другие заметки, даже если задач с похожим названием больше лимита. */
-    fun suggestions(query: String, editingNote: String? = null, embed: Boolean = false): List<PinDocument> =
-        all.asSequence().filter {
-            !it.archived && (!embed || it.note != null) && !(it.note != null && it.id == editingNote) &&
-                Search.matchesAll(query, listOf(it.title, it.typeName, it.note?.folder) + it.aliases)
-        }.sortedWith(compareBy<PinDocument> { editingNote != null && it.note == null }
-            .thenBy { !it.title.startsWith(query, true) }).take(12).toList()
+    // В all уже нет корзины. Открытие списка ссылок и быстрый переход используют
+    // один список заметок без архива, в исходном порядке.
+    private val activeNotes by lazy { all.filter { it.note != null && !it.archived } }
+
+    // У каждого снимка документов свои названия и подписи. Готовим текст для
+    // подсказок только при вводе первого непустого запроса.
+    private val suggestionText by lazy {
+        all.map { doc ->
+            Search.normalize(buildString {
+                append(doc.title).append(' ').append(doc.typeName)
+                doc.note?.let { append(' ').append(it.folder) }
+                for (alias in doc.aliases) append(' ').append(alias)
+            })
+        }
+    }
+
+    /** Сначала заметки, внутри каждой группы — совпадения с начала заголовка.
+     * Достаточно первых 12 в каждой группе, порядок равных сохраняется без сортировки. */
+    fun suggestions(query: String, editingNote: String? = null, embed: Boolean = false): List<PinDocument> {
+        val limit = 12
+        if (query.isEmpty() && (embed || editingNote != null)) {
+            val notes = activeNotes.asSequence().filter { it.id != editingNote }
+            // Остальные документы нужны, только если заметок меньше лимита.
+            val choices = if (embed) notes else notes + all.asSequence().filter { it.note == null }
+            return choices.take(limit).toList()
+        }
+        val words = Search.words(query)
+        val groups = List(4) { mutableListOf<PinDocument>() }
+        for ((i, doc) in all.withIndex()) {
+            if (doc.archived || (embed && doc.note == null) || (doc.note != null && doc.id == editingNote)) continue
+            val base = if (editingNote != null && doc.note == null) 2 else 0
+            val group = if (doc.title.startsWith(query, ignoreCase = true)) base else base + 1
+            if (groups[group].size == limit) continue
+            if (words.isNotEmpty() && words.any { it !in suggestionText[i] }) continue
+            groups[group].add(doc)
+            if (groups[0].size == limit) break
+        }
+        return groups.flatten().take(limit)
+    }
 
     internal fun searchableNoteBody(body: String): String =
         Markdown.withoutDoneMarks(DocumentRef.readableLinks(DocumentRef.previewBody(body), this))
 
-    /** В поиске участвуют видимые подписи ссылок, без скрытых адресов и дат галочек. */
-    fun matchesNote(note: NoteDraft, query: String, aliases: List<String> = emptyList()): Boolean {
-        if (query.isBlank()) return true
-        return Search.matchesAll(query, listOf(note.title, note.folder, note.tags.takeIf { tags }, searchableNoteBody(note.body)) + aliases)
+    // Список и быстрый переход разделяют разбор сохранённых заметок. Кэш живёт
+    // только до смены Documents: даже без правки текста могла смениться подпись ссылки.
+    private val noteBodies = ConcurrentHashMap<String, String>()
+
+    private fun matchesNote(note: NoteDraft, words: List<String>, heading: String): Boolean {
+        val tagText = if (tags) Search.normalize(note.tags) else ""
+        return words.all { word ->
+            word in heading || word in tagText ||
+                word in noteBodies.getOrPut(note.body) { Search.normalize(searchableNoteBody(note.body)) }
+        }
     }
+
+    internal fun matchesNote(note: NoteDraft, words: List<String>): Boolean =
+        words.isEmpty() || matchesNote(note, words, Search.normalize(note.title + " " + note.folder))
+
+    private class NoteLookup(val doc: PinDocument) {
+        val title = Search.normalize(doc.title)
+        val aliases = doc.aliases.map(Search::normalize)
+        val heading = (listOf(title, Search.normalize(doc.note!!.folder)) + aliases).joinToString(" ")
+    }
+
+    private val noteLookups by lazy { activeNotes.map(::NoteLookup) }
 
     /** Точные названия выше старых имён, папок и содержимого. Пустой запрос открывает недавние. */
     fun quickNotes(query: String, recent: List<String>, excludeId: String? = null): List<PinDocument> {
         val q = Search.normalize(query)
+        val words = Search.words(q)
         val rank = recent.withIndex().associate { it.value to it.index }
-        return all.asSequence().filter { it.note != null && it.id != excludeId && !it.archived && !it.note.trashed }
-            .mapNotNull { doc ->
-                val title = Search.normalize(doc.title)
+        return noteLookups.asSequence().filter { it.doc.id != excludeId }
+            .mapNotNull { lookup ->
+                val doc = lookup.doc
                 val score = when {
-                    q.isEmpty() || title == q -> 0
-                    title.startsWith(q) -> 1
-                    doc.aliases.any { Search.normalize(it) == q } -> 2
-                    q in title -> 3
-                    Search.matchesAll(q, listOf(doc.title, doc.note?.folder) + doc.aliases) -> 4
-                    matchesNote(doc.note!!, q, doc.aliases) -> 5
+                    q.isEmpty() || lookup.title == q -> 0
+                    lookup.title.startsWith(q) -> 1
+                    q in lookup.aliases -> 2
+                    q in lookup.title -> 3
+                    words.all { it in lookup.heading } -> 4
+                    matchesNote(doc.note!!, words, lookup.heading) -> 5
                     else -> return@mapNotNull null
                 }
                 score to doc

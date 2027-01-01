@@ -99,13 +99,15 @@ fun AllEntriesScreen(
         kotlinx.coroutines.delay(250)
         settledQuery = query
     }
-    val filter = SearchFilter(settledQuery, types, if (com.sonnik.pin.engine.Feature.TAGS.on()) tag else null, important, state)
+    val filter = SearchFilter(types = types, tag = if (com.sonnik.pin.engine.Feature.TAGS.on()) tag else null,
+        importantOnly = important, state = state)
     val disabled = LocalDisabledFeatures.current
     val all = remember(ui, disabled) { ui.searchItems(disabled) }
-    val results = remember(all, filter, ui.today, list) {
+    val selected = remember(all, filter, ui.today, list) {
         Search.filter(all, filter, ui.today) { ui.entries[it]?.rollovers ?: 0 }
             .let { found -> if (list == null) found else found.filter { ui.entries[it.id]?.listId == list } }
     }
+    val results = remember(selected, settledQuery) { Search.within(selected, settledQuery) }
     // После отметки список ещё мгновение показывает данные, какие были на нажатии ([ListHold]): строку с галочкой видно
     // (в плоском списке она никуда не уезжает — без задержки галочка мигнула бы и снялась у периодической, вставшей на следующий повтор).
     // Сама отметка уходит в базу сразу.

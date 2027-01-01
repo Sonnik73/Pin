@@ -273,16 +273,21 @@ internal fun NotesPane(
         }
         return
     }
-    val filtered = remember(entries, notes, page, query, path, includeArchive, order, docs) {
+    val withArchive = includeArchive && query.isNotBlank()
+    val ordered = remember(entries, notes, page, path, withArchive, order) {
+        val titles = if (order == NoteOrder.TITLE) notes.mapValues { Search.normalize(it.value.title) } else emptyMap()
         val compare = when (order) {
             NoteOrder.EDITED -> compareByDescending<EntryEntity> { it.updatedAt }
             NoteOrder.CREATED -> compareByDescending { it.createdAt }
-            NoteOrder.TITLE -> compareBy { Search.normalize(it.title) }
+            NoteOrder.TITLE -> compareBy { titles[it.id] }
         }
         entries.filter { e ->
-            val n = notes[e.id] ?: return@filter false
-            n.visible(page, path, includeArchive && query.isNotBlank()) && docs.matchesNote(n, query.removePrefix("#"))
+            notes[e.id]?.visible(page, path, withArchive) == true
         }.sortedWith(compareByDescending<EntryEntity> { notes[it.id]?.pinned }.then(compare).thenBy { it.id })
+    }
+    val filtered = remember(ordered, notes, docs, query) {
+        val words = Search.words(query.removePrefix("#"))
+        if (words.isEmpty()) ordered else ordered.filter { docs.matchesNote(notes.getValue(it.id), words) }
     }
     fun newNote() {
         val folder = if (page == Shelf.FOLDER) path else ""

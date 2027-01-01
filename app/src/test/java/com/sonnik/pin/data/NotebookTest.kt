@@ -98,6 +98,9 @@ class NotebookTest {
         assertEquals("other", choices.first().id)
         assertEquals(12, choices.size)
         assertTrue(choices.drop(1).all { it.kind == "tasks" })
+        assertEquals(listOf("other") + (1..11).map { "t$it" }, docs.suggestions("", "n").map { it.id })
+        assertEquals(listOf("n", "other"), docs.suggestions("", embed = true).map { it.id })
+        assertEquals((1..12).map { "t$it" }, docs.suggestions("").map { it.id })
         assertEquals(listOf("other"), docs.suggestions("", editingNote = "n", embed = true).map { it.id })
     }
 
@@ -117,6 +120,45 @@ class NotebookTest {
         assertEquals(listOf("d", "n"), docs.quickNotes("дрель", listOf("n")).map { it.id })
         assertEquals("n", docs.quickNotes("склад Федор", emptyList()).single().id)
         assertTrue(docs.quickNotes(key, emptyList()).isEmpty())
+    }
+
+    @Test fun searchFollowsLinkLabelsAcrossSnapshots() {
+        val source = NoteDraft("Склад", "Кран [[notes/target]]", "учёт", "Цех")
+        val entry = create(source)
+        fun snapshot(title: String, disabled: Set<Feature> = emptySet()) = Documents(
+            listOf(entry, create(NoteDraft(title), "target")), emptyList(), emptyList(), disabled)
+        val before = snapshot("Подъёмник")
+        val query = Search.words("цех   подъемник")
+        assertTrue(before.matchesNote(source, query))
+        assertEquals("n", before.quickNotes("учет ПОДЪЕМНИК", emptyList()).single().id)
+        assertTrue(before.quickNotes("target", emptyList()).isEmpty())
+        val after = snapshot("Лебёдка", setOf(Feature.TAGS))
+        assertTrue(after.quickNotes("склад подъемник", emptyList()).isEmpty())
+        assertFalse(after.matchesNote(source, query))
+        assertTrue(after.matchesNote(source, Search.words("цех лебедка")))
+        assertTrue(after.quickNotes("учет лебедка", emptyList()).isEmpty())
+        assertTrue(before.matchesNote(source, query))
+    }
+
+    @Test fun searchAndBacklinksReadTheSameLinks() {
+        val text = "Заголовок\r\n[[notes/a|А]]\r\n\\[[notes/b|Б]]\n![[notes/c#Глава|В]]\r[[незакрытая\nстрока]]"
+        val visible = "Заголовок\r\nА\r\n\\[[notes/b|Б]]\nВ\r[[незакрытая\nстрока]]"
+        for (suffix in listOf("", "\n`[[код]]`", "\n~~~\n[[код]]\n~~~")) {
+            val body = text + suffix
+            val byLine = mutableListOf<DocumentRef>()
+            DocumentRef.visitLinks(body) { ref, _, _, _ -> byLine.add(ref) }
+            assertEquals(listOf("notes/a", "notes/c"), byLine.map { it.target })
+            assertEquals(byLine, DocumentRef.parse(body))
+            assertEquals(visible + suffix, DocumentRef.readableLinks(body))
+        }
+    }
+
+    @Test fun suggestionsKeepPrefixOrderAndLateMatches() {
+        val others = (1..16).map { create(NoteDraft("На склад $it"), "n$it") }
+        val docs = Documents(others + create(NoteDraft("Склад"), "first"), emptyList(), emptyList())
+        assertEquals(listOf("first") + (1..11).map { "n$it" }, docs.suggestions("склад").map { it.id })
+        assertEquals((1..12).map { "n$it" }, docs.suggestions("склад", "first").map { it.id })
+        assertEquals(listOf("n16"), docs.suggestions("СКЛАД 16").map { it.id })
     }
 
     @Test fun printLayoutKeepsVisibleLabelsChecksAndLongLines() {

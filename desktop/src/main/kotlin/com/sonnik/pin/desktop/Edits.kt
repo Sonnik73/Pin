@@ -65,8 +65,18 @@ object Edits {
         // Новое встаёт на место прежнего с тем же id или в конец; нетронутое не копируется.
         fun <T> List<T>.replaced(fresh: Map<String, T>, id: (T) -> String): List<T> {
             if (fresh.isEmpty()) return this
-            val known = mapTo(HashSet(), id)
-            return map { fresh[id(it)] ?: it } + fresh.values.filter { id(it) !in known }
+            // При обычной правке меняется одна строка. Запоминаем только её id,
+            // не строим заново множество всех id архива.
+            val replaced = HashSet<String>()
+            val result = ArrayList<T>(size + fresh.size)
+            for (item in this) {
+                val key = id(item)
+                val next = fresh[key]
+                if (next != null) replaced.add(key)
+                result.add(next ?: item)
+            }
+            for ((key, item) in fresh) if (key !in replaced) result.add(item)
+            return result
         }
         // Запись, удалённую на другом устройстве, не правят: правило держит её удалённой, и правка ушла бы молча в надгробие.
         // Воскресить запись правило может (тот же id у человека или дня рождения) — такая не удалена.
@@ -74,13 +84,21 @@ object Edits {
         if (live.isEmpty() && c.people.isEmpty() && c.lists.isEmpty() && c.removed.isEmpty() && c.added.isEmpty()) return this
         // Снятые события уходят, вместо каждого — «надгробие». Его кладёт само правило (Change.removeEvent — снятие
         // и надгробие в одном изменении): своего поверх него не добавляем — иначе в журнале лежали бы две строки.
-        val buried = c.added.filter { JournalEvent.isRemoved(it.event) }.mapTo(HashSet(), MdFiles::removedKey)
-        val journal = if (c.removed.isEmpty() && c.added.isEmpty()) {
-            this.journal
-        } else {
-            this.journal.filter { it !in c.removed } +
-                c.removed.filter { MdFiles.journalKey(it.entryId, it.event, it.day, it.at) !in buried }.map { it.copy(event = JournalEvent.removed(it.event), onTime = false) } +
-                c.added
+        val journal = when {
+            c.removed.isEmpty() && c.added.isEmpty() -> this.journal
+            c.removed.isEmpty() -> this.journal + c.added
+            else -> {
+                val removed = if (c.removed.size == 1) c.removed else c.removed.toHashSet()
+                val buried = c.added.filter { JournalEvent.isRemoved(it.event) }.mapTo(HashSet(), MdFiles::removedKey)
+                val result = ArrayList<JournalEntity>(this.journal.size + c.added.size)
+                this.journal.filterNotTo(result) { it in removed }
+                for (event in c.removed) {
+                    if (MdFiles.journalKey(event.entryId, event.event, event.day, event.at) !in buried)
+                        result.add(event.copy(event = JournalEvent.removed(event.event), onTime = false))
+                }
+                result.addAll(c.added)
+                result
+            }
         }
         val saved = live.mapValues { (id, e) ->
             // Досчёт на сегодня сам по себе не является правкой поля «Срок».

@@ -81,6 +81,10 @@
 | shared | ui.PlannerLinkInputTest | buttonWrapsSelectionAndCodeIsLeftAlone | Выделение текста, экранирование и блоки кода |
 | shared | data.NotebookTest | outlineKeepsWindowsOffsetsAndDuplicateHeadings | Оглавление, повтор заголовков и переносы строк Windows |
 | shared | data.NotebookTest | bodySearchUsesVisibleWordsAndPrioritizesTitles | Поиск по содержимому и подписям без внутренних адресов |
+| shared | data.NotebookTest | searchFollowsLinkLabelsAcrossSnapshots | Список и быстрый переход видят переименование цели ссылки и скрытие тегов |
+| shared | data.NotebookTest | suggestionsKeepPrefixOrderAndLateMatches | Подсказки ссылок учитывают точное начало названия после первых 12 совпадений |
+| shared | engine.SearchTest | mixedResultsKeepRelevanceDatesAndStableTies | Поиск сохраняет приоритет названия, порядок по дате и порядок равных совпадений |
+| windows | desktop.EditsTest | togglingTaskPreservesOrderAndOtherEvents | Отметка задачи и её снятие сохраняют соседние строки и события журнала |
 | shared | data.NotebookTest | personReferencesCountEveryItemInOneNote | Несколько предметов в одной заметке дают отдельные ссылки на человека |
 | shared | data.NotebookTest | printLayoutKeepsVisibleLabelsChecksAndLongLines | Печать сохраняет подписи, галочки и длинные строки |
 | android | ui.NotePreviewTest | personHistoryFiltersAreIndependent | В карточке фильтры задач и архива независимы, обновляют счётчики и список связей |

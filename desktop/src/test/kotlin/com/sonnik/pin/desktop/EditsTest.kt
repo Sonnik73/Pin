@@ -299,6 +299,20 @@ class EditsTest {
     }
 
     @Test
+    fun togglingTaskPreservesOrderAndOtherEvents() {
+        val original = data(entry("a", "Первая", today), entry("b", "Вторая", today), entry("c", "Третья", today))
+        val first = Edits.setDone(original, "a", true, today, t0 + 1000)
+        val both = Edits.setDone(first, "b", true, today, t0 + 2000)
+        val back = Edits.setDone(both, "b", false, today, t0 + 3000)
+        assertEquals(listOf("a", "b", "c"), back.entries.map { it.id })
+        assertEquals(first.journal, back.journal.filter { it.entryId == "a" })
+        assertTrue(JournalEvent.isRemoved(back.journal.single { it.entryId == "b" }.event))
+        assertEquals(TaskStatus.DONE, both.byId.getValue("b").entryStatus)
+        assertEquals(TaskStatus.OPEN, back.byId.getValue("b").entryStatus)
+        assertTrue(original.journal.isEmpty())
+    }
+
+    @Test
     fun `отметка выполнения пишет журнал, снятие — убирает`() {
         val d = data(entry("1", "Задача", today - 2))
         val done = Edits.setDone(d, "1", true, today, t0 + 5000)

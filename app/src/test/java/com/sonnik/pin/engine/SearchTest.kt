@@ -7,6 +7,28 @@ import org.junit.Test
 
 class SearchTest {
     @Test
+    fun mixedResultsKeepRelevanceDatesAndStableTies() {
+        val one = SearchItem("first", EntryType.ONE_TIME, "Смета", body = "цех", dueDay = 7)
+        val entries = listOf(
+            one.copy(id = "body", title = "Здание", extra = "смета", dueDay = 1),
+            one, one.copy(id = "second"),
+            one.copy(id = "title", title = "Смета цеха", status = TaskStatus.DONE),
+            one.copy(id = "earlier", dueDay = 2),
+            one.copy(id = "missing", body = ""),
+        )
+        val filter = SearchFilter(query = " Сме  цех ")
+        assertEquals(listOf("title", "earlier", "first", "second", "body"),
+            Search.filter(entries, filter, 9).map { it.id })
+        assertEquals("body", Search.filter(entries, SearchFilter(query = "здание"), 9).single().id)
+        for (base in listOf(SearchFilter(), SearchFilter(state = SearchState.OPEN), SearchFilter(fromDay = 3))) {
+            val ordered = Search.filter(entries, base, 9)
+            for (query in listOf("сме", "Сме цех", "здание", "", "цех", "сме сме цех")) {
+                assertEquals(Search.filter(entries, base.copy(query = query), 9), Search.within(ordered, query))
+            }
+        }
+    }
+
+    @Test
     fun `поиск по нескольким полям — каждое слово где-то есть`() {
         val fields = listOf("Кристина", "жена", "любит пионы", "Наушники")
         assertTrue(Search.matchesAll("крис", fields))

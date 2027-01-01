@@ -858,13 +858,18 @@ internal object WikiLinks {
         }
     }
 
-    fun visit(text: String, visit: (String, Int, Int, MatchResult) -> Unit) {
-        prose(text) { row, line, offset ->
-            val code = CodeScan(row)
+    fun visit(text: String, withLines: Boolean = true, visit: (String, Int, Int, MatchResult) -> Unit) {
+        fun scan(row: String, line: Int, offset: Int) {
+            if ("[[" !in row) return
+            val code = if ('`' in row || '\\' in row) CodeScan(row) else null
             for (m in token.findAll(row)) {
-                if (!code.isProse(m.range.first)) continue
+                if (code != null && !code.isProse(m.range.first)) continue
                 visit(row, line, offset, m)
             }
         }
+        // Ссылка не может пересечь перевод строки. Для поиска по обычному тексту
+        // достаточно одного прохода. Коду и обратным ссылкам нужны границы строк.
+        if (!withLines && '`' !in text && "~~~" !in text) scan(text, 0, 0)
+        else prose(text, ::scan)
     }
 }

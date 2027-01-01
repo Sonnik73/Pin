@@ -19,7 +19,8 @@ data class SearchItem(
     // Нормализованный текст считается один раз на запись, а не на каждую нажатую букву.
     internal val normTitle: String by lazy(LazyThreadSafetyMode.PUBLICATION) { Search.normalize(title) }
     internal val normRest: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        Search.normalize(body + " " + tags.joinToString(" ") + " " + extra)
+        if (tags.isEmpty() && extra.isEmpty()) Search.normalize(body)
+        else Search.normalize(body + " " + tags.joinToString(" ") + " " + extra)
     }
     internal val normTags: List<String> by lazy(LazyThreadSafetyMode.PUBLICATION) { tags.map(Search::normalize) }
 
@@ -100,9 +101,11 @@ data class SearchFilter(
 object Search {
     val otherFilterTypes = listOf(EntryType.PLAN, EntryType.NOTE, EntryType.MOMENT, EntryType.BIRTHDAY, EntryType.GIFT, EntryType.HOLIDAY)
 
+    internal fun words(query: String): List<String> = normalize(query).split(' ').filter { it.isNotEmpty() }
+
     /** Подходит ли запрос к тексту: каждое слово запроса — начало или часть какого-то поля (без регистра, ё = е). */
     fun matchesAll(query: String, fields: List<String?>): Boolean {
-        val words = normalize(query).split(' ').filter { it.isNotEmpty() }
+        val words = words(query)
         if (words.isEmpty()) return true
         val haystack = normalize(fields.filterNotNull().joinToString(" "))
         return words.all { it in haystack }
@@ -110,6 +113,7 @@ object Search {
 
     /** Без регистра, «ё» = «е», без лишних пробелов. Один проход по строке, без регулярных выражений. */
     fun normalize(s: String): String {
+        if (s.isEmpty()) return s
         val out = StringBuilder(s.length)
         var space = false
         for (ch in s) {
@@ -126,6 +130,20 @@ object Search {
         return out.toString()
     }
 
+    // В большом архиве сравниваем даты напрямую, без упаковки Long в объект на каждом сравнении.
+    private val byDateAndTitle = Comparator<SearchItem> { a, b ->
+        val open = a.status == TaskStatus.OPEN
+        if (open != (b.status == TaskStatus.OPEN)) return@Comparator if (open) -1 else 1
+        val date = if (open) {
+            (a.dueDay ?: Long.MAX_VALUE).compareTo(b.dueDay ?: Long.MAX_VALUE)
+        } else {
+            (b.doneDay ?: b.dueDay ?: Long.MIN_VALUE).compareTo(a.doneDay ?: a.dueDay ?: Long.MIN_VALUE)
+        }
+        if (date != 0) return@Comparator date
+        if (!open && a.updatedAt != b.updatedAt) return@Comparator b.updatedAt.compareTo(a.updatedAt)
+        a.normTitle.compareTo(b.normTitle)
+    }
+
     /**
      * Отбор и порядок. Слова запроса должны найтись все (в названии, описании, тегах или [SearchItem.extra]);
      * выше — совпадения в названии, затем открытые с ближней датой, затем выполненные — сначала новые.
@@ -134,34 +152,41 @@ object Search {
      * Просрочено — открытая задача, которая уже переезжала (её исходный день прошёл) или стоит раньше сегодня.
      */
     fun filter(items: List<SearchItem>, f: SearchFilter, today: Long, rolloversOf: (String) -> Int = { 0 }): List<SearchItem> {
-        val words = normalize(f.query).split(' ').filter { it.isNotEmpty() }
         val tags = f.selectedTags.mapTo(HashSet(), ::normalize)
         val states = f.selectedStates
         val days = f.dayRange
-        return items.asSequence()
-            .filter { f.types.isEmpty() || it.type in f.types }
-            .filter { tags.isEmpty() || it.normTags.any(tags::contains) }
-            .filter { !f.importantOnly || it.priority == Priority.HIGH }
-            .filter { item -> states.isEmpty() || states.any { inState(item, it, today, rolloversOf) } }
-            .filter { days == null || it.filterDay?.let { day -> day in days } == true }
-            .map { item ->
-                if (words.isEmpty()) return@map Triple(item, 0, 0)
-                val title = item.normTitle
-                val inTitle = words.count { it in title }
-                val inRest = if (inTitle == words.size) 0 else words.count { it !in title && it in item.normRest }
-                Triple(item, inTitle, inTitle + inRest)
+        return ranked(items, f.query, ordered = false) { item ->
+            (f.types.isEmpty() || item.type in f.types) &&
+                (tags.isEmpty() || item.normTags.any(tags::contains)) &&
+                (!f.importantOnly || item.priority == Priority.HIGH) &&
+                (states.isEmpty() || states.any { inState(item, it, today, rolloversOf) }) &&
+                (days == null || item.filterDay?.let { it in days } == true)
+        }
+    }
+
+    /** При наборе меняется только текст запроса. Внутри каждой группы оставляем
+     * порядок, полученный в [filter] при выборе списка, дат и состояний. */
+    internal fun within(ordered: List<SearchItem>, query: String): List<SearchItem> =
+        if (query.isBlank()) ordered else ranked(ordered, query, ordered = true) { true }
+
+    private inline fun ranked(
+        items: List<SearchItem>, query: String, ordered: Boolean, include: (SearchItem) -> Boolean,
+    ): List<SearchItem> {
+        val words = words(query)
+        // Чаще всего есть всего одна группа. Пропускаем запись при первом ненайденном
+        // слове, сохраняем только совпадения и сортируем внутри группы по прежним правилам.
+        val groups = sortedMapOf<Int, MutableList<SearchItem>>(reverseOrder())
+        records@ for (item in items) {
+            if (!include(item)) continue
+            var score = 0
+            for (word in words) {
+                if (word in item.normTitle) score++
+                else if (word !in item.normRest) continue@records
             }
-            .filter { (_, _, found) -> found == words.size }
-            .sortedWith(
-                compareByDescending<Triple<SearchItem, Int, Int>> { it.second }
-                    .thenBy { if (it.first.status == TaskStatus.OPEN) 0 else 1 }
-                    // Открытые — ближние даты выше; выполненные (архив) — сверху сделанные последними.
-                    .thenBy { if (it.first.status == TaskStatus.OPEN) it.first.dueDay ?: Long.MAX_VALUE else -(it.first.doneDay ?: it.first.dueDay ?: Long.MIN_VALUE + 1) }
-                    .thenBy { if (it.first.status == TaskStatus.OPEN) 0L else -it.first.updatedAt }
-                    .thenBy { it.first.normTitle },
-            )
-            .map { it.first }
-            .toList()
+            groups.getOrPut(score) { ArrayList() }.add(item)
+        }
+        if (!ordered) for (group in groups.values) group.sortWith(byDateAndTitle)
+        return if (groups.size == 1) groups.values.first() else groups.values.flatten()
     }
 
     /** Подходит ли запись под состояние фильтра: открытая, выполненная, закрытая как «Не получилось», без дня или просроченная. */

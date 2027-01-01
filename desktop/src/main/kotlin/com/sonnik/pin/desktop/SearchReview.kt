@@ -499,15 +499,16 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
     var inLists by remember(key) { mutableStateOf(setOf<String>()) }
     var fromDay by remember(key) { mutableStateOf<Long?>(null) }
     var toDay by remember(key) { mutableStateOf<Long?>(null) }
-    val filter = SearchFilter(asked, types, importantOnly = important, tags = if (Feature.TAGS.on()) tags else emptySet(), states = states, fromDay = fromDay, toDay = toDay)
+    val filter = SearchFilter(types = types, importantOnly = important, tags = if (Feature.TAGS.on()) tags else emptySet(), states = states, fromDay = fromDay, toDay = toDay)
     val disabled = DesktopFeatures.disabled
     val all = remember(data, disabled) { data.searchItems(disabled) }
     val allTags = remember(data) { data.entries.filter { !it.deleted }.flatMap { it.tagList }.distinct().sorted() }
     val lists = remember(data) { data.lists.filter { !it.deleted }.sortedBy { it.sortOrder } }
-    val results = remember(all, filter, today, inLists) {
+    val selected = remember(all, filter, today, inLists) {
         Search.filter(all, filter, today) { data.byId[it]?.rollovers ?: 0 }
             .let { found -> if (inLists.isEmpty()) found else found.filter { data.byId[it.id]?.listId in inLists } }
     }
+    val results = remember(selected, asked) { Search.within(selected, asked) }
     val archive = isArchive(states)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
@@ -522,7 +523,7 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
                     // Дата — в архиве, по дню выполнения. Кнопка первой в правой части строки: панель открывается под ней.
                     if (archive) DateFilter(fromDay, toDay, today, onRange = { f, t -> fromDay = f; toDay = t }, modifier = Modifier.padding(end = 16.dp))
                     Text(tr("Найдено: {0}", results.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (!filter.isEmpty || inLists.isNotEmpty() || query != asked) {
+                    if (asked.isNotBlank() || !filter.isEmpty || inLists.isNotEmpty() || query != asked) {
                         PinTextButton(onClick = {
                             query = ""; asked = ""; types = emptySet(); tags = emptySet(); important = false; states = emptySet(); inLists = emptySet(); fromDay = null; toDay = null
                         }) { Text(tr("Сбросить")) }
