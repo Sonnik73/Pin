@@ -16,6 +16,11 @@ data class SearchItem(
     /** Время последней правки — чтобы в один день выше было сделанное позже. */
     val updatedAt: Long = 0,
 ) {
+    // У задач и прочих результатов разные строки. При прокрутке Compose повторно
+    // использует уже созданную строку того же типа.
+    internal val taskRow: Boolean
+        get() = (type == EntryType.ONE_TIME || type == EntryType.RECURRING) && status != TaskStatus.FAILED
+
     // Нормализованный текст считается один раз на запись, а не на каждую нажатую букву.
     internal val normTitle: String by lazy(LazyThreadSafetyMode.PUBLICATION) { Search.normalize(title) }
     internal val normRest: String by lazy(LazyThreadSafetyMode.PUBLICATION) {

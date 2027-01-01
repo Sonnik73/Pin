@@ -37,11 +37,22 @@ data class DocumentRef(
             return found
         }
 
+        private fun target(address: String) = address.trim().removeSuffix(".md")
+
+        /** Списку связанных документов не нужны подписи, позиции и номера строк. */
+        internal fun visitTargets(text: String, visit: (String) -> Unit) {
+            if ("[[" !in text) return
+            WikiLinks.visit(text, withLines = false) { _, _, _, match ->
+                val (_, raw) = match.destructured
+                visit(target(WikiLinks.withoutHeading(raw)))
+            }
+        }
+
         internal fun visitLinks(text: String, withLines: Boolean = true, visit: (DocumentRef, String, Int, IntRange) -> Unit) {
             WikiLinks.visit(text, withLines) { row, line, offset, m ->
                 val (_, raw, alias) = m.destructured
                 val address = WikiLinks.withoutHeading(raw)
-                val target = address.trim().removeSuffix(".md")
+                val target = target(address)
                 val ref = DocumentRef(target, alias.ifBlank { target.substringAfterLast('/') },
                     raw.drop(address.length + 1).trim(), m.value.startsWith("!"),
                     (offset + m.range.first)..(offset + m.range.last))
@@ -142,7 +153,7 @@ data class PinDocument(
     val aliases: List<String> = emptyList(),
     val closedTask: Boolean = false,
 ) {
-    val key get() = "$kind/$id"
+    val key = "$kind/$id"
     val archived get() = note?.archived == true
     fun link() = DocumentRef.link(kind, id, title)
 }
@@ -245,13 +256,39 @@ class Documents(
     // Список и быстрый переход разделяют разбор сохранённых заметок. Кэш живёт
     // только до смены Documents: даже без правки текста могла смениться подпись ссылки.
     private val noteBodies = ConcurrentHashMap<String, String>()
+    private var remainingChars = 2 * 1024 * 1024
+
+    // При полном сканировании вытеснение ранних заметок поздними обнулило бы
+    // пользу кэша на каждой следующей букве. Остальные тексты ищем без сохранения.
+    private fun normalizedBody(body: String): String {
+        noteBodies[body]?.let { return it }
+        val text = Search.normalize(searchableNoteBody(body))
+        synchronized(noteBodies) {
+            if (text.length <= remainingChars && noteBodies.size < 2048 &&
+                noteBodies.putIfAbsent(body, text) == null) remainingChars -= text.length
+        }
+        return text
+    }
+
+    // При прокрутке карточки покидают композицию. Оставляем только недавние
+    // короткие фрагменты, в том числе для возврата из быстрого перехода.
+    private val excerpts = object : LinkedHashMap<Pair<String, String>, String>(128, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String, String>, String>?) = size > 128
+    }
+
+    internal fun excerpt(body: String, term: String): String = synchronized(excerpts) {
+        excerpts.getOrPut(body to term) { DocumentRef.excerpt(body, term, this) }
+    }
 
     private fun matchesNote(note: NoteDraft, words: List<String>, heading: String): Boolean {
         val tagText = if (tags) Search.normalize(note.tags) else ""
-        return words.all { word ->
-            word in heading || word in tagText ||
-                word in noteBodies.getOrPut(note.body) { Search.normalize(searchableNoteBody(note.body)) }
+        var body: String? = null
+        for (word in words) {
+            if (word in heading || word in tagText) continue
+            if (body == null) body = normalizedBody(note.body)
+            if (word !in body) return false
         }
+        return true
     }
 
     internal fun matchesNote(note: NoteDraft, words: List<String>): Boolean =
@@ -311,9 +348,25 @@ class Documents(
         return DocumentRef.readableLinks(text.trim(), this).replace("**", "")
     }
 
+    private class LastLinks(val key: String, val section: String, val sources: List<PinDocument>, val rows: List<Backlink>)
+    @Volatile private var lastLinks: LastLinks? = null
+
+    /** При возврате в карточку важны и раздел, и фильтры. Не держим строки всех просмотренных карточек. */
+    fun backlinks(key: String, section: String = "", sources: List<PinDocument> = related(key, incoming = true)): List<Backlink> {
+        if (sources.isEmpty()) return emptyList()
+        val cached = lastLinks
+        if (cached != null && cached.key == key && cached.section == section && cached.sources == sources) return cached.rows
+        val rows = collectBacklinks(key, section, sources)
+        lastLinks = if (sources.size <= 1024 && rows.size <= 1024 &&
+            rows.sumOf { it.context.length.toLong() + it.path.length + it.targetHeading.length } <= 256 * 1024)
+            LastLinks(key, section, sources.toList(), rows) else null
+        return rows
+    }
+
     /** Граф объединяет пары документов. Здесь нужна отдельная строка для каждого вхождения. */
-    fun backlinks(key: String, section: String = "", sources: List<PinDocument> = related(key, incoming = true)): List<Backlink> = buildList {
+    private fun collectBacklinks(key: String, section: String, sources: List<PinDocument>): List<Backlink> = buildList {
         for (doc in sources) {
+            if ("[[" !in doc.body) continue
             val outline = if (doc.note != null) DocumentRef.outline(doc.body) else emptyList()
             var next = 0
             val parents = mutableListOf<DocumentRef.Companion.Heading>()
@@ -336,16 +389,36 @@ class Documents(
         }
     }
 
+    private fun targets(doc: PinDocument, visit: (PinDocument) -> Unit) {
+        DocumentRef.visitTargets(doc.body) { raw ->
+            resolve(raw, doc)?.takeIf { it.key != doc.key }?.let(visit)
+        }
+        for (key in doc.related) if (key != doc.key) byKey[key]?.let(visit)
+    }
+
+    // Источники идут в порядке каталога. Повторные упоминания и назначение
+    // в той же записи дают один источник даже при нескольких разных адресатах.
+    private val sourcesByTarget by lazy {
+        val sources = mutableMapOf<String, MutableList<PinDocument>>()
+        for (doc in all) targets(doc) { target ->
+            val list = sources.getOrPut(target.key) { ArrayList() }
+            if (list.lastOrNull() !== doc) list.add(doc)
+        }
+        sources
+    }
+
+    // Полный набор рёбер нужен только экрану графа.
     val edges by lazy {
         buildSet<Pair<String, String>> {
-            for (doc in all) {
-                val raw = DocumentRef.parse(doc.body).mapNotNull { resolve(it.target, doc)?.key }
-                for (other in raw + doc.related) if (other != doc.key && other in byKey) add(doc.key to other)
-            }
+            for (doc in all) targets(doc) { target -> add(doc.key to target.key) }
         }
     }
-    fun related(key: String, incoming: Boolean) = edges.mapNotNull { (a, b) ->
-        if (incoming && b == key) byKey[a] else if (!incoming && a == key) byKey[b] else null
+
+    fun related(key: String, incoming: Boolean): List<PinDocument> {
+        if (incoming) return sourcesByTarget[key].orEmpty()
+        val doc = byKey[key] ?: return emptyList()
+        val seen = mutableSetOf<String>()
+        return buildList { targets(doc) { if (seen.add(it.key)) add(it) } }
     }
 }
 

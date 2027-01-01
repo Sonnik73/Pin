@@ -251,9 +251,13 @@ private fun NoteCard(e: EntryEntity, note: NoteDraft, query: String, today: Long
     val docs = LocalDocuments.current?.documents
     var menu by remember(e.id) { mutableStateOf(false) }
     val actionsLabel = tr("Действия с заметкой")
-    val words = Search.normalize(query.trim().removePrefix("#"))
-    val term = note.bodyTerm(words) ?: words.substringBefore(' ')
-    val detail = remember(note.body, term, docs) { DocumentRef.excerpt(note.body, term, docs) }
+    val term = remember(query, note.title, note.folder) {
+        val words = Search.normalize(query.trim().removePrefix("#"))
+        if (words.isEmpty()) "" else note.bodyTerm(words) ?: words.substringBefore(' ')
+    }
+    val detail = remember(note.body, term, docs) {
+        docs?.excerpt(note.body, term) ?: DocumentRef.excerpt(note.body, term)
+    }
     fun highlight(text: String) = buildAnnotatedString {
         append(text)
         val index = if (term.isBlank()) -1 else text.replace('ё', 'е', ignoreCase = true).indexOf(term, ignoreCase = true)

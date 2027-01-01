@@ -355,7 +355,7 @@ internal fun PinMainWindow(
         ) { openLink(it) == null }
     }
     val access = if (enabledNotes && dataForNotes != null) DocumentAccess(
-        remember(dataForNotes, DesktopFeatures.disabled, today) {
+        remember(dataForNotes.entries, dataForNotes.people, dataForNotes.lists, DesktopFeatures.disabled, today) {
             com.sonnik.pin.data.Documents(dataForNotes.entries, dataForNotes.people, dataForNotes.lists, DesktopFeatures.disabled, today = today)
         }
     ) { doc ->

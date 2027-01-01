@@ -52,6 +52,19 @@ class RepositoryTest {
 
     private suspend fun today() = repo.logicalDay().today()
 
+    @Test fun unchangedNoteDoesNotNotifyObserversAgain() = runBlocking {
+        var updates = 0
+        repo.onChanged = { updates++ }
+        val note = NoteDraft("Склад", "Ключи", folder = "Дом")
+        repo.saveNote(NoteEdit("n", null, note))
+        repo.saveNote(NoteEdit("n", note, note))
+        assertEquals(1, updates)
+        val after = note.copy(body = "Ключи и документы")
+        repo.saveNote(NoteEdit("n", note, after))
+        assertEquals(2, updates)
+        assertEquals(after, NoteDraft.of(requireNotNull(repo.get("n"))))
+    }
+
     @Test fun quickHabitPauseUpdatesAlarmsAndKeepsMarksInRoom() = runBlocking {
         val day = today()
         val design = HabitDesign("🏊", 2)

@@ -1,5 +1,6 @@
 package com.sonnik.pin.data
 
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.ZipEntry
@@ -103,6 +104,10 @@ object Archive {
         val md = ArrayList<Pair<String, String>>()
         val blobs = ArrayList<Pair<String, ByteArray>>()
         val skipped = ArrayList<String>()
+        // Тысячи небольших .md читаются одним буфером. Строка создаётся сразу
+        // из его содержимого, без промежуточной копии всего файла в ByteArray.
+        val chunk = ByteArray(8192)
+        var text = ByteArrayOutputStream()
         var brokenAt: String? = null
         try {
             ZipInputStream(input).use { zip ->
@@ -139,13 +144,18 @@ object Archive {
                                 skipped += name
                             }
                             attachment != null -> {
-                                val bytes = zip.readNBytesCompat(maxBlobBytes + 1)
+                                val bytes = zip.readNBytesCompat(maxBlobBytes + 1, chunk)
                                 // Больше предела — не обрезается, а пропускается и попадает в отчёт.
                                 if (bytes.size <= maxBlobBytes) blobs += attachment.path to bytes else skipped += name
                             }
                             name.endsWith(".md", ignoreCase = true) -> {
-                                val bytes = zip.readNBytesCompat(maxFileBytes + 1)
-                                if (bytes.size <= maxFileBytes) md += name to bytes.toString(Charsets.UTF_8) else skipped += name
+                                text.reset()
+                                zip.readInto(text, chunk, maxFileBytes)
+                                // Проверяем лишний байт отдельно, не удваивая буфер на границе лимита.
+                                if (text.size() == maxFileBytes && zip.read() >= 0) skipped += name
+                                else md += name to text.toString(Charsets.UTF_8.name())
+                                // Разовый большой журнал не удерживает память до конца распаковки.
+                                if (text.size() > 256 * 1024) text = ByteArrayOutputStream()
                             }
                         }
                     } catch (e: Exception) {
@@ -185,14 +195,17 @@ object Archive {
         override fun close() {}
     }
 
-    internal fun InputStream.readNBytesCompat(limit: Int): ByteArray {
-        val buffer = java.io.ByteArrayOutputStream()
-        val chunk = ByteArray(8192)
+    private fun InputStream.readInto(buffer: ByteArrayOutputStream, chunk: ByteArray, limit: Int) {
         while (buffer.size() < limit) {
             val n = read(chunk, 0, minOf(chunk.size, limit - buffer.size()))
             if (n <= 0) break
             buffer.write(chunk, 0, n)
         }
+    }
+
+    internal fun InputStream.readNBytesCompat(limit: Int, chunk: ByteArray = ByteArray(8192)): ByteArray {
+        val buffer = ByteArrayOutputStream()
+        readInto(buffer, chunk, limit)
         return buffer.toByteArray()
     }
 

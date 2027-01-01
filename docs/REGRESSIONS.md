@@ -82,6 +82,13 @@
 | shared | data.NotebookTest | outlineKeepsWindowsOffsetsAndDuplicateHeadings | Оглавление, повтор заголовков и переносы строк Windows |
 | shared | data.NotebookTest | bodySearchUsesVisibleWordsAndPrioritizesTitles | Поиск по содержимому и подписям без внутренних адресов |
 | shared | data.NotebookTest | searchFollowsLinkLabelsAcrossSnapshots | Список и быстрый переход видят переименование цели ссылки и скрытие тегов |
+| shared | data.NotebookTest | relatedKeepsGraphOrderAndBacklinkFilters | Источники идут в порядке графа, повторные упоминания и фильтры карточки не теряются |
+| shared | data.NotebookTest | autosavePreservesHistoryAndConcurrentMetadata | Автосохранение сохраняет историю и параллельный перенос заметки в папку |
+| shared | data.NotebookTest | searchBeyondCacheAndExcerptAfterRename | Поиск за пределами кэша и обновление фрагмента карточки после переименования |
+| shared | data.MdFilesTest | archiveReusesBufferWithoutMixingEntries | Распаковка на границе размера, пропуск большого файла и следующий пустой файл |
+| android | data.RepositoryTest | unchangedNoteDoesNotNotifyObserversAgain | Сохранение неизменённой заметки не вызывает повторное обновление |
+| android | ui.NotePreviewTest | longPersonHistoryCanOpenLastReference | Переход по сотому упоминанию в карточке человека |
+| windows | desktop.NotesPaneTest | longPersonHistoryScrollsWithMouse | Колесо мыши прокручивает список до последнего упоминания |
 | shared | data.NotebookTest | suggestionsKeepPrefixOrderAndLateMatches | Подсказки ссылок учитывают точное начало названия после первых 12 совпадений |
 | shared | engine.SearchTest | mixedResultsKeepRelevanceDatesAndStableTies | Поиск сохраняет приоритет названия, порядок по дате и порядок равных совпадений |
 | windows | desktop.EditsTest | togglingTaskPreservesOrderAndOtherEvents | Отметка задачи и её снятие сохраняют соседние строки и события журнала |

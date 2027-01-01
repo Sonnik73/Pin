@@ -60,7 +60,6 @@ import com.sonnik.pin.data.buildSearchItems
 import com.sonnik.pin.engine.Feature
 import com.sonnik.pin.engine.SearchItem
 import com.sonnik.pin.engine.SearchState
-import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.tr
 import java.time.ZoneId
@@ -208,10 +207,10 @@ fun AllEntriesScreen(
                     }
                 }
             }
-            items(shown, key = { it.id }) { item ->
+            items(shown, key = { it.id }, contentType = { it.taskRow }) { item ->
                 val entry = shownUi.entries[item.id] ?: return@items
-                val task = taskRowOf(entry)
-                if (task != null) {
+                if (item.taskRow) {
+                    val task = remember(entry) { Assignments.snapshotOf(entry) }
                     // Открытая или выполненная задача — той же строкой, что на «Сегодня»: галочка (у выполненной возвращает
                     // в работу), свайпы, «Не получилось», нажимаемые тег, список и метки людей; когда выполнена — строка
                     // пишет сама. День — при каждой: список не разделён по дням (у записи без дня строка его не покажет).
@@ -246,11 +245,6 @@ fun AllEntriesScreen(
         }
     }
 }
-
-/** Какую запись показывает строка задачи ([TaskLine]): открытая или выполненная разовая и периодическая. Прочее — планы,
- *  даты, привычки, праздники и закрытые как «не получилось» — остаётся обычной строкой результата. */
-private fun taskRowOf(e: EntryEntity): TaskSnapshot? =
-    if ((e.entryType == EntryType.ONE_TIME || e.entryType == EntryType.RECURRING) && e.entryStatus != TaskStatus.FAILED) Assignments.snapshotOf(e) else null
 
 @Composable
 internal fun ChipRow(content: @Composable () -> Unit) {

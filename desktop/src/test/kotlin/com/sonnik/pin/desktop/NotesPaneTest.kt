@@ -238,6 +238,31 @@ class NotesPaneTest {
         }
     }
 
+    @Test fun longPersonHistoryScrollsWithMouse() {
+        val person = PersonEntity("p", "Ира", "OTHER", createdAt = 1, updatedAt = 1)
+        val entries = (1..100).map {
+            EntryEntity("e$it", "ONE_TIME", "Акт $it", "Станок $it — [[Ира]]", createdAt = 1, updatedAt = 1)
+        }
+        val opened = mutableListOf<String>()
+        val access = DocumentAccess(Documents(entries, listOf(person), emptyList())) { opened.add(it.id) }
+        Scene(320, 480, 1f) {
+            PinTheme(dark = false) {
+                CompositionLocalProvider(LocalDocuments provides access) {
+                    Surface { Column { DocumentLinks("people/p") } }
+                }
+            }
+        }.use { window ->
+            window.click(48, 48)
+            assertEquals(listOf("e1"), opened)
+            val mouse = listOf(ComposeScenePointer(PointerId(0), Offset(80f, 160f), false, PointerType.Mouse))
+            window.scene.sendPointerEvent(PointerEventType.Move, mouse)
+            window.scene.sendPointerEvent(PointerEventType.Scroll, mouse, scrollDelta = Offset(0f, 500f))
+            repeat(6) { window.render() }
+            window.click(48, 354)
+            assertEquals("e100", opened.last())
+        }
+    }
+
     @Test fun personHistoryOnNarrowWindow() {
         val people = listOf(PersonEntity("p", "Ирина", "OTHER", createdAt = 1, updatedAt = 1))
         val task = EntryEntity("open", "ONE_TIME", "Замена", "Кран — [[Ирина]]", createdAt = 1, updatedAt = 1)

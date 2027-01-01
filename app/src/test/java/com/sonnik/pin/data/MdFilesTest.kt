@@ -14,6 +14,22 @@ import org.junit.Test
 
     /** Прямой круговой разбор файлов людей, списков и записи с неизвестным типом: что не понял — не потерял. */
 class MdFilesTest {
+    @Test fun archiveReusesBufferWithoutMixingEntries() {
+        val long = "Я".repeat(150_000)
+        val zip = Archive.toBytes(listOf(
+            MdFiles.File("notes/large.md", long),
+            MdFiles.File("notes/over.md", long + "x"),
+            MdFiles.File("notes/short.md", "Склад 📦"),
+            MdFiles.File("notes/empty.md", ""),
+        ))
+        val read = Archive.readContent(zip.inputStream(), maxFileBytes = long.toByteArray().size)
+        assertEquals(listOf("notes/large.md" to long, "notes/short.md" to "Склад 📦", "notes/empty.md" to ""), read.files)
+        assertEquals(listOf("Pin/notes/over.md"), read.skipped)
+        val onlyEmpty = Archive.readContent(zip.inputStream(), maxFileBytes = 0)
+        assertEquals(listOf("notes/empty.md" to ""), onlyEmpty.files)
+        assertEquals(3, onlyEmpty.skipped.size)
+    }
+
     private val zone = ZoneId.of("Europe/Moscow")
     private val now = LocalDateTime.of(2026, 11, 2, 12, 0).atZone(zone).toInstant().toEpochMilli()
 

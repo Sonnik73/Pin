@@ -2,6 +2,7 @@ package com.sonnik.pin.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
@@ -59,6 +60,16 @@ internal fun NoteBacklinks(key: String, section: String) {
     BacklinkRows(key, section, links, access)
 }
 
+/** В карточке уже есть прокрутка. Небольшие списки прокручиваются вместе с ней,
+ * для длинных ограничиваем высоту и создаём только видимые строки. */
+@Composable
+private fun LinkRows(count: Int, row: @Composable (Int) -> Unit) {
+    if (count <= 32) repeat(count) { row(it) }
+    else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+        items(count) { row(it) }
+    }
+}
+
 @Composable
 private fun BacklinkRows(key: String, section: String, links: List<Documents.Backlink>, access: DocumentAccess) {
     if (links.isEmpty() && !key.startsWith("people/")) return
@@ -66,7 +77,8 @@ private fun BacklinkRows(key: String, section: String, links: List<Documents.Bac
     val nav = LocalNotes.current
     Column(Modifier.fillMaxWidth()) {
         Text(tr("Обратные ссылки") + " · " + links.size, style = MaterialTheme.typography.titleSmall)
-        for (link in links) {
+        LinkRows(links.size) { index ->
+            val link = links[index]
             val doc = link.source
             PinTextButton({
                 if (doc.note != null && nav != null) {
@@ -140,8 +152,10 @@ internal fun DocumentLinks(key: String) {
             }
             if (nav != null && !key.startsWith("notes/")) PinTextButton({ nav.show(graph = key) }) { Text(tr("Граф")) }
         }
-        if (expanded) for ((direction, items) in listOf("↙ " to incoming, "↗ " to outgoing)) {
-            for (doc in items) PinTextButton({ access.open(doc) }) {
+        if (expanded) LinkRows(incoming.size + outgoing.size) { index ->
+            val direction = if (index < incoming.size) "↙ " else "↗ "
+            val doc = incoming.getOrNull(index) ?: outgoing[index - incoming.size]
+            PinTextButton({ access.open(doc) }) {
                 Text(direction + doc.typeName + " · " + doc.title + when {
                     doc.archived -> " · " + tr("Архив")
                     person && doc.closedTask -> " · " + tr("Закрытая задача")

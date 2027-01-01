@@ -148,6 +148,9 @@ class NotebookTest {
             val byLine = mutableListOf<DocumentRef>()
             DocumentRef.visitLinks(body) { ref, _, _, _ -> byLine.add(ref) }
             assertEquals(listOf("notes/a", "notes/c"), byLine.map { it.target })
+            val targets = mutableListOf<String>()
+            DocumentRef.visitTargets(body) { targets.add(it) }
+            assertEquals(byLine.map { it.target }, targets)
             assertEquals(byLine, DocumentRef.parse(body))
             assertEquals(visible + suffix, DocumentRef.readableLinks(body))
         }
@@ -172,6 +175,56 @@ class NotebookTest {
         assertEquals(listOf("Склад", "Инструменты", "[x] Пила — Ира", "[ ] Дрель"), rows.take(4).map { it.text })
         assertEquals("я".repeat(145) + "🔧", rows.drop(4).joinToString("") { it.text })
         assertEquals(pages, paper.pages(32, 60) { text, _ -> text.length.toDouble() })
+    }
+
+    @Test fun relatedKeepsGraphOrderAndBacklinkFilters() {
+        val p = PersonEntity("p", "Ира", "other", createdAt = now, updatedAt = now)
+        val active = create(NoteDraft("Склад", "А — [[Ира]]\nБ — [[notes/z]]\nВ — [[people/p.md#Акт|Ира]]"), "a")
+        val archived = create(NoteDraft("Архив", "Г — [[Ира]]", archived = true), "z")
+        val task = create(id = "t").copy(type = "ONE_TIME", personId = "p", body = "`[[Ира]]`")
+        val docs = Documents(listOf(active, task, archived), listOf(p), emptyList())
+        val key = "people/p"
+        val sources = docs.related(key, true)
+        assertEquals(listOf("a", "t", "z"), sources.map { it.id })
+        assertEquals(listOf(key, "notes/z"), docs.related("notes/a", false).map { it.key })
+        assertEquals(listOf("А", "В"), docs.backlinks(key, sources = sources.filterNot { it.archived }).map { it.context })
+        assertEquals(listOf("А", "В", "Г"), docs.backlinks(key).map { it.context })
+        assertEquals(listOf("В"), docs.backlinks(key, "Акт").map { it.context })
+        assertEquals(listOf("А", "В", "Г"), docs.backlinks(key).map { it.context })
+        for (doc in docs.all) {
+            assertEquals(docs.edges.filter { it.second == doc.key }.map { it.first }, docs.related(doc.key, true).map { it.key })
+            assertEquals(docs.edges.filter { it.first == doc.key }.map { it.second }, docs.related(doc.key, false).map { it.key })
+        }
+    }
+
+    @Test fun searchBeyondCacheAndExcerptAfterRename() {
+        val body = "Строка 1\n[[notes/a]]\nТекст\nОтдельно"
+        fun docs(title: String) = Documents(listOf(create(NoteDraft(title), "a")), emptyList(), emptyList())
+        val original = docs("Ключи")
+        assertTrue(original.excerpt(body, "").contains("Ключи"))
+        assertEquals("Отдельно", original.excerpt(body, "отдельно"))
+        repeat(2100) { i ->
+            val n = NoteDraft("Документ", "Я".repeat(1100) + " Стеллаж $i")
+            assertTrue(original.matchesNote(n, Search.words("стеллаж $i")))
+        }
+        assertTrue(original.excerpt(body, "").contains("Ключи"))
+        assertTrue(docs("Инструменты").excerpt(body, "").contains("Инструменты"))
+    }
+
+    @Test fun autosavePreservesHistoryAndConcurrentMetadata() {
+        val original = create()
+        val first = save(original, note.copy(body = "А"), "телефон")
+        val opened = NoteDraft.of(first)
+        val moved = save(first, opened.copy(pinned = true, folder = "Склад", color = 3), "пк", 2000)
+        val edit = NoteEdit(first.id, opened, opened.copy(body = "АБ"))
+        val change = Notebook.save(moved, edit, now + 2500).entries.getValue(first.id)
+        assertSame(moved.extra, change.extra)
+        val saved = TaskMerge.edited(moved, change, "телефон", edit.opened(moved))
+        assertEquals(NoteDraft.of(moved).copy(body = "АБ"), NoteDraft.of(saved))
+        assertEquals(Notebook.history(first), Notebook.history(saved))
+        assertTrue(TaskMerge.conflicts(saved).isEmpty())
+        val later = save(saved, NoteDraft.of(saved).copy(body = "АБВ"), "телефон", 40_000)
+        assertEquals("АБ", Notebook.history(later).first().body)
     }
 
     @Test fun personReferencesCountEveryItemInOneNote() {

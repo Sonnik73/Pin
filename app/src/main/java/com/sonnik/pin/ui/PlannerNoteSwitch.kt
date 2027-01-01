@@ -102,7 +102,7 @@ internal fun NoteSwitcher(docs: Documents, recent: List<String>, dismiss: () -> 
         matches.map { doc ->
             val note = requireNotNull(doc.note)
             val term = note.bodyTerm(query, doc.aliases)
-            val detail = term?.let { DocumentRef.excerpt(doc.body, it, docs) }.orEmpty()
+            val detail = term?.let { docs.excerpt(doc.body, it) }.orEmpty()
             doc.title to listOf(note.folder, detail).filter { it.isNotBlank() }.joinToString(" · ")
         }
     }.toMutableList()

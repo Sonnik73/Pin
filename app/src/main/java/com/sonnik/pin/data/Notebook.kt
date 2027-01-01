@@ -66,9 +66,10 @@ data class NoteEdit(val id: String, val before: NoteDraft?, val after: NoteDraft
     fun opened(current: EntryEntity?): EntryEntity? {
         val n = before ?: return null
         if (current == null) return null
-        val extra = MdFiles.decodeExtra(current.extra) - Notebook.fields + n.metadata()
+        val original = MdFiles.decodeExtra(current.extra)
+        val extra = original - Notebook.fields + n.metadata()
         return current.copy(title = n.title.trim().ifBlank { tr("Без названия") }, body = n.body,
-            tags = Tags.normalize(Tags.parse(n.tags)), extra = MdFiles.encodeExtra(extra))
+            tags = Tags.normalize(Tags.parse(n.tags)), extra = if (extra == original) current.extra else MdFiles.encodeExtra(extra))
     }
 }
 
@@ -76,8 +77,10 @@ object Notebook {
     const val HISTORY = "note_history"
     val fields = setOf("folder", "folder_icon", "folder_color", "archived", "trashed", "pinned", "journal_day", "template")
 
-    fun history(e: EntryEntity): List<NoteRevision> {
-        val raw = MdFiles.decodeExtra(e.extra)[HISTORY] ?: return emptyList()
+    fun history(e: EntryEntity): List<NoteRevision> = history(MdFiles.decodeExtra(e.extra)[HISTORY])
+
+    private fun history(raw: String?): List<NoteRevision> {
+        if (raw == null) return emptyList()
         return runCatching { Json.decodeFromString<List<NoteRevision>>(raw) }.getOrDefault(emptyList())
     }
 
@@ -109,7 +112,8 @@ object Notebook {
         val before = edit.before
         val after = edit.after
         val current = old ?: EntryEntity(edit.id, EntryType.NOTE.name, "", createdAt = now, updatedAt = now)
-        val meta = MdFiles.decodeExtra(current.extra).toMutableMap()
+        val original = MdFiles.decodeExtra(current.extra)
+        val meta = original.toMutableMap()
         val previous = before?.metadata()
         val updates = after.metadata()
         for (key in fields) if (previous == null || previous[key] != updates[key]) {
@@ -123,13 +127,14 @@ object Notebook {
         )
         if (old != null && next != current) {
             val revision = NoteRevision(current.updatedAt, current.title, current.body, current.tags)
-            val versions = history(current)
+            val versions = history(original[HISTORY])
             if (versions.isEmpty() || now - versions.first().at >= 30_000 || before?.body != old.body ||
                 next.title != current.title || next.body.isBlank() || versions.any { it.body == next.body }) {
                 meta[HISTORY] = Json.encodeToString(limited(listOf(revision) + versions))
             }
         }
-        val saved = next.copy(extra = MdFiles.encodeExtra(meta))
+        // Пока не добавилась ревизия и не изменились свойства, оставляем исходный JSON.
+        val saved = if (meta == original) next else next.copy(extra = MdFiles.encodeExtra(meta))
         val change = if (edit.task != null && edit.taskId != null) TaskEdits.create(edit.task, now, edit.taskId) else Change()
         if (saved != old) change.put(saved.copy(updatedAt = now))
         return change

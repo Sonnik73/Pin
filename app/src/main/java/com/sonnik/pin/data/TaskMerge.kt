@@ -42,18 +42,11 @@ object TaskMerge {
 
     // Поля, которые имеет смысл выбирать только вместе, образуют одну версию. В частности,
     // нельзя соединить текущий повтор с правилом и отметкой выполнения от другого повтора.
-    enum class Field {
+    enum class Field(internal val metadata: Set<String> = emptySet()) {
         TITLE, BODY, SCHEDULE, TIME, REMINDERS, PRIORITY, TAGS, LIST, ASSIGNEES, COMMENTS, ATTACHMENTS,
-        NOTE_FOLDER, NOTE_PIN, NOTE_ARCHIVE, NOTE_TRASH, NOTE_TEMPLATE;
-
-        private fun metadata() = when (this) {
-            NOTE_FOLDER -> setOf("folder", "folder_icon", "folder_color")
-            NOTE_PIN -> setOf("pinned")
-            NOTE_ARCHIVE -> setOf("archived")
-            NOTE_TRASH -> setOf("trashed")
-            NOTE_TEMPLATE -> setOf("template")
-            else -> emptySet()
-        }
+        NOTE_FOLDER(setOf("folder", "folder_icon", "folder_color")),
+        NOTE_PIN(setOf("pinned")), NOTE_ARCHIVE(setOf("archived")),
+        NOTE_TRASH(setOf("trashed")), NOTE_TEMPLATE(setOf("template"));
 
         fun put(from: EntryEntity, into: EntryEntity): EntryEntity = when (this) {
             TITLE -> into.copy(title = from.title)
@@ -74,7 +67,7 @@ object TaskMerge {
             NOTE_FOLDER, NOTE_PIN, NOTE_ARCHIVE, NOTE_TRASH, NOTE_TEMPLATE -> {
                 if (from.entryType != EntryType.NOTE && into.entryType != EntryType.NOTE) into
                 else {
-                    val keys = metadata()
+                    val keys = metadata
                     val original = MdFiles.decodeExtra(into.extra)
                     val extra = original - keys + MdFiles.decodeExtra(from.extra).filterKeys { it in keys }
                     if (extra == original) into else into.copy(extra = MdFiles.encodeExtra(extra))
@@ -129,10 +122,19 @@ object TaskMerge {
 
     private fun editedFields(old: EntryEntity?, next: EntryEntity, writer: String, opened: EntryEntity?): EntryEntity {
         if (old == null || !eligible(old) || !eligible(next)) return next
-        val changes = Field.entries.filter {
-            // Старое единственное напоминание и его современная запись списком означают одно и то же.
-            if (it == Field.REMINDERS) next.reminderList != old.reminderList || next.untimedReminders != old.untimedReminders
-            else it.put(next, old) != old
+        // В extra хранится вся история. Для пяти полей заметки читаем её максимум один раз
+        // с каждой стороны. Неизвестные ключи и сама история не являются правкой этих полей.
+        val compareNotes = (old.entryType == EntryType.NOTE || next.entryType == EntryType.NOTE) && old.extra != next.extra
+        val before = if (compareNotes) MdFiles.decodeExtra(old.extra) else emptyMap()
+        val after = if (compareNotes) MdFiles.decodeExtra(next.extra) else emptyMap()
+        val changes = Field.entries.filter { field ->
+            val keys = field.metadata
+            when {
+                keys.isNotEmpty() -> compareNotes && keys.any { before[it] != after[it] }
+                // Старое единственное напоминание и его современная запись списком означают одно и то же.
+                field == Field.REMINDERS -> next.reminderList != old.reminderList || next.untimedReminders != old.untimedReminders
+                else -> field.put(next, old) != old
+            }
         }
         var state = read(old) ?: State()
         if (changes.isEmpty()) return if (state.fields.isEmpty() || old.updatedAt == next.updatedAt) next else save(next, state)

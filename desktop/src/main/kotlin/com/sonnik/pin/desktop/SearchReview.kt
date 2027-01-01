@@ -94,7 +94,6 @@ import com.sonnik.pin.engine.SearchFilter
 import com.sonnik.pin.data.buildSearchItems
 import com.sonnik.pin.engine.SearchItem
 import com.sonnik.pin.engine.SearchState
-import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.TaskTypeFilter
 import com.sonnik.pin.engine.tr
@@ -578,10 +577,10 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
         ) {
             item { Spacer(Modifier.height(4.dp)) }
             if (results.isEmpty()) item { Box(Modifier.height(160.dp)) { Centered(tr("Ничего не найдено")) } }
-            items(results, key = { it.id }) { item ->
+            items(results, key = { it.id }, contentType = { it.taskRow }) { item ->
                 val e = data.byId[item.id] ?: return@items
-                val task = taskCardOf(e, today)
-                if (task != null) {
+                if (item.taskRow) {
+                    val task = remember(e, today) { Assignments.snapshotOf(Edits.rolled(e, today)) }
                     // Открытая или выполненная задача — той же карточкой, что на «Сегодня»: галочка (у выполненной возвращает
                     // в работу), меню, нажимаемые тег, список и метки людей; когда выполнена — карточка пишет сама.
                     // День — при каждой: список не разделён по дням (у записи без дня карточка его не покажет).
@@ -601,10 +600,6 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
         }
     }
 }
-
-/** Какую запись показывает карточка задачи: открытая или выполненная разовая и периодическая, досчитанная до сегодня — как на «Сегодня». Прочее — планы, даты, привычки, праздники и закрытые как «не получилось» — остаётся строкой результата. */
-private fun taskCardOf(e: EntryEntity, today: Long): TaskSnapshot? =
-    if ((e.entryType == EntryType.ONE_TIME || e.entryType == EntryType.RECURRING) && e.entryStatus != TaskStatus.FAILED) Assignments.snapshotOf(Edits.rolled(e, today)) else null
 
 @Composable
 private fun ResultRow(e: EntryEntity, data: PinData, today: Long, onReopen: (() -> Unit)? = null, onClick: () -> Unit) {

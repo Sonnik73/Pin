@@ -80,7 +80,7 @@ internal fun NoteEditor(
     var mode by remember {
         // У пустой сводной заметки список обратных ссылок уже служит содержимым.
         val preview = heading.isNotBlank() || note.trashed || note.body.isNotBlank() ||
-            docs.edges.any { it.second == "notes/$id" }
+            docs.related("notes/$id", incoming = true).isNotEmpty()
         mutableStateOf(if (preview) EditMode.PREVIEW else EditMode.WRITE)
     }
     LaunchedEffect(heading, note.trashed) {
@@ -143,8 +143,6 @@ internal fun NoteEditor(
         val selected = if (after.isBlank()) "" else field.text.substring(start, end)
         update(TextFieldValue(field.text.replaceRange(start, end, raw + selected + after), TextRange(start + raw.length + selected.length)))
     }
-    val templates = remember(notes) { notes.values.filter { it.template && !it.archived && !it.trashed } }
-    val ranked = remember(entries) { Tags.ranked(entries.filter { !it.deleted && it.inOrdinarySearch }.flatMap { it.tagList }) }
     val at = field.selection.min
     val end = field.selection.max
     val item = if (mode == EditMode.TASK) Markdown.itemText(field.text, field.text.take(at).count { it == '\n' }) else null
@@ -368,9 +366,12 @@ internal fun NoteEditor(
                     } else NoteFields(note, field, titleFocus, bodyFocus, { buffer.value = note.copy(title = it) }) { next ->
                         update(buffer.text.markdownChange(next))
                     }
-                    if (search == null && templates.isNotEmpty() && note.body.isBlank()) NoteWrap {
-                        for (template in templates) PinAssistChip({ buffer.replace(note.copy(body = template.body, tags = template.tags)) },
-                            { Text(template.title) })
+                    if (search == null && note.body.isBlank()) {
+                        val templates = remember(notes) { notes.values.filter { it.template && !it.archived && !it.trashed } }
+                        if (templates.isNotEmpty()) NoteWrap {
+                            for (template in templates) PinAssistChip({ buffer.replace(note.copy(body = template.body, tags = template.tags)) },
+                                { Text(template.title) })
+                        }
                     }
                 }
                 EditMode.PREVIEW -> {
@@ -417,7 +418,9 @@ internal fun NoteEditor(
                     if (docs.tags) OutlinedTextField(note.tags, { buffer.value = note.copy(tags = it) }, Modifier.fillMaxWidth(),
                         singleLine = true, label = { Text(tr("Теги")) }, textStyle = MaterialTheme.typography.bodyLarge)
                     if (docs.tags) NoteWrap {
-                        for (tag in ranked.take(40)) PinFilterChip(tag in Tags.selected(note.tags),
+                        val ranked = remember(entries) { Tags.ranked(entries.filter { !it.deleted && it.inOrdinarySearch }.flatMap { it.tagList }).take(40) }
+                        val selected = remember(note.tags) { Tags.selected(note.tags) }
+                        for (tag in ranked) PinFilterChip(tag in selected,
                             { buffer.value = note.copy(tags = Tags.toggle(note.tags, tag)) }, { Text("#" + tag) })
                     }
                     PinTextButton({ action(NoteCommand.TRASH) }) { Text(tr("В корзину"), color = colors.error) }

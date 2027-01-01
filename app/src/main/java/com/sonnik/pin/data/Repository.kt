@@ -562,7 +562,7 @@ class PinRepository(
             val at = now()
             val old = entries.get(edit.id)
             val change = Notebook.save(old, edit, at)
-            if (change.isEmpty) return@withTransaction false
+            if (change.isEmpty) return@withTransaction null
             val completion = edit.check?.takeUnless { edit.purge }?.let { check ->
                 val task = entries.get(check.id)?.takeIf(check::matches) ?: return@let null
                 val day = logicalDay().today()
@@ -572,7 +572,7 @@ class PinRepository(
             apply(change, edit.opened(old))
             touch(at)
             completion != null
-        }
+        } ?: return
         if (taskChanged) rollover()
         onChanged?.invoke()
     }

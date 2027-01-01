@@ -2,6 +2,9 @@ package com.sonnik.pin.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -127,6 +130,30 @@ class NotePreviewTest {
             assertEquals(listOf("Список", "Новый текст"), requireNotNull(printed)
                 .pages(500, 700) { s, _ -> s.length.toDouble() }.flatten().map { it.text })
         }
+    }
+
+    @Test fun longPersonHistoryCanOpenLastReference() {
+        val person = PersonEntity("p", "Ира", "other", createdAt = 1, updatedAt = 1)
+        val entries = (1..100).map {
+            EntryEntity("e$it", "ONE_TIME", "Акт $it", "Станок $it — [[Ира]]", createdAt = 1, updatedAt = 1)
+        }
+        val access = DocumentAccess(Documents(entries, listOf(person), emptyList())) { opened.add(it.id) }
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                PinTheme {
+                    CompositionLocalProvider(LocalDocuments provides access) {
+                        androidx.compose.foundation.layout.Column(Modifier.verticalScroll(rememberScrollState())) {
+                            DocumentLinks("people/p")
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Обратные ссылки · 100").assertIsDisplayed()
+        compose.onNodeWithText("Станок 100").assertDoesNotExist()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(99)
+        compose.onNodeWithText("Станок 100").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(listOf("e100"), opened) }
     }
 
     @Test fun personHistoryFiltersAreIndependent() {
