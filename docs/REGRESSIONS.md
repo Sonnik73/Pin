@@ -165,6 +165,7 @@
 | android | ui.TodayLookTest | motionModesAreAccessibleAndRemembered | Сохранение выбора режима анимации |
 | android | ui.TodayLookTest | importantRowKeepsStaticBorderWithoutMotionAndLosesItOnCheck | Отключение анимации важной задачи |
 | android | ui.NarrowDialogsTest | действия окна обновления в альбомной ориентации видны при каждом состоянии загрузки | Действия при нехватке высоты |
+| windows | desktop.ParallaxTest | mouseAndScrollReuseArtworkUntilThemeChanges | Фон при движении мыши и прокрутке, обновление при смене оформления |
 | windows | desktop.MotionTest | fullMotionRequiresVisiblePaneAndFocusedWindow | Остановка фоновых эффектов в скрытых окнах и вкладках |
 | windows | desktop.VisualMatrixTest | momentStatsWithGroupsFitBothLayouts | Важные даты с группами отображаются и открываются при ширине 320 и 900 |
 | windows | desktop.VisualMatrixTest | todayActions | Доступность кнопки мышью |

@@ -169,11 +169,11 @@ internal class WallpaperMesh(
 
 internal class WallpaperArtwork(
     private val image: ImageBitmap, private val frame: IntRect, private val source: IntOffset,
-    private val slice: IntSize, private val filter: ColorFilter?, private val motion: WallpaperMotion?,
+    private val slice: IntSize, private val filter: ColorFilter?,
 ) {
     private val mesh by lazy { WallpaperMesh(image, frame, source, slice) }
 
-    fun draw(scope: DrawScope, depth: WallpaperDepth, alpha: Float) = with(scope) {
+    fun draw(scope: DrawScope, depth: WallpaperDepth, alpha: Float, motion: WallpaperMotion?) = with(scope) {
         val shift = wallpaperShift(frame.size, motion)
         val relief = if (shift == Offset.Zero) null else motion?.relief
         depth.move(shift, relief)

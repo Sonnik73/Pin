@@ -7,6 +7,7 @@ import android.hardware.SensorManager
 import android.view.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
@@ -16,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntRect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.sonnik.pin.engine.tr
 import kotlin.math.abs
@@ -82,6 +84,12 @@ internal fun Modifier.parallaxInput(motion: WallpaperMotion): Modifier {
     }
     return this
 }
+
+// Android хранит команды рисования в аппаратном слое самой системы.
+@Suppress("UNUSED_PARAMETER")
+internal fun CacheDrawScope.onDrawWallpaper(
+    frame: IntRect, motion: WallpaperMotion?, preview: Boolean, paint: DrawScope.(WallpaperMotion?) -> Unit,
+) = onDrawBehind { paint(motion) }
 
 // drawBitmapMesh поддерживает аппаратную отрисовку и на Android 8–9.
 internal class WallpaperTexture(image: ImageBitmap, private val columns: Int, private val rows: Int) {

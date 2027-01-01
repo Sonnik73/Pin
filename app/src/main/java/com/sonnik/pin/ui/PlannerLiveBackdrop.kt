@@ -93,7 +93,13 @@ internal class SceneLights(
                     glow(x, .84f + .06f * power, .012f, .095f, power * .52f)
                 }
                 val x = (time * 3f) % 1f
-                layers.distant(this) { glow(x, .765f, .115f, .018f, .8f) }
+                // Для узкой полоски света не нужна маска всех зданий на всю панораму.
+                val center = at(x, .765f)
+                val rx = .115f * h
+                val ry = .018f * h
+                clipRect(center.x - rx - 1f, center.y - ry - 1f, center.x + rx + 1f, center.y + ry + 1f) {
+                    layers.distant(this) { drawHalo(halo, center, rx, ry, .8f * opacity) }
+                }
             }
             Panorama.TOWN -> {
                 // Фонарь на крыше, мансарда и циферблат.

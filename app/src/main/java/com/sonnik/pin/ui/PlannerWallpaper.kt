@@ -208,16 +208,16 @@ private fun Modifier.panoramaBackdrop(
         ) else null
         val tint = PanoramaTint(palette, background, colors.primary, colors.tertiary, dark)
         val depth = WallpaperDepth(scene, frame, dark, background == Color.Black, tint::sky)
-        val artwork = WallpaperArtwork(image, frame, source, slice, tint.filter, motion)
+        val artwork = WallpaperArtwork(image, frame, source, slice, tint.filter)
         val sky = lerp(background, tint.sky(original), alpha)
         val start = top - h * if (size.width < size.height) .10f else .32f
         val upper = Brush.verticalGradient(listOf(background, sky), startY = start, endY = top)
         val fade = Brush.verticalGradient(listOf(sky, sky.copy(alpha = 0f)), startY = top, endY = top + h * scene.fade)
-        onDrawBehind {
+        onDrawWallpaper(frame, motion, preview) { movement ->
             drawRect(background)
             if (frame.width > 0 && frame.height > 0) clipRect {
                 drawRect(upper, size = size.copy(height = top))
-                artwork.draw(this, depth, alpha)
+                artwork.draw(this, depth, alpha, movement)
                 drawRect(fade, topLeft = Offset(0f, top), size = size.copy(height = h))
                 depth.drawLight(this, alpha)
                 if (edges != null) drawRect(edges)

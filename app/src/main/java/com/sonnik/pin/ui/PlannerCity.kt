@@ -100,16 +100,16 @@ internal fun Modifier.cityBackdrop(
     return drawWithCache {
         val frame = cityFrame(size, preview)
         val depth = WallpaperDepth(null, frame, dark, sky == Color.Black) { if (filter == null) it else colors.primary }
-        val artwork = WallpaperArtwork(image, frame, IntOffset.Zero, IntSize(image.width, image.height), filter, motion)
+        val artwork = WallpaperArtwork(image, frame, IntOffset.Zero, IntSize(image.width, image.height), filter)
         val top = frame.top.toFloat()
         val h = frame.height
         val fade = Brush.verticalGradient(listOf(sky, sky.copy(alpha = 0f)), startY = top, endY = top + h * .22f)
         val side = Brush.horizontalGradient(listOf(sky.copy(alpha = .37f), sky.copy(alpha = .03f)), endX = size.width * .6f)
         val alpha = strength * (if (muted) .18f else if (dark) .96f else .76f)
-        onDrawBehind {
+        onDrawWallpaper(frame, motion, preview) { movement ->
             drawRect(sky)
             if (h > 0 && frame.width > 0) clipRect {
-                artwork.draw(this, depth, alpha)
+                artwork.draw(this, depth, alpha, movement)
                 drawRect(fade)
                 drawRect(side)
                 depth.drawLight(this, alpha)

@@ -4,9 +4,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
@@ -22,6 +27,64 @@ import org.junit.Test
 
 @OptIn(ExperimentalComposeUiApi::class)
 class ParallaxTest {
+    @Test
+    fun mouseAndScrollReuseArtworkUntilThemeChanges() {
+        val motion = WallpaperMotion(null, true)
+        val sky = mutableStateOf(Color.Blue)
+        val scroll = mutableStateOf(0f)
+        var builds = 0
+        Scene(400, 240, 1f) {
+            Box(Modifier.fillMaxSize().drawWithCache {
+                val color = sky.value
+                onDrawWallpaper(IntRect(0, 40, 400, 240), motion, false) {
+                    builds++
+                    drawRect(color)
+                    drawRect(Color.White, Offset(320f, 60f), Size(18f, 180f))
+                }
+            }.drawWithCache {
+                onDrawBehind { drawRect(Color.Red, Offset(0f, scroll.value), Size(20f, 10f)) }
+            })
+        }.use { window ->
+            fun render() {
+                Snapshot.sendApplyNotifications()
+                window.render()
+            }
+            fun stripe() = window.image.getRGB(310, 80, 40, 150, null, 0, 40)
+            val initial = stripe()
+            motion.aim(Offset(1f, 0f))
+            repeat(9) {
+                motion.advance(50f)
+                render()
+            }
+            val almost = stripe()
+            assertNotEquals(motion.target, motion.position)
+            repeat(3) {
+                motion.advance(50f)
+                render()
+            }
+            assertEquals(motion.target, motion.position)
+            val moved = stripe()
+            // Последний шаг меньше 0,02 пикселя. При переходе на сохранённый
+            // кадр не должно быть скачка или повторного сдвига по вертикали.
+            fun red(rgb: Int) = rgb ushr 16 and 255
+            assertTrue(moved.indices.all { kotlin.math.abs(red(moved[it]) - red(almost[it])) <= 6 })
+            assertFalse(moved.contentEquals(initial))
+            scroll.value = 100f
+            repeat(2) { render() }
+            assertTrue(window.has(10, 105, Color.Red))
+            assertTrue(window.has(10, 5, Color.Blue))
+            assertArrayEquals(moved, stripe())
+            assertEquals(1, builds)
+            motion.reset()
+            repeat(2) { render() }
+            assertArrayEquals(initial, stripe())
+            sky.value = Color.Green
+            repeat(2) { render() }
+            assertTrue(window.has(200, 200, Color.Green))
+            assertEquals(2, builds)
+        }
+    }
+
     @Test
     fun mouseMovesBackgroundGraduallyWithoutStealingClicks() {
         lateinit var motion: WallpaperMotion

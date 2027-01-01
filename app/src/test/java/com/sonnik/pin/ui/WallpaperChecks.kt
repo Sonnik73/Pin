@@ -34,13 +34,13 @@ internal fun checkMovingWallpaper() {
         val motion = WallpaperMotion(Panorama.LAKE, dark)
         val depth = WallpaperDepth(Panorama.LAKE, frame, dark, false) { it }
         val artwork = WallpaperArtwork(picture, frame, IntOffset(0, if (dark) 446 else 0),
-            IntSize(1774, 441), filter, motion)
+            IntSize(1774, 441), filter)
         for (sign in listOf(0f, -1f, 1f)) {
             motion.aim(Offset(sign, -sign))
             repeat(12) { motion.advance(50f) }
             val target = ImageBitmap(420, 220)
             CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(target), Size(420f, 220f)) {
-                artwork.draw(this, depth, .5f)
+                artwork.draw(this, depth, .5f, motion)
             }
             val pixels = IntArray(420 * 220)
             target.readPixels(pixels)
