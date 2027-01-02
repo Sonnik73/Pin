@@ -205,4 +205,16 @@ class QuickAddTest {
         assertEquals("# купить", parse("#а# купить").title)
         assertEquals(listOf("работа", "дом"), parse("завтра #работа #дом отчёт").tags)
     }
+
+    @Test
+    fun submitKeepsOverridesOnlyForUnchangedText() {
+        val shown = "Молоко"
+        val draft = QuickAdd.parse(shown, today).copy(day = today + 3, priority = Priority.HIGH)
+        assertEquals(draft, QuickAdd.forSubmit(shown, today, shown, draft))
+        assertNull(QuickAdd.forSubmit("", today, shown, draft))
+        val fresh = "Молоко завтра #дом"
+        val expected = QuickAdd.parse(fresh, today)
+        assertEquals(expected, QuickAdd.forSubmit(fresh, today, shown, draft))
+        assertEquals(expected, QuickAdd.forSubmit(fresh, today, "", null))
+    }
 }

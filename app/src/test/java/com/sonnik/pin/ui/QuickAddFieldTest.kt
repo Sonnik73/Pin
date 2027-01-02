@@ -141,4 +141,16 @@ class QuickAddFieldTest {
         compose.onNodeWithText("#дом").assertExists()
         assertTrue(requests > 0)
     }
+
+    @Test
+    fun enterUsesLatestTextBeforeNextFrame() {
+        val added = mutableListOf<QuickDraft>()
+        show { QuickAddField(today, onAdd = { added += it }, initialText = "Scroll") }
+        val field = compose.onNode(hasSetTextAction()).fetchSemanticsNode().config
+        compose.runOnIdle {
+            field[SemanticsActions.SetText].action!!(AnnotatedString("Scrollrow24"))
+            field[SemanticsActions.OnImeAction].action!!()
+        }
+        assertEquals("Scrollrow24", added.single().title)
+    }
 }

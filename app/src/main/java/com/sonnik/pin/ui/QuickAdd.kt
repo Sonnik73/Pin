@@ -159,7 +159,8 @@ fun QuickAddField(
             text = heard.replaceFirstChar { it.uppercase() }
         }
     }
-    val parsed = remember(text, today) { if (text.isBlank()) null else QuickAdd.parse(text, today) }
+    val shown = text
+    val parsed = remember(shown, today) { if (shown.isBlank()) null else QuickAdd.parse(shown, today) }
     // Правки чипами живут до следующей правки текста: изменил строку — разбор заново.
     var overrides by remember(text, today) { mutableStateOf(QuickOverrides()) }
     val draft = parsed?.let { p ->
@@ -181,8 +182,7 @@ fun QuickAddField(
     val focus = remember { FocusRequester() }
     if (autoFocus) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     fun submit() {
-        val d = draft ?: return
-        if (d.title.isBlank()) return
+        val d = QuickAdd.forSubmit(text, today, shown, draft) ?: return
         onAdd(d)
         text = ""
     }

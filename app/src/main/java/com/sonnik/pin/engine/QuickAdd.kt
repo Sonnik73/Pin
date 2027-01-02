@@ -174,6 +174,13 @@ object QuickAdd {
         )
     }
 
+    /** Enter может прийти до перерисовки поля. Правки чипами относятся только к показанному тексту. */
+    fun forSubmit(current: String, today: Long, shown: String, draft: QuickDraft?): QuickDraft? {
+        if (current.isBlank()) return null
+        val latest = if (current == shown) draft else parse(current, today)
+        return latest?.takeIf { it.title.isNotBlank() }
+    }
+
     fun parse(input: String, today: Long): QuickDraft {
         var text = " " + input.trim() + " "
         val recognized = ArrayList<String>()

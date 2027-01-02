@@ -611,11 +611,16 @@ internal fun QuickAddField(today: Long, text: String, onText: (String) -> Unit, 
             priority = priorityOverride ?: p.priority,
         )
     }
+    // Вкладка передаст новое значение со следующим кадром, но Enter может прийти раньше.
+    var latest by remember(text) { mutableStateOf(text) }
+    fun changeText(value: String) {
+        latest = value
+        onText(value)
+    }
     fun submit() {
-        val d = draft ?: return
-        if (d.title.isBlank()) return
+        val d = com.sonnik.pin.engine.QuickAdd.forSubmit(latest, today, text, draft) ?: return
         actions.quickAdd(d)
-        onText("")
+        changeText("")
     }
     // Подсветка распознанного: дата/время/«!» — акцентом, теги и список — вторым акцентом. Метки считаются по тому же тексту,
     // что в поле (ключ — [text]): раньше позиции запоминались по разбору, и правка, разбор не меняющая (лишний пробел, регистр),
@@ -650,7 +655,7 @@ internal fun QuickAddField(today: Long, text: String, onText: (String) -> Unit, 
     Column {
         OutlinedTextField(
             value = text,
-            onValueChange = { onText(singleLineText(it)) },
+            onValueChange = { changeText(singleLineText(it)) },
             placeholder = { TodayQuickHint(phone = false) },
             trailingIcon = {
                 Text("Enter ↵", style = MaterialTheme.typography.labelMedium,
@@ -666,12 +671,12 @@ internal fun QuickAddField(today: Long, text: String, onText: (String) -> Unit, 
             shape = RoundedCornerShape(LocalStyle.current.cardRadius(14)),
             colors = com.sonnik.pin.ui.quickFieldColors(),
         )
-        if (Feature.TAGS.on()) com.sonnik.pin.ui.QuickTagHints(text, rankedTags, onText)
+        if (Feature.TAGS.on()) com.sonnik.pin.ui.QuickTagHints(text, rankedTags, ::changeText)
         when {
             draft == null && !focused -> Unit
             draft == null -> FlowRow(Modifier.padding(start = 6.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(tr("завтра в 9 тренировка"), tr("в пятницу отчёт #работа"), tr("! срочно позвонить")).forEach { ex ->
-                    QuickChip(ex, onClick = { onText(ex) })
+                    QuickChip(ex, onClick = { changeText(ex) })
                 }
             }
             draft.title.isBlank() -> Text(

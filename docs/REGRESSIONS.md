@@ -10,6 +10,8 @@
 | shared | engine.MdDocTest | utcSecondsAcrossEpochAndLargeYears | Формат дат до начала эпохи и за границами четырёхзначных лет |
 | shared | engine.MdDocTest | journalShortRowsDoNotInheritCells | Короткая строка журнала не получает значения предыдущей |
 | android | data.RepositoryTest | habitProjectionMatchesImportedTypesAndEarlierMark | Импортированные привычки и более ранняя отметка |
+| android | ui.QuickAddFieldTest | enterUsesLatestTextBeforeNextFrame | Enter в кадре последней правки сохраняет всю строку |
+| windows | desktop.QuickInputTest | enterUsesLatestTextBeforeNextFrame | Клавиша Enter сразу после последнего символа не обрезает задачу |
 | android | ui.QuickAddFieldTest | tagsLoadOnlyWhileTypingHash | Подсказки тегов запрашиваются после ввода решётки |
 | android | ui.WallpaperParallaxTest | scrollPausesBackgroundThroughFling | Пауза движения фона до конца прокрутки |
 | windows | desktop.ParallaxTest | scrollPausesBackgroundThroughFling | Пауза фона во время прокрутки |
