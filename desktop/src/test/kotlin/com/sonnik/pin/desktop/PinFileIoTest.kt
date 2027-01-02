@@ -2,13 +2,42 @@ package com.sonnik.pin.desktop
 
 import com.sonnik.pin.data.EntryEntity
 import com.sonnik.pin.engine.EntryType
+import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.concurrent.thread
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class PinFileIoTest {
+    @Test
+    fun intactCopyWinsOverStaleSidecarAndReadsLegacyFiles() {
+        val dir = java.nio.file.Files.createTempDirectory("pin-legacy").toFile()
+        try {
+            val copy = LocalCopy(dir)
+            val (task, id) = Edits.create(PinData.EMPTY, Draft("Акт", day = today), 1L)
+            val valid = byteArrayOf(1, 2, 3)
+            val data = Edits.addAttachment(task, id, "Акт.pdf", valid, 2L)
+            val key = data.blobs.keys.single()
+            val path = "Pin.zip"
+            copy.save(path, data, true, zone, encoded = Edits.toBytes(data, zone))
+            val zip = dir.listFiles()!!.single { it.extension == "zip" }
+            val old = File(dir, zip.nameWithoutExtension + "-attachments/" + key.removePrefix("attachments/"))
+            old.parentFile.mkdirs()
+            old.writeBytes(byteArrayOf(3, 2, 1))
+            assertArrayEquals(valid, copy.load(path, zone)!!.data.blobs[key])
+            // Старый формат хранит единственный экземпляр вложения отдельно.
+            old.writeBytes(valid)
+            zip.writeBytes(Edits.toBytes(PinData(data.entries, data.people, data.lists, data.journal, emptyMap()), zone))
+            assertArrayEquals(valid, copy.load(path, zone)!!.data.blobs[key])
+            copy.save(path, data, true, zone)
+            assertArrayEquals(valid, PinData.read(zip.readBytes(), zone).blobs[key])
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test
     fun `при обрыве записи восстанавливаются прежние байты и сообщается об ошибке`() {
         val old = byteArrayOf(1, 2, 3)

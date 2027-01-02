@@ -3,9 +3,11 @@ package com.sonnik.pin.desktop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.sonnik.pin.data.Archive
 import com.sonnik.pin.data.SecretArchive
 import com.sonnik.pin.data.SharedFile
 import com.sonnik.pin.data.SharedFileSecret
+import com.sonnik.pin.data.TaskMerge
 import com.sonnik.pin.engine.RuText
 import com.sonnik.pin.engine.tr
 import java.io.File
@@ -61,7 +63,7 @@ internal const val PACK_WAIT_MS = 30_000L
 internal const val REPAIR_AFTER = 20
 
 /** Род неудачи чтения: счётчик ведёт только подряд идущие неудачи одного рода. */
-internal enum class ReadFailure { MISSING, BUSY, DAMAGED }
+internal enum class ReadFailure { MISSING, BUSY, DAMAGED, PARTIAL }
 
 /** Понятная причина сбоя: текст исключения или имя класса; null — ответа не дождались. */
 internal fun Throwable?.reason(): String = when (this) {
@@ -636,6 +638,11 @@ class PinStore(
 
     /** Файл на месте, но не читается: посчитать неудачу; данные компьютера — если пора чинить файл. */
     private fun readFailed(error: Throwable): PinData? {
+        if (error is Archive.PartialRead) {
+            failRead(ReadFailure.PARTIAL)
+            problem = error.reason()
+            return null
+        }
         failRead(
             if (error is FileBusyException) ReadFailure.BUSY else if (error is FileNotFoundException) ReadFailure.MISSING else ReadFailure.DAMAGED,
         )
@@ -660,7 +667,7 @@ class PinStore(
     /** Починка: данные компьютера сливаются с прочитанным из испорченного файла и идут в него следующей записью. */
     private fun scheduleRepair(base: PinData, salvaged: PinData?): Boolean {
         val rescued = salvaged?.entries?.count { base.byId[it.id] == null } ?: 0
-        val merged = if (salvaged == null || salvaged.entries.isEmpty() && salvaged.journal.isEmpty()) base else Edits.merge(base, salvaged)
+        val merged = if (salvaged == null) base else Edits.merge(base, salvaged)
         pending = merged
         unsaved = true
         loaded = loaded?.copy(data = merged)
@@ -800,6 +807,9 @@ class PinStore(
     /** Что записать в копию. */
     private class CopyWrite(val path: String, val data: PinData, val waits: Boolean, val encoded: ByteArray?)
 
+    private fun copyError(error: Throwable) =
+        tr("Не удалось записать копию на этом компьютере ({0}). Не закрывайте Pin, пока правки не уедут в файл: пока они только в памяти.", error.reason())
+
     private suspend fun copyLoop() {
         val me = coroutineContext[Job]
         try {
@@ -818,7 +828,16 @@ class PinStore(
                 }
                 val zone = zoneAt()
                 // Упаковка одна на правку: здесь правка упаковывается целиком, с вложениями, — и этот же архив уйдёт в общий файл.
-                val encoded = job.encoded ?: pack(job.data, zone)
+                val encoded = try {
+                    job.encoded ?: pack(job.data, zone)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    locked {
+                        if (gen == generation && (pending ?: loaded?.data) === job.data) copyProblem = copyError(e)
+                    }
+                    return
+                }
                 val sameZip = locked { copyWritten === encoded || copyWritten?.contentEquals(encoded) == true }
                 // Пока копию этого файла читают (старт, смена файла), её не переписывают: запись данных файла подменила бы копию
                 // с несохранёнными правками прежнего запуска прежде, чем их прочтут.
@@ -843,7 +862,7 @@ class PinStore(
                         copyWritten = encoded
                         copyProblem = null
                     } else {
-                        copyProblem = tr("Не удалось записать копию на этом компьютере ({0}). Не закрывайте Pin, пока правки не уедут в файл: пока они только в памяти.", error.reason())
+                        copyProblem = copyError(error)
                     }
                     // Общему файлу — готовые байты правки, что ждала записи: копия уже записана (не записалась — байты всё равно верны).
                     if (job.waits && gen == generation) packed = Packed(job.data, encoded, zone)
@@ -1130,7 +1149,7 @@ open class LocalCopy(
     private fun blobsOf(path: String) = File(dir, "copy-${key(path)}-attachments")
 
     /**
-     * Записать копию. [encoded] — готовый архив (без него копия упаковывается сама, без вложений — они лежат рядом файлами).
+     * Записать копию. [encoded] — готовый архив (без него копия упаковывается здесь вместе с вложениями).
      * [sameZip] — в копии уже лежит ровно этот архив: его не переписывают (три десятка мегабайт ради новой пометки
      * «ждёт записи»), меняется только описание.
      */
@@ -1142,8 +1161,7 @@ open class LocalCopy(
         // Сначала во временные файлы, потом подменяем: при сбое посреди записи старая копия остаётся целой.
         val tmpZip = File(dir, zip.name + ".tmp")
         if (rewrite) {
-            // Готовый Pin.zip (может быть и с вложениями — при чтении они просто окажутся в памяти) или упаковать заново.
-            tmpZip.writeBytes(encoded ?: Edits.toBytes(PinData(data.entries, data.people, data.lists, data.journal, emptyMap()), zone))
+            tmpZip.writeBytes(encoded ?: Edits.toBytes(data, zone))
             zipWrites++
         }
         val props = java.util.Properties().apply {
@@ -1152,20 +1170,23 @@ open class LocalCopy(
         }
         val tmpMeta = File(dir, metaOf(path).name + ".tmp")
         tmpMeta.outputStream().use { props.store(it, "Pin: копия на этом компьютере") }
-        // Вложения: новые — дописать, ненужные — убрать.
-        val blobs = blobsOf(path)
-        val wanted = data.entries.filter { !it.deleted }.flatMap { com.sonnik.pin.engine.Attachments.parse(it.attachments) }
-        for (a in wanted) {
-            val bytes = data.blob(a) ?: continue
-            val f = File(blobs, "${a.id}/${a.name}")
-            if (f.isFile && f.length() == bytes.size.toLong()) continue
-            f.parentFile.mkdirs()
-            f.writeBytes(bytes)
+        // При сбое между заменами безопаснее повторить слияние, чем принять новую правку за отправленную.
+        fun replace(from: File, to: File) {
+            try {
+                java.nio.file.Files.move(from.toPath(), to.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(from.toPath(), to.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
         }
-        val ids = wanted.mapTo(HashSet()) { it.id }
-        blobs.listFiles()?.filter { it.isDirectory && it.name !in ids }?.forEach { it.deleteRecursively() }
-        if (rewrite) java.nio.file.Files.move(tmpZip.toPath(), zip.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-        java.nio.file.Files.move(tmpMeta.toPath(), metaOf(path).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        if (unsaved) replace(tmpMeta, metaOf(path))
+        if (rewrite) replace(tmpZip, zip)
+        if (!unsaved) replace(tmpMeta, metaOf(path))
+        // Старые отдельные файлы больше не дублируем. Очищаем снятые вложения только после успешной замены.
+        val blobs = blobsOf(path)
+        if (rewrite && blobs.isDirectory) {
+            val ids = data.entries.asSequence().filterNot { it.deleted }.flatMap { TaskMerge.attachments(it) }.mapTo(HashSet()) { it.id }
+            blobs.listFiles()?.filter { it.isDirectory && it.name !in ids }?.forEach { it.deleteRecursively() }
+        }
     }
 
     /** Копия для файла [path] (своя у каждого файла); null — копии нет или она не читается (тогда [unreadable] называет причину). */
@@ -1182,10 +1203,13 @@ open class LocalCopy(
             // Пустой архив копии — пустой Pin: прежние версии оставляли такую копию под нулевым общим файлом.
             val data = if (raw.isEmpty()) PinData.EMPTY else PinData.read(raw, zone)
             val blobs = blobsOf(path)
-            val restored = data.entries.flatMap { com.sonnik.pin.engine.Attachments.parse(it.attachments) }.mapNotNull { a ->
-                File(blobs, "${a.id}/${a.name}").takeIf { it.isFile }?.let { a.path to it.readBytes() }
-            }.toMap()
-            Copy(PinData(data.entries, data.people, data.lists, data.journal, data.blobs + restored), props.getProperty("unsaved") == "true", raw)
+            // У старых копий вложения лежат отдельно. Они не должны затереть проверенные байты из ZIP.
+            val restored = if (!blobs.isDirectory) emptyMap() else data.entries.asSequence()
+                .flatMap { TaskMerge.attachments(it) }.filterNot { it.path in data.blobs }.distinctBy { it.path }
+                .mapNotNull { a -> File(blobs, "${a.id}/${a.name}").takeIf { it.isFile }?.let { a.path to it.readBytes() } }
+                .toMap()
+            val full = if (restored.isEmpty()) data else PinData(data.entries, data.people, data.lists, data.journal, data.blobs + restored)
+            Copy(full, props.getProperty("unsaved") == "true", raw)
         }.onFailure { unreadable = it.reason() }.getOrNull()
     }
 

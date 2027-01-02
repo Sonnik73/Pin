@@ -2,7 +2,6 @@ package com.sonnik.pin.data
 
 import androidx.room.withTransaction
 import com.sonnik.pin.engine.JournalTable
-import com.sonnik.pin.engine.MdDoc
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -31,14 +30,18 @@ internal class ArchiveImport(private val db: PinDatabase) {
         fun changed() = added + updated + journalAdded + detached > 0
         // Разбор текстов не требует блокировки Room. Применение остаётся одной транзакцией.
         val (docs, rows) = withContext(Dispatchers.Default) {
-            val parsed = files.map { (path, text) -> Triple(path, text, runCatching { MdFiles.parseFile(path, text) }.getOrNull()) }
-            val events = parsed.filter { (path, _, doc) -> doc != null && MdFiles.isJournal(path, doc) }
-                .flatMap { (_, text, _) -> JournalTable.parse(text, zone) }.map(MdFiles::journalEntity)
+            val parsed = files.map { (path, text) -> path to runCatching { MdFiles.parseFile(path, text) }.getOrNull() }
+            val events = ArrayList<JournalEntity>()
+            for ((path, doc) in parsed) {
+                if (doc != null && MdFiles.isJournal(path, doc)) {
+                    JournalTable.parse(doc, zone).mapTo(events, MdFiles::journalEntity)
+                }
+            }
             parsed to events
         }
         db.withTransaction {
             val people = peopleDao.allWithDeleted().associateBy { it.id }.toMutableMap()
-            for ((path, _, doc) in docs) {
+            for ((path, doc) in docs) {
                 if (doc == null || !MdFiles.isPerson(doc)) continue
                 val existing = doc.string("id")?.let { people[it] }
                 val incoming = MdFiles.docToPerson(doc, existing, zone, at)
@@ -59,7 +62,7 @@ internal class ArchiveImport(private val db: PinDatabase) {
                 }
             }
             val lists = listDao.allWithDeleted().associateBy { it.id }.toMutableMap()
-            for ((path, _, doc) in docs) {
+            for ((path, doc) in docs) {
                 if (doc == null || !MdFiles.isList(doc)) continue
                 val existing = doc.string("id")?.let { lists[it] }
                 val incoming = MdFiles.docToList(doc, existing, zone, at)
@@ -74,15 +77,22 @@ internal class ArchiveImport(private val db: PinDatabase) {
             }
             val local = journal.all()
             val mergedJournal = MdFiles.mergeJournal(local + rows)
-            val keptIds = mergedJournal.mapTo(HashSet()) { it.id }
-            val stale = local.filterNot { it.id in keptIds }
-            stale.forEach { journal.deleteById(it.id) }
-            journalAdded += stale.size
+            if (local.isNotEmpty()) {
+                val keptIds = mergedJournal.mapTo(HashSet()) { it.id }
+                val stale = local.filterNot { it.id in keptIds }
+                stale.forEach { journal.deleteById(it.id) }
+                journalAdded += stale.size
+            }
             // Все записи — одним запросом, а не по запросу на файл.
             val byId = entries.allWithDeleted().associateByTo(HashMap()) { it.id }
+            val changedEntries = LinkedHashMap<String, EntryEntity>()
+            fun save(entry: EntryEntity) {
+                changedEntries[entry.id] = entry
+                byId[entry.id] = entry
+            }
             val peopleList = people.values.toList()
             val listList = lists.values.toList()
-            for ((path, _, doc) in docs) {
+            for ((path, doc) in docs) {
                 if (doc == null) { skipped += path; continue }
                 if (MdFiles.isPerson(doc) || MdFiles.isList(doc)) continue
                 if (MdFiles.isJournal(path, doc)) continue
@@ -97,26 +107,27 @@ internal class ArchiveImport(private val db: PinDatabase) {
                 if (incoming == null) { skipped += path; continue }
                 val merged = if (tracked) TaskMerge.merge(existing, incoming) else null
                 when {
-                    existing == null -> { entries.upsert(incoming); byId[incoming.id] = incoming; added++ }
+                    existing == null -> { save(incoming); added++ }
                     merged != null -> {
                         if (TaskMerge.conflicts(merged).isEmpty()) mergedKeys += MdFiles.entryKey(merged.id)
                         if (sameContent(existing, merged) && sec(merged.updatedAt) == sec(existing.updatedAt)) same++
-                        else { entries.upsert(merged); byId[merged.id] = merged; updated++ }
+                        else { save(merged); updated++ }
                     }
                     tie && TaskMerge.KEY !in doc.fields && existing.extra?.contains(TaskMerge.KEY) == true &&
                         TaskMerge.eligible(existing) && TaskMerge.eligible(incoming) -> unchanged++
                     tie && sameContent(incoming, existing) -> same++
-                    incoming.updatedAt > existing.updatedAt || tie -> { entries.upsert(incoming); byId[incoming.id] = incoming; updated++ }
+                    incoming.updatedAt > existing.updatedAt || tie -> { save(incoming); updated++ }
                     else -> unchanged++
                 }
             }
             // У удалённых списков и людей записей не остаётся — даже у записей новее удаления (правка с устройства, которое его ещё не видело).
             val targets = DeletedTargets(peopleList, listList)
             val freed = byId.values.mapNotNull { e -> targets.detach(e).takeUnless { it === e } }
-            if (freed.isNotEmpty()) {
-                entries.upsertAll(freed)
-                detached = freed.size
-            }
+            for (entry in freed) changedEntries[entry.id] = entry
+            detached = freed.size
+            // Следующий файл с тем же id видел результат предыдущего через byId.
+            // В Room записываем только итоговые версии, одним пакетным запросом.
+            if (changedEntries.isNotEmpty()) entries.upsertAll(changedEntries.values.toList())
             val fresh = mergedJournal.filter { it.id == 0L }
             journal.insertAll(fresh)
             journalAdded += fresh.size

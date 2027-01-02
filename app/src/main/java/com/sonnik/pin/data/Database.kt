@@ -27,6 +27,10 @@ interface EntryDao {
     @Query("SELECT * FROM entries WHERE deleted = 0")
     suspend fun all(): List<EntryEntity>
 
+    /** Варианты вложений при конфликте находятся в extra, даже когда основной список пуст. */
+    @Query("SELECT * FROM entries WHERE deleted = 0 AND (attachments IS NOT NULL OR extra IS NOT NULL)")
+    suspend fun attachmentCandidates(): List<EntryEntity>
+
     @Query("SELECT * FROM entries")
     suspend fun allWithDeleted(): List<EntryEntity>
 

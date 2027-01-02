@@ -1,8 +1,11 @@
 package com.sonnik.pin.data
 
+import com.sonnik.pin.engine.tr
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -31,37 +34,62 @@ object Archive {
             for (f in files) {
                 // Постоянное время файлов: одинаковые данные дают байт-в-байт одинаковый архив (не перезаписываем зря).
                 zip.putNextEntry(ZipEntry("$ROOT/${f.path}").apply { time = FIXED_TIME })
-                zip.write(f.text.toByteArray(Charsets.UTF_8))
+                val bytes = f.text.toByteArray(Charsets.UTF_8)
+                if (bytes.size > MAX_FILE_BYTES) throw java.io.IOException(tr("Файл «{0}» больше 32 МБ. Разделите его перед сохранением.", f.path))
+                zip.write(bytes)
                 zip.closeEntry()
             }
             for ((path, open) in blobs.sortedBy { it.first }) {
                 zip.putNextEntry(ZipEntry("$ROOT/$path").apply { time = FIXED_TIME })
-                open().use { it.copyTo(zip) }
+                open().use { input ->
+                    try {
+                        LimitedStream(input, com.sonnik.pin.engine.Attachments.MAX_BYTES.toLong()).copyTo(zip)
+                    } catch (e: TooBig) {
+                        throw java.io.IOException(tr("файл больше 10 МБ"), e)
+                    }
+                }
                 zip.closeEntry()
             }
         }
     }
 
+    /** Оглавление сохранилось, но прочитаны не все данные. Такой файл нельзя чинить поверх оригинала. */
+    class PartialRead(message: String) : java.io.IOException(message)
+
+    private fun incomplete() = PartialRead(tr("Прочитана только часть архива. Проверьте исходный файл или выберите другую копию."))
+
+    fun isComplete(tail: ByteArray): Boolean = entryCount(tail) != null
+    fun isComplete(file: java.io.File): Boolean = entryCount(file) != null
+
     /**
-     * Целый ли архив: у zip в конце есть запись «конец каталога». Оборванная запись её теряет, а чтение по порядку
-     * такого архива может молча вернуть только часть файлов — поэтому проверяем явно.
+     * ZipInputStream возвращает конец потока и при повреждённой подписи следующего элемента.
+     * Сверяем число заголовков с оглавлением, включая каталоги и файлы сторонних программ.
+     * Для ZIP64 берём счётчик из расширенной записи перед указателем на неё.
      */
-    fun isComplete(tail: ByteArray): Boolean {
-        if (tail.size < 22) return false
-        for (i in tail.size - 22 downTo maxOf(0, tail.size - 22 - 65_535)) {
-            if (tail[i] == 0x50.toByte() && tail[i + 1] == 0x4b.toByte() && tail[i + 2] == 0x05.toByte() && tail[i + 3] == 0x06.toByte()) return true
+    fun entryCount(bytes: ByteArray): Long? = entryCount(bytes, 0L)
+
+    private fun entryCount(tail: ByteArray, offset: Long): Long? {
+        val buf = ByteBuffer.wrap(tail).order(ByteOrder.LITTLE_ENDIAN)
+        fun unsignedShort(i: Int) = buf.getShort(i).toInt() and 0xffff
+        for (i in tail.size - 22 downTo maxOf(0, tail.size - 22 - 65535)) {
+            if (buf.getInt(i) != 0x06054b50 || i + 22 + unsignedShort(i + 20) != tail.size) continue
+            val count = unsignedShort(i + 10)
+            if (count != 65535 || i < 20 || buf.getInt(i - 20) != 0x07064b50) return count.toLong()
+            val pos = buf.getLong(i - 12) - offset
+            if (pos !in 0L..(i - 76).toLong() || buf.getInt(pos.toInt()) != 0x06064b50) throw incomplete()
+            return buf.getLong(pos.toInt() + 32)
         }
-        return false
+        return null
     }
 
-    fun isComplete(file: java.io.File): Boolean {
-        val n = minOf(file.length(), 22L + 65_535L).toInt()
-        val tail = ByteArray(n)
-        java.io.RandomAccessFile(file, "r").use { raf ->
-            raf.seek(file.length() - n)
-            raf.readFully(tail)
-        }
-        return isComplete(tail)
+    /** Конец архива, комментарий до 65535 байт и обычные записи ZIP64 (56 и 20 байт). */
+    fun entryCount(file: java.io.File): Long? = java.io.RandomAccessFile(file, "r").use { raf ->
+        val length = raf.length()
+        val tail = ByteArray(minOf(length, 65535L + 22 + 76).toInt())
+        val offset = length - tail.size
+        raf.seek(offset)
+        raf.readFully(tail)
+        entryCount(tail, offset)
     }
 
     /**
@@ -78,7 +106,13 @@ object Archive {
         val skipped: List<String> = emptyList(),
         val brokenAt: String? = null,
         val missing: Int? = null,
-    )
+    ) {
+        /** При ручном импорте пропуски показываем в отчёте. При синхронизации они запрещают замену файла. */
+        fun requireAllFiles(): Content {
+            if (skipped.isNotEmpty()) throw PartialRead(tr("Не удалось прочитать файл «{0}». Проверьте его размер и свободное место.", skipped.first()))
+            return this
+        }
+    }
 
     /**
      * Предел одного .md-файла в архиве. Описание задачи — килобайты, а месячный файл журнала на большой базе — мегабайты:
@@ -100,6 +134,7 @@ object Archive {
         maxBlobBytes: Int = com.sonnik.pin.engine.Attachments.MAX_BYTES,
         onBlob: ((String, InputStream) -> Unit)? = null,
         salvage: Boolean = false,
+        expectedEntries: Long? = null,
     ): Content {
         val md = ArrayList<Pair<String, String>>()
         val blobs = ArrayList<Pair<String, ByteArray>>()
@@ -109,6 +144,7 @@ object Archive {
         val chunk = ByteArray(8192)
         var text = ByteArrayOutputStream()
         var brokenAt: String? = null
+        var count = 0L
         try {
             ZipInputStream(input).use { zip ->
                 while (true) {
@@ -120,6 +156,7 @@ object Archive {
                         brokenAt = ""
                         break
                     }
+                    count++
                     val name = entry.name.replace('\\', '/')
                     if (entry.isDirectory || name.contains("../")) continue
                     // «Pin/attachments/<id>/<имя>» или «attachments/<id>/<имя>» — вложение.
@@ -166,9 +203,15 @@ object Archive {
                 }
             }
         } catch (e: Exception) {
+            // За повреждённым элементом могут лежать целые записи. По оглавлению файл
+            // закончен, поэтому замена его префиксом после ошибки CRC недопустима.
+            if (expectedEntries != null && (e is java.io.IOException || e is IllegalArgumentException)) {
+                throw incomplete().apply { initCause(e) }
+            }
             if (!salvage) throw e
             if (brokenAt == null) brokenAt = ""
         }
+        if (expectedEntries != null && count != expectedEntries) throw incomplete()
         return Content(stripCommonRoot(md), blobs, skipped, brokenAt)
     }
 

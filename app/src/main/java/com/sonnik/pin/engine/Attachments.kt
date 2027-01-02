@@ -37,7 +37,7 @@ object Attachments {
     /** Строка для базы и для поля `attachments` в .md: «id/имя» через перевод строки. */
     fun format(list: List<Attachment>): String? = list.takeIf { it.isNotEmpty() }?.joinToString("\n") { "${it.id}/${it.name}" }
 
-    fun parse(text: String?): List<Attachment> = text.orEmpty().lines().mapNotNull(::parseOne)
+    fun parse(text: String?): List<Attachment> = if (text.isNullOrEmpty()) emptyList() else text.lines().mapNotNull(::parseOne)
 
     fun parseOne(raw: String): Attachment? {
         val s = raw.trim().trim('"')

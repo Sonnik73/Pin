@@ -1,6 +1,8 @@
 package com.sonnik.pin.desktop
 
 import androidx.compose.ui.window.TrayState
+import com.sonnik.pin.data.ListEntity
+import com.sonnik.pin.data.PersonEntity
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
@@ -558,6 +560,37 @@ class PinStoreTest {
         waitUntil("файл починен") { !s.unsaved && runCatching { onDisk().entries.size == 1 }.getOrDefault(false) }
         assertEquals("Важное", onDisk().entries.single().title)
         assertFalse(s.offline)
+    }
+
+    @Test
+    fun packingErrorKeepsPreviousArchiveAndPendingEdit() = runBlocking {
+        start()
+        val before = file.readBytes()
+        val s = store(pack = { _, _ -> throw java.io.IOException("packing failed") })
+        s.tick()
+        waitUntil("начальная копия") { s.loaded != null && !s.readingCopy && !s.busy }
+        assertTrue(s.commit { task("Моя правка") })
+        waitUntil("сообщение о копии") { s.copyProblem != null }
+        assertTrue(s.copyProblem.orEmpty().contains("packing failed"))
+        assertTrue(s.unsaved)
+        assertEquals(listOf("Моя правка"), titles(s.loaded?.data))
+        assertTrue(before.contentEquals(file.readBytes()))
+    }
+
+    @Test
+    fun repairPreservesPeopleAndListsWithoutTasks() = runBlocking {
+        start()
+        val s = store()
+        s.tick()
+        waitUntil("начальная копия") { s.loaded != null && !s.readingCopy && !s.busy }
+        val theirs = PinData(emptyList(), listOf(PersonEntity("p", "Анна", "OTHER", createdAt = 1000, updatedAt = 1000)),
+            listOf(ListEntity("l", "Дом", "GREEN", createdAt = 1000, updatedAt = 1000)), emptyList(), emptyMap())
+        val bytes = Edits.toBytes(theirs, zone)
+        writeFile(bytes.copyOf(bytes.size - 22))
+        repeat(21) { s.tick() }
+        waitUntil("восстановленный архив") { !s.unsaved && runCatching { onDisk() }.isSuccess }
+        assertEquals(listOf("Анна"), onDisk().people.map { it.name })
+        assertEquals(listOf("Дом"), onDisk().lists.map { it.name })
     }
 
     @Test

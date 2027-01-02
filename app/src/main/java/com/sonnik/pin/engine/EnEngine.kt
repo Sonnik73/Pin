@@ -3,6 +3,9 @@ package com.sonnik.pin.engine
 /** Английские тексты ядра и данных: правила правок, повторы, напоминания, праздники, поиск, статистика, печать. */
 internal object EnEngine {
     val map: Map<String, String> = mapOf(
+        "Файл «{0}» больше 32 МБ. Разделите его перед сохранением." to "“{0}” exceeds 32 MB. Split it before saving.",
+        "Прочитана только часть архива. Проверьте исходный файл или выберите другую копию." to "Only part of the archive could be read. Check the original file or select another copy.",
+        "Не удалось прочитать файл «{0}». Проверьте его размер и свободное место." to "Could not read “{0}”. Check its size and available storage.",
         "Вкладка с задачами на сегодня" to "Today’s task list tab",
         "Вкладка с календарём и делами по дням" to "Calendar and daily agenda tab",
         "Поиск по всем записям" to "Search across all entries",

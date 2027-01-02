@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.data.Archive
 import com.sonnik.pin.data.SecretArchive
 import com.sonnik.pin.data.SharedFile
 import com.sonnik.pin.data.SharedFileSecret
@@ -20,7 +21,7 @@ internal class ArchiveWrite(
         } catch (e: SecretArchive.Problem) {
             if (e.reason == SecretArchive.Problem.Reason.DAMAGED) ByteArray(0) else throw e
         }
-        // Испорченный файл (оборванная запись) не мешает: в памяти полные данные — они его и заменят.
+        // Даже в оборванном файле могут быть целые правки с другого устройства.
         // Файл тот же, что мы читали или писали последним, — его данные уже в памяти, разбирать незачем.
         val unchanged = known != null && known.first.contentEquals(current)
         // Наша же попытка дописала файл уже после того, как мы перестали её ждать: в нём ровно наши байты.
@@ -29,7 +30,7 @@ internal class ArchiveWrite(
             current.isEmpty() -> PinData.EMPTY
             unchanged -> known!!.second
             ours -> edited
-            else -> readOrEmpty(current, z)
+            else -> readOrRescue(current, z)
         }
         val merged = Edits.merge(edited, onDisk)
         // Готовые байты годятся, только если файл с тех пор не менялся и слияние ничего не меняет: тогда архив тот же.
@@ -45,10 +46,12 @@ internal class ArchiveWrite(
         a.entries == b.entries && a.people == b.people && a.lists == b.lists && a.journal == b.journal &&
             a.blobs.size == b.blobs.size && a.blobs.all { (k, v) -> b.blobs[k] === v || b.blobs[k]?.contentEquals(v) == true }
 
-    private fun readOrEmpty(bytes: ByteArray, zone: ZoneId): PinData =
+    private fun readOrRescue(bytes: ByteArray, zone: ZoneId): PinData =
         try {
             PinData.read(bytes, zone)
+        } catch (e: Archive.PartialRead) {
+            throw e
         } catch (e: java.io.IOException) {
-            PinData.EMPTY
+            PinData.salvage(bytes, zone) ?: PinData.EMPTY
         }
 }

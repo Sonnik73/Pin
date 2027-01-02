@@ -540,7 +540,7 @@ object Edits {
             entries = clean,
             people = people,
             lists = lists,
-            journal = MdFiles.mergeJournal(local.journal + file.journal),
+            journal = MdFiles.mergeJournal(if (local.journal === file.journal) local.journal else local.journal + file.journal),
             blobs = (file.blobs + local.blobs).filterKeys { it in wanted },
         )
     }

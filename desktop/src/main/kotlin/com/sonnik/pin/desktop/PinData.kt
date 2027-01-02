@@ -54,13 +54,13 @@ class PinData(
         return if (shown.size == entries.size) this else PinData(shown, people, lists, journal, blobs)
     }
 
-    val byId: Map<String, EntryEntity> = entries.associateBy { it.id }
-    val listsById: Map<String, ListEntity> = lists.filter { !it.deleted }.associateBy { it.id }
-    private val names: Map<String, String> = people.filter { !it.deleted }.associate { it.id to it.name }
+    val byId by lazy { entries.associateBy { it.id } }
+    val listsById by lazy { lists.filter { !it.deleted }.associateBy { it.id } }
+    private val names by lazy { people.filter { !it.deleted }.associate { it.id to it.name } }
 
     /** Видимые записи: не удалённые и не выключенные. */
     val rankedTags by lazy { com.sonnik.pin.engine.Tags.ranked(entries.filterNot { it.deleted }.flatMap { it.tagList }) }
-    private val live: List<EntryEntity> = entries.filter { !it.deleted && !it.disabled }
+    private val live by lazy { entries.filter { !it.deleted && !it.disabled } }
 
     fun blob(a: Attachment): ByteArray? = blobs[a.path]
 
@@ -175,85 +175,52 @@ class PinData(
             // Пустой файл — не пустой Pin, а испорченный: свой пустой архив Pin пишет 22 байтами (одна запись «конец каталога»).
             if (bytes.isEmpty()) throw java.util.zip.ZipException(tr("файл пуст — в нём нет архива"))
             // Оборванный архив может молча прочитаться наполовину — такой считаем испорченным.
-            if (!Archive.isComplete(bytes)) throw java.util.zip.ZipException(tr("архив оборван"))
-            val content = Archive.readContent(ByteArrayInputStream(bytes))
+            val count = Archive.entryCount(bytes) ?: throw java.util.zip.ZipException(tr("архив оборван"))
+            val content = Archive.readContent(ByteArrayInputStream(bytes), expectedEntries = count).requireAllFiles()
             return fromFiles(content.files, content.blobs, zone, now)
         }
 
-        /** Элемент архива больше этих пределов не читается — как в [Archive.readContent]. */
-        private const val MAX_FILE_BYTES = 2 * 1024 * 1024
-
-        /**
-         * Что удалось прочитать из испорченного Pin.zip: элементы архива до первого повреждённого — целые записи, людей,
-         * списки, журнал и вложения. Запись в файл идёт по порядку, и при оборванной записи почти всё в нём цело, только
-         * конец оборван. Элемент, на котором архив сломался, отбрасывается: он неполный. null — не читается вовсе.
-         */
+        /** Только целые элементы до обрыва. Правила путей, CRC и размеров совпадают с обычным чтением и Android. */
         fun salvage(bytes: ByteArray, zone: ZoneId, now: Long = System.currentTimeMillis()): PinData? {
-            if (bytes.isEmpty()) return null
-            val md = ArrayList<Pair<String, String>>()
-            val blobs = ArrayList<Pair<String, ByteArray>>()
-            val blobLimit = com.sonnik.pin.engine.Attachments.MAX_BYTES
-            try {
-                java.util.zip.ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
-                    while (true) {
-                        val entry = zip.nextEntry ?: break
-                        val name = entry.name.replace('\\', '/')
-                        if (entry.isDirectory || name.contains("../")) continue
-                        // «Pin/attachments/<id>/<имя>» или «attachments/<id>/<имя>» — вложение.
-                        val at = name.indexOf("attachments/")
-                        val attachment = if (at == 0 || (at > 0 && name[at - 1] == '/')) {
-                            com.sonnik.pin.engine.Attachments.fromPath(name.substring(at))
-                        } else {
-                            null
-                        }
-                        when {
-                            attachment != null -> zip.readNBytes(blobLimit + 1).takeIf { it.size <= blobLimit }?.let { blobs += attachment.path to it }
-                            name.endsWith(".md", ignoreCase = true) ->
-                                zip.readNBytes(MAX_FILE_BYTES + 1).takeIf { it.size <= MAX_FILE_BYTES }?.let { md += name to it.toString(Charsets.UTF_8) }
-                        }
-                    }
-                }
-            } catch (e: java.io.IOException) {
-                // Дальше архив не читается: берём то, что прочиталось целым.
-            }
-            if (md.isEmpty() && blobs.isEmpty()) return null
-            return fromFiles(Archive.stripCommonRoot(md), blobs, zone, now)
+            val content = Archive.readContent(ByteArrayInputStream(bytes), salvage = true).requireAllFiles()
+            if (content.files.isEmpty() && content.blobs.isEmpty()) return null
+            return fromFiles(content.files, content.blobs, zone, now)
         }
 
         fun fromFiles(files: List<Pair<String, String>>, blobs: List<Pair<String, ByteArray>>, zone: ZoneId, now: Long): PinData {
-            val docs = files.map { (path, text) -> Triple(path, text, runCatching { MdFiles.parseFile(path, text) }.getOrNull()) }
+            val docs = files.map { (path, text) -> path to runCatching { MdFiles.parseFile(path, text) }.getOrNull() }
             val people = LinkedHashMap<String, PersonEntity>()
             val lists = LinkedHashMap<String, ListEntity>()
             val entries = LinkedHashMap<String, EntryEntity>()
             val journal = ArrayList<JournalEntity>()
-            val seen = HashSet<String>()
-            for ((_, _, doc) in docs) {
+            for ((_, doc) in docs) {
                 if (doc == null || !MdFiles.isPerson(doc)) continue
                 val p = MdFiles.docToPerson(doc, null, zone, now) ?: continue
                 people[p.id] = RecordMerge.person(people[p.id], p)
             }
-            for ((_, _, doc) in docs) {
+            for ((_, doc) in docs) {
                 if (doc == null || !MdFiles.isList(doc)) continue
                 val l = MdFiles.docToList(doc, null, zone, now) ?: continue
                 lists[l.id] = RecordMerge.list(lists[l.id], l)
             }
-            for ((path, text, doc) in docs) {
+            val peopleList = people.values.toList()
+            val listList = lists.values.toList()
+            for ((path, doc) in docs) {
                 if (doc == null || MdFiles.isPerson(doc) || MdFiles.isList(doc)) continue
                 if (MdFiles.isJournal(path, doc)) {
-                    JournalTable.parse(text, zone).forEach { r ->
-                        if (seen.add(MdFiles.journalKey(r.entryId, r.event, r.day, r.at))) journal += MdFiles.journalEntity(r)
-                    }
+                    // Удаления и дубли учитывает один общий проход purgeRemoved ниже.
+                    JournalTable.parse(doc, zone).mapTo(journal, MdFiles::journalEntity)
                     continue
                 }
                 if (path.startsWith(".pin/")) continue
-                val e = MdFiles.docToEntry(doc, null, people.values.toList(), zone, now, lists.values.toList()) ?: continue
+                val e = MdFiles.docToEntry(doc, null, peopleList, zone, now, listList) ?: continue
                 val old = entries[e.id]
                 entries[e.id] = if (old == null) e else com.sonnik.pin.data.TaskMerge.merge(old, e)
                     ?: if (old.updatedAt < e.updatedAt) e else old
             }
-            val linked = com.sonnik.pin.data.Spouses.reconcile(people.values.toList())
+            val linked = com.sonnik.pin.data.Spouses.reconcile(peopleList)
             val clean = DeletedTargets(linked, lists.values).clean(entries.values.toList())
-            return PinData(clean, linked, lists.values.toList(), MdFiles.purgeRemoved(journal), blobs.toMap())
+            return PinData(clean, linked, listList, MdFiles.purgeRemoved(journal), blobs.toMap())
         }
     }
 }

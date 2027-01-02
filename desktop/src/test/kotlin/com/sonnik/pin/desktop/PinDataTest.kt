@@ -6,7 +6,9 @@ import com.sonnik.pin.data.JournalEntity
 import com.sonnik.pin.data.JournalEvent
 import com.sonnik.pin.data.ListEntity
 import com.sonnik.pin.data.MdFiles
+import com.sonnik.pin.data.MemorySharedFileSecret
 import com.sonnik.pin.data.PersonEntity
+import com.sonnik.pin.data.oversizedAttachmentZip
 import com.sonnik.pin.engine.Attachments
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.MarkKind
@@ -36,6 +38,50 @@ class PinDataTest {
         lists: List<ListEntity> = emptyList(),
         blobs: List<Pair<String, ByteArray>> = emptyList(),
     ): ByteArray = Archive.toBytes(MdFiles.export(entries, people, journal, zone, includeDeleted = true, lists = lists), blobs)
+
+    @Test
+    fun salvageKeepsLargeNote() {
+        val note = entry("a", "Текст", null, EntryType.NOTE).copy(body = "я".repeat(1_100_000))
+        val bytes = zip(listOf(note))
+        val saved = PinData.salvage(bytes.copyOf(bytes.size - 22), zone)
+        assertEquals(note.body.length, saved?.byId?.get("a")?.body?.length)
+        assertTrue(note.body == saved?.byId?.get("a")?.body)
+    }
+
+    private val writer = ArchiveWrite(MemorySharedFileSecret(), Edits::toBytes)
+
+    @Test
+    fun queuedWriteRescuesOtherDeviceAfterTruncation() {
+        val bytes = zip(listOf(entry("phone", "Телефон", today)))
+        val mine = PinData.read(zip(listOf(entry("pc", "Компьютер", today))), zone)
+        val (_, saved) = writer.prepare(bytes.copyOf(bytes.size - 22), mine, null, null, zone)
+        assertEquals(setOf("phone", "pc"), PinData.read(saved, zone).byId.keys)
+    }
+
+    @Test
+    fun missingLocalHeaderBlocksReplacement() {
+        val bytes = zip(listOf(entry("1", "А", today), entry("2", "Б", today)))
+        bytes[lastEntryAt(bytes)] = 0
+        assertTrue(runCatching { PinData.read(bytes, zone) }.isFailure)
+        assertTrue(runCatching { writer.prepare(bytes, PinData.EMPTY, null, null, zone) }.isFailure)
+    }
+
+    @Test
+    fun crcFailureBeforeIntactRecordBlocksReplacement() {
+        val bytes = zip(listOf(entry("1", "А", today), entry("2", "Б", today)))
+        // Перед вторым заголовком лежат CRC и два размера первого файла.
+        val crc = lastEntryAt(bytes) - 12
+        bytes[crc] = (bytes[crc].toInt() xor 1).toByte()
+        assertTrue(runCatching { PinData.read(bytes, zone) }.isFailure)
+        val error = runCatching { writer.prepare(bytes, PinData.EMPTY, null, null, zone) }.exceptionOrNull()
+        assertTrue(error is Archive.PartialRead)
+    }
+
+    @Test
+    fun skippedAttachmentBlocksReplacement() {
+        val bytes = oversizedAttachmentZip()
+        assertTrue(runCatching { writer.prepare(bytes, PinData.EMPTY, null, null, zone) }.isFailure)
+    }
 
     @Test
     fun `читает Pin_zip телефона и раскладывает «Сегодня»`() {

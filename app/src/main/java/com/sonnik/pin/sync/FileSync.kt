@@ -295,8 +295,9 @@ object FileSyncEngine {
                 // Отпечаток — до выгрузки (см. выше).
                 fingerprint = repo.dataFingerprint()
                 // Вложения едут в том же архиве (папка attachments/).
+                val (files, blobs) = repo.exportWithAttachments(includeDeleted = true)
                 fresh.outputStream().buffered().use { out ->
-                    Archive.writeSources(out, repo.exportFiles(includeDeleted = true), repo.blobFiles().map { (path, f) -> path to { f.inputStream() } })
+                    Archive.writeSources(out, files, blobs.map { (path, f) -> path to { f.inputStream() } })
                 }
                 freshHash = md5(fresh)
                 // Телефон с паролем закрывает общий файл шифром. Только что заданный пароль закрывает и открытый файл,
@@ -368,7 +369,7 @@ object FileSyncEngine {
      * Прочитать архив и слить с базой. Оборванный файл перечитывается ([REPAIR_ATTEMPTS] раз с паузой): другой телефон
      * может писать его прямо сейчас. Так и остался испорченным — прежде его содержимое пропадало без следа; теперь
      * из целой части читается всё, что читается, копия файла сохраняется в [brokenDir] и только потом файл заменяется
-     * данными этого телефона ([salvage]). Вложение больше предела не обрезается молча: оно пропускается и попадает в отчёт.
+     * данными этого телефона ([salvage]). Если пропущен файл, замена запрещена.
      */
     private suspend fun importArchive(
         repo: PinRepository,
@@ -379,11 +380,13 @@ object FileSyncEngine {
     ): Imported {
         for (attempt in 0 until REPAIR_ATTEMPTS) {
             try {
-                if (!Archive.isComplete(current)) throw java.util.zip.ZipException("архив оборван")
+                val count = Archive.entryCount(current) ?: throw java.util.zip.ZipException("архив оборван")
                 val content = current.inputStream().buffered().use { input ->
-                    Archive.readContent(input, onBlob = { path, stream -> repo.importBlob(path, stream) })
+                    Archive.readContent(input, onBlob = { path, stream -> repo.importBlob(path, stream) }, expectedEntries = count)
                 }
                 return Imported(merge(repo, content), repaired = false)
+            } catch (e: Archive.PartialRead) {
+                throw e
             } catch (e: java.io.IOException) {
                 // Читаем свой временный файл, так что ошибка чтения — это испорченный архив (ZipException, обрыв).
                 if (attempt < REPAIR_ATTEMPTS - 1) {
@@ -396,10 +399,9 @@ object FileSyncEngine {
         return salvage(repo, current, brokenDir)
     }
 
-    /** Слить прочитанные файлы с базой; пропущенное при чтении (больше предела) добавляется к отчёту. */
     private suspend fun merge(repo: PinRepository, content: Archive.Content): PinRepository.ImportReport? {
-        val report = if (content.files.isEmpty()) null else repo.importFiles(content.files)
-        return if (content.skipped.isEmpty()) report else report?.copy(skipped = report.skipped + content.skipped)
+        content.requireAllFiles()
+        return if (content.files.isEmpty()) null else repo.importFiles(content.files)
     }
 
     /**
@@ -408,13 +410,9 @@ object FileSyncEngine {
      * дальше синхронизация перезаписывает файл уже с этими записями.
      */
     private suspend fun salvage(repo: PinRepository, current: File, brokenDir: File?): Imported {
-        val copy = brokenDir?.let { keepBrokenCopy(current, it, repo.now())?.path }
-        val content = try {
-            current.inputStream().buffered().use { input ->
-                Archive.readContent(input, onBlob = { path, stream -> repo.importBlob(path, stream) }, salvage = true)
-            }
-        } catch (e: Exception) {
-            Archive.Content(emptyList(), emptyList(), brokenAt = "")
+        val copy = brokenDir?.let { checkNotNull(keepBrokenCopy(current, it, repo.now())) { tr("Не удалось сохранить копию") }.path }
+        val content = current.inputStream().buffered().use { input ->
+            Archive.readContent(input, onBlob = { path, stream -> repo.importBlob(path, stream) }, salvage = true)
         }
         return Imported(merge(repo, content), repaired = true, brokenAt = content.brokenAt ?: "", brokenCopy = copy)
     }

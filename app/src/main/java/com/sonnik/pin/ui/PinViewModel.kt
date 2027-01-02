@@ -239,7 +239,8 @@ internal fun readArchive(context: Context, uri: Uri, onBlob: ((String, InputStre
         (context.contentResolver.openInputStream(uri) ?: error(tr("Не удалось открыть файл"))).use { input ->
             tmp.outputStream().use { input.copyTo(it) }
         }
-        if (Archive.isComplete(tmp)) return tmp.inputStream().use { Archive.readContent(it, onBlob = onBlob) }
+        val count = Archive.entryCount(tmp)
+        if (count != null) return tmp.inputStream().use { Archive.readContent(it, onBlob = onBlob, expectedEntries = count) }
         var streamed = 0
         val content = tmp.inputStream().use { Archive.readContent(it, onBlob = onBlob?.let { save -> { path, stream -> streamed++; save(path, stream) } }, salvage = true) }
         if (content.files.isEmpty() && content.blobs.isEmpty() && streamed == 0) {
@@ -850,7 +851,7 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             message.value = try {
                 // Формирование файлов — чистый счёт по всем записям и всему журналу: не на главном потоке.
-                val (files, blobs) = withContext(Dispatchers.Default) { repo.exportFiles() to repo.blobFiles() }
+                val (files, blobs) = repo.exportWithAttachments()
                 withContext(Dispatchers.IO) { exportArchive(getApplication(), uri, files, blobs) }
                 tr("Сохранено файлов: {0}.", files.size)
             } catch (e: CancellationException) {

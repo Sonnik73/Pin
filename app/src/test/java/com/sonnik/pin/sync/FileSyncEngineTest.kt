@@ -4,17 +4,19 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.sonnik.pin.data.Archive
 import com.sonnik.pin.data.ContactDraft
+import com.sonnik.pin.data.MdFiles
 import com.sonnik.pin.data.PinDatabase
 import com.sonnik.pin.data.PinRepository
 import com.sonnik.pin.data.TaskDraft
 import com.sonnik.pin.data.TaskMerge
+import com.sonnik.pin.data.oversizedAttachmentZip
 import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.reminderKey
 import java.time.Clock
 import java.time.LocalDateTime
 import java.time.ZoneId
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -223,6 +225,45 @@ class FileSyncEngineTest {
     /** Оборванный архив перечитывается без паузы — проверкам ждать нечего. */
     private suspend fun sync(repo: PinRepository) =
         FileSyncEngine.sync(repo, { file }, { file = it; writes++ }, repairDelayMs = 0, brokenDir = broken)
+
+    @Test
+    fun missingLocalHeaderLeavesSharedFileIntact() = runBlocking {
+        val a = device()
+        val source = Archive.toBytes(listOf(MdFiles.File("notes/a.md", "# A"), MdFiles.File("notes/b.md", "# B")))
+        val name = "Pin/notes/b.md"
+        source[cut(source, name, 0).size - name.length - 30] = 0
+        file = source.copyOf()
+        val result = runCatching { sync(a) }
+        assertEquals(0, writes)
+        assertArrayEquals(source, file)
+        assertTrue(result.isFailure)
+        assertTrue(a.exportFiles().isEmpty())
+    }
+
+    @Test
+    fun skippedAttachmentLeavesSharedFileIntact() = runBlocking {
+        val a = device(withFiles = true)
+        val source = oversizedAttachmentZip()
+        file = source.copyOf()
+        val result = runCatching { sync(a) }
+        assertEquals(0, writes)
+        assertArrayEquals(source, file)
+        assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun failedRescueCopyPreventsOverwrite() = runBlocking {
+        val a = device()
+        val invalidDir = java.io.File(broken, "file").apply { writeText("x") }
+        val source = byteArrayOf(1, 2, 3)
+        file = source.copyOf()
+        val result = runCatching {
+            FileSyncEngine.sync(a, { file }, { file = it; writes++ }, repairDelayMs = 0, brokenDir = invalidDir)
+        }
+        assertEquals(0, writes)
+        assertArrayEquals(source, file)
+        assertTrue(result.isFailure)
+    }
 
     @Test
     fun offlineFieldEditsAndResolutionRoundTrip() = runBlocking {

@@ -1,42 +1,43 @@
 package com.sonnik.pin.data
 
-import com.sonnik.pin.engine.reminderKey
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
-import com.sonnik.pin.engine.PeopleImport
-import com.sonnik.pin.engine.SharedPerson
 import androidx.room.withTransaction
 import com.sonnik.pin.engine.DayStat
 import com.sonnik.pin.engine.EntryType
-import com.sonnik.pin.engine.Stats
-import com.sonnik.pin.engine.TodayBoard
 import com.sonnik.pin.engine.GiftInfo
 import com.sonnik.pin.engine.GiftStatus
+import com.sonnik.pin.engine.HabitAlarm
 import com.sonnik.pin.engine.HabitInfo
 import com.sonnik.pin.engine.Habits
-import com.sonnik.pin.engine.HabitAlarm
 import com.sonnik.pin.engine.History
 import com.sonnik.pin.engine.Holidays
 import com.sonnik.pin.engine.ListColor
+import com.sonnik.pin.engine.LogicalDay
 import com.sonnik.pin.engine.Occasion
 import com.sonnik.pin.engine.OccasionNotice
 import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.OccurrenceHistory
+import com.sonnik.pin.engine.PeopleImport
 import com.sonnik.pin.engine.PlanScope
-import com.sonnik.pin.engine.Relation
-import com.sonnik.pin.engine.LogicalDay
 import com.sonnik.pin.engine.Priority
+import com.sonnik.pin.engine.Relation
 import com.sonnik.pin.engine.RepeatRule
 import com.sonnik.pin.engine.Rollover
+import com.sonnik.pin.engine.SharedPerson
+import com.sonnik.pin.engine.Stats
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.TodayBoard
+import com.sonnik.pin.engine.reminderKey
 import com.sonnik.pin.engine.tr
 import java.time.Clock
+import java.time.ZoneId
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Данные на телефоне: источник истины — Room. Правила правок общие с Windows ([TaskEdits]); здесь остаётся
@@ -731,7 +732,7 @@ class PinRepository(
                     }
                 }
                 val g = gone ?: return@withLock
-                if (entries.all().none { e -> TaskMerge.attachments(e).any { it.id == g.id } }) {
+                if (entries.attachmentCandidates().none { e -> TaskMerge.attachments(e).any { it.id == g.id } }) {
                     attachmentFile(g)?.parentFile?.deleteRecursively()
                 }
                 onChanged?.invoke()
@@ -745,9 +746,12 @@ class PinRepository(
     /** Вложения неудалённых записей для архива: путь и файл (читаются потоком при записи архива). */
     suspend fun blobFiles(): List<Pair<String, java.io.File>> {
         if (attachmentsDir == null) return emptyList()
-        return entries.all().flatMap(TaskMerge::attachments).distinctBy { it.path }
-            .mapNotNull { a -> attachmentFile(a)?.takeIf { it.isFile }?.let { a.path to it } }
+        return blobFiles(entries.attachmentCandidates())
     }
+
+    private fun blobFiles(rows: List<EntryEntity>): List<Pair<String, java.io.File>> =
+        rows.asSequence().filterNot { it.deleted }.flatMap { TaskMerge.attachments(it) }.distinctBy { it.path }
+            .mapNotNull { a -> attachmentFile(a)?.takeIf { it.isFile }?.let { a.path to it } }.toList()
 
     /** Сколько места занимают все вложения. */
     suspend fun attachmentsBytes(): Long = blobFiles().sumOf { it.second.length() }
@@ -775,7 +779,7 @@ class PinRepository(
     suspend fun pruneAttachments(): Int = withContext(Dispatchers.IO) {
         attachmentMutex.withLock {
             val dir = attachmentsDir ?: return@withLock 0
-            val wanted = entries.all().flatMap(TaskMerge::attachments).mapTo(HashSet()) { it.id }
+            val wanted = entries.attachmentCandidates().flatMap(TaskMerge::attachments).mapTo(HashSet()) { it.id }
             // Папка, где ещё пишется файл (остался «.part»), не трогается: записи о вложении пока нет — оно в пути.
             val stale = dir.listFiles()?.filter { it.isDirectory && it.name !in wanted && it.listFiles()?.none { f -> f.name.endsWith(".part") } != false }.orEmpty()
             stale.forEach { it.deleteRecursively() }
@@ -1242,14 +1246,37 @@ class PinRepository(
         data + "|" + clock().zone.id
     }
 
-    /** Одним снимком: за чтением четырёх таблиц запись не должна поменяться между ними — иначе файл вышел бы половиной от одной правки. */
+    private class Snapshot(
+        val rows: List<EntryEntity>,
+        val people: List<PersonEntity>,
+        val events: List<JournalEntity>,
+        val lists: List<ListEntity>,
+    )
+
+    /** Ссылки на вложения и тексты берутся из одних записей. Room свободна, пока готовится Markdown. */
+    private suspend fun snapshot() = db.withTransaction {
+        Snapshot(entries.allWithDeleted(), peopleDao.allWithDeleted(), journal.all(), listDao.allWithDeleted())
+    }
+
+    private suspend fun Snapshot.render(includeDeleted: Boolean, zone: ZoneId) = withContext(Dispatchers.Default) {
+        MdFiles.export(rows, people, events, zone, includeDeleted, lists)
+    }
+
     suspend fun exportFiles(includeDeleted: Boolean = false): List<MdFiles.File> {
         val zone = clock().zone
-        var out: List<MdFiles.File> = emptyList()
-        db.withTransaction {
-            out = MdFiles.export(entries.allWithDeleted(), peopleDao.allWithDeleted(), journal.all(), zone, includeDeleted, listDao.allWithDeleted())
+        return snapshot().render(includeDeleted, zone)
+    }
+
+    internal suspend fun exportWithAttachments(includeDeleted: Boolean = false): Pair<List<MdFiles.File>, List<Pair<String, java.io.File>>> {
+        val zone = clock().zone
+        val (data, blobs) = withContext(Dispatchers.IO) {
+            attachmentMutex.withLock {
+                val data = snapshot()
+                data to if (attachmentsDir == null) emptyList() else blobFiles(data.rows)
+            }
         }
-        return out
+        // Если вложение удалено уже после снимка, открытие файла прервёт сборку временного архива до замены.
+        return data.render(includeDeleted, zone) to blobs
     }
 
     /**

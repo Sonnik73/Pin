@@ -12,8 +12,55 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-    /** Прямой круговой разбор файлов людей, списков и записи с неизвестным типом: что не понял — не потерял. */
+/** Чужой архив вне ограничений записи Pin. */
+fun oversizedAttachmentZip(): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    java.util.zip.ZipOutputStream(out).use { zip ->
+        zip.putNextEntry(java.util.zip.ZipEntry("Pin/attachments/id/a"))
+        val block = ByteArray(1024)
+        repeat(com.sonnik.pin.engine.Attachments.MAX_BYTES / block.size) { zip.write(block) }
+        zip.write(1)
+    }
+    return out.toByteArray()
+}
+
+/** Прямой круговой разбор файлов людей, списков и записи с неизвестным типом: что не понял — не потерял. */
 class MdFilesTest {
+    @Test fun uniquePathsForRepeatedIdPrefix() {
+        val tasks = (1..4).map { EntryEntity(id = "12345678-$it", title = "Дом", type = "ONE_TIME", createdAt = now, updatedAt = now) }
+        val files = MdFiles.export(tasks, emptyList(), emptyList(), zone, includeDeleted = true)
+        assertEquals(tasks.size, files.map { it.path.lowercase() }.distinct().size)
+        assertEquals(tasks.size, Archive.readContent(Archive.toBytes(files).inputStream()).files.size)
+    }
+
+    @Test fun zipCountIncludesDirectoriesAndIgnoresSignatureInsideComment() {
+        val out = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(out).use { zip ->
+            zip.setComment("PK\u0005\u0006" + "x".repeat(26))
+            for (name in listOf("Pin/", "Pin/other.txt", "Pin/notes/text.md")) {
+                zip.putNextEntry(java.util.zip.ZipEntry(name))
+                zip.closeEntry()
+            }
+        }
+        val bytes = out.toByteArray()
+        assertEquals(3L, Archive.entryCount(bytes))
+        assertEquals(1, Archive.readContent(bytes.inputStream(), expectedEntries = 3).files.size)
+        assertFalse(Archive.isComplete(bytes.copyOf(bytes.size - 1)))
+    }
+
+    @Test fun cannotWriteUnreadableMarkdown() {
+        // Один байт сверх предела в UTF-8, хотя символов почти вдвое меньше.
+        val file = MdFiles.File("notes/big.md", "я".repeat(Archive.MAX_FILE_BYTES / 2) + "!")
+        val failure = runCatching { Archive.toBytes(listOf(file)) }.exceptionOrNull()
+        assertTrue(failure is java.io.IOException)
+    }
+
+    @Test fun cannotWriteOversizedAttachment() {
+        val bytes = ByteArray(com.sonnik.pin.engine.Attachments.MAX_BYTES + 1)
+        val failure = runCatching { Archive.toBytes(emptyList(), listOf("attachments/id/a" to bytes)) }.exceptionOrNull()
+        assertTrue(failure is java.io.IOException)
+    }
+
     @Test fun archiveReusesBufferWithoutMixingEntries() {
         val long = "Я".repeat(150_000)
         val zip = Archive.toBytes(listOf(

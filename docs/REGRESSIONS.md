@@ -6,6 +6,21 @@
 
 | Прогон | Класс | Метод | Что защищаем |
 |---|---|---|---|
+| shared | data.MdFilesTest | uniquePathsForRepeatedIdPrefix | При совпадении названий и начала id все записи получают разные пути |
+| shared | data.MdFilesTest | zipCountIncludesDirectoriesAndIgnoresSignatureInsideComment | Оглавление ZIP учитывает каталоги и комментарии |
+| shared | data.MdFilesTest | cannotWriteUnreadableMarkdown | Экспорт не создаёт файл за пределом чтения |
+| shared | engine.MdDocTest | journalWithLegacyColumnsAndOffset | Время, даты и старые столбцы журнала сохраняют смысл |
+| android | sync.FileSyncEngineTest | missingLocalHeaderLeavesSharedFileIntact | Повреждён заголовок внутри архива, общий файл не заменяется |
+| android | sync.FileSyncEngineTest | skippedAttachmentLeavesSharedFileIntact | Вложение сверх лимита не пропадает при замене архива |
+| android | sync.FileSyncEngineTest | failedRescueCopyPreventsOverwrite | Ошибка аварийного копирования оставляет оригинал на месте |
+| windows | desktop.PinDataTest | missingLocalHeaderBlocksReplacement | После неполного чтения запрещена запись поверх общего файла |
+| windows | desktop.PinDataTest | crcFailureBeforeIntactRecordBlocksReplacement | Ошибка CRC в начале ZIP не уничтожает следующие записи |
+| windows | desktop.PinDataTest | skippedAttachmentBlocksReplacement | При пропуске вложения запись не начинается |
+| windows | desktop.PinDataTest | salvageKeepsLargeNote | При обрыве архива уцелеет целая заметка размером более 2 МБ |
+| windows | desktop.PinDataTest | queuedWriteRescuesOtherDeviceAfterTruncation | В очереди своя правка, целые записи с другого устройства сохраняются |
+| windows | desktop.PinStoreTest | repairPreservesPeopleAndListsWithoutTasks | Восстановление людей и списков без задач |
+| windows | desktop.PinStoreTest | packingErrorKeepsPreviousArchiveAndPendingEdit | При сбое упаковки видна ошибка, правка ждёт и прежний архив цел |
+| windows | desktop.PinFileIoTest | intactCopyWinsOverStaleSidecarAndReadsLegacyFiles | Вложение из проверенной копии имеет приоритет, старый формат доступен |
 | shared | engine.LogicalDayTest | repeatedHourDoesNotUndoDayChange | При повторном прохождении часа уже начавшийся день не откатывается |
 | shared | engine.LogicalDayTest | springGapUsesTheSameBoundaryForSchedulingAndCounting | Весной будильник и определение дня используют одну границу |
 | shared | engine.StatsTest | focusAndRemovedEventsDoNotStartTaskStreaks | Таймер и отменённые отметки не начинают серию без долгов |

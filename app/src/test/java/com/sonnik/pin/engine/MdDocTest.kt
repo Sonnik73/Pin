@@ -141,6 +141,21 @@ class MdDocTest {
     }
 
     @Test
+    fun journalWithLegacyColumnsAndOffset() {
+        val table = "| id | event | day | at | custom | occurrence |\r\n" +
+            "| --- | --- | --- | --- | --- | --- |\r\n" +
+            "| a | done | 2024-02-29 | 2024-02-29T01:02:03.456+03:00 | текст | 2024-02-27 |\r\n" +
+            "| a | done | 2024-02-30 |  | | |\r\n| b | failed | 2024-02-29 | | | |"
+        val rows = JournalTable.parse(table, zone)
+        assertEquals(listOf("a", "b"), rows.map { it.entryId })
+        assertEquals(java.time.Instant.parse("2024-02-28T22:02:03.456Z").toEpochMilli(), rows[0].at)
+        assertEquals(LocalDate.parse("2024-02-27").toEpochDay(), rows[0].occurrence)
+        assertEquals(LocalDate.parse("2024-02-29").atStartOfDay(zone).toInstant().toEpochMilli(), rows[1].at)
+        assertNull(rows[1].occurrence)
+        assertEquals("1969-12-31T23:59:59Z", MdDoc.formatInstant(-1))
+    }
+
+    @Test
     fun `журнал месяца`() {
         val day = LocalDate.of(2026, 11, 3).toEpochDay()
         val rows = listOf(

@@ -4,8 +4,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 
 /**
  * Файл записи: YAML-шапка и тело в markdown. Поддерживается то подмножество YAML, которое пишет Pin и которое
@@ -58,15 +56,13 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
     }
 
     companion object {
-        private val ISO_OFFSET: DateTimeFormatter = DateTimeFormatter.ISO_OFFSET_DATE_TIME
-
         /**
          * Момент — всегда в UTC. Писать в поясе устройства нельзя: одна и та же запись в Москве и в Берлине давала
          * разные байты, и устройства в разных поясах на каждой синхронизации перезаписывали общий файл (а в режиме папки —
          * все файлы туда и обратно). Читается как раньше — смещение у момента своё.
          */
         fun formatInstant(millis: Long): String =
-            OffsetDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneOffset.UTC).withNano(0).format(ISO_OFFSET)
+            Instant.ofEpochSecond(Math.floorDiv(millis, 1000L)).toString()
 
         fun formatDay(day: Long): String = LocalDate.ofEpochDay(day).toString()
 
@@ -302,8 +298,6 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
 /** Журнал месяца — таблица markdown, по строке на событие. */
 object JournalTable {
     val COLUMNS = listOf("day", "event", "id", "at", "kind", "priority", "rollovers", "on_time", "occurrence", "items_done", "items_total")
-    private val SEPARATOR = Regex("""[|\-:\s]""")
-
     data class Row(
         val day: Long,
         val event: String,
@@ -324,42 +318,70 @@ object JournalTable {
         append("| ").append(COLUMNS.joinToString(" | ")).append(" |\n")
         append("|").append(COLUMNS.joinToString("|") { "---" }).append("|\n")
         for (r in rows.sortedBy { it.at }) {
-            val cells = listOf(
-                MdDoc.formatDay(r.day), r.event, r.entryId, MdDoc.formatInstant(r.at), r.kind.lowercase(),
-                r.priority.toString(), r.rollovers.toString(), if (r.event == "DONE") r.onTime.toString() else "",
-                r.occurrence?.let { MdDoc.formatDay(it) } ?: "",
-                r.itemsDone?.toString() ?: "", r.itemsTotal?.toString() ?: "",
-            )
-            append("| ").append(cells.joinToString(" | ")).append(" |\n")
+            append("| ").append(MdDoc.formatDay(r.day)).append(" | ").append(r.event)
+                .append(" | ").append(r.entryId).append(" | ").append(MdDoc.formatInstant(r.at))
+                .append(" | ").append(r.kind.lowercase()).append(" | ").append(r.priority)
+                .append(" | ").append(r.rollovers).append(" | ")
+            if (r.event == "DONE") append(r.onTime)
+            append(" | ")
+            r.occurrence?.let { append(MdDoc.formatDay(it)) }
+            append(" | ")
+            r.itemsDone?.let { append(it) }
+            append(" | ")
+            r.itemsTotal?.let { append(it) }
+            append(" |\n")
         }
     }
 
-    /** Строки таблицы; столбцы ищутся по заголовку, поэтому порядок и лишние столбцы не мешают. */
-    fun parse(text: String, zone: ZoneId): List<Row> {
-        val lines = MdDoc.parse(text).body.split('\n').map { it.trim() }.filter { it.startsWith("|") }
-        if (lines.isEmpty()) return emptyList()
-        fun cells(line: String) = line.trim('|').split('|').map { it.trim() }
-        val header = cells(lines.first()).map { it.lowercase() }
-        fun idx(name: String) = header.indexOf(name)
-        return lines.drop(1).filterNot { SEPARATOR.replace(it, "").isEmpty() }.mapNotNull { line ->
-            val c = cells(line)
-            fun get(name: String) = idx(name).takeIf { it >= 0 }?.let { c.getOrNull(it) }.orEmpty()
-            val day = runCatching { LocalDate.parse(get("day")).toEpochDay() }.getOrNull() ?: return@mapNotNull null
-            val id = get("id").ifEmpty { return@mapNotNull null }
-            val event = get("event").uppercase().ifEmpty { return@mapNotNull null }
-            Row(
-                day = day,
-                event = event,
-                entryId = id,
-                at = MdDoc.parseInstant(get("at"), zone) ?: LocalDate.ofEpochDay(day).atStartOfDay(zone).toInstant().toEpochMilli(),
-                kind = get("kind").uppercase().ifEmpty { EntryType.ONE_TIME.name },
-                priority = get("priority").toIntOrNull() ?: Priority.NORMAL.level,
-                rollovers = get("rollovers").toIntOrNull() ?: 0,
-                onTime = get("on_time").equals("true", ignoreCase = true),
-                occurrence = runCatching { LocalDate.parse(get("occurrence")).toEpochDay() }.getOrNull(),
-                itemsDone = get("items_done").toIntOrNull(),
-                itemsTotal = get("items_total").toIntOrNull(),
+    fun parse(text: String, zone: ZoneId): List<Row> = parse(MdDoc.parse(text), zone)
+
+    /** Заголовок разбираем один раз. В памяти только текущая строка и повторяющиеся даты одного месяца. */
+    fun parse(doc: MdDoc, zone: ZoneId): List<Row> {
+        val lines = doc.body.lineSequence().map { it.trim() }.filter { it.startsWith('|') }.iterator()
+        if (!lines.hasNext()) return emptyList()
+        val header = lines.next().trim('|').split('|').map { it.trim().lowercase() }
+        val dayColumn = header.indexOf("day")
+        val eventColumn = header.indexOf("event")
+        val idColumn = header.indexOf("id")
+        val atColumn = header.indexOf("at")
+        val kindColumn = header.indexOf("kind")
+        val priorityColumn = header.indexOf("priority")
+        val rolloversColumn = header.indexOf("rollovers")
+        val onTimeColumn = header.indexOf("on_time")
+        val occurrenceColumn = header.indexOf("occurrence")
+        val itemsDoneColumn = header.indexOf("items_done")
+        val itemsTotalColumn = header.indexOf("items_total")
+        val days = HashMap<String, Long>()
+        val times = HashMap<String, Long>()
+        fun date(value: String): Long? {
+            if (value.isEmpty()) return null
+            return days[value] ?: runCatching { LocalDate.parse(value).toEpochDay() }.getOrNull()
+                ?.also { if (days.size < 256) days[value] = it }
+        }
+        fun time(value: String): Long? {
+            if (value.isEmpty()) return null
+            return times[value] ?: MdDoc.parseInstant(value, zone)?.also { if (times.size < 256) times[value] = it }
+        }
+        val result = ArrayList<Row>()
+        for (line in lines) {
+            val cells = line.trim('|').split('|')
+            fun get(column: Int) = cells.getOrNull(column)?.trim().orEmpty()
+            val day = date(get(dayColumn)) ?: continue
+            val event = get(eventColumn).uppercase()
+            val id = get(idColumn)
+            if (id.isEmpty() || event.isEmpty()) continue
+            result += Row(
+                day = day, event = event, entryId = id,
+                at = time(get(atColumn)) ?: LocalDate.ofEpochDay(day).atStartOfDay(zone).toInstant().toEpochMilli(),
+                kind = get(kindColumn).uppercase().ifEmpty { EntryType.ONE_TIME.name },
+                priority = get(priorityColumn).toIntOrNull() ?: Priority.NORMAL.level,
+                rollovers = get(rolloversColumn).toIntOrNull() ?: 0,
+                onTime = get(onTimeColumn).equals("true", ignoreCase = true),
+                occurrence = date(get(occurrenceColumn)),
+                itemsDone = get(itemsDoneColumn).toIntOrNull(),
+                itemsTotal = get(itemsTotalColumn).toIntOrNull(),
             )
         }
+        return result
     }
 }

@@ -34,8 +34,8 @@ object MdFiles {
         val title = path.substringAfterLast('/').dropLast(3)
         val fields = LinkedHashMap(doc.fields)
         fields.putIfAbsent("type", "note")
-        fields.putIfAbsent("id", UUID.nameUUIDFromBytes(("Pin/" + path).toByteArray()).toString())
-        fields.putIfAbsent("title", doc.body.lineSequence().firstOrNull { it.startsWith("# ") }?.drop(2)?.trim() ?: title)
+        fields.getOrPut("id") { UUID.nameUUIDFromBytes(("Pin/" + path).toByteArray()).toString() }
+        fields.getOrPut("title") { doc.body.lineSequence().firstOrNull { it.startsWith("# ") }?.drop(2)?.trim() ?: title }
         val folder = path.substringAfter("notes/").substringBeforeLast('/', "")
         if (folder.isNotEmpty()) fields.putIfAbsent("folder", folder)
         return MdDoc(fields, doc.body)
@@ -189,9 +189,10 @@ object MdFiles {
         // Ответственные задачи: несколько (1.08) — списком «people_id» (или «person_id» списком); id нет — имена «[[Имя]]»
         // из «people»/«person». Первый по имени — как раньше: точное совпадение.
         val personIds = (doc.list("people_id") + doc.list("person_id")).map(String::trim).filter(String::isNotEmpty).distinct()
-        val named = (doc.list("people") + listOfNotNull(doc.string("person"))).map { it.removePrefix("[[").removeSuffix("]]").trim() }
-            .mapNotNull { name -> people.firstOrNull { it.name == name }?.id }
-        val (onePerson, manyPeople) = responsibleFields(personIds.ifEmpty { named })
+        val (onePerson, manyPeople) = responsibleFields(personIds.ifEmpty {
+            (doc.list("people") + listOfNotNull(doc.string("person"))).map { it.removePrefix("[[").removeSuffix("]]").trim() }
+                .mapNotNull { name -> people.firstOrNull { it.name == name }?.id }
+        })
         val due = if (type == EntryType.NOTE) null else field("due", { doc.day("due") }, null, base.dueDay)
         val imported = base.copy(
             type = type.name,
@@ -425,12 +426,13 @@ object MdFiles {
         }
         val cancellations = mutableListOf<JournalEntity>()
         val kept = active.filter { e ->
+            if (e.event != JournalEvent.DONE && e.event != JournalEvent.FAILED) return@filter true
             val winner = first[key(e)]
             val keep = winner == null || winner === e
             if (!keep) cancellations += e.copy(id = 0, event = JournalEvent.removed(e.event))
             keep
         }
-        return kept + cancellations.sortedBy { it.at }
+        return if (cancellations.isEmpty()) kept else kept + cancellations.sortedBy { it.at }
     }
 
     /** Имя файла записи до очистки знаков: у одноразовой задачи с днём и у важной даты с днём впереди стоит дата, иначе — заголовок. */
@@ -456,8 +458,10 @@ object MdFiles {
         fun unique(folder: String, name: String, id: String): String {
             var path = "$folder/$name.md"
             if (!used.add(path.lowercase())) {
-                path = "$folder/$name (${id.take(8)}).md"
-                used.add(path.lowercase())
+                val base = "$folder/$name (${id.take(8)})"
+                path = "$base.md"
+                var suffix = 2
+                while (!used.add(path.lowercase())) path = "$base (${suffix++}).md"
             }
             return path
         }
