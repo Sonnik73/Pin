@@ -135,7 +135,7 @@ internal fun WhenFields(
     val timeFocus = remember { MutableInteractionSource() }
     val dateActive by dateFocus.collectIsFocusedAsState()
     val timeActive by timeFocus.collectIsFocusedAsState()
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    val fields: @Composable RowScope.() -> Unit = {
         OutlinedTextField(
             dateText, onDateText,
             label = { Text(tr("Дата")) },
@@ -156,6 +156,13 @@ internal fun WhenFields(
             interactionSource = timeFocus,
             modifier = Modifier.width(if (inColumn) 120.dp else 150.dp),
         )
+    }
+    // В двух колонках дата получает остаток после времени. FlowRow учитывает минимальную
+    // ширину поля даты до распределения веса и сдвигает напоминания за пределы колонки.
+    if (inColumn) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top, content = fields)
+    } else {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) { fields() }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(tr("Сегодня") to today, tr("Завтра") to today + 1, tr("Через неделю") to today + 7).forEachIndexed { i, (label, d) ->
