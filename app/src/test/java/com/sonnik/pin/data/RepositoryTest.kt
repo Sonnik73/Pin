@@ -52,6 +52,26 @@ class RepositoryTest {
 
     private suspend fun today() = repo.logicalDay().today()
 
+    @Test
+    fun startupKeepsFirstJournalRowPerSecond() = runBlocking {
+        val first = JournalEntity(entryId = "task", event = "DONE", day = 12L, at = 999L,
+            kind = "ONE_TIME", priority = 1, rollovers = 3, occurrenceDay = 9L)
+        val rows = listOf(
+            first, first.copy(at = 0L, rollovers = 2), first.copy(at = 499L, priority = 2),
+            first.copy(at = 1000L), first.copy(at = -1L), first.copy(at = -1000L),
+            first.copy(at = -1001L), first.copy(entryId = "Task"), first.copy(day = 11L),
+            first.copy(event = "ROLLED"),
+        )
+        db.journal().insertAll(rows)
+        val expected = db.journal().forExport().distinctBy { MdFiles.journalKey(it.entryId, it.event, it.day, it.at) }
+        var changes = 0
+        repo.onChanged = { changes++ }
+        assertEquals(3, repo.dedupeJournal())
+        assertEquals(expected, db.journal().forExport())
+        assertEquals(0, repo.dedupeJournal())
+        assertEquals(1, changes)
+    }
+
     @Test fun unchangedNoteDoesNotNotifyObserversAgain() = runBlocking {
         var updates = 0
         repo.onChanged = { updates++ }

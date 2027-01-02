@@ -238,13 +238,21 @@ jobs:
     needs: build
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: ${{ contains(github.event.head_commit.message, '[startup]') && 38 || 25 }}
     strategy:
       fail-fast: false
       matrix:
         api: [26, 29, 31, 34, 35]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 3
+      - name: Подготовить три сборки для замера запуска
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && contains(github.event.head_commit.message, '[startup]') && matrix.api == 34
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/quality/startup-artifacts.sh apk
 
       - name: APK сборки
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -381,6 +389,14 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 3
+      - name: Подготовить три сборки для замера запуска
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && contains(github.event.head_commit.message, '[startup]')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/quality/startup-artifacts.sh pin-portable
 
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
@@ -417,9 +433,10 @@ jobs:
 
       - name: Launch and relocate Pin Portable
         shell: pwsh
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
-          & './desktop/windows/Test-Portable.ps1' -Archive (Get-Item dist/*-Portable.zip).FullName
+          $compare = Test-Path 'build/startup-input/revisions.txt'
+          & './desktop/windows/Test-Portable.ps1' -Archive (Get-Item dist/*-Portable.zip).FullName -Compare:$compare
 
       - name: Verify Pin shortcuts across an MSI upgrade
         shell: powershell

@@ -22,7 +22,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 
-class PinApp : Application() {
+class PinApp : Application(), androidx.work.Configuration.Provider {
+    // WorkManager и его база нужны планировщику, а не экрану запуска.
+    override val workManagerConfiguration: androidx.work.Configuration
+        get() = androidx.work.Configuration.Builder().build()
+
     val repository: PinRepository by lazy {
         // Локальный идентификатор не переносится резервной копией на другой телефон.
         val file = java.io.File(noBackupFilesDir, "sync-writer")
@@ -166,8 +170,10 @@ class PinApp : Application() {
         // уведомление ставятся заново, а кончившаяся без приложения фаза закрывается. Синхронно — раньше любого приёмника.
         runCatching { if (focus.restore()) com.sonnik.pin.focus.FocusReceiver.notifyBreak(this) }
         // В юнит-тестах WorkManager может быть не инициализирован — расписание там не нужно.
-        runCatching { RolloverWorker.schedule(this) }
-        scope.launch { runCatching { if (repository.settings().syncEnabled) SyncWorker.schedule(this@PinApp) } }
+        scope.launch(Dispatchers.IO) {
+            runCatching { RolloverWorker.schedule(this@PinApp) }
+            runCatching { if (repository.settings().syncEnabled) SyncWorker.schedule(this@PinApp) }
+        }
         // При запуске — сразу подтянуть правки с другого телефона из файла.
         runCatching {
             if (fileSync.state.value.enabled) {

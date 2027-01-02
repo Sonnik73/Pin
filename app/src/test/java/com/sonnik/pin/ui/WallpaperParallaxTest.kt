@@ -68,7 +68,7 @@ class WallpaperParallaxTest {
                 CompositionLocalProvider(
                     LocalWindowInfo provides window, LocalPaneVisible provides visible.value,
                     LocalPlanner provides options, LocalStyle provides PinStyle.HACKER,
-                    LocalWallpaper provides if (options.wallpaperEnabled) image else null,
+                    LocalWallpaper provides if (options.wallpaperEnabled) lazyOf(image) else null,
                 ) { Box(Modifier.fillMaxSize().wallpaper(preview.value)) }
             }
         }

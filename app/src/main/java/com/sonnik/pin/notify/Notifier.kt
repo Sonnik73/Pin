@@ -64,24 +64,20 @@ object Notifier {
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(
+        nm.createNotificationChannels(listOf(
             // Названия и описания каналов — на языке интерфейса: система обновляет их при пересоздании.
             NotificationChannel(CHANNEL_MORNING, tr("Утренняя сводка"), NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = tr("Что запланировано на день.")
             },
-        )
-        nm.createNotificationChannel(
             NotificationChannel(CHANNEL_REMINDERS, tr("Напоминания"), NotificationManager.IMPORTANCE_HIGH).apply {
                 description = tr("Задачи со временем.")
             },
-        )
-        // Минимальная важность — узкая свёрнутая строка внизу шторки, без звука и всплываний.
-        nm.createNotificationChannel(
+            // Минимальная важность — узкая свёрнутая строка внизу шторки, без звука и всплываний.
             NotificationChannel(CHANNEL_PINNED, tr("Постоянное уведомление"), NotificationManager.IMPORTANCE_MIN).apply {
                 description = tr("Сколько дел на сегодня — коротко, всё время в шторке.")
                 setShowBadge(false)
             },
-        )
+        ))
     }
 
     /** Постоянное уведомление: показать свежее или убрать, если функцию выключили. */

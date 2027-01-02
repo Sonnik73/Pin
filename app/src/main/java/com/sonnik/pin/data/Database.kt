@@ -64,6 +64,9 @@ interface EntryDao {
     @Query("SELECT * FROM entries WHERE id = :id")
     suspend fun get(id: String): EntryEntity?
 
+    @Query("SELECT id FROM entries WHERE id IN (:ids)")
+    suspend fun existingIds(ids: List<String>): List<String>
+
     @Query("SELECT * FROM entries WHERE id IN (:ids)")
     suspend fun byIds(ids: List<String>): List<EntryEntity>
 
@@ -138,6 +141,16 @@ interface JournalDao {
 
     @Query("DELETE FROM journal WHERE entryId = :entryId AND event = :event AND day = :day")
     suspend fun delete(entryId: String, event: String, day: Long)
+
+    // Как MdFiles.journalKey: миллисекунды отбрасываем вниз, в том числе до 1970 года.
+    // Побеждает наименьший id, даже если его время внутри секунды позже.
+    @Query("""
+        DELETE FROM journal WHERE id NOT IN (
+            SELECT MIN(id) FROM journal
+            GROUP BY entryId, event, day, (at / 1000 - CASE WHEN at % 1000 < 0 THEN 1 ELSE 0 END)
+        )
+    """)
+    suspend fun deleteDuplicates(): Int
 
     @Query("SELECT * FROM journal ORDER BY at, id")
     suspend fun all(): List<JournalEntity>

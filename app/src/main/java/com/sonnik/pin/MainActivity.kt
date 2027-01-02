@@ -97,7 +97,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         super.onResume()
         if (CrashReport.showScreenInsteadOfApp(this)) return
         // Пока приложение было в фоне, могла пройти граница дня.
-        viewModel.refresh()
+        viewModel.refreshOnResume()
         // Хранение файлом: подтянуть правки с другого телефона.
         if ((application as PinApp).fileSync.state.value.enabled) FileSyncWorker.requestSoon(this, delaySeconds = 0)
         // Скачанное обновление — предложить установить штатным установщиком.

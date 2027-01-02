@@ -13,6 +13,8 @@
 | android | ui.QuickAddFieldTest | enterUsesLatestTextBeforeNextFrame | Enter в кадре последней правки сохраняет всю строку |
 | windows | desktop.QuickInputTest | enterUsesLatestTextBeforeNextFrame | Клавиша Enter сразу после последнего символа не обрезает задачу |
 | android | ui.QuickAddFieldTest | tagsLoadOnlyWhileTypingHash | Подсказки тегов запрашиваются после ввода решётки |
+| android | data.RepositoryTest | startupKeepsFirstJournalRowPerSecond | При запуске убираются только дубли по ключу журнала, сохраняется вся первая запись |
+| windows | desktop.ParallaxTest | welcomeLoadsArtworkOnlyWhenAVisiblePaneNeedsIt | Приветствие и нулевая интенсивность не загружают панораму, при включении она появляется |
 | android | ui.WallpaperParallaxTest | scrollPausesBackgroundThroughFling | Пауза движения фона до конца прокрутки |
 | windows | desktop.ParallaxTest | scrollPausesBackgroundThroughFling | Пауза фона во время прокрутки |
 | windows | desktop.ParallaxTest | wheelFreezesIntermediateFrameAndResumesTowardsLatestPointer | Прокрутка удерживает промежуточный кадр без скачка, затем фон следует за последним положением мыши |

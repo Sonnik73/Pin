@@ -36,7 +36,9 @@ import com.sonnik.pin.engine.PinStyle
 import kotlin.math.roundToInt
 
 /** У всех окон и вкладок одной темы один источник. При отключении рисунок не загружается. */
-internal val LocalWallpaper = staticCompositionLocalOf<ImageBitmap?> { null }
+// Первому кадру загрузки, приветствию и диалогам рисунок не нужен.
+// Панорама и заголовок используют один экземпляр в пределах темы.
+internal val LocalWallpaper = staticCompositionLocalOf<Lazy<ImageBitmap>?> { null }
 
 @Composable
 internal fun hasWallpaper() = LocalWallpaper.current != null && LocalPlanner.current.wallpaperLevel(LocalStyle.current) > 0
@@ -139,10 +141,11 @@ private fun panoramaFilter(low: Color, high: Color, amount: Float): ColorFilter 
 
 @Composable
 internal fun Modifier.wallpaper(previewLevel: Int? = null): Modifier {
-    val image = LocalWallpaper.current ?: return this
+    val wallpaper = LocalWallpaper.current ?: return this
     val style = LocalStyle.current
     val strength = (previewLevel ?: LocalPlanner.current.wallpaperLevel(style)) / 100f
     if (strength == 0f) return this
+    val image = wallpaper.value
     val shadows = LocalShadows.current
     val muted = shadows == null && previewLevel == null
     val scene = style.panorama

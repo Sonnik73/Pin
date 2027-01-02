@@ -227,18 +227,16 @@ class FocusController(private val context: Context) {
 
         fun createChannels(context: Context) {
             val nm = context.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(
+            nm.createNotificationChannels(listOf(
                 // Названия и описания каналов — на языке интерфейса: система обновляет их при пересоздании.
                 NotificationChannel(CHANNEL, tr("Фокус-таймер"), NotificationManager.IMPORTANCE_LOW).apply {
                     description = tr("Обратный отсчёт помодоро.")
                     setSound(null, null)
                 },
-            )
-            nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_DONE, tr("Конец фокуса и перерыва"), NotificationManager.IMPORTANCE_HIGH).apply {
                     description = tr("Сигнал, когда отрезок закончился.")
                 },
-            )
+            ))
         }
     }
 }

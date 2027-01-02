@@ -190,9 +190,12 @@ fun PinTheme(content: @Composable () -> Unit) {
     key(language) {
         UiLanguage {
             val colors = colorSchemeFor(palette, isDarkTheme(mode), pureBlack)
+            val resources = LocalContext.current.resources
             CompositionLocalProvider(
                 LocalPalette provides palette,
-                LocalWallpaper provides if (settings.planner.wallpaperEnabled) ImageBitmap.imageResource(style.wallpaperResource) else null,
+                LocalWallpaper provides if (settings.planner.wallpaperEnabled) remember(resources, style) {
+                    lazy { ImageBitmap.imageResource(resources, style.wallpaperResource) }
+                } else null,
                 LocalStyle provides style,
                 LocalPlanner provides settings.planner,
                 LocalDensity provides LocalDensity.current.scaledForPin(scale),

@@ -488,6 +488,12 @@ class PinViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** При первом onResume init уже запустил перенос. Если он ещё идёт, он сам
+     * прочитает текущую границу дня. При возврате из фона пересчитываем заново. */
+    fun refreshOnResume() {
+        if (today.value != null) refresh()
+    }
+
     /** Досчитать перенос и обновить «сегодня»; заодно взвести обновление на следующую границу дня. */
     fun refresh() {
         viewModelScope.launch {

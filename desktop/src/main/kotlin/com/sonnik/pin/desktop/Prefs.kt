@@ -198,7 +198,7 @@ internal fun PinTheme(
             com.sonnik.pin.ui.LocalPalette provides palette,
             LocalStyle provides style,
             com.sonnik.pin.ui.LocalWindowActive provides active,
-            LocalWallpaper provides if (Appearance.planner.wallpaperEnabled) remember(style) { loadWallpaper(style) } else null,
+            LocalWallpaper provides if (Appearance.planner.wallpaperEnabled) remember(style) { lazy { loadWallpaper(style) } } else null,
             com.sonnik.pin.ui.LocalPlanner provides Appearance.planner,
             LocalDensity provides LocalDensity.current.scaledForPin(Appearance.uiScale),
         ) {

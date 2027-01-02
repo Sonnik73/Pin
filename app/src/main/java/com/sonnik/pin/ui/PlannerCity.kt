@@ -56,9 +56,10 @@ private fun cityFilter(banner: Boolean): ColorFilter? {
 /** Высокий контраст имени и счётчика сохраняем и при совсем узкой или широкой сводке. */
 @Composable
 internal fun Modifier.cityBanner(details: Boolean): Modifier {
-    val image = LocalWallpaper.current ?: return this
+    val wallpaper = LocalWallpaper.current ?: return this
     val strength = LocalPlanner.current.wallpaperLevel(LocalStyle.current) / 100f
     if (strength == 0f) return this
+    val image = wallpaper.value
     val filter = cityFilter(banner = true)
     return drawWithCache {
         val night = Color(0xFF080E17)

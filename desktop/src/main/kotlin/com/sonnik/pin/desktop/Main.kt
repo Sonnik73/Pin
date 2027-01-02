@@ -133,17 +133,26 @@ fun main(args: Array<String>) {
     LocalCopy.leaveProgramFolder()
     LocalCopy.cleanOrphanedTemp()
     // Пароль общего файла читается полсекунды (защита учётной записи Windows) — начать чтение в фоне, до первого сохранения.
-    SharedFilePassword.preload()
+    if (DesktopPrefs.path != null) SharedFilePassword.preload()
+    // Загружаем Skia и готовим вызовы DWM одновременно с запуском Compose.
+    // Дескриптор и сама рамка остаются в потоке окна.
+    kotlin.concurrent.thread(isDaemon = true, name = "pin-window-resources") {
+        appIcon.value
+        if (System.getProperty("os.name").startsWith("Windows")) NativeFrame.available
+    }
     runApp(args, instance, bootAt)
+}
+
+// Первое обращение — после выбора каталога Skia для Portable и проверки второй копии.
+private val appIcon = lazy {
+    Thread.currentThread().contextClassLoader.getResourceAsStream("pin.png")?.use {
+        org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap()
+    }
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
 private fun runApp(args: Array<String>, instance: SingleInstance, bootAt: Long) = application {
-    val icon = remember {
-        Thread.currentThread().contextClassLoader.getResourceAsStream("pin.png")?.use { stream ->
-            javax.imageio.ImageIO.read(stream)?.let { BitmapPainter(it.toComposeImageBitmap()) }
-        }
-    }
+    val icon = remember { appIcon.value?.let { BitmapPainter(it) } }
     val trayState = rememberTrayState()
     // «--tray» — запуск вместе с Windows: сразу в трей, без окна.
     var visible by remember { mutableStateOf("--tray" !in args) }

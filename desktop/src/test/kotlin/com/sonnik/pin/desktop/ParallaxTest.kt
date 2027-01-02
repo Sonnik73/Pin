@@ -29,6 +29,37 @@ import org.junit.Test
 @OptIn(ExperimentalComposeUiApi::class)
 class ParallaxTest {
     @Test
+    fun welcomeLoadsArtworkOnlyWhenAVisiblePaneNeedsIt() {
+        val show = mutableStateOf(false)
+        val options = PlannerOptions({ "" }, { _, _ -> })
+        options.setWallpaperLevel(PinStyle.NORTH, 0)
+        lateinit var art: Lazy<ImageBitmap>
+        Scene(660, 540, 1f) {
+            PinTheme(true, ThemePalette.CRYSTAL, PinStyle.NORTH, active = false) {
+                art = checkNotNull(LocalWallpaper.current)
+                CompositionLocalProvider(LocalPlanner provides options) {
+                    if (show.value) Box(Modifier.fillMaxSize().wallpaper()) else Welcome({}, {})
+                }
+            }
+        }.use { window ->
+            assertFalse(art.isInitialized())
+            show.value = true
+            Snapshot.sendApplyNotifications()
+            window.render()
+            assertFalse(art.isInitialized())
+            options.setWallpaperLevel(PinStyle.NORTH, 80)
+            Snapshot.sendApplyNotifications()
+            repeat(2) { window.render() }
+            assertTrue(art.isInitialized())
+            val image = art.value
+            show.value = false
+            Snapshot.sendApplyNotifications()
+            window.render()
+            assertSame(image, art.value)
+        }
+    }
+
+    @Test
     fun mouseAndScrollReuseArtworkUntilThemeChanges() {
         val motion = WallpaperMotion(null, true)
         val sky = mutableStateOf(Color.Blue)
@@ -142,7 +173,7 @@ class ParallaxTest {
         Scene(400, 240, 1f) {
             motion = rememberWallpaperMotion(null, true)
             PinTheme(true, ThemePalette.CRYSTAL, PinStyle.HACKER, active = false) {
-                val image = checkNotNull(LocalWallpaper.current)
+                val image = checkNotNull(LocalWallpaper.current).value
                 Box(Modifier.fillMaxSize().parallaxInput(motion)
                     .cityBackdrop(image, 1f, false, false, motion)) {
                     Box(Modifier.fillMaxSize().clickable { clicks++ })

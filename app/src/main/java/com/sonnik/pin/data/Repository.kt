@@ -382,12 +382,12 @@ class PinRepository(
 
     /** Встроенные праздники появляются в базе один раз; потом их можно только выключить. */
     suspend fun seedHolidays() {
-        val today = logicalDay().today()
-        val at = now()
+        val ids = Holidays.RU.map { it.entryId }
         val added = db.withTransaction {
             // Существующие — включая удалённые и выключенные: id встроенного праздника уже занят.
-            val have = Holidays.RU.filter { entries.get(it.entryId) != null }.mapTo(HashSet()) { it.entryId }
-            val c = RecordEdits.seedHolidays(have, today, at)
+            val have = entries.existingIds(ids).toSet()
+            if (have.size == ids.size) return@withTransaction false
+            val c = RecordEdits.seedHolidays(have, logicalDay().today(), now())
             apply(c)
             !c.isEmpty
         }
@@ -525,8 +525,10 @@ class PinRepository(
      * не меняются — в файле эти поля уже есть. Возвращает число исправленных записей.
      */
     suspend fun adoptResponsibles(): Int = db.withTransaction {
+        val stray = entries.withStrayResponsibles()
+        if (stray.isEmpty()) return@withTransaction 0
         val people = peopleDao.allWithDeleted()
-        entries.withStrayResponsibles().mapNotNull { RecordEdits.adoptResponsibles(it, people) }.onEach { entries.upsert(it) }.size
+        stray.mapNotNull { RecordEdits.adoptResponsibles(it, people) }.onEach { entries.upsert(it) }.size
     }
 
     /** Поля, которые пользователь задаёт в редакторе подарка. */
@@ -910,14 +912,7 @@ class PinRepository(
      */
     suspend fun dedupeJournal(): Int {
         val removed = db.withTransaction {
-            val seen = HashSet<String>()
-            var count = 0
-            for (e in journal.all().sortedBy { it.id }) {
-                if (!seen.add(MdFiles.journalKey(e.entryId, e.event, e.day, e.at))) {
-                    journal.deleteById(e.id)
-                    count++
-                }
-            }
+            val count = journal.deleteDuplicates()
             if (count > 0) touch(now())
             count
         }

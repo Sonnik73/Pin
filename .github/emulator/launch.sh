@@ -259,7 +259,50 @@ search_frames() {
   done
 }
 
+# Тот же профиль с четырьмя проверенными задачами. После обновления процесс
+# может уже работать. После force-stop ожидаем именно холодный запуск.
+measure_startup() {
+  local build apk trial order phase result ms state
+  local report="$OUT/startup.tsv"
+  cp build/startup-input/revisions.txt "$OUT/startup-revisions.txt" || return 1
+  printf 'round\trevision\tphase\tstate\tms\n' > "$report"
+  trial=0
+  for order in '2 1 0' '1 0 2' '0 2 1' '2 0 1' '0 1 2' '1 2 0'; do
+    trial=$((trial+1))
+    for build in $order; do
+      apk=$TO_APK
+      if [ "$build" != 0 ]; then
+        apk=$(find "build/startup-input/$build" -name 'Pin-*.apk' | head -1)
+      fi
+      adb shell input keyevent 3 || return 1
+      sleep 2
+      adb install -r "$apk" || return 1
+      grant
+      for phase in update cold; do
+        if [ "$phase" = cold ]; then
+          adb shell am force-stop "$PKG" || return 1
+        fi
+        result=$(launch)
+        ms=$(awk '/^TotalTime:/ {print $2; exit}' <<< "$result")
+        state=$(awk '/^LaunchState:/ {print $2; exit}' <<< "$result")
+        if ! [[ "$ms" =~ ^[1-9][0-9]*$ ]] || ! grep -q '^Status: ok' <<< "$result" ||
+            { [ "$phase" = cold ] && [ "$state" != COLD ]; }; then
+          echo "::error::Не удалось измерить запуск $build $phase. $result"
+          return 1
+        fi
+        printf '%s\t%s\t%s\t%s\t%s\n' "$trial" "$build" "$phase" "$state" "$ms" >> "$report"
+        sleep 3
+        adb shell pidof "$PKG" >/dev/null || return 1
+      done
+    done
+  done
+  check_tasks startup "После замеров запуска"
+}
+
 if [ "$API" = "34" ] && [ -n "$FROM_APK" ] && [ "${GITHUB_REF:-}" = "refs/heads/dev" ]; then
+  if [ -f build/startup-input/revisions.txt ]; then
+    measure_startup || exit 1
+  fi
   if [ -s "$RUNNER_TEMP/probe.apk" ] && adb install -r "$RUNNER_TEMP/probe.apk"; then
     seed_scroll || echo "::warning::Не удалось заполнить список для замера прокрутки"
     search_frames "" || echo "::warning::Не удалось измерить поиск текущей сборки"
