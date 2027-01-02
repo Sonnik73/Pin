@@ -1,5 +1,7 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.graphics.compositeOver
+import com.sonnik.pin.engine.ListColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.sonnik.pin.engine.PinStyle
@@ -30,6 +32,14 @@ class PaletteContrastTest {
                 for (ink in listOf(c.primaryInk, c.tertiaryInk)) {
                     checkInk(ink, c.surface)
                     checkInk(ink, c.surfaceContainerHigh)
+                }
+                for (color in habitColors) {
+                    checkInk(c.readableInk(color), c.surfaceContainerLow)
+                }
+                for (list in listOf(ListColor.RED, ListColor.BLUE, ListColor.AMBER, ListColor.GRAY)) {
+                    val accent = Color(if (dark) list.dark else list.light)
+                    val card = accent.copy(alpha = if (dark) 0.16f else 0.10f).compositeOver(c.surface)
+                    checkInk(c.readableInk(accent, card), card)
                 }
                 checkInk(c.onPrimary, c.primary)
                 checkInk(c.onSecondaryContainer, c.secondaryContainer)

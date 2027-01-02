@@ -1,5 +1,9 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.BoxWithConstraints
 import com.sonnik.pin.engine.HelpTopic
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.MoreVert
@@ -8,7 +12,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.activity.compose.BackHandler
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -172,7 +175,14 @@ fun PeopleScreen(
         containerColor = tabCanvasColor(),
         topBar = {
             TopAppBar(
-                title = { Text(tr("Люди и подарки"), fontWeight = FontWeight.SemiBold) },
+                title = {
+                    BoxWithConstraints {
+                        val full = tr("Люди и подарки")
+                        if (maxWidth < 192.dp * LocalDensity.current.fontScale) {
+                            Text(tr("Люди"), Modifier.semantics { contentDescription = full }, fontWeight = FontWeight.SemiBold)
+                        } else Text(full, fontWeight = FontWeight.SemiBold)
+                    }
+                },
                 actions = {
                     HelpButton(HelpTopic.PEOPLE)
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = tr("Ещё")) }
@@ -371,16 +381,9 @@ fun PersonScreen(
     BackHandler(onBack = ::back)
     Scaffold(
         topBar = {
-            if (!editingPerson) TopAppBar(
-                title = { Text(tr("Человек")) },
-                navigationIcon = {
-                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) }
-                },
-                actions = {
-                    HelpButton(HelpTopic.PERSON)
-                    PinTextButton(onClick = { editingPerson = true }) { Text(tr("Редактировать")) }
-                },
-            ) else EntryEditorBar(
+            if (!editingPerson) {
+                DetailsBar(tr("Человек"), HelpTopic.PERSON, onClose) { editingPerson = true }
+            } else EntryEditorBar(
                 help = HelpTopic.PERSON,
                 title = if (person == null) tr("Новый человек") else person.name,
                 canSave = canSave,

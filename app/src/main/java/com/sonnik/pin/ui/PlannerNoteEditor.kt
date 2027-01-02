@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -253,11 +254,12 @@ internal fun NoteEditor(
         val search = find
         if (search != null) NoteFindBar(search, ::closeFind)
         else BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
-            val compact = maxWidth < 440.dp
-            val tight = desktop && maxWidth < 280.dp
+            val scale = maxOf(1f, LocalDensity.current.fontScale)
+            val compact = maxWidth < 440.dp * scale
+            val tight = maxWidth < 280.dp + 90.dp * (scale - 1f)
             val jumpInMenu = tight && !split && outline.isNotEmpty()
-            val findInMenu = maxWidth < (if (split || outline.isEmpty()) 300.dp else 342.dp) ||
-                (!compact && maxWidth < 504.dp)
+            val findInMenu = maxWidth < (if (split || outline.isEmpty()) 300.dp else 342.dp) + 90.dp * (scale - 1f) ||
+                (!compact && maxWidth < 504.dp * scale)
             val archiveTitle = if (note.archived) tr("Из архива") else tr("В архив")
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                 if (!main) {

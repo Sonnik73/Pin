@@ -1,10 +1,12 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.test.click
 import com.sonnik.pin.data.ReviewAction
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -527,21 +529,25 @@ class ScreenGuardsTest {
     /** secondary №4: чип вложения только открывает; «Убрать» — отдельная кнопка и с вопросом. */
     private fun attachmentRemovalAsks() {
         step("вложения: убрать с вопросом")
-        val file = Attachment("a1", "Договор.pdf")
+        val file = Attachment("a1", "Договор на поставку и монтаж оборудования за ноябрь 2026 года.pdf")
         val opened = mutableListOf<Attachment>()
         val removed = mutableListOf<Attachment>()
         show {
-            Box(Modifier.padding(16.dp)) {
+            Box(Modifier.width(280.dp)) {
                 AttachmentsSection(listOf(file), onAdd = null, onOpen = { opened += it }, onRemove = { removed += it })
             }
         }
-        compose.onNodeWithText("Договор.pdf", substring = true).performClick()
+        compose.onNodeWithText(file.name, substring = true).assertIsDisplayed().performTouchInput { click() }
         assertEquals("чип открывает файл", listOf(file), opened)
-        compose.onAllNodesWithContentDescription("Убрать «Договор.pdf»").assertCountEquals(1)
-        compose.onNodeWithContentDescription("Убрать «Договор.pdf»").performClick()
+        compose.onAllNodesWithContentDescription("Убрать «${file.name}»").assertCountEquals(1)
+        compose.onNodeWithContentDescription("Убрать «${file.name}»").assertWidthIsAtLeast(40.dp).assertIsDisplayed().performTouchInput { click() }
         compose.onNodeWithText("Убрать вложение?").assertExists()
         assertEquals("пока не подтвердили — ничего не убрано", emptyList<Attachment>(), removed)
+        compose.onNodeWithText("Отмена").performClick()
+        assertEquals(emptyList<Attachment>(), removed)
+        compose.onNodeWithContentDescription("Убрать «${file.name}»").performTouchInput { click() }
         compose.onNodeWithText("Убрать").performClick()
+        assertEquals(listOf(file), opened)
         assertEquals(listOf(file), removed)
     }
 

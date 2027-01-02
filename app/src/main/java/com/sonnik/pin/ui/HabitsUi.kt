@@ -28,8 +28,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.ui.text.style.TextOverflow
 import com.sonnik.pin.data.habitInfo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -165,17 +163,7 @@ fun HabitScreen(
         val habit = ui.habits.firstOrNull { it.id == habitId } ?: entry.habitInfo(ui.today, emptyMap())
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = { Text(tr("Привычка"), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium) },
-                    navigationIcon = {
-                        IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) }
-                    },
-                    actions = {
-                        HelpButton(HelpTopic.HABITS)
-                        PinTextButton(onClick = { editing = true }) { Text(tr("Редактировать")) }
-                    },
-                )
+                DetailsBar(tr("Привычка"), HelpTopic.HABITS, onClose) { editing = true }
             },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())

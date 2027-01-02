@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.platform.LocalDensity
 import com.sonnik.pin.engine.HelpTopic
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -121,6 +122,11 @@ fun TodayScreen(
             TopAppBar(
                 title = {
                     Column {
+                        // В фиксированной шапке при крупном шрифте оставляем дату вместо двух обрезанных строк.
+                        if (LocalDensity.current.fontScale > 1.25f) {
+                            TodayDate(ui.today, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold))
+                            return@Column
+                        }
                         if (LocalStyle.current == PinStyle.HACKER) {
                             HackerTitle(ui.today)
                             return@Column

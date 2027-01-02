@@ -39,7 +39,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
@@ -276,7 +275,7 @@ fun SettingsScreen(
                 title = tr("Утренняя сводка"),
                 subtitle = if (settings.morningEnabled) tr("в {0} — что на сегодня", RuText.time(settings.morningMinutes)) else tr("выключена"),
                 checked = settings.morningEnabled,
-                onClick = { if (settings.morningEnabled) morningDialog = true },
+                onClick = if (settings.morningEnabled) ({ morningDialog = true }) else null,
                 onCheckedChange = { on -> onChange { it.copy(morningEnabled = on) } },
             )
             SwitchRow(
@@ -617,19 +616,8 @@ internal fun SwitchRow(
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled) { if (onClick != null) onClick() else onCheckedChange(!checked) }
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
-    }
+    SettingSwitch(title, subtitle, checked, onCheckedChange, Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+        enabled = enabled, onOpen = onClick, subtitleStyle = MaterialTheme.typography.bodyMedium)
 }
 
 /** Защита: замок при открытии (подтверждение показывает система) и пароль на общий файл Pin.zip. */

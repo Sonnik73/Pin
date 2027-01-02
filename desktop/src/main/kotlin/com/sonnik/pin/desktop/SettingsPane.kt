@@ -1,5 +1,11 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import com.sonnik.pin.ui.SettingSwitch
 import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinFilterChip
@@ -143,13 +149,7 @@ internal fun SettingsPane(
 
 @Composable
 internal fun SwitchLine(title: String, subtitle: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
-    }
+    SettingSwitch(title, subtitle, checked, onChange, Modifier.padding(vertical = 4.dp), enabled = enabled)
 }
 
 /** Пауза после знака в пути, прежде чем проверять папку ([FolderCheck]). */
@@ -292,6 +292,7 @@ internal fun ListContent(data: PinData, id: String?, onSave: (String, ListColor)
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HolidaysContent(data: PinData, today: Long, store: PinStore?) {
     val all = data.entries.filter { it.entryType == EntryType.HOLIDAY && !it.deleted }
@@ -300,41 +301,50 @@ internal fun HolidaysContent(data: PinData, today: Long, store: PinStore?) {
     var title by remember { mutableStateOf("") }
     var date by remember { mutableStateOf("") }
     val parsed = if (date.isBlank()) null else parseBirthday(date)
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Hint(tr("Праздники видны в календаре и на «Сегодня». Выключенный праздник прячется и на телефоне."))
-        if (missing > 0) {
-            PinOutlinedButton(onClick = { store?.commit { Edits.seedHolidays(it, today, System.currentTimeMillis()) } }) {
-                Text(tr("Добавить праздники России ({0})", missing))
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(24.dp)) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Hint(tr("Праздники видны в календаре и на «Сегодня». Выключенный праздник прячется и на телефоне."))
+                if (missing > 0) {
+                    PinOutlinedButton(onClick = { store?.commit { Edits.seedHolidays(it, today, System.currentTimeMillis()) } }) {
+                        Text(tr("Добавить праздники России ({0})", missing))
+                    }
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val stacked = maxWidth < 460.dp * LocalDensity.current.fontScale
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(title, { title = it }, label = { Text(tr("Свой праздник")) }, textStyle = fieldTextStyle, singleLine = true, modifier = if (stacked) Modifier.fillMaxWidth() else Modifier.weight(1f))
+                        OutlinedTextField(date, { date = it }, label = { Text(tr("Дата")) }, placeholder = { Text("14.06") }, textStyle = fieldTextStyle, singleLine = true, isError = date.isNotBlank() && parsed == null, modifier = Modifier.width(140.dp))
+                        PinButton(
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                            enabled = title.isNotBlank() && parsed != null,
+                            onClick = {
+                                val p = parsed ?: return@PinButton
+                                store?.commit { Edits.saveHoliday(it, null, title, p.month, p.day, today, System.currentTimeMillis()) }
+                                title = ""
+                                date = ""
+                            },
+                        ) { Text(tr("Добавить")) }
+                    }
+                }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(title, { title = it }, label = { Text(tr("Свой праздник")) }, textStyle = fieldTextStyle, singleLine = true, modifier = Modifier.weight(1f))
-            OutlinedTextField(date, { date = it }, label = { Text(tr("Дата")) }, placeholder = { Text("14.06") }, textStyle = fieldTextStyle, singleLine = true, isError = date.isNotBlank() && parsed == null, modifier = Modifier.width(140.dp))
-            PinButton(
-                enabled = title.isNotBlank() && parsed != null,
-                onClick = {
-                    val p = parsed ?: return@PinButton
-                    store?.commit { Edits.saveHoliday(it, null, title, p.month, p.day, today, System.currentTimeMillis()) }
-                    title = ""
-                    date = ""
-                },
-            ) { Text(tr("Добавить")) }
-        }
-        LazyColumn(Modifier.weight(1f)) {
-            items(all, key = { it.id }) { h ->
-                val builtIn = Holidays.byEntryId(h.id)
-                val rule = h.rule as? RepeatRule.Yearly
-                // Свой праздник удаляют в два шага: отмены нет.
-                val askDelete = rememberAsk(h.id) { store?.commit { Edits.delete(it, h.id, System.currentTimeMillis()) } }
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(h.title)
-                        Text(
-                            (rule?.let { RuText.dayMonth(it.day, it.month) } ?: "") + " · " + (builtIn?.let { it.kind.emoji + " " + it.kind.title } ?: tr("свой")),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+        items(all, key = { it.id }) { h ->
+            val builtIn = Holidays.byEntryId(h.id)
+            val rule = h.rule as? RepeatRule.Yearly
+            // Свой праздник удаляют в два шага: отмены нет.
+            val askDelete = rememberAsk(h.id) { store?.commit { Edits.delete(it, h.id, System.currentTimeMillis()) } }
+            PaneLine(if (builtIn == null) 480.dp else 200.dp, Modifier.padding(vertical = 4.dp), text = {
+                Column {
+                    Text(h.title)
+                    Text(
+                        (rule?.let { RuText.dayMonth(it.day, it.month) } ?: "") + " · " + (builtIn?.let { it.kind.emoji + " " + it.kind.title } ?: tr("свой")),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (builtIn == null) {
                         PinTextButton(onClick = askDelete::ask, enabled = !askDelete.open) { Text(if (askDelete.open) tr("Удалить праздник?") else tr("Удалить")) }
                         if (askDelete.open) {
@@ -342,7 +352,7 @@ internal fun HolidaysContent(data: PinData, today: Long, store: PinStore?) {
                             PinTextButton(onClick = askDelete::no) { Text(tr("Нет")) }
                         }
                     }
-                    Switch(checked = !h.disabled, onCheckedChange = { on -> store?.commit { Edits.setDisabled(it, h.id, !on, System.currentTimeMillis()) } })
+                    Switch(checked = !h.disabled, modifier = Modifier.semantics { contentDescription = h.title }, onCheckedChange = { on -> store?.commit { Edits.setDisabled(it, h.id, !on, System.currentTimeMillis()) } })
                 }
             }
         }

@@ -65,9 +65,9 @@ internal fun ColorScheme.forStyle(style: PinStyle, palette: ThemePalette): Color
 }
 
 /** Цвет подписи проверяем на холсте и карточке. Декоративные акценты и заливки не меняем. */
-private fun ColorScheme.readableInk(accent: Color): Color {
+internal fun ColorScheme.readableInk(accent: Color, background: Color = surfaceContainerHigh): Color {
     val canvas = surface.luminance()
-    val card = surfaceContainerHigh.luminance()
+    val card = background.luminance()
     fun visible(color: Color): Boolean {
         val ink = color.luminance()
         fun enough(bg: Float) = (maxOf(bg, ink) + .05f) >= 4.5f * (minOf(bg, ink) + .05f)

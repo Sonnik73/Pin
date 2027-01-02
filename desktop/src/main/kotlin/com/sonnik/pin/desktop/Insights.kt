@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.readableInk
+import androidx.compose.ui.graphics.compositeOver
 import com.sonnik.pin.ui.tertiaryInk
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinFilterChip
@@ -225,17 +227,31 @@ internal fun PinData.matrixItems(today: Long): List<MatrixItem> = matrixItems(en
 @Composable
 internal fun MatrixPane(data: PinData, today: Long, onImportant: (String, Boolean) -> Unit) {
     val board = remember(data, today) { Matrix.build(data.matrixItems(today), today) }
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(tr("Матрица Эйзенхауэра"), style = MaterialTheme.typography.headlineLarge)
-        Text(
-            tr("Срочно — на сегодня, завтра или перенесённое. Важно — высокий приоритет: ☆ делает задачу важной. Заголовок поля открывает его задачи списком."),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        listOf(Quadrant.DO to Quadrant.SCHEDULE, Quadrant.QUICK to Quadrant.LATER).forEach { (left, right) ->
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                QuadrantCard(left, board.getValue(left), data, today, onImportant, Modifier.weight(1f))
-                QuadrantCard(right, board.getValue(right), data, today, onImportant, Modifier.weight(1f))
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val scale = LocalDensity.current.fontScale
+        val compact = maxWidth < 560.dp * scale || maxHeight < 520.dp * scale
+        val panel = if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        Column(Modifier.fillMaxSize().then(panel).padding(if (compact) 16.dp else 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(tr("Матрица Эйзенхауэра"), style = MaterialTheme.typography.headlineLarge)
+            Text(
+                tr("Срочно — на сегодня, завтра или перенесённое. Важно — высокий приоритет: ☆ делает задачу важной. Заголовок поля открывает его задачи списком."),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val rows = listOf(Quadrant.DO to Quadrant.SCHEDULE, Quadrant.QUICK to Quadrant.LATER)
+            for ((left, right) in rows) {
+                if (compact) {
+                    for (q in listOf(left, right)) {
+                        val height = if (board.getValue(q).isEmpty()) 116.dp else 210.dp
+                        QuadrantCard(q, board.getValue(q), data, today, onImportant, Modifier.fillMaxWidth().height(height * scale))
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        QuadrantCard(left, board.getValue(left), data, today, onImportant, Modifier.weight(1f))
+                        QuadrantCard(right, board.getValue(right), data, today, onImportant, Modifier.weight(1f))
+                    }
+                }
             }
         }
     }
@@ -251,15 +267,18 @@ private fun QuadrantCard(q: Quadrant, items: List<MatrixItem>, data: PinData, to
         Quadrant.QUICK -> ListColor.AMBER
         Quadrant.LATER -> ListColor.GRAY
     }.let { Color(if (dark) it.dark else it.light) }
-    Surface(color = base.copy(alpha = if (dark) 0.16f else 0.10f), shape = RoundedCornerShape(16.dp), modifier = modifier.fillMaxHeight().softCard(16.dp)) {
+    val colors = MaterialTheme.colorScheme
+    val background = base.copy(alpha = if (dark) 0.16f else 0.10f).compositeOver(colors.surface)
+    val ink = colors.readableInk(base, background)
+    Surface(color = background, shape = RoundedCornerShape(16.dp), modifier = modifier.fillMaxHeight().softCard(16.dp)) {
         Column(Modifier.padding(top = 12.dp)) {
             // Заголовок поля — вход в окно списка его задач строками «Сегодня»: счётчик в нём тот же, что и в списке.
             Row(
                 Modifier.fillMaxWidth().clickable { actions.openEntryList(EntryList(EntryList.Kind.QUADRANT, q.name)) }.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(q.title, style = MaterialTheme.typography.titleMedium, color = base, modifier = Modifier.weight(1f))
-                Text("${items.count { !it.done }}", style = MaterialTheme.typography.titleMedium, color = base)
+                Text(q.title, style = MaterialTheme.typography.titleMedium, color = ink, modifier = Modifier.weight(1f))
+                Text("${items.count { !it.done }}", style = MaterialTheme.typography.titleMedium, color = ink)
                 Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
             }
             Text(q.hint, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp))
@@ -306,7 +325,7 @@ private fun QuadrantCard(q: Quadrant, items: List<MatrixItem>, data: PinData, to
                         Text(
                             if (q.important) "★" else "☆",
                             style = MaterialTheme.typography.titleMedium,
-                            color = base,
+                            color = ink,
                             modifier = Modifier.clip(chipShape()).clickable { onImportant(item.id, !q.important) }.padding(6.dp),
                         )
                     }

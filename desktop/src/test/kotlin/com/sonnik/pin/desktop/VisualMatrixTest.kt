@@ -1,5 +1,12 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Surface
+import com.sonnik.pin.engine.BirthdayText
+import com.sonnik.pin.engine.SharedPerson
+import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.engine.Attachment
+import com.sonnik.pin.engine.Attachments
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
@@ -11,6 +18,60 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VisualMatrixTest {
+    @Test
+    fun narrowImportKeepsPrimaryAction() {
+        val people = listOf(SharedPerson("Аня", month = 11, day = 7), SharedPerson("Игорь", month = 12, day = 2))
+        for (width in listOf(320, 680)) {
+            var primary = Color.Unspecified
+            val imports = mutableListOf<List<SharedPerson>>()
+            Scene(width, 480, 1f) {
+                PinTheme(dark = false) {
+                    primary = MaterialTheme.colorScheme.primary
+                    Surface {
+                        ImportPeopleContent(PinData.EMPTY, BirthdayText.Result(people, emptyList()), imports::add, { error("Отмена") })
+                    }
+                }
+            }.use { window ->
+                // У «Выбрать всех» тот же цвет текста, ищем сплошную заливку кнопки.
+                val button = (400 until 480).mapNotNull { y ->
+                    window.spans(y) { x -> window.has(x, y, primary) }.firstOrNull { it.count() >= 90 }?.let { it to y }
+                }
+                assertTrue("Ширина $width", button.size >= 12)
+                val (span, y) = button.first()
+                window.click((span.first + span.last) / 2, y + 6)
+                assertEquals("Ширина $width", listOf(people), imports)
+            }
+        }
+    }
+
+    @Test
+    fun longFileNameLeavesRemoveAndConfirmation() {
+        val file = Attachment("a1", "Договор на поставку и монтаж оборудования за ноябрь 2026 года.pdf")
+        val item = EntryEntity("e1", "ONE_TIME", "Склад", attachments = Attachments.format(listOf(file)), createdAt = 1, updatedAt = 1)
+        val removed = mutableListOf<Pair<String, String>>()
+        var primary = Color.Unspecified
+        var error = Color.Unspecified
+        Scene(280, 400, 1f) {
+            PinTheme(dark = false) {
+                primary = MaterialTheme.colorScheme.primary
+                error = MaterialTheme.colorScheme.error
+                Surface {
+                    Column {
+                        AttachmentsFields(item, PinData.EMPTY, { null }, { _, _, _ -> },
+                            { id, attachment -> removed.add(id to attachment) }, { error(it) })
+                    }
+                }
+            }
+        }.use { window ->
+            val remove = requireNotNull(window.box(primary, yTo = 72))
+            assertTrue(remove.left > 180)
+            window.click(remove)
+            assertTrue(removed.isEmpty())
+            window.click(requireNotNull(window.box(error)))
+            assertEquals(listOf(item.id to file.id), removed)
+        }
+    }
+
     @Test
     fun momentStatsWithGroupsFitBothLayouts() {
         val today = LocalDate.of(2026, 12, 14).toEpochDay()

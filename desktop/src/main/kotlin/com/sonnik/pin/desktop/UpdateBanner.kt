@@ -1,9 +1,10 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinTextButton
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -13,7 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.engine.ReleaseInfo
@@ -92,6 +92,7 @@ internal fun updateBannerText(s: UpdateBannerState): String {
  * Плашка «Вышла новая версия». У установленной программы установщик достаётся сам (свой → общая папка → интернет) и «Обновить»
  * закрывает Pin и откроет её уже новой; у запуска из сборки — ссылка на установщик. Версию можно пропустить.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun UpdateBanner(
     state: UpdateBannerState,
@@ -103,28 +104,26 @@ internal fun UpdateBanner(
     onSkip: () -> Unit,
 ) {
     Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        PaneLine(680.dp, Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), text = {
             Text(
                 updateBannerText(state),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.weight(1f),
             )
-            when {
-                !state.installed -> PinButton(onClick = onDownload) { Text(tr("Скачать")) }
-                state.installing -> {}
-                state.installFailed -> PinButton(onClick = { Updater.openFolder() }) { Text(tr("Папка с установщиком")) }
-                state.ready != null -> PinButton(onClick = onInstall) { Text(tr("Обновить")) }
-                // «Повторить», а не «Ещё раз»: то же слово, что у кнопки перечитать файл, и не ключ окна пароля («Repeat»).
-                state.failure != null -> PinButton(onClick = onRetry) { Text(tr("Повторить")) }
-                state.downloading -> PinTextButton(onClick = onStop) { Text(tr("Остановить")) }
+        }) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                when {
+                    !state.installed -> PinButton(onClick = onDownload) { Text(tr("Скачать")) }
+                    state.installing -> {}
+                    state.installFailed -> PinButton(onClick = { Updater.openFolder() }) { Text(tr("Папка с установщиком")) }
+                    state.ready != null -> PinButton(onClick = onInstall) { Text(tr("Обновить")) }
+                    // «Повторить», а не «Ещё раз»: то же слово, что у кнопки перечитать файл, и не ключ окна пароля («Repeat»).
+                    state.failure != null -> PinButton(onClick = onRetry) { Text(tr("Повторить")) }
+                    state.downloading -> PinTextButton(onClick = onStop) { Text(tr("Остановить")) }
+                }
+                PinTextButton(onClick = { openUrl(pageUrl) }) { Text(tr("Что нового")) }
+                PinTextButton(onClick = onSkip) { Text(tr("Пропустить")) }
             }
-            PinTextButton(onClick = { openUrl(pageUrl) }) { Text(tr("Что нового")) }
-            PinTextButton(onClick = onSkip) { Text(tr("Пропустить")) }
         }
     }
 }

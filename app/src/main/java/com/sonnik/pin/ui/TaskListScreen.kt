@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.platform.LocalDensity
 import com.sonnik.pin.engine.HelpTopic
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -95,7 +96,7 @@ private fun ListFrame(
                 actions = { HelpButton(HelpTopic.ENTRIES) },
                 title = {
                     Column {
-                        Text(
+                        if (LocalDensity.current.fontScale <= 1.25f) Text(
                             caption,
                             style = MaterialTheme.typography.labelMedium,
                             letterSpacing = 1.sp,

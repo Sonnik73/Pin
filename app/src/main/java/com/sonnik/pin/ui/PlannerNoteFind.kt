@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -79,41 +80,51 @@ internal class NoteFind(initial: String = "") {
 internal fun NoteFindBar(find: NoteFind, close: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val hint = tr("Найти в заметке")
-    LaunchedEffect(find) { find.focus.requestFocus() }
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 6.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        BasicTextField(find.query, find::change, Modifier.weight(1f).focusRequester(find.focus)
-            .semantics { contentDescription = hint }
-            .onPreviewKeyEvent {
-                if (it.key != Key.Enter && it.key != Key.NumPadEnter) false else {
-                    if (it.type == KeyEventType.KeyDown) find.step(!it.isShiftPressed)
-                    true
-                }
-            },
-            singleLine = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
-            cursorBrush = SolidColor(colors.primary),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { find.step(true) }),
-            decorationBox = { input ->
-                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .background(colors.surfaceContainerHigh, MaterialTheme.shapes.medium).padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.CenterStart) {
-                    if (find.query.isEmpty()) Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                    input()
-                }
-            })
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 6.dp)) {
+        // Поле появляется при подкомпозиции. Запрашиваем фокус в ней же, в том числе после Ctrl+F в Windows.
+        LaunchedEffect(find) { find.focus.requestFocus() }
+        // Три кнопки занимают 144 dp. Длинный счётчик переносим под запрос, сохраняя фокус поля.
+        val stacked = maxWidth < 144.dp + 210.dp * LocalDensity.current.fontScale
         val found = find.hits.isNotEmpty()
-        if (find.query.isNotBlank()) Text("${find.index + 1}/${find.hits.size}", Modifier.padding(horizontal = 6.dp)
-            .semantics { if (!found) contentDescription = tr("Ничего не найдено") },
-            style = MaterialTheme.typography.labelMedium, color = if (found) colors.onSurface else colors.error)
-        IconButton({ find.step(false) }, Modifier.focusProperties { canFocus = false }, enabled = found) {
-            Icon(Icons.Default.KeyboardArrowUp, tr("Предыдущее совпадение"))
+        val counter: @Composable () -> Unit = {
+            if (find.query.isNotBlank()) Text("${find.index + 1}/${find.hits.size}", Modifier.padding(horizontal = 6.dp)
+                .semantics { if (!found) contentDescription = tr("Ничего не найдено") },
+                style = MaterialTheme.typography.labelMedium, color = if (found) colors.onSurface else colors.error)
         }
-        IconButton({ find.step(true) }, Modifier.focusProperties { canFocus = false }, enabled = found) {
-            Icon(Icons.Default.KeyboardArrowDown, tr("Следующее совпадение"))
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                BasicTextField(find.query, find::change, Modifier.fillMaxWidth().focusRequester(find.focus)
+                    .semantics { contentDescription = hint }
+                    .onPreviewKeyEvent {
+                        if (it.key != Key.Enter && it.key != Key.NumPadEnter) false else {
+                            if (it.type == KeyEventType.KeyDown) find.step(!it.isShiftPressed)
+                            true
+                        }
+                    },
+                    singleLine = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
+                    cursorBrush = SolidColor(colors.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { find.step(true) }),
+                    decorationBox = { input ->
+                        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .background(colors.surfaceContainerHigh, MaterialTheme.shapes.medium).padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.CenterStart) {
+                            if (find.query.isEmpty()) Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                            input()
+                        }
+                    })
+                if (stacked) counter()
+            }
+            if (!stacked) counter()
+            IconButton({ find.step(false) }, Modifier.focusProperties { canFocus = false }, enabled = found) {
+                Icon(Icons.Default.KeyboardArrowUp, tr("Предыдущее совпадение"))
+            }
+            IconButton({ find.step(true) }, Modifier.focusProperties { canFocus = false }, enabled = found) {
+                Icon(Icons.Default.KeyboardArrowDown, tr("Следующее совпадение"))
+            }
+            NoteAction(Icons.Default.Close, tr("Закрыть поиск"), close)
         }
-        NoteAction(Icons.Default.Close, tr("Закрыть поиск"), close)
     }
 }
 

@@ -102,6 +102,7 @@ internal fun personRows(data: PinData, today: Long): List<PersonRow> {
 }
 
 /** [openId] — человека, чью карточку открыли с другого экрана (метка «👤» в задаче); после открытия его сбрасывают. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PeoplePane(
     data: PinData,
@@ -139,7 +140,7 @@ internal fun PeoplePane(
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
             PaneHeader(tr("Люди"), tr("Дни рождения — ближайшие сверху"), tr("Человек")) { creating = true }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 10.dp)) {
                 val scope = rememberCoroutineScope()
                 // Файл читается и разбирается в фоне: раньше выбранный файл целиком читался в обработчике щелчка, и большое
                 // окно висело на время чтения. Размер проверяется до чтения ([readPeopleFile]).

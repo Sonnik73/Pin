@@ -137,7 +137,7 @@ internal object EnNotes {
         "Обратные ссылки" to "Backlinks",
         "Создать задачу" to "Create task",
         "Таблица" to "Table",
-        "Текст заметки · [[ для ссылки" to "Note text · type [[ to link",
+        "Текст заметки" to "Note text",
         "Чистый лист" to "Blank page",
         "Шаблон" to "Template",
         "Шаблоны" to "Templates",

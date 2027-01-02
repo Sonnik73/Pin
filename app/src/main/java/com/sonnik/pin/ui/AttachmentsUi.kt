@@ -58,6 +58,7 @@ fun AttachmentsSection(
                 // мелкого знака) накрывала и правую часть самого чипа, и файл убирался одним касанием — сразу и без отмены.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PinInputChip(
+                        modifier = Modifier.weight(1f, fill = false),
                         selected = false,
                         onClick = { onOpen(a) },
                         label = { Text(Attachments.icon(a.name) + " " + a.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },

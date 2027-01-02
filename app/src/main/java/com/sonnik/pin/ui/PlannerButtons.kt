@@ -147,10 +147,11 @@ internal fun PinInputChip(
     onClick: () -> Unit,
     label: @Composable () -> Unit,
     trailingIcon: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val press = remember { MutableInteractionSource() }
     InputChip(
-        selected, onClick, label, Modifier.pressMotion(press), trailingIcon = trailingIcon, shape = chipShape(),
+        selected, onClick, label, modifier.pressMotion(press), trailingIcon = trailingIcon, shape = chipShape(),
         interactionSource = press,
     )
 }

@@ -1,9 +1,10 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -276,41 +277,52 @@ internal fun guardHabitToggle(vararg key: Any?, onToggle: () -> Unit): (Boolean)
 
 /** Последние 7 дней: отметить или снять отметку за прошедший день. */
 @Composable
-private fun LastWeek(habit: HabitInfo, today: Long, onToggle: (Long) -> Unit) {
+internal fun LastWeek(habit: HabitInfo, today: Long, onToggle: (Long) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-        // Неделя привычки: отмеченные дни — зелёные (успех), обводка плана — акцентом.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val scale = LocalDensity.current.fontScale
+        val cell = maxOf(48.dp, 38.dp * scale)
+        val columns = if (maxWidth >= cell * 7) 7 else (maxWidth / cell).toInt().coerceIn(1, 4)
+        val diameter = maxOf(36.dp, 22.dp * scale)
         val (doneFill, doneMark) = doneColors(colors.background.luminance() < 0.5f)
-        for (d in today - 6..today) {
-            // Дни до того, как привычку начали вести, не нажимаются и не красятся: правило такую отметку не ставит, серия
-            // и кольцо её не считают — а раньше здесь светились зелёные кружки, которых в счёте не было.
-            val tracked = d >= habit.startDay
-            val done = tracked && d in habit.doneDays
-            val scheduled = Habits.isScheduled(habit, d)
-            val toggle = guardHabitToggle(habit.doneDays, d) { onToggle(d) }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                val dow = LocalDate.ofEpochDay(d).dayOfWeek
-                Text(
-                    RuText.weekdayShort(dow),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (d == today) colors.primary else colors.onSurfaceVariant,
-                )
-                Box(
-                    Modifier
-                        .padding(top = 4.dp)
-                        .size(36.dp)
-                        .background(if (done) doneFill else colors.surface, CircleShape)
-                        .border(1.5.dp, if (scheduled) colors.primary else colors.outlineVariant, CircleShape)
-                        .then(if (tracked) Modifier.clickable { toggle(!done) } else Modifier),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        LocalDate.ofEpochDay(d).dayOfMonth.toString(),
-                        color = if (done) doneMark else if (tracked) colors.onSurface else colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (week in (today - 6..today).toList().chunked(columns)) {
+                Row(Modifier.fillMaxWidth()) {
+                    for (d in week) {
+                        // Дни до того, как привычку начали вести, не нажимаются и не красятся: правило такую отметку не ставит, серия
+                        // и кольцо её не считают — а раньше здесь светились зелёные кружки, которых в счёте не было.
+                        val tracked = d >= habit.startDay
+                        val done = tracked && d in habit.doneDays
+                        val scheduled = Habits.isScheduled(habit, d)
+                        val toggle = guardHabitToggle(habit.doneDays, d) { onToggle(d) }
+                        val action = if (tracked) Modifier.toggleable(done, role = Role.Checkbox, onValueChange = toggle) else Modifier
+                        Column(Modifier.weight(1f).then(action).semantics { contentDescription = RuText.dateWithYear(d) },
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            val dow = LocalDate.ofEpochDay(d).dayOfWeek
+                            Text(
+                                RuText.weekdayShort(dow),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (d == today) colors.primary else colors.onSurfaceVariant,
+                            )
+                            Box(
+                                Modifier
+                                    .padding(top = 4.dp)
+                                    .size(diameter)
+                                    .background(if (done) doneFill else colors.surface, CircleShape)
+                                    .border(1.5.dp, if (scheduled) colors.primary else colors.outlineVariant, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    LocalDate.ofEpochDay(d).dayOfMonth.toString(),
+                                    color = if (done) doneMark else if (tracked) colors.onSurface else colors.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                            habit.markMinutes[d]?.let { Text(RuText.time(it), style = MaterialTheme.typography.labelSmall) }
+                        }
+                    }
+                    if (week.size < columns) Spacer(Modifier.weight((columns - week.size).toFloat()))
                 }
-                habit.markMinutes[d]?.let { Text(RuText.time(it), style = MaterialTheme.typography.labelSmall) }
             }
         }
     }

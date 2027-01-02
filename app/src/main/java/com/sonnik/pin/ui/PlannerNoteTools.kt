@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.*
@@ -48,7 +49,7 @@ internal fun NoteFields(note: NoteDraft, field: TextFieldValue, titleFocus: Focu
     val style = MaterialTheme.typography
     val titleStyle = style.headlineSmall.copy(color = colors.onSurface, fontWeight = FontWeight.Bold)
     val titleHint = tr("Название")
-    val hint = tr("Текст заметки · [[ для ссылки")
+    val hint = tr("Текст заметки")
     val cursor = SolidColor(colors.primary)
     BasicTextField(if (note.title == tr("Без названия")) "" else note.title, title,
         Modifier.fillMaxWidth().focusRequester(titleFocus).semantics { contentDescription = titleHint },
@@ -152,7 +153,9 @@ internal fun NoteTools(link: () -> Unit, task: () -> Unit, list: (Boolean) -> Un
     )
     HorizontalDivider()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val compact = maxWidth < 480.dp
+        val scale = LocalDensity.current.fontScale
+        val compact = maxWidth < 480.dp * maxOf(1f, scale)
+        val taskInMenu = maxWidth < 144.dp + 152.dp * scale
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = if (compact) Arrangement.SpaceEvenly else Arrangement.Center) {
             PinTextButton(link, contentPadding = PaddingValues(horizontal = 4.dp)) {
@@ -168,13 +171,14 @@ internal fun NoteTools(link: () -> Unit, task: () -> Unit, list: (Boolean) -> Un
                     }
                 }
             }
-            PinTextButton(task, contentPadding = PaddingValues(horizontal = 4.dp)) {
+            if (!taskInMenu) PinTextButton(task, contentPadding = PaddingValues(horizontal = 4.dp)) {
                 Text(tr("В задачу"), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             voice { insert(it, "") }
             Box {
                 NoteAction(Icons.Default.Add, tr("Форматирование")) { extra = true }
                 DropdownMenu(extra, { extra = false }) {
+                    if (taskInMenu) DropdownMenuItem({ Text(tr("В задачу")) }, { extra = false; task() })
                     if (compact) DropdownMenuItem({ Text(tr("Маркированный список")) }, { extra = false; list(false) })
                     for ((name, value) in commands.drop(if (compact) 0 else 3)) {
                         DropdownMenuItem({ Text(name) }, { extra = false; insert(value.first, value.second) })

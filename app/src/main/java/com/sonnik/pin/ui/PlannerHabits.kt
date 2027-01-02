@@ -29,9 +29,9 @@ import com.sonnik.pin.data.HabitDesign
 import com.sonnik.pin.engine.*
 import java.time.LocalDate
 
-private val inks = listOf(Color(0xff008b87), Color(0xff8074ed), Color(0xffd75a43), Color(0xff3378d6))
+internal val habitColors = listOf(Color(0xff008b87), Color(0xff8074ed), Color(0xffd75a43), Color(0xff3378d6))
 @Composable
-internal fun habitInk(index: Int) = inks.getOrNull(index - 1) ?: MaterialTheme.colorScheme.tertiary
+internal fun habitInk(index: Int) = habitColors.getOrNull(index - 1) ?: MaterialTheme.colorScheme.tertiary
 
 private val iconPresets = listOf("", "💧", "📚", "🚶", "🌿", "💪", "☀", "☾")
 private val pausePresets = listOf(0, 1, 7, 14, 30)
@@ -63,9 +63,10 @@ private fun HabitAppearance(value: HabitDesign, fieldTextStyle: TextStyle, chang
             Text(if (custom) tr("Свой значок · {0}", icon) else tr("Свой значок"))
         })
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (i in 0..inks.size) PinFilterChip(value.color == i, { change(value.copy(color = i)) }, {
-                Text(if (i == 0) tr("Авто") else "●", color = habitInk(i))
-            })
+            val names = listOf(tr("Авто"), tr("Бирюзовый"), tr("Фиолетовый"), tr("Коралловый"), tr("Синий"))
+            for (i in 0..habitColors.size) PinFilterChip(value.color == i, { change(value.copy(color = i)) }, {
+                Text(if (i == 0) names[i] else "●", color = if (i == 0) MaterialTheme.colorScheme.tertiaryInk else habitInk(i))
+            }, Modifier.semantics { contentDescription = names[i] })
         }
     }
     if (editing) {

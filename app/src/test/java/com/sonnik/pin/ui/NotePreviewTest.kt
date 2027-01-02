@@ -80,6 +80,33 @@ class NotePreviewTest {
         assertTrue(printer.layout(paper.setMediaSize(a4.asLandscape()).build()) > count)
     }
 
+    @Config(sdk = [34], qualifiers = "ru-w320dp-h480dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun largeFindCounterKeepsQueryAndNavigation() {
+        val find = NoteFind("да")
+        find.parts[FindPart(0)] = "да ".repeat(1200)
+        find.step(false)
+        var closed = 0
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                PinTheme {
+                    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                        NoteFindBar(find) { closed++ }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("1200/1200").assertIsDisplayed()
+        val field = compose.onNodeWithContentDescription("Найти в заметке")
+        field.assertWidthIsAtLeast(120.dp).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Следующее совпадение").performTouchInput { click() }
+        compose.onNodeWithText("1/1200").assertIsDisplayed()
+        field.performTextReplacement("нет")
+        compose.onNodeWithContentDescription("Ничего не найдено").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Закрыть поиск").performTouchInput { click() }
+        assertEquals(1, closed)
+    }
+
     @Test fun findInNoteFollowsVisibleMatchesOnly() {
         preview("## Отчёт\n- [ ] [[notes/s|Отчёт]] и **отчёт**\n![[notes/s|Ссылка]]\n" +
             "Строка\n".repeat(50) + "| Итого | Отчёт в таблице |")
@@ -110,7 +137,7 @@ class NotePreviewTest {
     @Test fun findInDraftKeepsLinkAndMovesCaret() {
         preview("## Дом\nСм. [[notes/s|Смета]]")
         compose.onNodeWithText("Править").performClick()
-        val editor = compose.onNodeWithContentDescription("Текст заметки · [[ для ссылки")
+        val editor = compose.onNodeWithContentDescription("Текст заметки")
         val raw = "## Дом\nСм. [[notes/s|Смета]] и смета"
         editor.performTextReplacement(raw)
         editor.performTextInputSelection(TextRange(raw.indexOf("Смета"), raw.indexOf("]]")))
@@ -128,7 +155,7 @@ class NotePreviewTest {
     @Test fun printPreviewUsesCurrentDraft() {
         preview("Прежний текст")
         compose.onNodeWithText("Править").performClick()
-        compose.onNodeWithContentDescription("Текст заметки · [[ для ссылки").performTextReplacement("Новый текст")
+        compose.onNodeWithContentDescription("Текст заметки").performTextReplacement("Новый текст")
         compose.onNodeWithContentDescription("Ещё").performClick()
         compose.onNodeWithText("Предпросмотр печати").performScrollTo().performClick()
         compose.runOnIdle {
@@ -279,7 +306,7 @@ class NotePreviewTest {
     @Test fun selectedTitleLinksImmediatelyAndPreservesSpaces() {
         preview("См. вставка ниже")
         compose.onNodeWithText("Править").performClick()
-        compose.onNodeWithContentDescription("Текст заметки · [[ для ссылки")
+        compose.onNodeWithContentDescription("Текст заметки")
             .performTextInputSelection(TextRange(12, 3))
         compose.onNodeWithText("Ссылка").performClick()
         compose.onNodeWithText("Просмотр").performClick()
@@ -293,7 +320,7 @@ class NotePreviewTest {
         }
         preview("Форма 7", extra = notes)
         compose.onNodeWithText("Править").performClick()
-        val field = compose.onNodeWithContentDescription("Текст заметки · [[ для ссылки")
+        val field = compose.onNodeWithContentDescription("Текст заметки")
         field.performTextInputSelection(TextRange(0, 7))
         compose.onNodeWithText("Ссылка").performClick()
         compose.onNodeWithText("Дом").assertIsDisplayed()
@@ -311,7 +338,7 @@ class NotePreviewTest {
     @Test fun selectedPhraseCreatesAndLinksNoteOnRequest() {
         preview("Форма 19")
         compose.onNodeWithText("Править").performClick()
-        compose.onNodeWithContentDescription("Текст заметки · [[ для ссылки")
+        compose.onNodeWithContentDescription("Текст заметки")
             .performTextInputSelection(TextRange(0, 8))
         compose.onNodeWithText("Ссылка").performClick()
         compose.onNodeWithText("+ Заметка · Форма 19").performClick()
@@ -537,7 +564,7 @@ class NotePreviewTest {
     @Test fun autosaveWaitsForPauseAfterLastEdit() {
         preview("Дом")
         compose.onNodeWithText("Править").performClick()
-        val field = compose.onNodeWithContentDescription("Текст заметки · [[ для ссылки")
+        val field = compose.onNodeWithContentDescription("Текст заметки")
         field.assertIsFocused()
         compose.mainClock.autoAdvance = false
         try {
@@ -558,7 +585,7 @@ class NotePreviewTest {
     @Test fun previewKeepsLastEditInLongNote() {
         val body = "Замеры\n" + "Стена на кухне, 240 см.\n".repeat(120) + "Итог"
         preview(body)
-        val field = compose.onNodeWithContentDescription("Текст заметки · [[ для ссылки")
+        val field = compose.onNodeWithContentDescription("Текст заметки")
         compose.onNodeWithText("Править").performClick()
         field.assertIsFocused().performTextInputSelection(TextRange(body.length))
         field.performTextInput(" готов")
@@ -574,7 +601,7 @@ class NotePreviewTest {
         val raw = "См. [[notes/s|Расчёты]]"
         preview(raw)
         compose.onNodeWithText("Править").performClick()
-        val field = compose.onNodeWithContentDescription("Текст заметки · [[ для ссылки")
+        val field = compose.onNodeWithContentDescription("Текст заметки")
         field.performTextInputSelection(TextRange(raw.indexOf("Расчёты"), raw.indexOf("]]")))
         field.performTextInput("Материалы")
         compose.onNodeWithText("Просмотр").performClick()
@@ -587,7 +614,7 @@ class NotePreviewTest {
     @Test fun selectedWordsLinkToAnotherNoteWithoutChangingLabel() {
         preview("Продали по этой форме.")
         compose.onNodeWithText("Править").performClick()
-        val field = compose.onNodeWithContentDescription("Текст заметки · [[ для ссылки")
+        val field = compose.onNodeWithContentDescription("Текст заметки")
         field.performTextInputSelection(TextRange(8, 21))
         compose.onNodeWithText("Ссылка").performClick()
         compose.onNodeWithText("Вставка").performClick()

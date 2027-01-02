@@ -1,5 +1,10 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.ui.PinAddButton
 import com.sonnik.pin.ui.PinTextButton
@@ -60,14 +65,38 @@ internal fun PaneAddButton(
     }
 }
 
+/** В узкой панели действия переходят под текст. Обе части сохраняют доступную ширину. */
+@Composable
+internal fun PaneLine(
+    minWidth: Dp,
+    modifier: Modifier = Modifier,
+    text: @Composable () -> Unit,
+    actions: @Composable () -> Unit,
+) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        if (maxWidth < minWidth * LocalDensity.current.fontScale) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                text()
+                actions()
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { text() }
+                actions()
+            }
+        }
+    }
+}
+
 /** Заголовок раздела с кнопкой «добавить». */
 @Composable
 internal fun PaneHeader(title: String, subtitle: String?, addLabel: String?, onAdd: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+    PaneLine(348.dp, Modifier.padding(bottom = 12.dp), text = {
+        Column {
             Text(title, style = MaterialTheme.typography.headlineLarge)
             subtitle?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
+    }) {
         if (addLabel != null) PaneAddButton(addLabel, onClick = onAdd)
     }
 }
@@ -142,6 +171,7 @@ internal fun FormNotice(error: String?) {
 }
 
 /** [error] — сообщение проверки полей: строкой над кнопками ([FormNotice]), всегда на виду. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DialogBody(buttons: @Composable RowScope.() -> Unit, error: String? = null, fields: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize()) {
@@ -150,9 +180,11 @@ internal fun DialogBody(buttons: @Composable RowScope.() -> Unit, error: String?
         }
         FormNotice(error)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            buttons()
-        }
+        FlowRow(
+            Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) { buttons() }
     }
 }
 

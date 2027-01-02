@@ -1,5 +1,7 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.ui.text.style.TextOverflow
 import com.sonnik.pin.engine.HelpTopic
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.text.input.KeyboardType
@@ -118,6 +120,31 @@ internal fun EntryEditorScaffold(
             fields()
             Spacer(Modifier.height(32.dp))
         }
+    }
+}
+
+/** В карточках человека и привычки оставляем место заголовку даже с крупным шрифтом. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DetailsBar(title: String, help: HelpTopic, onClose: () -> Unit, onEdit: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 312.dp * LocalDensity.current.fontScale
+        TopAppBar(
+            title = {
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+            },
+            navigationIcon = {
+                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) }
+            },
+            actions = {
+                HelpButton(help)
+                if (compact) {
+                    IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, tr("Редактировать")) }
+                } else {
+                    PinTextButton(onClick = onEdit) { Text(tr("Редактировать")) }
+                }
+            },
+        )
     }
 }
 

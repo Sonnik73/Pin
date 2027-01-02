@@ -29,13 +29,23 @@
 - Android · `NotePreviewTest.personHistoryFilterWithLargeText` проверяет перенос подписи без обрезки, состояние фильтра и касания при 320 × 480 dp с масштабом шрифта Compose 200 %.
 - Windows · `NotesPaneTest.personHistoryWheelAfterFilterChange` проверяет колесо и щелчок в области 320 × 480. Обе проверки используют [общие данные](../app/src/test/java/com/sonnik/pin/ui/VisualCase.kt) и входят в [реестр](REGRESSIONS.md).
 
+### Узкие формы и крупный шрифт
+
+| Проверка | Как повторить | Ожидаемый результат |
+|---|---|---|
+| Android · `TodayLookTest.largeTextKeepsCardActionsAndDayTargets` | При 320 × 480 dp и шрифте 200 % открыть карточку привычки, нажать карандаш, выбрать два соседних дня и переключить настройку | Заголовок остаётся видимым. Каждое нажатие относится к одной цели. У дня есть полная дата и состояние |
+| Android · `NotePreviewTest.largeFindCounterKeepsQueryAndNavigation` | Найти 1 200 одинаковых слов, с последнего перейти к первому, изменить запрос и закрыть поиск | При шрифте 200 % на запрос остаётся минимум 120 dp. При пустом результате доступно сообщение для озвучивания |
+| Windows · `NotesPaneTest.findInNoteWithKeyboard` | В просмотре и редакторе нажать Ctrl+F и сразу начать ввод. Пройти совпадения через Enter и Shift+Enter, вернуться по Esc и дописать текст | Запрос попадает в поле поиска. Правка после Esc относится к выбранному фрагменту |
+| Android · `ScreenGuardsTest.fixes` и Windows · `VisualMatrixTest.longFileNameLeavesRemoveAndConfirmation` | Приложить файл с именем длиннее строки. Нажать удаление, затем подтвердить. На Android сначала открыть файл и один раз отменить удаление | При ширине 280 dp доступны кнопки, до подтверждения файл на месте. После подтверждения удаляется только выбранное вложение |
+| Windows · `VisualMatrixTest.narrowImportKeepsPrimaryAction` | При ширине 320 и 680 открыть импорт двух контактов и щёлкнуть по кнопке добавления | Действие доступно в обоих окнах и передаёт обоих людей за один щелчок |
+
 ### Быстрый прогон
 
 Из корня проекта можно проверить «Сегодня», контраст, заметки и переходы по ссылкам в карточке. В PowerShell используйте `.\gradlew.bat` вместо `./gradlew`. После выборочного прогона XML содержит только выбранные тесты. Перед сверкой всего реестра выполните [полный прогон](RELEASE_CHECKLIST.md#воспроизведение).
 
 ```bash
-./gradlew :app:testReleaseUnitTest --tests '*TodayLookTest.todayActionsMatrix' --tests '*PaletteContrastTest' --tests '*NotePreviewTest'
-./gradlew :desktop:test --tests '*VisualMatrixTest.todayActions' --tests '*PaletteContrastTest' --tests '*NotesPaneTest'
+./gradlew :app:testReleaseUnitTest --tests '*TodayLookTest.todayActionsMatrix' --tests '*TodayLookTest.largeTextKeepsCardActionsAndDayTargets' --tests '*ScreenGuardsTest' --tests '*PaletteContrastTest' --tests '*NotePreviewTest'
+./gradlew :desktop:test --tests '*VisualMatrixTest' --tests '*PaletteContrastTest' --tests '*NotesPaneTest'
 ```
 
 ## Как читать результаты

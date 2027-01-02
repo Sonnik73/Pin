@@ -1,5 +1,7 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.ui.primaryInk
 import androidx.compose.foundation.layout.FlowRow
@@ -226,7 +228,7 @@ internal fun MomentContent(
             isError = error != null && title.isBlank(),
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(
                 dateText,
                 { t ->
@@ -242,13 +244,15 @@ internal fun MomentContent(
                 singleLine = true, isError = day == null,
                 modifier = Modifier.width(180.dp),
             )
-            Text(tr("Период"), modifier = Modifier.padding(start = 8.dp))
-            Switch(checked = isPeriod, onCheckedChange = { isPeriod = it; error = null })
+            Row(Modifier.align(Alignment.CenterVertically).toggleable(isPeriod, role = Role.Switch) { isPeriod = it; error = null },
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Период"), modifier = Modifier.padding(end = 8.dp))
+                Switch(checked = isPeriod, onCheckedChange = null)
+            }
         }
-        if (isPeriod) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Checkbox(
-                checked = ongoing,
-                onCheckedChange = { on ->
+        if (isPeriod) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                Modifier.align(Alignment.CenterVertically).toggleable(ongoing, role = Role.Checkbox) { on ->
                     ongoing = on
                     error = null
                     // Сняли «по настоящее время» — значит, закончилось: по умолчанию сегодня.
@@ -257,8 +261,11 @@ internal fun MomentContent(
                         endText = DateText.format(maxOf(day, today))
                     }
                 },
-            )
-            Text(tr("по настоящее время"))
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.Checkbox(checked = ongoing, onCheckedChange = null, modifier = Modifier.padding(12.dp))
+                Text(tr("по настоящее время"))
+            }
             if (!ongoing) {
                 OutlinedTextField(
                     daysText,

@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,8 +49,8 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun FileCard(path: String?, modified: Long?, offlineSince: Long?, onChoose: () -> Unit, onCreate: () -> Unit) {
     Card {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+        PaneLine(400.dp, text = {
+            Column {
                 Text(path ?: tr("Не выбран"), style = MaterialTheme.typography.bodyLarge)
                 modified?.takeIf { it > 0 }?.let {
                     Hint(tr("Изменён {0}", java.time.format.DateTimeFormatter.ofPattern("d.MM.yyyy HH:mm").format(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()))))
@@ -70,6 +69,7 @@ internal fun FileCard(path: String?, modified: Long?, offlineSince: Long?, onCho
                     )
                 }
             }
+        }) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PinOutlinedButton(onClick = onChoose) { Text(tr("Открыть…")) }
                 PinTextButton(onClick = onCreate) { Text(tr("Новый файл…")) }
@@ -294,13 +294,7 @@ internal fun FeatureFields() {
     Card {
         Column {
             DESKTOP_FEATURES.forEach { f ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(f.title, style = MaterialTheme.typography.bodyLarge)
-                        Text(f.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(checked = f.on(), onCheckedChange = { DesktopFeatures.set(f, it) })
-                }
+                SwitchLine(f.title, f.description, f.on()) { DesktopFeatures.set(f, it) }
             }
         }
     }

@@ -1,5 +1,11 @@
 package com.sonnik.pin.desktop
 
+import com.sonnik.pin.ui.readableInk
+import com.sonnik.pin.ui.habitInk
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.ui.streakMotion
 import com.sonnik.pin.ui.primaryInk
@@ -12,7 +18,6 @@ import com.sonnik.pin.data.HabitDesign
 import com.sonnik.pin.data.habitDesign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -129,32 +134,40 @@ internal fun HabitContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HabitCard(h: EntryEntity, info: HabitInfo, today: Long, onOpen: () -> Unit, onToggle: (Long) -> Unit) {
     val stats = Habits.stats(info, today)
     Card(onClick = onOpen) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(listOf(info.icon,h.title).filter { it.isNotBlank() }.joinToString(" "), color = com.sonnik.pin.ui.habitInk(info.color), style = MaterialTheme.typography.bodyLarge)
-                val parts = buildList {
-                    info.pauseLabel(today)?.let { add(it) }
-                    add(h.rule?.let(RepeatRule::describe) ?: tr("каждый день"))
-                    h.timeMinutes?.let { add("⏰ " + RuText.time(it)) }
-                    if (stats.best > stats.current) add(tr("лучшее {0}", stats.best))
-                    stats.rate30?.let { add(tr("{0}% за 30 дней", (it * 100).toInt())) }
+        PaneLine(496.dp, text = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(listOf(info.icon, h.title).filter { it.isNotBlank() }.joinToString(" "), color = MaterialTheme.colorScheme.readableInk(habitInk(info.color)), style = MaterialTheme.typography.bodyLarge)
+                    val parts = buildList {
+                        info.pauseLabel(today)?.let { add(it) }
+                        add(h.rule?.let(RepeatRule::describe) ?: tr("каждый день"))
+                        h.timeMinutes?.let { add("⏰ " + RuText.time(it)) }
+                        if (stats.best > stats.current) add(tr("лучшее {0}", stats.best))
+                        stats.rate30?.let { add(tr("{0}% за 30 дней", (it * 100).toInt())) }
+                    }
+                    Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val flame = streakMotion(stats.current)
+                if (stats.current > 0) Text("🔥 ${stats.current}", flame.padding(horizontal = 6.dp), style = MaterialTheme.typography.titleSmall)
             }
-            val flame = streakMotion(stats.current)
-            if (stats.current > 0) Text("🔥 ${stats.current}", flame.padding(horizontal = 6.dp), style = MaterialTheme.typography.titleSmall)
+        }) {
             // Неделя: семь дней до сегодня включительно.
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (day in today - 6..today) {
                     val scheduled = Habits.isScheduled(info, day)
                     val tracked = day >= info.startDay
                     val isDone = tracked && day in info.doneDays
                     val scheme = MaterialTheme.colorScheme
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        Modifier.semantics { contentDescription = RuText.dateWithYear(day) }
+                            .toggleable(isDone, enabled = tracked, role = Role.Checkbox) { onToggle(day) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         Text(
                             LocalDate.ofEpochDay(day).dayOfWeek.getDisplayName(TextStyle.SHORT_STANDALONE, Strings.locale()),
                             style = MaterialTheme.typography.labelSmall,
@@ -163,8 +176,7 @@ internal fun HabitCard(h: EntryEntity, info: HabitInfo, today: Long, onOpen: () 
                         Box(
                             Modifier.size(28.dp).clip(CircleShape)
                                 .background(if (isDone) scheme.primary else Color.Transparent)
-                                .border(2.dp, if (isDone) scheme.primary else if (scheduled) scheme.outline else scheme.outlineVariant, CircleShape)
-                                .clickable(enabled = tracked) { onToggle(day) },
+                                .border(2.dp, if (isDone) scheme.primary else if (scheduled) scheme.outline else scheme.outlineVariant, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (isDone) Text("✓", color = scheme.onPrimary, style = MaterialTheme.typography.labelMedium)

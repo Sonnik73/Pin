@@ -1,5 +1,15 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
+import com.sonnik.pin.engine.HelpTopic
+import com.sonnik.pin.engine.RuText
+import com.sonnik.pin.engine.HabitInfo
+import androidx.compose.foundation.layout.Column
 import com.sonnik.pin.data.ReviewAction
 import com.sonnik.pin.data.HabitDesign
 import com.sonnik.pin.data.RecordEdits
@@ -128,6 +138,37 @@ class TodayLookTest {
     private val failed = mutableListOf<String>()
     private var reviewed = 0
     private var adds = 0
+
+    @Test
+    @Config(sdk = [34], qualifiers = "ru-w320dp-h480dp-mdpi")
+    fun largeTextKeepsCardActionsAndDayTargets() {
+        var edits = 0
+        val days = mutableListOf<Long>()
+        val changes = mutableListOf<Boolean>()
+        val habit = HabitInfo("h", startDay = today - 5, doneDays = setOf(today), markMinutes = mapOf(today to 765))
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                PinTheme {
+                    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                        Column {
+                            DetailsBar("Привычка", HelpTopic.HABITS, {}) { edits++ }
+                            LastWeek(habit, today, days::add)
+                            SettingSwitch("Сводка", "Утром", false, changes::add)
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Привычка").assertIsDisplayed().assertWidthIsAtLeast(100.dp)
+        compose.onNodeWithContentDescription("Редактировать").assertIsDisplayed().performTouchInput { click() }
+        assertEquals(1, edits)
+        compose.onNodeWithContentDescription(RuText.dateWithYear(today)).assertIsOn()
+            .assertWidthIsAtLeast(48.dp).performTouchInput { click() }
+        compose.onNodeWithContentDescription(RuText.dateWithYear(today - 1)).assertIsOff().performTouchInput { click() }
+        assertEquals(listOf(today, today - 1), days)
+        compose.onNodeWithText("Сводка").assertIsOff().performTouchInput { click() }
+        assertEquals(listOf(true), changes)
+    }
 
     @Test
     @Config(sdk = [34], qualifiers = "ru-w600dp-h1000dp-mdpi")

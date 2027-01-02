@@ -1,5 +1,10 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.TopAppBarDefaults
 import com.sonnik.pin.engine.HelpTopic
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SegmentedButton
@@ -225,21 +230,29 @@ fun CalendarScreen(
         sheetPeekHeight = peek,
         sheetContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         topBar = {
-            TopAppBar(
+            val controls: @Composable () -> Unit = {
+                IconButton(onClick = { go(-1) }) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = if (weekMode) tr("Предыдущая неделя") else tr("Предыдущий месяц"))
+                }
+                IconButton(onClick = { go(1) }) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = if (weekMode) tr("Следующая неделя") else tr("Следующий месяц"))
+                }
+                HelpButton(HelpTopic.CALENDAR)
+                IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = tr("Настройки")) }
+            }
+            // На узком экране месяц или интервал недели конкурирует с четырьмя кнопками.
+            if (maxWidth - 212.dp < 102.dp * density.fontScale || density.fontScale > 1.3f) {
+                Column(Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
+                    Text(title, Modifier.padding(horizontal = 16.dp), fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { controls() }
+                }
+            } else TopAppBar(
                 title = {
                     Text(title, fontWeight = FontWeight.SemiBold, maxLines = 2,
                         style = if (maxWidth < 398.dp) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
                 },
-                actions = {
-                    IconButton(onClick = { go(-1) }) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = if (weekMode) tr("Предыдущая неделя") else tr("Предыдущий месяц"))
-                    }
-                    IconButton(onClick = { go(1) }) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = if (weekMode) tr("Следующая неделя") else tr("Следующий месяц"))
-                    }
-                    HelpButton(HelpTopic.CALENDAR)
-                    IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = tr("Настройки")) }
-                },
+                actions = { controls() },
             )
         },
         sheetContent = {
@@ -388,8 +401,8 @@ private fun MonthGrid(
         Row(Modifier.fillMaxWidth()) {
             WEEKDAYS.forEachIndexed { i, name ->
                 Text(
-                    name,
-                    modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+                    if (LocalDensity.current.fontScale > 1.35f) name.take(2) else name,
+                    modifier = Modifier.weight(1f).padding(vertical = 6.dp).semantics { contentDescription = name },
                     style = MaterialTheme.typography.labelMedium,
                     color = if (i >= 5) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,

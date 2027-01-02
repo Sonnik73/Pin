@@ -1,5 +1,7 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.sonnik.pin.engine.HelpTopic
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -92,7 +94,7 @@ fun HolidaysScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(checked = !h.disabled, onCheckedChange = { onEnabled(h.id, it) })
+                    Switch(checked = !h.disabled, modifier = Modifier.semantics { contentDescription = h.title }, onCheckedChange = { onEnabled(h.id, it) })
                 }
             }
         }

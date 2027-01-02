@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -322,5 +323,34 @@ internal fun LanguageChoices(language: Lang, onChange: (Lang) -> Unit) {
         for (lang in Lang.entries) {
             PinFilterChip(selected = lang == language, onClick = { onChange(lang) }, label = { Text(lang.title) })
         }
+    }
+}
+
+/** Обычная строка озвучивается и переключается целиком. У выбора времени и выключателя разные действия. */
+@Composable
+internal fun SettingSwitch(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onOpen: (() -> Unit)? = null,
+    subtitleStyle: TextStyle = MaterialTheme.typography.bodySmall,
+) {
+    val action = if (onOpen == null) Modifier.toggleable(checked, enabled, Role.Switch, onChange) else Modifier
+    Row(Modifier.fillMaxWidth().then(action).then(modifier).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).then(if (onOpen != null) Modifier.clickable(enabled, onClick = onOpen) else Modifier)
+            .padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(subtitle, style = subtitleStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = if (onOpen != null) onChange else null,
+            modifier = if (onOpen != null) Modifier.semantics { contentDescription = title } else Modifier,
+        )
     }
 }

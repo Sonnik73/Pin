@@ -89,6 +89,9 @@
 | android | data.RepositoryTest | unchangedNoteDoesNotNotifyObserversAgain | Сохранение неизменённой заметки не вызывает повторное обновление |
 | android | ui.NotePreviewTest | longPersonHistoryCanOpenLastReference | Переход по сотому упоминанию в карточке человека |
 | windows | desktop.NotesPaneTest | longPersonHistoryScrollsWithMouse | Колесо мыши прокручивает список до последнего упоминания |
+| android | ui.NotePreviewTest | largeFindCounterKeepsQueryAndNavigation | При шрифте 200 % счётчик 1200/1200 оставляет доступными ввод, переход к началу и закрытие поиска |
+| android | ui.ScreenGuardsTest | fixes | Длинное имя вложения не вытесняет кнопку удаления, отмена сохраняет файл |
+| android | ui.TodayLookTest | largeTextKeepsCardActionsAndDayTargets | На ширине 320 dp при шрифте 200 % видны заголовок и правка, нажатие меняет выбранный день или переключатель один раз |
 | android | ui.NotePreviewTest | personHistoryFilterWithLargeText | На ширине 320 dp при шрифте 200 % подпись фильтра видна целиком, после переключения открываются 33-я и 32-я строки |
 | windows | desktop.NotesPaneTest | personHistoryWheelAfterFilterChange | В окне 320 × 480 колесо и щелчок достигают последней строки при переходе с 32 упоминаний на 33 и обратно |
 | shared | data.NotebookTest | suggestionsKeepPrefixOrderAndLateMatches | Подсказки ссылок учитывают точное начало названия после первых 12 совпадений |
@@ -181,6 +184,8 @@
 | windows | desktop.ParallaxTest | mouseAndScrollReuseArtworkUntilThemeChanges | Фон при движении мыши и прокрутке, обновление при смене оформления |
 | windows | desktop.MotionTest | fullMotionRequiresVisiblePaneAndFocusedWindow | Остановка фоновых эффектов в скрытых окнах и вкладках |
 | windows | desktop.VisualMatrixTest | momentStatsWithGroupsFitBothLayouts | Важные даты с группами отображаются и открываются при ширине 320 и 900 |
+| windows | desktop.VisualMatrixTest | narrowImportKeepsPrimaryAction | При ширине 320 и 680 кнопка импорта видна и передаёт выбранных людей один раз |
+| windows | desktop.VisualMatrixTest | longFileNameLeavesRemoveAndConfirmation | Длинное имя файла оставляет доступными снятие вложения и подтверждение |
 | windows | desktop.VisualMatrixTest | todayActions | Доступность кнопки мышью |
 | windows | desktop.AlertWindowTest | у стопки прозрачные поля и доступные кнопки даже у последней двухстрочной задачи | Доступность действий в уведомлениях |
 | windows | desktop.SoftDepthTest | в напоминании читаются заголовок, основной текст и все кнопки | Контраст кнопок уведомления |

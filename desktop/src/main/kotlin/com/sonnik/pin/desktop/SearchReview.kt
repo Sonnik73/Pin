@@ -696,73 +696,81 @@ internal fun ReviewContent(
     fun keep(day: Long) = act(ReviewAction.Keep(day, reason.trim()))
     val error = MaterialTheme.colorScheme.error
 
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (queue.isNotEmpty()) {
-            LinearProgressIndicator(progress = { position.toFloat() / queue.size }, modifier = Modifier.fillMaxWidth())
-            Text(
-                if (entry != null) tr("{0} из {1}", position + 1, queue.size) else tr("Разобрано: {0}", queue.size),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (entry == null) {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("📌", style = MaterialTheme.typography.displayMedium)
-                    Text(if (queue.isEmpty()) tr("Перенесённых задач нет.") else tr("Готово! Хвосты разобраны."), style = MaterialTheme.typography.titleMedium)
-                    PinButton(onClick = onClose) { Text(tr("К задачам")) }
-                }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // В низком окне для названия и причины переноса должно остаться место даже при переносе всех кнопок.
+        val compact = maxWidth < 560.dp * LocalDensity.current.fontScale || maxHeight < 460.dp
+        val scroll = rememberScrollState()
+        androidx.compose.runtime.LaunchedEffect(position) { scroll.scrollTo(0) }
+        val container = if (compact) Modifier.fillMaxSize().verticalScroll(scroll) else Modifier.fillMaxSize()
+        Column(container.padding(if (compact) 12.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (queue.isNotEmpty()) {
+                LinearProgressIndicator(progress = { position.toFloat() / queue.size }, modifier = Modifier.fillMaxWidth())
+                Text(
+                    if (entry != null) tr("{0} из {1}", position + 1, queue.size) else tr("Разобрано: {0}", queue.size),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            return@Column
-        }
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().weight(1f).softCard(20.dp)) {
-            androidx.compose.runtime.key(entry.id, entry.commentOccurrence) {
-                ReviewCardContent(entry, reason, { reason = it }, Modifier.padding(20.dp), fill = true) {
-                    Text(entry.title, style = MaterialTheme.typography.headlineSmall)
-                    val meta = buildList {
-                        add(RuText.rollovers(entry.rollovers))
-                        entry.originalDay?.let { add(tr("изначально на {0}", RuText.relativeDayWithDate(it, today))) }
-                        entry.rule?.let { add("↻ " + RepeatRule.describe(it)) }
+            if (entry == null) {
+                Box(Modifier.fillMaxWidth().then(if (compact) Modifier else Modifier.weight(1f)), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("📌", style = MaterialTheme.typography.displayMedium)
+                        Text(if (queue.isEmpty()) tr("Перенесённых задач нет.") else tr("Готово! Хвосты разобраны."), style = MaterialTheme.typography.titleMedium)
+                        PinButton(onClick = onClose) { Text(tr("К задачам")) }
                     }
-                    Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiaryInk)
-                    if (entry.body.isNotBlank()) MarkdownText(entry.body, today = today)
+                }
+                return@Column
+            }
+            val card = if (compact) Modifier.height(200.dp) else Modifier.weight(1f)
+            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().then(card).softCard(20.dp)) {
+                androidx.compose.runtime.key(entry.id, entry.commentOccurrence) {
+                    ReviewCardContent(entry, reason, { reason = it }, Modifier.padding(20.dp), fill = true) {
+                        Text(entry.title, style = MaterialTheme.typography.headlineSmall)
+                        val meta = buildList {
+                            add(RuText.rollovers(entry.rollovers))
+                            entry.originalDay?.let { add(tr("изначально на {0}", RuText.relativeDayWithDate(it, today))) }
+                            entry.rule?.let { add("↻ " + RepeatRule.describe(it)) }
+                        }
+                        Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiaryInk)
+                        if (entry.body.isNotBlank()) MarkdownText(entry.body, today = today)
+                    }
                 }
             }
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PinButton(onClick = { keep(today) }) { Text(tr("Оставить на сегодня")) }
-            PinOutlinedButton(onClick = { keep(today + 1) }) { Text(tr("На завтра")) }
-            PinOutlinedButton(onClick = { act(ReviewAction.Done(reason.trim())) }) { Text(tr("Сделано")) }
-            if (entry.rule != null) {
-                PinOutlinedButton(onClick = { act(ReviewAction.SkipOccurrence(reason.trim())) }) { Text(tr("Пропустить повтор")) }
-            } else {
-                PinOutlinedButton(onClick = { act(ReviewAction.ToPlans(reason.trim())) }) { Text(tr("В планы")) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PinButton(onClick = { keep(today) }) { Text(tr("Оставить на сегодня")) }
+                PinOutlinedButton(onClick = { keep(today + 1) }) { Text(tr("На завтра")) }
+                PinOutlinedButton(onClick = { act(ReviewAction.Done(reason.trim())) }) { Text(tr("Сделано")) }
+                if (entry.rule != null) {
+                    PinOutlinedButton(onClick = { act(ReviewAction.SkipOccurrence(reason.trim())) }) { Text(tr("Пропустить повтор")) }
+                } else {
+                    PinOutlinedButton(onClick = { act(ReviewAction.ToPlans(reason.trim())) }) { Text(tr("В планы")) }
+                }
+                if (confirmDelete) {
+                    // Вопрос длиннее кнопки «Удалить»: на её месте не оказывается «Да, удалить».
+                    Text(tr("Удалить эту задачу?"), modifier = Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodyMedium)
+                    PinTextButton(onClick = { act(ReviewAction.Delete) }) { Text(tr("Да, удалить"), color = error) }
+                    PinTextButton(onClick = { confirmDelete = false }) { Text(tr("Нет")) }
+                } else {
+                    PinTextButton(onClick = { confirmDelete = true; guard.admit(now()) }) { Text(tr("Удалить"), color = error) }
+                }
             }
-            if (confirmDelete) {
-                // Вопрос длиннее кнопки «Удалить»: на её месте не оказывается «Да, удалить».
-                Text(tr("Удалить эту задачу?"), modifier = Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodyMedium)
-                PinTextButton(onClick = { act(ReviewAction.Delete) }) { Text(tr("Да, удалить"), color = error) }
-                PinTextButton(onClick = { confirmDelete = false }) { Text(tr("Нет")) }
-            } else {
-                PinTextButton(onClick = { confirmDelete = true; guard.admit(now()) }) { Text(tr("Удалить"), color = error) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val problem = reviewDateProblem(dateText, today)
+                val day = DateText.parse(dateText, today)
+                OutlinedTextField(
+                    dateText, { dateText = it }, label = { Text(tr("На дату")) }, textStyle = fieldTextStyle, singleLine = true,
+                    isError = problem != null,
+                    supportingText = { Text(problem ?: RuText.relativeDayWithDate(day!!, today)) },
+                    modifier = Modifier.width(200.dp),
+                )
+                PinOutlinedButton(
+                    onClick = { keep(day!!) },
+                    enabled = problem == null,
+                    modifier = Modifier.padding(top = 8.dp),
+                ) { Text(tr("Перенести")) }
+                Spacer(Modifier.weight(1f))
+                PinTextButton(onClick = { act(null) }, modifier = Modifier.padding(top = 8.dp)) { Text(tr("Пропустить →")) }
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-            val problem = reviewDateProblem(dateText, today)
-            val day = DateText.parse(dateText, today)
-            OutlinedTextField(
-                dateText, { dateText = it }, label = { Text(tr("На дату")) }, textStyle = fieldTextStyle, singleLine = true,
-                isError = problem != null,
-                supportingText = { Text(problem ?: RuText.relativeDayWithDate(day!!, today)) },
-                modifier = Modifier.width(200.dp),
-            )
-            PinOutlinedButton(
-                onClick = { keep(day!!) },
-                enabled = problem == null,
-                modifier = Modifier.padding(top = 8.dp),
-            ) { Text(tr("Перенести")) }
-            Spacer(Modifier.weight(1f))
-            PinTextButton(onClick = { act(null) }, modifier = Modifier.padding(top = 8.dp)) { Text(tr("Пропустить →")) }
         }
     }
 }

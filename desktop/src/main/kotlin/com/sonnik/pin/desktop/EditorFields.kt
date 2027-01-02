@@ -1,5 +1,6 @@
 package com.sonnik.pin.desktop
 
+import androidx.compose.ui.text.style.TextOverflow
 import com.sonnik.pin.ui.insertWikiLink
 import com.sonnik.pin.ui.markdownChange
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -134,7 +135,7 @@ internal fun WhenFields(
     val timeFocus = remember { MutableInteractionSource() }
     val dateActive by dateFocus.collectIsFocusedAsState()
     val timeActive by timeFocus.collectIsFocusedAsState()
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             dateText, onDateText,
             label = { Text(tr("Дата")) },
@@ -393,19 +394,23 @@ internal fun AttachmentsFields(
         if (files.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 files.forEach { a ->
-                    // Чип и его «убрать» — одной строкой: не расходятся по разным рядам потока.
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        PinInputChip(
-                            selected = false,
-                            onClick = { openAttachment(scope, data, a, onError = onError) },
-                            label = { Text("📎 " + a.name) },
-                        )
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PinInputChip(
+                                modifier = Modifier.weight(1f, fill = false),
+                                selected = false,
+                                onClick = { openAttachment(scope, data, a, onError = onError) },
+                                label = { Text("📎 " + a.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            )
+                            if (gone != a.id) PinTextButton(onClick = { gone = a.id }) { Text(tr("убрать")) }
+                        }
                         if (gone == a.id) {
+                            Text(a.name)
                             Text(tr("Убрать файл из задачи?"))
-                            PinTextButton(onClick = { gone = null; onRemoveAttachment(entry.id, a.id) }) { Text(tr("Да, убрать"), color = MaterialTheme.colorScheme.error) }
-                            PinTextButton(onClick = { gone = null }) { Text(tr("Нет")) }
-                        } else {
-                            PinTextButton(onClick = { gone = a.id }) { Text(tr("убрать")) }
+                            FlowRow {
+                                PinTextButton(onClick = { gone = null; onRemoveAttachment(entry.id, a.id) }) { Text(tr("Да, убрать"), color = MaterialTheme.colorScheme.error) }
+                                PinTextButton(onClick = { gone = null }) { Text(tr("Нет")) }
+                            }
                         }
                     }
                 }
