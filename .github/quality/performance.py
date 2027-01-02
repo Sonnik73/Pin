@@ -47,20 +47,43 @@ def android_frames(text):
 
 
 def list_state(path):
-    titles = {n.get('text', '') for n in ET.parse(path).iter('node')}
-    rows = {s.lower() for s in titles if re.fullmatch('scrollrow[0-9]+', s, re.I)}
-    count = next((s for s in titles if s.startswith('Found: ')), None)
-    return rows, count
+    rows, anchors, count = [], {}, None
+    for node in ET.parse(path).iter('node'):
+        title = node.get('text', '')
+        if re.fullmatch(r'Found: \d+', title):
+            count = title
+        if title.lower().startswith('scroll'):
+            rows.append(title.lower())
+        if title in ('Buy milk', 'Call John', 'Plan the trip', 'Read the report'):
+            bounds = re.fullmatch(r'\[\d+,(\d+)\]\[\d+,(\d+)\]', node.get('bounds', ''))
+            if bounds:
+                anchors[title] = (int(bounds[1]), int(bounds[2]))
+    return count, rows, anchors
+
+
+def scroll_signature(path, prefix):
+    count, start, before = list_state(path / (prefix + 'list.xml'))
+    end_count, end, after = list_state(path / (prefix + 'moved.xml'))
+    # Если ADB ввёл одинаковые префиксы, число видимых строк само по себе
+    # не доказывает прокрутку. Ищем сдвиг целой строки хотя бы на её высоту.
+    shifted = any(bottom > top and top - after[title][0] >= bottom - top
+                  for title, (top, bottom) in before.items() if title in after)
+    def numbered(rows):
+        return {s for s in rows if re.fullmatch(r'scrollrow\d+', s)}
+    first, last = numbered(start), numbered(end)
+    if any(not re.fullmatch(r'scrollrow\d+', s) for s in start + end):
+        print(f'::warning::В серии {prefix}list.xml есть неполные названия задач от ADB', file=sys.stderr)
+    if (not count or (end_count and count != end_count) or not start or not end
+            or not (shifted or (first and last and first != last))):
+        raise ValueError('Перемещение списка Android не подтверждено')
+    return count, tuple(start), tuple(before)
 
 
 def android(path, prefix=''):
     def read(name):
         return (path / (prefix + name)).read_text(encoding='utf-8', errors='replace')
 
-    start, count = list_state(path / (prefix + 'list.xml'))
-    moved, _ = list_state(path / (prefix + 'moved.xml'))
-    if not count or not start or not moved or start == moved:
-        raise ValueError('Перемещение списка Android не подтверждено')
+    signature = scroll_signature(path, prefix)
     pairs = re.search(r'search_ms=([0-9, ]+)', read('search.txt'))
     trials = re.findall(r'(\d+),(\d+)', pairs[1]) if pairs else []
     if len(trials) != 5:
@@ -78,7 +101,7 @@ def android(path, prefix=''):
             raise ValueError(f'Нет завершённых кадров, прокрутка {i}')
         frames.extend(group)
     result.update(samples('Android · прокрутка', frames))
-    return count, result
+    return signature, result
 
 
 def launch_time(path, label):

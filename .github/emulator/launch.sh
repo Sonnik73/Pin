@@ -217,7 +217,9 @@ seed_scroll() {
   dump && tap_node 'class="android.widget.EditText"' || return 1
   sleep 2
   for i in $(seq 1 24); do
-    adb shell "input text scrollrow$i && input keyevent 66" || return 1
+    # Подготовка данных вне замера. Как выше в add_tasks, даём устройству
+    # обработать ввод до Enter. Ввод в одном кадре проверяют тесты обоих полей.
+    adb shell "input text scrollrow$i && sleep 1 && input keyevent 66" || return 1
     sleep 1
   done
   sleep 2

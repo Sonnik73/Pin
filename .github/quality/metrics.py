@@ -94,11 +94,11 @@ def report(root, baseline, version, commit, recent=None, launch=None):
         if (launch / 'search.txt').exists():
             current_phone = performance.optional(performance.android, launch)
             if current_phone:
-                count, phone = current_phone
+                signature, phone = current_phone
                 values.update(phone)
                 if (launch / 'compare-run').exists():
                     prior_phone = performance.optional(performance.android, launch, 'prior-')
-                    if prior_phone and prior_phone[0] == count:
+                    if prior_phone and prior_phone[0] == signature:
                         pair = (phone, prior_phone[1])
                     else:
                         print('::warning::На Android нет сопоставимой серии для старой сборки', file=sys.stderr)

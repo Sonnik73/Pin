@@ -114,10 +114,27 @@ Flags,IntendedVsync,FrameCompleted
             (root / 'cold-start.txt').write_text('TotalTime: 291\n')
             for i in range(1, 6):
                 (root / f'scroll-{i}.txt').write_text(block)
-            count, data = performance.android(root)
-            self.assertEqual(count, 'Found: 56')
+            signature, data = performance.android(root)
+            self.assertEqual(signature[0], 'Found: 56')
             self.assertEqual(data['Android · холодный запуск, мс'], 291)
             self.assertEqual(data['Android · прокрутка · P95, мс'], 10)
             (root / 'moved.xml').write_text(xml)
             with self.assertRaises(ValueError):
                 performance.android(root)
+
+    def test_scroll_with_repeated_titles_requires_real_displacement(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stderr(io.StringIO()) as warnings:
+            root = Path(folder)
+            def layout(y, count=56):
+                return (f'<root><node text="Found: {count}"/><node text="Scroll"/>'
+                        f'<node text="Read the report" bounds="[30,{y}][260,{y + 60}]"/></root>')
+            (root / 'list.xml').write_text(layout(900))
+            for invalid in [layout(900), layout(895), layout(1100), layout(300, 55)]:
+                (root / 'moved.xml').write_text(invalid)
+                with self.assertRaises(ValueError):
+                    performance.scroll_signature(root, '')
+            (root / 'moved.xml').write_text(layout(300))
+            self.assertEqual(performance.scroll_signature(root, '')[0], 'Found: 56')
+            self.assertIn('::warning::', warnings.getvalue())
