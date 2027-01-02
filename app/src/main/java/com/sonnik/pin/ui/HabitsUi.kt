@@ -22,7 +22,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -313,18 +316,19 @@ fun HabitsTabScreen(
             AddEntryButton(tr("Привычка")) { onHabitOpen(null) }
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-            if (ui.habits.isEmpty()) {
+        val focus = com.sonnik.pin.engine.Feature.FOCUS.on()
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 96.dp)) {
+            if (ui.habits.isEmpty()) item {
                 Text(
                     tr("Ежедневные действия с сериями: зарядка, вода, чтение. Отмечаются кружком здесь и на «Сегодня»; можно поставить напоминание."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(20.dp),
                 )
             }
-            ui.habits.forEach { h ->
+            items(ui.habits, key = { it.id }, contentType = { "habit" }) { h ->
                 HabitRow(ui.entries[h.id]?.title ?: "", h, ui.today, onToggle = { onHabitToggle(h.id) }, onOpen = { onHabitOpen(h.id) })
             }
-            if (com.sonnik.pin.engine.Feature.FOCUS.on()) {
+            if (focus) item {
                 PinTextButton(onClick = onFocus, modifier = Modifier.padding(start = 8.dp, top = 8.dp)) { Text(tr("⏱ Начать фокус")) }
             }
         }

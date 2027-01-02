@@ -127,6 +127,8 @@ object Stats {
             }
         }
 
+        val hasDebt: Boolean get() = rolled > 0 || missedSameDay > 0
+
         fun add(e: StatEvent) = add(
             e.event, 1, if (e.onTime) 1 else 0, if (e.priority >= Priority.HIGH.level) 1 else 0,
             if (e.rollovers == 0) 1 else 0,
@@ -180,8 +182,15 @@ object Stats {
      */
     internal class History {
         private class Day(val rows: List<StatEvent>) {
-            val counts = DayCounts().apply { rows.forEach { add(it) } }
-            val details = rows.filter { it.event == "DONE" || it.event == "FAILED" }
+            val counts = DayCounts()
+            val details = ArrayList<StatEvent>()
+
+            init {
+                for (event in rows) {
+                    counts.add(event)
+                    if (event.event == "DONE" || event.event == "FAILED") details.add(event)
+                }
+            }
         }
 
         private var source: List<StatEvent>? = null
@@ -200,7 +209,15 @@ object Stats {
                 streakDay = null
             }
             if (streakDay != today) {
-                series = streaks(events, today)
+                // Дни уже сгруппированы. При смене даты и правках не обходим весь журнал повторно.
+                var first = today
+                val debts = ArrayList<Long>()
+                for ((date, day) in index) {
+                    if (date >= today) continue
+                    first = minOf(first, date)
+                    if (day.counts.hasDebt) debts.add(date)
+                }
+                series = streaksFromDays(first, today, debts.toLongArray().apply { sort() })
                 streakDay = today
             }
             val empty = DayCounts()

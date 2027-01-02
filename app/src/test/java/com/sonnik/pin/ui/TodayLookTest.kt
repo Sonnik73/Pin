@@ -937,4 +937,26 @@ class TodayLookTest {
         compose.onAllNodesWithText("Разобрать →").assertCountEquals(0)
         assertEquals(0, reviewed)
     }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "ru-w320dp-h480dp-mdpi")
+    fun longHabitListOpensLastRow() {
+        val sample = (1..100).map { entry("h$it", "Действие №$it", type = EntryType.HABIT) }
+        val state = ui(sample).copy(habits = sample.map { HabitInfo(it.id, startDay = today - 365, doneDays = setOf(today - 1)) })
+        var opened: String? = null
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                PinTheme { HabitsTabScreen(state, { opened = it }, {}, {}, {}) }
+            }
+        }
+        compose.onNodeWithText("Действие №1").assertIsDisplayed()
+        compose.onNodeWithText("Действие №100").assertDoesNotExist()
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToIndex(99)
+        compose.onNodeWithText("Действие №100").assertIsDisplayed().performClick()
+        assertEquals("h100", opened)
+        list.performScrollToIndex(0)
+        compose.onNodeWithText("Действие №1").assertIsDisplayed().performClick()
+        assertEquals("h1", opened)
+    }
 }

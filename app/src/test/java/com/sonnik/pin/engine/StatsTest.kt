@@ -135,5 +135,10 @@ class StatsTest {
         verify(past, today + 1, 0, "б")
         verify(events, today, 0, "дом")
         verify(emptyList(), today, 0, "")
+        val debts = listOf(ev("tomorrow", "ROLLED", today + 1), ev("old", "DONE", today - 10),
+            ev("late", "FAILED", today - 5).copy(rollovers = 1), ev("due", "MISSED", today))
+        verify(debts, today, 0, "")
+        verify(debts, today + 1, 0, "")
+        verify(debts, today + 2, 0, "")
     }
 }

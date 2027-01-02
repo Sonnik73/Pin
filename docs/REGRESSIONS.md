@@ -125,6 +125,7 @@
 | windows | desktop.NotesPaneTest | longPersonHistoryScrollsWithMouse | Колесо мыши прокручивает список до последнего упоминания |
 | android | ui.NotePreviewTest | largeFindCounterKeepsQueryAndNavigation | При шрифте 200 % счётчик 1200/1200 оставляет доступными ввод, переход к началу и закрытие поиска |
 | android | ui.ScreenGuardsTest | fixes | Длинное имя вложения не вытесняет кнопку удаления, отмена сохраняет файл |
+| android | ui.TodayLookTest | longHabitListOpensLastRow | На ширине 320 dp последняя из ста привычек создаётся при прокрутке, обе крайние карточки доступны |
 | android | ui.TodayLookTest | largeTextKeepsCardActionsAndDayTargets | На ширине 320 dp при шрифте 200 % видны заголовок и правка, нажатие меняет выбранный день или переключатель один раз |
 | android | ui.NotePreviewTest | personHistoryFilterWithLargeText | На ширине 320 dp при шрифте 200 % подпись фильтра видна целиком, после переключения открываются 33-я и 32-я строки |
 | windows | desktop.NotesPaneTest | personHistoryWheelAfterFilterChange | В окне 320 × 480 колесо и щелчок достигают последней строки при переходе с 32 упоминаний на 33 и обратно |
