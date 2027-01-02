@@ -210,9 +210,22 @@ adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 state "$TO — запуск, как с рабочего стола" "6-to-monkey"
 
 # Проба после обязательных проверок обновления и запуска, до чистой установки.
-# Каждая версия стартует заново, с теми же четырьмя задачами и без перезапуска эмулятора.
+# Добавляем строки один раз в тестовый профиль. На четырёх задачах с закрытой
+# клавиатурой список может целиком помещаться на экране.
+seed_scroll() {
+  local i
+  dump && tap_node 'class="android.widget.EditText"' || return 1
+  sleep 2
+  for i in $(seq 1 24); do
+    adb shell "input text scrollrow$i && input keyevent 66" || return 1
+    sleep 1
+  done
+  sleep 2
+}
+
+# Каждая версия стартует заново с тем же профилем и без перезапуска эмулятора.
 search_frames() {
-  local prefix=$1
+  local prefix=$1 i
   adb shell am force-stop "$PKG" || return 1
   launch >/dev/null
   sleep 4
@@ -221,20 +234,32 @@ search_frames() {
   adb shell am instrument -w com.sonnik.pinprobe/.SearchProbe > "$OUT/${prefix}search.txt" 2>&1
   grep 'search_ms=' "$OUT/${prefix}search.txt" || echo "::warning::Нет замера поиска в ${prefix}search.txt"
   sleep 1
+  if adb shell dumpsys input_method | grep -q 'mInputShown=true'; then
+    adb shell input keyevent KEYCODE_BACK
+    sleep 2
+  fi
   dump && center 'class="android.widget.EditText"' > /dev/null || return 1
-  # Одинаковые жесты на Pixel 5. Системное кольцо последних кадров читаем отдельно на каждой паре.
-  for i in 1 2 3; do
+  cp "$OUT/ui.xml" "$OUT/${prefix}list.xml"
+  grep -o 'text="Found: [0-9]*"' "$OUT/ui.xml" || echo "::warning::Нет счётчика записей"
+  # Прогреваем строки и сохраняем доказательство сдвига. Снимки вне измеряемого интервала.
+  adb shell input swipe 530 1750 530 530 420 || return 1
+  sleep 2
+  dump && cp "$OUT/ui.xml" "$OUT/${prefix}moved.xml"
+  adb shell input swipe 530 530 530 1750 420 || return 1
+  sleep 2
+  for i in 1 2 3 4 5; do
     adb shell dumpsys gfxinfo "$PKG" reset >/dev/null
-    adb shell input swipe 530 1060 530 520 380
-    sleep 0.5
-    adb shell input swipe 530 520 530 1060 380
-    sleep 0.5
+    adb shell input swipe 530 1750 530 530 420 || return 1
+    sleep 1
+    adb shell input swipe 530 530 530 1750 420 || return 1
+    sleep 1
     adb shell dumpsys gfxinfo "$PKG" framestats > "$OUT/${prefix}scroll-$i.txt"
   done
 }
 
 if [ "$API" = "34" ] && [ -n "$FROM_APK" ] && [ "${GITHUB_REF:-}" = "refs/heads/dev" ]; then
   if [ -s "$RUNNER_TEMP/probe.apk" ] && adb install -r "$RUNNER_TEMP/probe.apk"; then
+    seed_scroll || echo "::warning::Не удалось заполнить список для замера прокрутки"
     search_frames "" || echo "::warning::Не удалось измерить поиск текущей сборки"
     if [ -s "$RUNNER_TEMP/compare-run" ]; then
       previous=$(find "$RUNNER_TEMP/prior" -name 'Pin-*.apk' | head -1)

@@ -44,7 +44,14 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
             append(k).append(": ")
             when (v) {
                 is Boolean -> append(v)
-                is List<*> -> append(v.joinToString(", ", "[", "]") { quoteIfNeeded(it.toString(), inList = true) })
+                is List<*> -> {
+                    append('[')
+                    v.forEachIndexed { index, item ->
+                        if (index > 0) append(", ")
+                        append(quoteIfNeeded(item.toString(), inList = true))
+                    }
+                    append(']')
+                }
                 else -> append(quoteIfNeeded(v.toString(), inList = false))
             }
             append('\n')
@@ -114,6 +121,8 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
             // Слова YAML вроде true и null короче шести знаков. Для точек, дефисов
             // и двоеточий без букв действует исходное правило (например, «1.0»).
             if (s.all { it in '0'..'9' }) return s
+            if (s.length <= 5 && s.first() in 'a'..'z' && s.all { it in 'a'..'z' || it in '0'..'9' } &&
+                s != "true" && s != "false" && s != "yes" && s != "no" && s != "null") return s
             if (s.length > 5 && s.first().isLetterOrDigit() && s.last() != ' ' &&
                 s.all { it.isLetterOrDigit() || it in " _-.:" } && s.any { it.isLetter() } && ": " !in s) return s
             val needs = !PLAIN.matches(s) &&

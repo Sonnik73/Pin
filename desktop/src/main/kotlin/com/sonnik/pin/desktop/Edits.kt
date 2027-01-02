@@ -535,13 +535,21 @@ object Edits {
             if (a == null) b else TaskMerge.merge(a, b) ?: if (a.updatedAt >= b.updatedAt) a else b
         }
         val clean = DeletedTargets(people, lists).clean(entries)
-        val wanted = wantedAttachments(clean).mapTo(HashSet()) { it.path }
+        // У отметки журнал — прежние события и новая строка. Даже при совпадении начала
+        // оставляем проверку отмен и конфликтов внутри самого журнала.
+        val history = if (local.journal === file.journal ||
+            (local.journal.size >= file.journal.size && local.journal.subList(0, file.journal.size) == file.journal)
+        ) local.journal else local.journal + file.journal
+        val blobs = if (local.blobs.isEmpty() && file.blobs.isEmpty()) emptyMap() else {
+            val wanted = wantedAttachments(clean).mapTo(HashSet()) { it.path }
+            (file.blobs + local.blobs).filterKeys { it in wanted }
+        }
         return PinData(
             entries = clean,
             people = people,
             lists = lists,
-            journal = MdFiles.mergeJournal(if (local.journal === file.journal) local.journal else local.journal + file.journal),
-            blobs = (file.blobs + local.blobs).filterKeys { it in wanted },
+            journal = MdFiles.mergeJournal(history),
+            blobs = blobs,
         )
     }
 
@@ -552,6 +560,7 @@ object Edits {
     /** Архив Pin.zip: те же файлы и порядок, что пишет телефон, и вложения неудалённых записей. */
     fun toBytes(data: PinData, zone: ZoneId): ByteArray {
         val files = MdFiles.export(data.entries, data.people, data.journal, zone, includeDeleted = true, lists = data.lists)
+        if (data.blobs.isEmpty()) return Archive.toBytes(files)
         val wanted = wantedAttachments(data.entries).mapTo(HashSet()) { it.path }
         return Archive.toBytes(files, data.blobs.filterKeys { it in wanted }.toList())
     }

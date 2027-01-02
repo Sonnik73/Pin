@@ -4,6 +4,8 @@ import com.sonnik.pin.data.habitInfo
 import com.sonnik.pin.data.todayBoard
 import com.sonnik.pin.data.Archive
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.calendarDay
+import com.sonnik.pin.data.occasionDays
 import com.sonnik.pin.data.JournalEntity
 import com.sonnik.pin.data.JournalEvent
 import com.sonnik.pin.data.ListEntity
@@ -121,10 +123,10 @@ class PinData(
             }
         }
         for (ev in journal) {
-            if (ev.event != JournalEvent.DONE || ev.day !in from..to) continue
+            if (ev.event != JournalEvent.DONE || ev.calendarDay !in from..to) continue
             val e = byId[ev.entryId] ?: continue
             if (e.deleted || e.entryType == EntryType.HABIT) continue
-            result += DayItem(ev.day, MarkKind.DONE, e)
+            result += DayItem(ev.calendarDay, MarkKind.DONE, e)
         }
         return result.distinctBy { Triple(it.day, it.kind, it.entry.id) }
     }
@@ -135,12 +137,7 @@ class PinData(
         for (raw in live) {
             if (raw.entryType != EntryType.BIRTHDAY && raw.entryType != EntryType.HOLIDAY || raw.dueDay == null) continue
             val e = Edits.rolled(raw, today = from.coerceAtLeast(raw.dueDay))
-            val due = e.dueDay ?: continue
-            val days = buildList {
-                if (e.entryStatus == TaskStatus.OPEN) add(due)
-                e.schedule?.let { s -> addAll(RepeatRule.occurrences(s.rule, s.anchor, maxOf(due + 1, from), to)) }
-            }.filter { it in from..to }
-            for (d in days) {
+            for (d in e.occasionDays(from, to)) {
                 result += if (e.entryType == EntryType.BIRTHDAY) {
                     // «Поздравить: » — приставка в названии записи, которую пишет телефон (RecordEdits): данные, не интерфейс.
                     val name = e.personId?.let(names::get) ?: e.title.removePrefix("Поздравить:").trim()

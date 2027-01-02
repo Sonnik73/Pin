@@ -1144,4 +1144,18 @@ class EditsTest {
         assertTrue(Assignments.of(other, read.people, read.entries).isEmpty())
         assertEquals("- [ ] Дрель [[people/$original|Аня]]", read.byId.getValue(task).body)
     }
+
+    @Test
+    fun earlyBirthdaySurvivesZip() {
+        val (original, _) = Edits.savePerson(data(), null, "Мила", "друг", "", RecordEdits.Birthday(11, 6, 1990), listOf(7, 1), today, t0)
+        val id = original.entries.single().id
+        val done = roundTrip(Edits.setDone(original, id, true, today, t0 + 2000))
+        assertEquals(id, done.board(today).done.single().id)
+        assertTrue(done.board(today).upcoming.isEmpty())
+        assertEquals(today, done.journal.single().day)
+        assertEquals(today + 2, done.dayItemsBetween(today, today + 2, today).single().day)
+        assertEquals(today + 2, done.monthEvents(today, today + 2).single { it.birthday }.day)
+        assertTrue(done.board(today + 2).today.isEmpty())
+        assertEquals(today + 2, Edits.setDone(done, id, false, today, t0 + 4000).byId.getValue(id).dueDay)
+    }
 }

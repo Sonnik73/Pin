@@ -75,6 +75,8 @@ import androidx.compose.ui.unit.sp
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.toMoment
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.calendarDay
+import com.sonnik.pin.data.canMarkBirthday
 import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.data.JournalEntity
 import com.sonnik.pin.data.openByDay
@@ -375,7 +377,7 @@ private fun itemsByDay(ui: PinUi, done: List<JournalEntity>, from: Long, to: Lon
     // Привычка в день — одна строка, даже если в журнале две отметки (например, с двух устройств).
     for (event in done.distinctBy { if (ui.entries[it.entryId]?.entryType == EntryType.HABIT) "${it.entryId}/${it.day}" else "e${it.id}" }) {
         val entry = ui.entries[event.entryId] ?: continue
-        add(event.day, DayItem.Done(entry, event))
+        add(event.calendarDay, DayItem.Done(entry, event))
     }
     return result.mapValues { (_, list) ->
         list.sortedWith(
@@ -615,6 +617,8 @@ private fun DayItemRow(item: DayItem, today: Long, day: Long, onOpen: () -> Unit
         when (item) {
             is DayItem.Open -> if (entry.entryType == EntryType.HOLIDAY) {
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Text(com.sonnik.pin.engine.Holidays.kindOf(entry.id).emoji) }
+            } else if (!entry.canMarkBirthday(today)) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Text("🎂") }
             } else {
                 // Повторное нажатие, пока строка «уходится», игнорируется: желаемое состояние уже отправлено.
                 RoundCheck(completing, { checked -> if (checked && !completing) { completing = true; onToggle(entry.id, true) } }, if (entry.entryPriority == Priority.HIGH) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, entry.title)

@@ -116,17 +116,19 @@ object Occasions {
         return age.takeIf { it in 0..150 }
     }
 
+    const val MAX_REMIND_DAYS = 60
+
     /** Для формы проверяем каждое число до разбора. */
     fun remindDaysProblem(text: String): String? {
         val invalid = text.split(',', ' ', ';').map(String::trim).any {
-            it.isNotEmpty() && it.toIntOrNull()?.let { n -> n in 1..60 } != true
+            it.isNotEmpty() && it.toIntOrNull()?.let { n -> n in 1..MAX_REMIND_DAYS } != true
         }
         return if (invalid) tr("Напомнить за — числа от 1 до 60 через запятую, например 7, 1") else null
     }
 
     /** При чтении прежних записей сохраняем все допустимые интервалы. */
     fun parseRemindDays(text: String?): List<Int> =
-        text?.split(',', ' ', ';')?.mapNotNull { it.trim().toIntOrNull() }?.filter { it in 1..60 }?.distinct()?.sortedDescending()
+        text?.split(',', ' ', ';')?.mapNotNull { it.trim().toIntOrNull() }?.filter { it in 1..MAX_REMIND_DAYS }?.distinct()?.sortedDescending()
             ?: DEFAULT_REMIND_DAYS
 
     fun formatRemindDays(days: List<Int>): String = days.distinct().sortedDescending().joinToString(",")

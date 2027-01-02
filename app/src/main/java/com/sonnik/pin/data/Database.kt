@@ -13,6 +13,12 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
+data class OpenCount(val type: String, val total: Int)
+data class EventCount(
+    val day: Long, val kind: String, val event: String, val total: Int,
+    val onTimeCount: Int, val importantCount: Int, val withoutRollovers: Int,
+)
+
 @Dao
 interface EntryDao {
     @Query("SELECT * FROM entries WHERE deleted = 0 AND dueDay IS NOT NULL")
@@ -62,6 +68,12 @@ interface EntryDao {
 
     @Query("SELECT * FROM entries WHERE deleted = 0 AND status = 'OPEN' AND dueDay IS NOT NULL")
     suspend fun openDated(): List<EntryEntity>
+
+    @Query("""
+        SELECT type, COUNT(*) AS total FROM entries
+        WHERE deleted = 0 AND disabled = 0 AND status = 'OPEN' AND dueDay <= :today GROUP BY type
+    """)
+    suspend fun openCounts(today: Long): List<OpenCount>
 
     /** Периодические после отметки: следующий повтор уже открыт, а сохранённого описания выполненного нет — см. [withoutLeftoverChecks]. */
     @Query("SELECT * FROM entries WHERE deleted = 0 AND status = 'OPEN' AND completedDay IS NOT NULL AND completedBody IS NULL")
@@ -161,6 +173,16 @@ interface JournalDao {
     @Query("SELECT * FROM journal WHERE day BETWEEN :from AND :to ORDER BY at, id")
     suspend fun between(from: Long, to: Long): List<JournalEntity>
 
+    // Для статистики порядок событий не нужен. Не читаем полные строки и не сортируем их по времени.
+    @Query("""
+        SELECT day, kind, event, COUNT(*) AS total,
+            SUM(onTime) AS onTimeCount, SUM(priority >= :high) AS importantCount,
+            SUM(rollovers = 0) AS withoutRollovers
+        FROM journal WHERE day BETWEEN :from AND :to AND event IN ('DONE','ROLLED','MISSED','FAILED')
+        GROUP BY day, kind, event
+    """)
+    suspend fun dayCounts(from: Long, to: Long, high: Int): List<EventCount>
+
     @Query("SELECT * FROM journal WHERE entryId = :entryId AND event = 'DONE' ORDER BY at DESC, id DESC LIMIT 1")
     suspend fun lastDone(entryId: String): JournalEntity?
 
@@ -191,8 +213,12 @@ interface JournalDao {
     @Query("SELECT * FROM journal WHERE event = 'DONE' AND at >= :since ORDER BY at, id")
     suspend fun doneSince(since: Long): List<JournalEntity>
 
-    @Query("SELECT * FROM journal WHERE event = 'DONE' AND day BETWEEN :from AND :to")
-    fun observeDone(from: Long, to: Long): Flow<List<JournalEntity>>
+    // Из предыдущих дней календарю нужны только поздравления, отмеченные заранее.
+    @Query("""
+        SELECT * FROM journal WHERE event = 'DONE' AND day BETWEEN :earliest AND :to
+        AND (day >= :from OR (kind = 'BIRTHDAY' AND occurrenceDay BETWEEN :from AND :to))
+    """)
+    fun observeDone(from: Long, to: Long, earliest: Long): Flow<List<JournalEntity>>
 }
 
 @Dao

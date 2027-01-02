@@ -187,4 +187,20 @@ class MdFilesTest {
         assertNull(MdFiles.docToEntry(MdDoc.parse(hand.replace(block, "")), entry, emptyList(), zone, now)!!.comments)
         assertEquals(entry.comments, MdFiles.docToEntry(MdDoc.parse("---\ntitle: Отчёт за ноябрь\n---\n"), entry, emptyList(), zone, now)!!.comments)
     }
+
+    @Test
+    fun mergedJournalUsesWholeSecondAndHonorsUndo() {
+        val first = JournalEntity(entryId = "a", event = JournalEvent.DONE, day = 15, at = -950,
+            kind = EntryType.ONE_TIME.name, priority = 1, rollovers = 0, occurrenceDay = 15)
+        val same = first.copy(at = -1)
+        val later = first.copy(at = 20)
+        val other = first.copy(entryId = "b")
+        val removed = first.copy(event = JournalEvent.removed(JournalEvent.DONE))
+        assertEquals(listOf(first, other), MdFiles.purgeRemoved(listOf(first, same, other)))
+        assertEquals(listOf(later, other, removed), MdFiles.mergeJournal(listOf(first, same, later, other, removed)))
+        val winner = MdFiles.mergeJournal(listOf(later, first, same))
+        assertEquals(first, winner.first())
+        assertEquals(later.copy(event = removed.event), winner.last())
+        assertEquals(winner, MdFiles.mergeJournal(winner + listOf(later, same)))
+    }
 }

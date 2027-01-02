@@ -14,6 +14,7 @@ import com.sonnik.pin.engine.Schedule
 import com.sonnik.pin.engine.StatEvent
 import com.sonnik.pin.engine.TaskSnapshot
 import com.sonnik.pin.engine.TaskStatus
+import com.sonnik.pin.engine.Occasions
 import com.sonnik.pin.engine.TodayBoard
 import com.sonnik.pin.engine.tr
 import java.time.ZoneId
@@ -526,3 +527,36 @@ data class SettingsEntity(
     /** Локальное время отсчёта для задач без времени на этом устройстве. */
     val untimedMinutes: Int = com.sonnik.pin.engine.Reminders.DEFAULT_UNTIMED_MINUTES,
 )
+
+/** Поздравление доступно с появления в «Скоро» или с более раннего напоминания.
+ * Дальнюю дату не отмечаем повторно, когда запись уже перешла на следующий год. */
+internal fun EntryEntity.canMarkBirthday(today: Long): Boolean {
+    if (entryType != EntryType.BIRTHDAY) return true
+    val day = dueDay ?: return false
+    if (day == today) return true
+    val lead = maxOf(TodayBoard.UPCOMING_DAYS, Occasions.parseRemindDays(remindDays).firstOrNull() ?: 0)
+    if (day <= today || day - today > lead || (originalDay ?: day) != day) return false
+    val yearly = rule as? RepeatRule.Yearly ?: return false
+    return yearly.nextAfter(today - 1, repeatAnchor ?: day) == day
+}
+
+/** Статистика учитывает фактический день отметки, календарь показывает торт в день рождения. */
+internal val JournalEntity.calendarDay: Long
+    get() = if (kind == EntryType.BIRTHDAY.name && event == JournalEvent.DONE && occurrenceDay != null &&
+        occurrenceDay - day in 1L..Occasions.MAX_REMIND_DAYS.toLong()) occurrenceDay else day
+
+/** Подпись события остаётся в календаре после досрочного поздравления.
+ * Для напоминаний используется только очередной незакрытый повтор. */
+internal fun EntryEntity.occasionDays(from: Long, to: Long): List<Long> {
+    val due = dueDay ?: return emptyList()
+    val schedule = schedule
+    return buildList {
+        if (entryType == EntryType.BIRTHDAY && completedDay != null && schedule?.rule is RepeatRule.Yearly) {
+            val marked = schedule.rule.nextAfter(completedDay - 1, schedule.anchor)
+            if (marked > completedDay && marked < due && marked in from..to &&
+                marked - completedDay <= Occasions.MAX_REMIND_DAYS) add(marked)
+        }
+        if (entryStatus == TaskStatus.OPEN && due in from..to) add(due)
+        if (schedule != null) addAll(RepeatRule.occurrences(schedule.rule, schedule.anchor, maxOf(due + 1, from), to))
+    }
+}

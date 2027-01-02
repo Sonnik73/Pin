@@ -8,6 +8,8 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -187,5 +189,27 @@ class EntryListTest {
         compose.onAllNodesWithText("Задач с тегом #прочее нет.", substring = true).assertCountEquals(0)
         tab(compose, "Календарь").assertExists()
         Unit
+    }
+
+    @Test
+    fun birthdayFromUpcoming() {
+        assumeTrue(onDemand)
+        val compose = requireNotNull(screen)
+        val vm = ViewModelProvider(compose.activity)[PinViewModel::class.java]
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText("Календарь") and selectable).fetchSemanticsNodes().isNotEmpty() }
+        val today = vm.ui.value!!.today
+        val date = java.time.LocalDate.ofEpochDay(today + 2)
+        vm.savePerson(null, "Мила", Relation.FRIEND.name, "",
+            com.sonnik.pin.data.RecordEdits.Birthday(date.monthValue, date.dayOfMonth, 1990), listOf(7, 1))
+        val title = "Поздравить: Мила"
+        await(compose, "поздравление в «Скоро»") { vm.ui.value!!.board.upcoming.any { it.title == title } }
+        val vertical = SemanticsMatcher("вертикальный список") { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
+        compose.onNode(hasScrollToIndexAction() and vertical).performScrollToNode(hasText(title))
+        compose.onNode(isToggleable() and hasAnyAncestor(hasText(title))).performClick()
+        await(compose, "поздравление в выполненных") { vm.ui.value!!.board.done.any { it.title == title } }
+        compose.mainClock.advanceTimeBy(REJECT_RESET_MS + ROW_HOLD_MS)
+        compose.waitForIdle()
+        assertTrue(vm.ui.value!!.board.done.any { it.title == title })
+        assertTrue(vm.ui.value!!.board.upcoming.none { it.title == title })
     }
 }

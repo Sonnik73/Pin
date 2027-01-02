@@ -78,7 +78,38 @@ object MdFiles {
         Priority.HIGH -> "high"
     }
 
-    fun entryToDoc(e: EntryEntity, people: Map<String, PersonEntity>, zone: ZoneId, lists: Map<String, ListEntity> = emptyMap()): MdDoc {
+    fun entryToDoc(e: EntryEntity, people: Map<String, PersonEntity>, zone: ZoneId, lists: Map<String, ListEntity> = emptyMap()): MdDoc =
+        entryToDoc(e, people, lists, ExportDates())
+
+    // Близкие записи часто имеют одну дату, а created совпадает с updated.
+    // Держим только последние значения на время одной выгрузки.
+    private class ExportDates {
+        private var lastDay: Long? = null
+        private var dayText = ""
+        private var lastSecond: Long? = null
+        private var instantText = ""
+
+        fun day(value: Long): String {
+            if (value != lastDay) {
+                dayText = MdDoc.formatDay(value)
+                lastDay = value
+            }
+            return dayText
+        }
+
+        fun instant(value: Long): String {
+            val second = Math.floorDiv(value, 1000L)
+            if (second != lastSecond) {
+                instantText = MdDoc.formatInstant(value)
+                lastSecond = second
+            }
+            return instantText
+        }
+    }
+
+    private fun entryToDoc(
+        e: EntryEntity, people: Map<String, PersonEntity>, lists: Map<String, ListEntity>, dates: ExportDates,
+    ): MdDoc {
         val type = e.entryType
         val f = LinkedHashMap<String, Any>(20)
         val extra = decodeExtra(e.extra)
@@ -86,10 +117,10 @@ object MdFiles {
         // Тип, которого эта версия не знает (файл из более новой), лежит в extra и пишется обратно; папка файла — как у выведенного типа.
         f["type"] = extra[UNKNOWN_TYPE] ?: type.name.lowercase()
         f["title"] = e.title
-        e.dueDay?.let { f["due"] = MdDoc.formatDay(it) }
-        e.originalDay?.takeIf { it != e.dueDay }?.let { f["original"] = MdDoc.formatDay(it) }
-        e.momentDay?.let { f["date"] = MdDoc.formatDay(it) }
-        e.momentEnd?.let { f["end"] = MdDoc.formatDay(it) }
+        e.dueDay?.let { f["due"] = dates.day(it) }
+        e.originalDay?.takeIf { it != e.dueDay }?.let { f["original"] = dates.day(it) }
+        e.momentDay?.let { f["date"] = dates.day(it) }
+        e.momentEnd?.let { f["end"] = dates.day(it) }
         e.momentGroup?.let { f["group"] = it }
         if (e.momentOngoing) f["ongoing"] = "true"
         e.momentRemind?.let { f["remind_every"] = it }
@@ -109,13 +140,13 @@ object MdFiles {
         }
         if (e.rollovers > 0) f["rollovers"] = e.rollovers
         if (e.dueDay != null && type != EntryType.HOLIDAY) f["status"] = e.status.lowercase()
-        e.completedAt?.let { f["completed"] = MdDoc.formatInstant(it) }
-        e.completedDay?.let { f["completed_day"] = MdDoc.formatDay(it) }
+        e.completedAt?.let { f["completed"] = dates.instant(it) }
+        e.completedDay?.let { f["completed_day"] = dates.day(it) }
         e.completedBody?.let { f["completed_body"] = it }
         // Комментарии — списком, по элементу на комментарий ([com.sonnik.pin.engine.Comments]); руками пишут и блоком «- ».
         e.comments?.split('\n')?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }?.let { f["comments"] = it }
         e.repeatRule?.let { f["repeat"] = it }
-        e.repeatAnchor?.let { f["repeat_from"] = MdDoc.formatDay(it) }
+        e.repeatAnchor?.let { f["repeat_from"] = dates.day(it) }
         val responsible = e.personIdList
         // Один ответственный — как раньше, в «person»/«person_id»; двое и больше (1.08) — списком в своих полях.
         if (responsible.size > 1) {
@@ -137,8 +168,8 @@ object MdFiles {
         e.planScope?.let { f["plan"] = it }
         if (e.disabled) f["disabled"] = "true"
         if (e.deleted) f["deleted"] = "true"
-        f["created"] = MdDoc.formatInstant(e.createdAt)
-        f["updated"] = MdDoc.formatInstant(e.updatedAt)
+        f["created"] = dates.instant(e.createdAt)
+        f["updated"] = dates.instant(e.updatedAt)
         if (type == EntryType.NOTE && extra["archived"] == "true") f["archived"] = true
         for ((k, v) in extra) if (k != UNKNOWN_TYPE && k !in f) f[k] = v
         return MdDoc(f, e.body)
@@ -403,13 +434,18 @@ object MdFiles {
     fun removedKey(tombstone: JournalEntity) =
         journalKey(tombstone.entryId, tombstone.event.removePrefix("-"), tombstone.day, tombstone.at)
 
+    // Те же четыре поля, что в journalKey, без создания строк для каждой строки журнала.
+    private data class EventKey(val id: String, val event: String, val day: Long, val second: Long)
+
     /** Журнал без снятых событий (сами «надгробия» остаются — их нужно передавать дальше) и без двойников. */
     fun purgeRemoved(events: List<JournalEntity>): List<JournalEntity> {
-        val removed = events.filter { JournalEvent.isRemoved(it.event) }.mapTo(HashSet(), ::removedKey)
-        val seen = HashSet<String>()
-        return events.filter { e ->
-            val key = journalKey(e.entryId, e.event, e.day, e.at)
-            seen.add(key) && (JournalEvent.isRemoved(e.event) || key !in removed)
+        fun key(e: JournalEntity, event: String) = EventKey(e.entryId, event, e.day, Math.floorDiv(e.at, 1000L))
+        val removed = HashSet<EventKey>()
+        for (e in events) if (JournalEvent.isRemoved(e.event)) removed.add(key(e, e.event.removePrefix("-")))
+        val seen = HashSet<EventKey>(events.size)
+        return events.filterTo(ArrayList(events.size)) { e ->
+            val id = key(e, e.event)
+            seen.add(id) && (removed.isEmpty() || JournalEvent.isRemoved(e.event) || id !in removed)
         }
     }
 
@@ -417,14 +453,17 @@ object MdFiles {
      * Для поздней копии передаём отмену, иначе она воскреснет после снятия ранней отметки. */
     fun mergeJournal(events: List<JournalEntity>): List<JournalEntity> {
         val active = purgeRemoved(events)
-        val first = mutableMapOf<Triple<String, String, Long>, JournalEntity>()
+        val first = HashMap<Triple<String, String, Long>, JournalEntity>()
+        var conflict = false
         fun key(e: JournalEntity) = Triple(e.entryId, e.event, e.occurrenceDay ?: e.day)
         for (e in active) {
             if (e.event != JournalEvent.DONE && e.event != JournalEvent.FAILED) continue
             val k = key(e)
             val prev = first[k]
+            if (prev != null) conflict = true
             if (prev == null || e.at < prev.at) first[k] = e
         }
+        if (!conflict) return active
         val cancellations = mutableListOf<JournalEntity>()
         val kept = active.filter { e ->
             if (e.event != JournalEvent.DONE && e.event != JournalEvent.FAILED) return@filter true
@@ -479,13 +518,14 @@ object MdFiles {
             files += File(unique("people", MdDoc.fileName(p.name), p.id), personToDoc(p, zone).render(), personKey(p.id))
         }
         // Сравнение без упаковки Long в объект: на большом профиле это сотни тысяч сравнений за выгрузку.
+        val dates = ExportDates()
         for (e in entries.sortedWith(BY_DAY_TITLE)) {
             if (e.deleted && !includeDeleted) continue
             // Имя и текст файла зависят только от записи, имён людей и списка и часового пояса — неизменные не пересчитываем.
             val names = if (e.personId == null && e.personIds == null) null
                 else e.personIdList.mapNotNull { byId[it]?.name }.takeIf { it.isNotEmpty() }
             val key = EntryTextKey(e, names, e.listId?.let { listsById[it]?.name }, zone)
-            val ready = entryTexts.get(key) { Rendered(MdDoc.fileName(entryName(e)), entryToDoc(e, byId, zone, listsById).render()) }
+            val ready = entryTexts.get(key) { Rendered(MdDoc.fileName(entryName(e)), entryToDoc(e, byId, listsById, dates).render()) }
             files += File(unique(folderOf(e.entryType), ready.name, e.id), ready.text, entryKey(e.id))
         }
         if (journal.isNotEmpty()) {

@@ -1570,4 +1570,53 @@ class RepositoryTest {
         repo.saveNote(Notebook.toggle("n", NoteDraft.of(repo.get("n")!!), 0, listOf(repo.get(key)!!))!!)
         assertEquals(TaskStatus.OPEN, repo.get(key)!!.entryStatus)
     }
+
+    @Test
+    fun earlyBirthdayKeepsCalendarDate() = runBlocking {
+        now = LocalDateTime.of(2026, 12, 30, 12, 0)
+        val day = today()
+        repo.savePerson(null, "Мила", "друг", "", RecordEdits.Birthday(1, 1, 1990), listOf(7, 1))
+        val id = db.entries().birthdays().single().id
+        repo.setDone(id, true)
+        val entry = repo.get(id)!!
+        assertEquals(day, entry.completedDay)
+        assertEquals(day + 367, entry.dueDay)
+        assertEquals(1, repo.dayStats(day, day).single().done)
+        assertTrue(repo.doneBetween(day, day).first().isEmpty())
+        assertEquals(day, repo.doneBetween(day + 2, day + 2).first().single().day)
+        assertTrue(repo.monthMarks(day + 2, day + 2).getValue(day + 2).birthday)
+        assertEquals(day + 2, repo.monthEvents(day, day + 2).single { it.birthday }.day)
+        now = now.plusDays(2)
+        repo.rollover()
+        assertEquals(day + 367, repo.get(id)!!.dueDay)
+        repo.setDone(id, false)
+        assertEquals(day + 2, repo.get(id)!!.dueDay)
+        assertNull(db.journal().lastDone(id))
+    }
+
+    @Test
+    fun dailyCountsMatchFullJournal() = runBlocking {
+        val now = today()
+        val entry = EntryEntity("1", "ONE_TIME", "Письмо", dueDay = now, createdAt = 1, updatedAt = 1)
+        db.entries().upsertAll(listOf(
+            entry, entry.copy(id = "2", dueDay = now - 1), entry.copy(id = "3", dueDay = now + 1),
+            entry.copy(id = "4", deleted = true), entry.copy(id = "5", disabled = true),
+            entry.copy(id = "6", type = " holiday "), entry.copy(id = "7", status = "DONE"),
+        ))
+        val kinds = listOf("ONE_TIME", "BIRTHDAY", " habit ", "HOLIDAY", "NOTE", "custom")
+        val actions = listOf("DONE", "MISSED", "FAILED", "ROLLED", "FOCUS", "-DONE")
+        val events = kinds.flatMapIndexed { i, kind ->
+            actions.flatMapIndexed { j, event ->
+                (0..2).map { k ->
+                    JournalEntity(entryId = "$i-$j", event = event, day = now - k, at = 100L + i + j,
+                        kind = kind, priority = j + k, rollovers = k, onTime = k == 1)
+                }
+            }
+        }
+        db.journal().insertAll(events)
+        val expected = Stats.days(events.map { it.toStatEvent() }, now - 3, now + 1, mapOf(now to 2))
+        assertEquals(expected, repo.dayStats(now - 3, now + 1))
+        assertEquals(expected.take(3), repo.dayStats(now - 3, now - 1))
+        assertTrue(repo.dayStats(now, now - 1).isEmpty())
+    }
 }

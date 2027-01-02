@@ -1,6 +1,6 @@
 package com.sonnik.pin.ui
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
@@ -22,11 +22,29 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
+// Вновь видимая строка уже имеет окончательное состояние. Анимация нужна только
+// при переходе из открытой в выполненную, а не для каждой строки при прокрутке.
+@Composable
+private fun completionPhase(done: Boolean, duration: Int, delay: Int = 0): State<Float>? {
+    if (!LocalPlanner.current.motion) return null
+    var settled by remember { mutableStateOf(done) }
+    if (settled == done) return null
+    if (!done) {
+        SideEffect { settled = false }
+        return null
+    }
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(phase) {
+        phase.animateTo(1f, tween(duration, delayMillis = delay))
+        settled = true
+    }
+    return phase.asState()
+}
+
 // Одна и та же галочка на телефоне и компьютере. Область и роль нажатия задаёт сама строка.
 @Composable
 internal fun CompletionTick(done: Boolean, ink: Color, modifier: Modifier = Modifier.size(16.dp)) {
-    val animate = LocalPlanner.current.motion
-    val phase = if (animate) animateFloatAsState(if (done) 1f else 0f, tween(170), label = "tick") else null
+    val phase = completionPhase(done, 170)
     if (!done) return
     Canvas(modifier) {
         val t = phase?.value ?: 1f
@@ -50,18 +68,14 @@ internal fun TaskTitle(
     overflow: TextOverflow = TextOverflow.Clip,
     color: Color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
 ) {
-    val phase = if (LocalPlanner.current.motion) animateFloatAsState(
-        if (done) 1f else 0f, tween(230, delayMillis = if (done) 60 else 0), label = "strike"
-    ) else null
-    val settled by remember(phase) { derivedStateOf { phase == null || phase.value >= 1f } }
+    val phase = completionPhase(done, 230, delay = 60)
     // Для уже выполненной задачи достаточно штатного зачёркивания. Пока линия растёт,
     // измеряем именно видимые строки текста, включая многоточие, а не ширину карточки.
-    var lines by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val drawing = done && !settled
-    val title = if (!drawing) modifier else modifier.drawWithContent {
+    val lines = if (phase != null) remember { mutableStateOf<TextLayoutResult?>(null) } else null
+    val title = if (phase == null) modifier else modifier.drawWithContent {
         drawContent()
-        val layout = lines ?: return@drawWithContent
-        val fraction = (phase?.value ?: 1f) * layout.lineCount
+        val layout = lines?.value ?: return@drawWithContent
+        val fraction = phase.value * layout.lineCount
         for (i in 0 until layout.lineCount) {
             val part = (fraction - i).coerceIn(0f, 1f)
             if (part == 0f) break
@@ -71,8 +85,8 @@ internal fun TaskTitle(
         }
     }
     Text(text, title, style = style, fontWeight = fontWeight, maxLines = maxLines, overflow = overflow, color = color,
-        onTextLayout = { lines = it },
-        textDecoration = if (done && settled) TextDecoration.LineThrough else null)
+        onTextLayout = if (lines == null) null else { layout -> lines.value = layout },
+        textDecoration = if (done && phase == null) TextDecoration.LineThrough else null)
 }
 
 // На «Сегодня» заголовки разделов занимают новое место сразу, в том числе при появлении

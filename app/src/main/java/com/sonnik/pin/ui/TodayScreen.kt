@@ -8,7 +8,7 @@ import com.sonnik.pin.engine.PinStyle
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.zIndex
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.canMarkBirthday
 import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.data.bodyFor
 import com.sonnik.pin.data.doneLabel
@@ -365,7 +366,7 @@ internal fun LazyListScope.section(
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 22.dp, end = 22.dp, bottom = 2.dp))
         }
     }
-    itemsIndexed(tasks, key = { _, task -> "$prefix-${task.id}" }) { index, task ->
+    itemsIndexed(tasks, key = { _, task -> "$prefix-${task.id}" }, contentType = { _, _ -> "task" }) { index, task ->
         val l = look(task)
         TaskLine(
             task, ui, taskRowMotion(LocalPlanner.current.motion, onToday), showDay, expandedIds,
@@ -405,7 +406,7 @@ internal fun TaskLine(
     val entry = ui.entries[task.id] ?: return
     val realDone = task.status == TaskStatus.DONE
     // Без дня задачу правила закрыть не могут (не с чего снять снимок выполнения).
-    val checkable = canToggle ?: (entry.dueDay != null)
+    val checkable = (canToggle ?: (entry.dueDay != null)) && (realDone || entry.canMarkBirthday(ui.today))
     // День в списке, не разделённом по дням, — только у записи с днём: у снимка записи без дня день нулевой (1970 год).
     val dayShown = showDay && entry.dueDay != null
     // Отметка поставлена, ответ базы ещё не пришёл: строка выглядит выполненной и не отмечается второй раз (как [TaskRow]).
@@ -546,7 +547,11 @@ internal fun TaskRow(
     // Отметка: галочка и зачёркивание сразу, в базу — тоже сразу; в «Выполнено» строка уезжает через мгновение — список это
     // время показывает прежние данные ([ListHold]).
     val done = realDone || completing
-    val fade by androidx.compose.animation.core.animateFloatAsState(if (completing && LocalPlanner.current.motion) 0.55f else 1f, label = "fade")
+    val fade = if (completing && LocalPlanner.current.motion) {
+        val opacity = remember { androidx.compose.animation.core.Animatable(1f) }
+        LaunchedEffect(opacity) { opacity.animateTo(.55f) }
+        Modifier.graphicsLayer { alpha = opacity.value }
+    } else Modifier
     var expanded by rememberSaveable(task.id) { mutableStateOf(startExpanded) }
     // Выполненный повтор периодической задачи: в записи уже чистый список следующего, здесь — описание на момент
     // отметки, только смотреть.
@@ -575,9 +580,9 @@ internal fun TaskRow(
     val important = !completing && task.showPriority(canToggle, entry.dueDay == null)
     val frame = if (part == null) {
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (LocalPlanner.current.compact) 1.dp else 4.dp)
-            .alpha(fade).priorityBorder(important, shape).softCard(18.dp)
+            .then(fade).priorityBorder(important, shape).softCard(18.dp)
     } else {
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp).alpha(fade)
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).then(fade)
             .todayFrame(part, 18.dp, 52.dp, list?.color(), important)
     }
     Surface(

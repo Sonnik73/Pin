@@ -70,6 +70,7 @@ import com.sonnik.pin.ui.doneColors
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.canMarkBirthday
 import com.sonnik.pin.data.EntryList
 import com.sonnik.pin.data.bodyFor
 import com.sonnik.pin.data.doneLabel
@@ -153,7 +154,7 @@ internal fun TaskCard(
     val checked = done || completing
     // Без дня задачу правила закрыть не могут (не с чего снять снимок выполнения): у такой строки кружок не нажимается —
     // только открыть и перенести на день.
-    val checkable = done || entry.dueDay != null
+    val checkable = done || (entry.dueDay != null && entry.canMarkBirthday(today))
     // Сохраняемое: карточка в ленивом списке, уйдя за край экрана, разбирается — раскрытое описание сворачивалось, когда её прокручивали обратно.
     var expanded by rememberSaveable(entry.id) { mutableStateOf(startExpanded) }
     val list = entry.listId?.takeIf { Feature.LISTS.on() }?.let(data.listsById::get)

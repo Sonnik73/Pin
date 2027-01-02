@@ -141,13 +141,11 @@ fun SwipeTask(
         enableDismissFromStartToEnd = onDone != null,
         enableDismissFromEndToStart = onTomorrow != null,
         backgroundContent = {
-            val toRight = state.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd
+            val direction = state.dismissDirection
+            if (direction == androidx.compose.material3.SwipeToDismissBoxValue.Settled) return@SwipeToDismissBox
+            val toRight = direction == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd
             val colors = MaterialTheme.colorScheme
-            val bg = when {
-                state.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.Settled -> Color.Transparent
-                toRight -> colors.primaryContainer
-                else -> colors.tertiaryContainer
-            }
+            val bg = if (toRight) colors.primaryContainer else colors.tertiaryContainer
             Box(
                 Modifier
                     .fillMaxSize()

@@ -396,11 +396,11 @@ class TaskEditsTest {
     }
 
     @Test
-    fun `праздник не выполняется, день рождения — только в свой день`() {
+    fun `праздник не выполняется, поздравление доступно в свой день и защищено при несовпадении дат`() {
         val holiday = task(RepeatRule.Yearly(11, 4)).copy(type = EntryType.HOLIDAY.name, dueDay = today, originalDay = today)
         assertNull(TaskEdits.setDone(holiday, true, today, t0, null))
         val birthday = task(RepeatRule.Yearly(11, 4)).copy(type = EntryType.BIRTHDAY.name, dueDay = today + 2, originalDay = today + 2)
-        // «Поздравить» не в свой день: отметка уводила бы запись ещё на год вперёд.
+        // Срок 6 ноября расходится с правилом «4 ноября». Досрочно закрывать такой повтор нельзя.
         assertNull(TaskEdits.setDone(birthday, true, today, t0, null))
         // В свой день — отмечается, следующий — через год.
         val onDay = TaskEdits.setDone(birthday, true, today + 2, t0, null)!!
@@ -909,5 +909,35 @@ class TaskEditsTest {
         assertNull(added.timeMinutes)
         assertEquals(listOf(4320), TaskDraft.of(added, today).reminders)
         assertEquals(listOf(4320), TaskEdits.reschedule(added, today + 1, t0 + 1).entries.getValue("1").activeReminders)
+    }
+
+    @Test
+    fun earlyBirthdayCompletion() {
+        val day = today + 2
+        val b = task(RepeatRule.Yearly(11, 6), day = day).copy(type = EntryType.BIRTHDAY.name)
+        val change = requireNotNull(TaskEdits.setDone(b, true, today, t0, null))
+        val mark = change.added.single()
+        assertEquals(day, mark.occurrenceDay)
+        assertEquals(today, mark.day)
+        assertTrue(mark.onTime)
+        val next = change.entries.getValue(b.id)
+        assertEquals(LocalDate.of(2027, 11, 6).toEpochDay(), next.dueDay)
+        assertNull(TaskEdits.setDone(next, true, today, t0 + 3000, mark))
+        val undo = TaskEdits.setDone(next, false, today, t0 + 4000, mark)!!
+        assertEquals(day, undo.entries.getValue(b.id).dueDay)
+        assertEquals(mark, undo.removed.single())
+    }
+
+    @Test
+    fun birthdayLeadIncludesReminderAndLeapYear() {
+        val leap = LocalDate.of(2028, 2, 29).toEpochDay()
+        val entry = task(RepeatRule.Yearly(2, 29), day = leap).copy(type = EntryType.BIRTHDAY.name, remindDays = "14,1")
+        assertFalse(entry.canMarkBirthday(leap - 15))
+        assertTrue(entry.canMarkBirthday(leap - 14))
+        assertFalse(entry.copy(remindDays = "").canMarkBirthday(leap - 8))
+        assertTrue(entry.copy(remindDays = "").canMarkBirthday(leap - 7))
+        val next = TaskEdits.setDone(entry, true, leap - 2, t0, null)!!.entries.getValue(entry.id)
+        assertEquals(LocalDate.of(2029, 2, 28).toEpochDay(), next.dueDay)
+        assertEquals(listOf(leap), next.occasionDays(leap - 2, leap))
     }
 }

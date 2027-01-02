@@ -102,30 +102,47 @@ object Stats {
     fun stuck(board: TodayBoard): List<TaskSnapshot> =
         board.rolledOver.asSequence().filter { it.rollovers > 0 }.take(STUCK_SHOWN).toList()
 
-    /**
-     * Цифры по дням в отрезке [from]..[to].
-     * [openByDay] — открытые сейчас задачи по дням (для сегодняшнего дня: что ещё запланировано, но не сделано).
-     */
+    /** Счётчики принимают и отдельные события, и группы одинаковых событий из Room.
+     * Правило долга и план дня одинаковы для экрана статистики и Крепости. */
+    internal class DayCounts {
+        private var done = 0
+        private var onTime = 0
+        private var important = 0
+        private var rolled = 0
+        private var missed = 0
+        private var missedSameDay = 0
+
+        fun add(event: String, count: Int, onTimeCount: Int, importantCount: Int, withoutRollovers: Int) {
+            when (event) {
+                "DONE" -> {
+                    done += count
+                    onTime += onTimeCount
+                    important += importantCount
+                }
+                "ROLLED" -> rolled += count
+                "MISSED", "FAILED" -> {
+                    missed += count
+                    missedSameDay += withoutRollovers
+                }
+            }
+        }
+
+        fun result(day: Long, open: Int) = DayStat(
+            day, done + rolled + missedSameDay + open, done, onTime, rolled, missed, important, missedSameDay,
+        )
+    }
+
+    /** [openByDay] — открытые задачи, которые ещё входят в план дня. */
     fun days(events: List<StatEvent>, from: Long, to: Long, openByDay: Map<Long, Int> = emptyMap()): List<DayStat> {
-        val byDay = events.filter { it.day in from..to && isTaskEvent(it) }.groupBy { it.day }
-        return (from..to).map { d ->
-            val list = byDay[d].orEmpty()
-            val done = list.filter { it.event == "DONE" }
-            // «Не получилось» — закрытая невыполненной задача: считается пропуском и у разовой, и у повтора.
-            val missed = list.filter { it.event == "MISSED" || it.event == "FAILED" }
-            val rolled = list.count { it.event == "ROLLED" }
-            val missedSameDay = missed.count { it.rollovers == 0 }
-            DayStat(
-                day = d,
-                planned = done.size + rolled + missedSameDay + (openByDay[d] ?: 0),
-                done = done.size,
-                doneOnTime = done.count { it.onTime },
-                rolledOver = rolled,
-                missed = missed.size,
-                importantDone = done.count { it.priority >= Priority.HIGH.level },
-                missedSameDay = missedSameDay,
+        val totals = (from..to).map { DayCounts() }
+        for (e in events) {
+            if (e.day !in from..to || e.kind in NOT_TASKS) continue
+            totals[(e.day - from).toInt()].add(
+                e.event, 1, if (e.onTime) 1 else 0, if (e.priority >= Priority.HIGH.level) 1 else 0,
+                if (e.rollovers == 0) 1 else 0,
             )
         }
+        return totals.mapIndexed { i, total -> total.result(from + i, openByDay[from + i] ?: 0) }
     }
 
     /**
@@ -159,26 +176,41 @@ object Stats {
         openByDay: Map<Long, Int> = emptyMap(),
     ): StatsSummary {
         val days = days(events, from, to, openByDay)
-        val inRange = events.filter { it.day in from..to && isTaskEvent(it) }
-        val done = inRange.filter { it.event == "DONE" }
+        val byKind = mutableMapOf<EntryType, Int>()
+        val byTag = mutableMapOf<String, Int>()
+        fun countTag(tag: String) { byTag[tag] = (byTag[tag] ?: 0) + 1 }
+        var failed = 0
+        var itemsDone = 0
+        for (e in events) {
+            if (e.day !in from..to || e.kind in NOT_TASKS) continue
+            if (e.event == "FAILED") failed++
+            if (e.event != "DONE") continue
+            byKind[e.kind] = (byKind[e.kind] ?: 0) + 1
+            itemsDone += e.itemsDone ?: 0
+            val tags = tagsOf(e.entryId)
+            when (tags.size) {
+                0 -> countTag("")
+                1 -> countTag(tags[0])
+                else -> tags.toSet().forEach(::countTag)
+            }
+        }
         val (current, best) = streaks(events, today)
         return StatsSummary(
             days = days,
-            done = done.size,
+            done = days.sumOf { it.done },
             planned = days.sumOf { it.planned },
-            onTime = done.count { it.onTime },
+            onTime = days.sumOf { it.doneOnTime },
             rolledOver = days.sumOf { it.rolledOver },
             missed = days.sumOf { it.missed },
             currentStreak = current,
             bestStreak = best,
             // При равных числах порядок устойчив — по имени типа, а не по тому, чьё первое событие раньше попалось.
-            byKind = done.groupingBy { it.kind }.eachCount().toList()
+            byKind = byKind.toList()
                 .sortedWith(compareByDescending<Pair<EntryType, Int>> { it.second }.thenBy { it.first }),
-            byTag = done.flatMap { e -> tagsOf(e.entryId).distinct().ifEmpty { listOf("") } }
-                .groupingBy { it }.eachCount().toList()
+            byTag = byTag.toList()
                 .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first }),
-            itemsDone = done.sumOf { it.itemsDone ?: 0 },
-            failed = inRange.count { it.event == "FAILED" },
+            itemsDone = itemsDone,
+            failed = failed,
         )
     }
 

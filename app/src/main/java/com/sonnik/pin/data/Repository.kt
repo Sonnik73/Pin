@@ -25,7 +25,6 @@ import com.sonnik.pin.engine.Rollover
 import com.sonnik.pin.engine.SharedPerson
 import com.sonnik.pin.engine.Stats
 import com.sonnik.pin.engine.TaskStatus
-import com.sonnik.pin.engine.TodayBoard
 import com.sonnik.pin.engine.reminderKey
 import com.sonnik.pin.engine.tr
 import java.time.Clock
@@ -33,6 +32,7 @@ import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -87,7 +87,9 @@ class PinRepository(
     // distinctUntilChanged: строка настроек одна на всё, и служебные записи в неё не должны перезапускать тяжёлый расчёт экрана.
     val settings: Flow<SettingsEntity> = settingsDao.observe().map { it ?: SettingsEntity() }.distinctUntilChanged()
 
-    fun doneBetween(from: Long, to: Long): Flow<List<JournalEntity>> = journal.observeDone(from, to)
+    fun doneBetween(from: Long, to: Long): Flow<List<JournalEntity>> =
+        journal.observeDone(from, to, from - Occasions.MAX_REMIND_DAYS)
+            .map { rows -> rows.filter { it.calendarDay in from..to } }
 
     suspend fun settings(): SettingsEntity = settingsDao.get() ?: SettingsEntity()
 
@@ -937,10 +939,9 @@ class PinRepository(
                 add(d, com.sonnik.pin.engine.MarkKind.PROJECTED, e)
             }
         }
-        for (ev in journal.between(from, to)) {
-            if (ev.event != JournalEvent.DONE) continue
+        for (ev in doneBetween(from, to).first()) {
             val e = byId[ev.entryId] ?: continue
-            add(ev.day, com.sonnik.pin.engine.MarkKind.DONE, e)
+            add(ev.calendarDay, com.sonnik.pin.engine.MarkKind.DONE, e)
         }
         return com.sonnik.pin.engine.MonthMarks.build(items)
     }
@@ -951,12 +952,7 @@ class PinRepository(
         val result = ArrayList<com.sonnik.pin.engine.CalendarEvent>()
         for (e in entries.all()) {
             if (e.disabled || (e.entryType != EntryType.BIRTHDAY && e.entryType != EntryType.HOLIDAY)) continue
-            val due = e.dueDay ?: continue
-            val days = buildList {
-                if (e.entryStatus == TaskStatus.OPEN) add(due)
-                e.schedule?.let { s -> addAll(RepeatRule.occurrences(s.rule, s.anchor, maxOf(due + 1, from), to)) }
-            }.filter { it in from..to }
-            for (d in days) {
+            for (d in e.occasionDays(from, to)) {
                 result += if (e.entryType == EntryType.BIRTHDAY) {
                     val name = e.personId?.let(names::get) ?: e.title.removePrefix("Поздравить:").trim()
                     com.sonnik.pin.engine.CalendarEvent(d, true, name, Occasions.ageOn(e.birthYear, d))
@@ -1188,13 +1184,17 @@ class PinRepository(
     /** Сводки по дням для провайдера: те же цифры, что в «Итогах». */
     suspend fun dayStats(from: Long, to: Long): List<DayStat> {
         val today = logicalDay().today()
-        val events = journal.between(from, to).map { it.toStatEvent() }
-        val openToday = if (today in from..to) {
-            TodayBoard.build(entries.openDated().filter { !it.disabled }.mapNotNull { it.toSnapshot() }, today, { null }).openCount
-        } else {
-            0
+        val totals = (from..to).map { Stats.DayCounts() }
+        for (row in journal.dayCounts(from, to, Priority.HIGH.level)) {
+            if (EntryType.parse(row.kind) in Stats.NOT_TASKS) continue
+            totals[(row.day - from).toInt()].add(
+                row.event, row.total, row.onTimeCount, row.importantCount, row.withoutRollovers,
+            )
         }
-        return Stats.days(events, from, to, mapOf(today to openToday))
+        // Та же выборка, что TodayBoard.openCount: с датой до сегодня включительно, без праздников.
+        val open = if (today in from..to) entries.openCounts(today)
+            .sumOf { if (EntryType.parse(it.type) == EntryType.HOLIDAY) 0 else it.total } else 0
+        return totals.mapIndexed { i, total -> total.result(from + i, if (from + i == today) open else 0) }
     }
 
     /** Привычки по дням для Крепости: сколько отмечено и сколько было запланировано. */

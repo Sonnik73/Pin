@@ -317,14 +317,14 @@ object TaskEdits {
      * закрывались бы два повтора подряд). null — делать нечего.
      * Задача, закрытая как «Не выполнено», отмечается выполненной как есть, а снятие отметки возвращает её в работу
      * ([reopen]). Снятие отметки у задачи, день которой прошёл, ставит её на сегодня: прошедшие ночи не достаются переносами
-     * задним числом. Праздник — событие дня, а не задача: не выполняется; день рождения — только в свой день.
+     * задним числом. Праздник — событие дня, а не задача: не выполняется; для поздравления см. [canMarkBirthday].
      */
     fun setDone(old: EntryEntity, done: Boolean, today: Long, now: Long, lastDone: JournalEntity?): Change? {
         if (old.entryType == EntryType.NOTE) return null
         val schedule = old.schedule
         return when {
             // Праздник не задача: отметка писала бы в журнал событие DONE и уводила запись на следующий год.
-            done && (old.entryType == EntryType.HOLIDAY || (old.entryType == EntryType.BIRTHDAY && old.dueDay != today)) -> null
+            done && (old.entryType == EntryType.HOLIDAY || !old.canMarkBirthday(today)) -> null
             done && isDoubleDone(lastDone, now) -> null
             done && (old.entryStatus == TaskStatus.OPEN || old.entryStatus == TaskStatus.FAILED) -> {
                 val snapshot = old.toSnapshot() ?: return null

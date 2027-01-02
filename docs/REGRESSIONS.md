@@ -6,6 +6,12 @@
 
 | Прогон | Класс | Метод | Что защищаем |
 |---|---|---|---|
+| shared | data.TaskEditsTest | earlyBirthdayCompletion | Поздравление за два дня, защита следующего года и снятие отметки |
+| shared | data.TaskEditsTest | birthdayLeadIncludesReminderAndLeapYear | Период раннего поздравления и 29 февраля |
+| shared | data.MdFilesTest | mergedJournalUsesWholeSecondAndHonorsUndo | Слияние совпадающих отметок и их отмен с секундной точностью |
+| android | data.RepositoryTest | earlyBirthdayKeepsCalendarDate | Отметка в декабре, день рождения в январе и отмена |
+| android | data.RepositoryTest | dailyCountsMatchFullJournal | Дневные итоги Room совпадают с расчётом полного журнала |
+| windows | desktop.EditsTest | earlyBirthdaySurvivesZip | Досрочное поздравление после повторного открытия архива |
 | shared | data.MdFilesTest | zipBufferGrowthKeepsStreamingBytes | Архив в памяти и потоковая запись дают одинаковые байты при расширении буфера |
 | shared | engine.MdDocTest | canonicalTimesKeepIsoPrecisionAndDateFallback | Даты Pin, смещения и доли секунды читаются без изменения времени |
 | shared | engine.MdDocTest | simpleScalarsKeepYamlQuotingAndIndentedListSyntax | Кавычки и списки YAML сохраняют прежний смысл |
@@ -220,6 +226,7 @@
 | ui | ui.PersonTasksTest | personCardEditInPlace | На ширине 320 карточка открывается без пустых полей и переключается в редактирование на месте |
 | windows | desktop.NotesPaneTest | personCardEditInPlace | После перехода из просмотра в редактор новое имя сохраняется вместе с прежним телефоном |
 | ui | ui.PersonTasksTest | задачи человека — слои над карточкой, разделы как на «Сегодня», назад — уровень за уровнем | Карточка человека и переход назад |
+| ui | ui.EntryListTest | birthdayFromUpcoming | Галочка поздравления за два дня сохраняется после завершения анимации |
 | ui | ui.EntryListTest | тег и список в строке открывают свои задачи — слоями, назад — уровень за уровнем | Списки и теги |
 | ui | ui.SearchRowsTest | задачи в поиске — строками «Сегодня», план — прежней строкой результата | Строки в поиске |
 | ui | ui.QuadrantDayTest | заголовок поля матрицы и строка «Задачи» в панели дня открывают списки строк «Сегодня» | Открытие задач дня |
