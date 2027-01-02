@@ -19,6 +19,8 @@
 | windows | desktop.PinDataTest | salvageKeepsLargeNote | При обрыве архива уцелеет целая заметка размером более 2 МБ |
 | windows | desktop.PinDataTest | queuedWriteRescuesOtherDeviceAfterTruncation | В очереди своя правка, целые записи с другого устройства сохраняются |
 | windows | desktop.PinStoreTest | repairPreservesPeopleAndListsWithoutTasks | Восстановление людей и списков без задач |
+| windows | desktop.PinStoreTest | immediateReturnWhilePreviousCopyIsBlocked | При немедленном возврате последняя правка видна до окончания записи копии |
+| windows | desktop.PinStoreTest | failedCopyAtSwitchCanBeRetriedWithoutTouchingNewProfile | При смене файла не теряем последнюю правку даже при сбое локальной копии |
 | windows | desktop.PinStoreTest | packingErrorKeepsPreviousArchiveAndPendingEdit | При сбое упаковки видна ошибка, правка ждёт и прежний архив цел |
 | windows | desktop.PinFileIoTest | intactCopyWinsOverStaleSidecarAndReadsLegacyFiles | Вложение из проверенной копии имеет приоритет, старый формат доступен |
 | shared | engine.LogicalDayTest | repeatedHourDoesNotUndoDayChange | При повторном прохождении часа уже начавшийся день не откатывается |

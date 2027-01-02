@@ -162,8 +162,11 @@ class PinStore(
     var editNotice by mutableStateOf<String?>(null)
         private set
     /** Беда с копией на этом компьютере: не записалась или не читается. Копия — последняя защита правок, поэтому о ней говорят отдельно. */
-    var copyProblem by mutableStateOf<String?>(null)
-        private set
+    private var activeCopyProblem by mutableStateOf<String?>(null)
+    private var previousCopyProblem by mutableStateOf<String?>(null)
+    val copyProblem: String? get() = previousCopyProblem ?: activeCopyProblem
+    /** Неподтверждённая копия прошлого профиля влияет на выход и автообновление, но не на статус открытого файла. */
+    internal val previousCopyPending: Boolean get() = locked { spares.isNotEmpty() }
     /** Есть правки, ещё не записанные в файл. */
     var unsaved by mutableStateOf(false)
         private set
@@ -177,7 +180,9 @@ class PinStore(
     var readingCopy by mutableStateOf(false)
         private set
     /** Идёт ли работа с файлом или копией (исполнитель или запись копии) — для замера нагрузкой. */
-    internal val busy: Boolean get() = locked { copyJob?.isActive == true || worker?.isActive == true }
+    internal val busy: Boolean get() = locked {
+        copyJob?.isActive == true || worker?.isActive == true || spares.values.any { it.job?.isActive == true }
+    }
     /** Данные на экране есть: правку можно применить. */
     internal val hasData: Boolean get() = locked { loaded?.data != null }
 
@@ -222,6 +227,13 @@ class PinStore(
     private var packing: PinData? = null
     private var worker: Job? = null
     private var copyJob: Job? = null
+
+    /** Последние правки закрытых профилей храним до подтверждения записи их копий. Под stateLock. */
+    private class Spare(val data: PinData, val zone: ZoneId) {
+        var job: Job? = null
+        var error: String? = null
+    }
+    private val spares = mutableMapOf<String, Spare>()
     /** После последней проверки очереди поступил ещё один запрос на запись копии. */
     private var copyRequested = false
     /** Поколение чтения копии: меняется при смене файла и перечитывании копии — результат прежнего не принимается. */
@@ -263,6 +275,12 @@ class PinStore(
         readingCopy = true
         val mine = locked {
             readingPath = p
+            // Быстрый возврат A → B → A. Диск ещё может содержать предыдущую версию A.
+            spares.remove(p)?.let { spare ->
+                previousCopyProblem = spares.values.firstNotNullOfOrNull { it.error }
+                copyShown(LocalCopy.Copy(spare.data, true), null, editSeq)
+                return
+            }
             copyGen to editSeq
         }
         scope.launch {
@@ -285,7 +303,7 @@ class PinStore(
             // Общий файл с тех пор не читали и не писали: копия — то, что показывают.
             copyBytes = copy?.bytes
             pending = if (copy?.unsaved == true) copy.data else null
-            copyHolds = copy?.let { it.data to it.unsaved }
+            copyHolds = copy?.takeIf { it.bytes != null }?.let { it.data to it.unsaved }
             copyEncoded = null
             copyWritten = copy?.bytes
             loaded = copy?.let { Loaded(it.data, -1L) }
@@ -303,7 +321,7 @@ class PinStore(
             loaded = loaded?.copy(data = merged)
         }
         readingCopy = false
-        unreadable?.let { copyProblem = tr("Копия на этом компьютере не читается ({0}): задачи появятся из общего файла, и копия запишется заново.", it) }
+        unreadable?.let { activeCopyProblem = tr("Копия на этом компьютере не читается ({0}): задачи появятся из общего файла, и копия запишется заново.", it) }
         applyQueued()
         keepCopy()
         poke()
@@ -323,14 +341,21 @@ class PinStore(
         flushEditor?.invoke()
         if (newPath != path) flushEditor = null
         rememberPath(newPath)
-        // Несохранённые правки прежнего файла лежат в его копии с момента правки — та и уедет в него, когда его снова откроют.
-        // Копия пишется в свою очередь: запись, начатая до смены, заканчивается уже без нас.
-        val old = locked { path to pending }
+        // Если копия ещё не подтвердила правку, оставляем её за прежним путём до успешной записи.
         locked {
+            val oldPath = path
+            val oldData = pending
+            val stored = copyHolds
+            if (oldPath != null && oldData != null && !(stored != null && stored.first === oldData && stored.second)) {
+                val spare = Spare(oldData, zoneAt())
+                spares[oldPath] = spare
+                savePrevious(oldPath, spare)
+            }
             nextGeneration()
             // Чтение копии прежнего файла, вернувшееся позже, отбрасывается.
             copyGen++
             path = newPath
+            activeCopyProblem = null
             knownStamp = FileStamp.UNKNOWN
             lastFile = null
             fileRead = false
@@ -353,17 +378,35 @@ class PinStore(
             queued.clear()
             goOnline()
         }
-        old.first?.let { p -> old.second?.let { spareCopy(p, it) } }
         // У каждого файла своя копия: у этого файла — подхватываем его собственные.
         readCopy(newPath)
         poke()
     }
 
-    /** Правка ждёт записи, а её копию могли не успеть записать до смены файла — записать за прежним путём. */
-    private fun spareCopy(p: String, data: PinData) {
-        if (locked { copyHolds?.first === data && copyHolds?.second == true }) return
-        scope.launch {
-            withContext(copyLane) { runCatching { local.save(p, data, true, zoneAt(), null) } }
+    /** Короткая блокировка файла в Windows не должна стоить последней правки. Вызывать под stateLock. */
+    private fun savePrevious(p: String, spare: Spare) {
+        if (spare.job?.isActive == true) return
+        spare.job = scope.launch(copyLane) {
+            for (attempt in 0..2) {
+                if (attempt > 0) delay(100L * attempt)
+                if (locked { spares[p] !== spare }) return@launch
+                val error = try {
+                    local.save(p, spare.data, true, spare.zone)
+                    null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    e
+                }
+                if (error is java.io.IOException && attempt < 2) continue
+                locked {
+                    if (spares[p] !== spare) return@launch
+                    if (error == null) spares.remove(p)
+                    else spare.error = copyError(error, File(p).name)
+                    previousCopyProblem = spares.values.firstNotNullOfOrNull { it.error }
+                }
+                return@launch
+            }
         }
     }
 
@@ -441,12 +484,14 @@ class PinStore(
 
     /** Попытаться записать копию снова (кнопка «Повторить» у плашки о копии); скрыть её — [dismissCopyProblem]. */
     fun retryCopy() {
+        locked { spares.forEach { (p, spare) -> savePrevious(p, spare) } }
         keepCopy()
     }
 
     /** Скрыть сообщение о копии до следующей беды. */
     fun dismissCopyProblem() {
-        copyProblem = null
+        previousCopyProblem = null
+        activeCopyProblem = null
     }
 
     /** Следить за файлом: вызывать из долгой корутины. */
@@ -807,8 +852,8 @@ class PinStore(
     /** Что записать в копию. */
     private class CopyWrite(val path: String, val data: PinData, val waits: Boolean, val encoded: ByteArray?)
 
-    private fun copyError(error: Throwable) =
-        tr("Не удалось записать копию на этом компьютере ({0}). Не закрывайте Pin, пока правки не уедут в файл: пока они только в памяти.", error.reason())
+    private fun copyError(error: Throwable, name: String? = null) =
+        tr("Не удалось записать копию на этом компьютере ({0}). Не закрывайте Pin, пока правки не уедут в файл: пока они только в памяти.", listOfNotNull(name, error.reason()).joinToString(" · "))
 
     private suspend fun copyLoop() {
         val me = coroutineContext[Job]
@@ -834,7 +879,7 @@ class PinStore(
                     throw e
                 } catch (e: Exception) {
                     locked {
-                        if (gen == generation && (pending ?: loaded?.data) === job.data) copyProblem = copyError(e)
+                        if (gen == generation && (pending ?: loaded?.data) === job.data) activeCopyProblem = copyError(e)
                     }
                     return
                 }
@@ -855,14 +900,14 @@ class PinStore(
                 }
                 val again = locked {
                     packing = null
-                    if (stale) return@locked true
+                    if (stale || gen != generation) return@locked true
                     if (copyEncoded === job.encoded) copyEncoded = null
                     if (error == null) {
                         copyHolds = job.data to job.waits
                         copyWritten = encoded
-                        copyProblem = null
+                        activeCopyProblem = null
                     } else {
-                        copyProblem = copyError(error)
+                        activeCopyProblem = copyError(error)
                     }
                     // Общему файлу — готовые байты правки, что ждала записи: копия уже записана (не записалась — байты всё равно верны).
                     if (job.waits && gen == generation) packed = Packed(job.data, encoded, zone)
@@ -993,6 +1038,11 @@ class PinStore(
         fun left() = (deadline - now()).coerceAtLeast(0L)
         locked { closing = true }
         try {
+            val previous = locked {
+                spares.forEach { (p, spare) -> savePrevious(p, spare) }
+                spares.values.mapNotNull { it.job }
+            }
+            withTimeoutOrNull(left()) { for (job in previous) job.join() }
             locked { worker }?.takeIf { it.isActive }?.let { withTimeoutOrNull(left()) { it.join() } }
             locked { copyJob }?.takeIf { it.isActive }?.let { withTimeoutOrNull(left()) { it.join() } }
             // Очередь копии может держать её фоновое чтение (большой файл читается секундами) — и его ждём не дольше положенного.
@@ -1001,7 +1051,7 @@ class PinStore(
             // Без связи с файлом последнюю попытку не делаем: она висела бы до ответа системы, а правки уже в копии.
             val done = locked { pending == null || offline } || (withTimeoutOrNull(left()) { flush(gen) } ?: false)
             withTimeoutOrNull(left()) { copyLoop() }
-            return done && locked { pending == null }
+            return done && locked { pending == null && spares.isEmpty() }
         } finally {
             locked { closing = false }
         }

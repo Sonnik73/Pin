@@ -140,7 +140,9 @@ internal fun PinMainWindow(
     // быстрого добавления и фокус-таймер — здесь же.
     DisposableEffect(Unit) {
         quitAsk.probe = {
-            quitRisk(store.unsaved, store.copyProblem != null, Drafts.count, QuickAddLine.text.value.isNotBlank(), focusTimer.state != null)
+            val previousPending = store.previousCopyPending
+            quitRisk(store.unsaved || previousPending, store.copyProblem != null || previousPending,
+                Drafts.count, QuickAddLine.text.value.isNotBlank(), focusTimer.state != null)
                 .takeIf { it.losses.isNotEmpty() }
         }
         onDispose { quitAsk.probe = null }
@@ -184,7 +186,7 @@ internal fun PinMainWindow(
     LaunchedEffect(Unit) {
         if (Portable.enabled) return@LaunchedEffect
         /** Спокойный момент — [canAutoUpdate]; набранная строка быстрого добавления — тоже начатая работа. */
-        fun quiet() = canAutoUpdate(visible(), store.unsaved, editors.isNotEmpty(), reviewing, focusTimer.state != null, typing = QuickAddLine.text.value.isNotBlank())
+        fun quiet() = canAutoUpdate(visible(), store.unsaved || store.previousCopyPending, editors.isNotEmpty(), reviewing, focusTimer.state != null, typing = QuickAddLine.text.value.isNotBlank())
 
         /** «Ставить самому» включено, и эту версию ещё не пробовали поставить безуспешно. */
         fun wanted(installer: UpdateFiles.Installer) = UpdatePrefs.auto && !UpdatePrefs.failedFor(installer.version)

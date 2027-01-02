@@ -183,6 +183,85 @@ class PinStoreTest {
     }
 
     @Test
+    fun failedCopyAtSwitchCanBeRetriedWithoutTouchingNewProfile() = runBlocking {
+        start()
+        val second = File(share, "Второй.zip")
+        writeFile(Edits.toBytes(task("Вторая"), zone), second)
+        val blocked = AtomicBoolean(false)
+        val failed = CountDownLatch(1)
+        val copy = LocalCopy(File(root, "local")) { p ->
+            if (p == file.path && blocked.get()) {
+                failed.countDown()
+                throw java.io.IOException("copy busy")
+            }
+            p
+        }
+        val gate = StuckGate()
+        val s = store(copy = copy, gate = gate)
+        s.tick()
+        waitUntil("начальная копия") { s.loaded != null && !s.readingCopy && !s.busy }
+        gate.hold(StuckGate.Call.UPDATE, file)
+        try {
+            blocked.set(true)
+            s.flushEditor = { assertTrue(s.commit { task("Последняя правка") }) }
+            s.choose(second.path)
+            s.tick()
+            assertTrue(failed.await(5, TimeUnit.SECONDS))
+            waitUntil("новый профиль") { titles(s.loaded?.data) == listOf("Вторая") && !s.busy && !s.readingCopy }
+            assertFalse("правка прежнего профиля не должна считаться сохранённой", s.drain(2000))
+            assertTrue(s.previousCopyPending)
+            assertTrue(s.copyProblem.orEmpty().contains("copy busy"))
+            assertFalse(s.unsaved)
+            blocked.set(false)
+            s.retryCopy()
+            waitUntil("повторная запись первого профиля") {
+                local.load(file.path, zone)?.let { it.unsaved && titles(it.data) == listOf("Последняя правка") } == true && s.copyProblem == null
+            }
+            assertTrue(s.drain(2000))
+            assertFalse(s.previousCopyPending)
+            assertEquals(listOf("Вторая"), titles(onDisk(second)))
+        } finally {
+            gate.release(StuckGate.Call.UPDATE)
+        }
+    }
+
+    @Test
+    fun immediateReturnWhilePreviousCopyIsBlocked() = runBlocking {
+        start()
+        val second = File(share, "Второй.zip")
+        writeFile(Edits.toBytes(task("Вторая"), zone), second)
+        val blockOnce = AtomicBoolean(false)
+        val saving = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val copy = LocalCopy(File(root, "local")) { p ->
+            if (p == file.path && blockOnce.compareAndSet(true, false)) {
+                saving.countDown()
+                check(release.await(10, TimeUnit.SECONDS))
+            }
+            p
+        }
+        val gate = StuckGate()
+        val s = store(copy = copy, gate = gate)
+        s.tick()
+        waitUntil("начальная копия") { s.loaded != null && !s.readingCopy && !s.busy }
+        gate.hold(StuckGate.Call.UPDATE, file)
+        try {
+            blockOnce.set(true)
+            s.flushEditor = { assertTrue(s.commit { task("В пути") }) }
+            s.choose(second.path)
+            assertTrue(saving.await(5, TimeUnit.SECONDS))
+            s.choose(file.path)
+            assertEquals(listOf("В пути"), titles(s.loaded?.data))
+            assertTrue(s.unsaved)
+        } finally {
+            release.countDown()
+            gate.release(StuckGate.Call.UPDATE)
+        }
+        waitUntil("первая правка дошла в первый файл") { !s.unsaved && titles(onDisk()) == listOf("В пути") }
+        assertEquals(listOf("Вторая"), titles(onDisk(second)))
+    }
+
+    @Test
     fun lastNoteEditBeforeExitAndProfileSwitch() = runBlocking {
         start()
         val s = store()
