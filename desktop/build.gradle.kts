@@ -93,6 +93,7 @@ tasks.withType<Test>().configureEach {
     inputs.property("screenshots", System.getenv("SCREENSHOTS") ?: "")
     inputs.property("exchange", System.getenv("PIN_EXCHANGE") ?: "")
     inputs.property("load", System.getenv("PIN_LOAD") ?: "")
+    inputs.property("frames", System.getenv("PIN_FRAMES") ?: "")
     if (System.getenv("PIN_LOAD") == "1") maxHeapSize = "2g"
     // Проба в настоящем окне проверяет и системную планку (TitleBar.kt): тестам нужны те же ключи JDK, что и программе.
     jvmArgs(titleBarJvmArgs)

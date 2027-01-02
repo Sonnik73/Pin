@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerType
@@ -82,6 +83,55 @@ class ParallaxTest {
             repeat(2) { render() }
             assertTrue(window.has(200, 200, Color.Green))
             assertEquals(2, builds)
+        }
+    }
+
+    @Test
+    fun wheelFreezesIntermediateFrameAndResumesTowardsLatestPointer() {
+        val scroll = BackdropScroll()
+        lateinit var motion: WallpaperMotion
+        Scene(400, 240, 1f) {
+            motion = rememberWallpaperMotion(Panorama.LAKE, true, scroll)
+            Box(Modifier.fillMaxSize().drawWithCache {
+                // На узком экране левый край панорамы за пределами окна.
+                onDrawWallpaper(IntRect(-80, 40, 440, 240), motion, false) {
+                    drawRect(Color.Black)
+                    for (x in 10..380 step 20) drawRect(Color.White, Offset(x.toFloat(), 50f), Size(8f, 190f))
+                }
+            })
+        }.use { window ->
+            fun render() {
+                Snapshot.sendApplyNotifications()
+                window.render()
+            }
+            fun art() = window.image.getRGB(0, 40, 400, 200, null, 0, 400)
+            val original = art()
+            motion.aim(Offset(1f, 0f))
+            repeat(3) { render() }
+            val partial = motion.position
+            val moving = art()
+            assertFalse(motion.stationary)
+            assertFalse(original.contentEquals(moving))
+
+            scroll.onPreScroll(Offset(0f, 24f), NestedScrollSource.UserInput)
+            scroll.frame(0L)
+            repeat(2) { render() }
+            assertTrue(motion.stationary)
+            assertArrayEquals(moving, art())
+            motion.aim(Offset(-1f, 0f))
+            scroll.frame(140_000_000L)
+            repeat(2) { render() }
+            assertEquals(partial, motion.position)
+            assertArrayEquals(moving, art())
+
+            scroll.frame(160_000_000L)
+            assertFalse(motion.stationary)
+            repeat(4) { render() }
+            assertTrue(motion.position.x < 0f)
+            assertFalse(moving.contentEquals(art()))
+            repeat(14) { render() }
+            assertEquals(motion.target, motion.position)
+            assertTrue(motion.stationary)
         }
     }
 

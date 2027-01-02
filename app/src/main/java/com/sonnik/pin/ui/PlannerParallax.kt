@@ -22,7 +22,10 @@ import kotlin.math.exp
 
 /** Указатель и датчик задают цель в диапазоне от -1 до 1. Положение читается
  * только при рисовании. После остановки не запрашиваем дополнительные кадры. */
-internal class WallpaperMotion(scene: Panorama?, dark: Boolean) {
+internal class WallpaperMotion(scene: Panorama?, dark: Boolean, private val scroll: BackdropScroll? = null) {
+    // При прокрутке удерживаем и промежуточный кадр, даже если мышь уже указывает дальше.
+    val stationary get() = scroll?.paused == true || position == target
+
     var target by mutableStateOf(Offset.Zero)
         private set
     var position by mutableStateOf(Offset.Zero)
@@ -45,11 +48,11 @@ internal class WallpaperMotion(scene: Panorama?, dark: Boolean) {
         position = if ((next - target).getDistanceSquared() < .000009f) target else next
     }
 
-    suspend fun follow(scroll: BackdropScroll? = null) {
+    suspend fun follow() {
         snapshotFlow { if (scroll?.paused == true) null else target }.collect { next ->
             if (next == null) return@collect
             var previous = 0L
-            while (position != target && scroll?.paused != true) withFrameNanos { time ->
+            while (!stationary) withFrameNanos { time ->
                 if (scroll?.paused == true) return@withFrameNanos
                 advance(if (previous == 0L) 16f else (time - previous) / 1_000_000f)
                 previous = time
@@ -60,8 +63,8 @@ internal class WallpaperMotion(scene: Panorama?, dark: Boolean) {
 
 @Composable
 internal fun rememberWallpaperMotion(scene: Panorama?, dark: Boolean, scroll: BackdropScroll? = null): WallpaperMotion {
-    val motion = remember(scene, dark) { WallpaperMotion(scene, dark) }
-    LaunchedEffect(motion, scroll) { motion.follow(scroll) }
+    val motion = remember(scene, dark, scroll) { WallpaperMotion(scene, dark, scroll) }
+    LaunchedEffect(motion) { motion.follow() }
     return motion
 }
 

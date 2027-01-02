@@ -24,6 +24,7 @@ import org.jetbrains.skia.RuntimeEffect
 import org.jetbrains.skia.RuntimeShaderBuilder
 import org.jetbrains.skia.SamplingMode
 import org.jetbrains.skia.Shader
+import org.jetbrains.skia.Surface
 import kotlin.math.roundToInt
 
 // Compose Desktop повторно проигрывает команды рисования при прокрутке. Skia
@@ -72,9 +73,9 @@ internal fun CacheDrawScope.onDrawWallpaper(
                 settled = null
                 last = shift
             }
-            // После остановки курсора смещение обычно ненулевое. Оставляем
-            // в кэше один такой кадр, чтобы прокрутка не запускала шейдер снова.
-            if (settled == null && motion.position == motion.target) {
+            // Во время прокрутки сохраняем даже промежуточный кадр.
+            // После паузы первый же новый сдвиг сбросит кэш.
+            if (settled == null && motion.stationary) {
                 settled = Paint().apply {
                     record(art) { it.drawRect(art, warp.paint) }.use { shader = it.texture(FilterMode.NEAREST) }
                 }
@@ -84,18 +85,15 @@ internal fun CacheDrawScope.onDrawWallpaper(
     }
 }
 
-// Вершины исходной сетки хранятся как маленькая карта глубины. Линейная
-// выборка даёт то же поле, что WallpaperRelief.at для движущихся бликов.
-// Оба изображения читаются за один проход по нижней части окна.
+// В каждом кадре читаем готовую глубину по координатам пикселя.
+// Сам рисунок по-прежнему смещается с субпиксельной точностью.
 private val parallaxEffect by lazy {
     RuntimeEffect.makeForShader("""
         uniform shader picture;
         uniform shader relief;
-        uniform float2 origin;
-        uniform float2 scale;
         uniform float2 shift;
         half4 main(float2 p) {
-            float depth = (relief.eval((p - origin) * scale + 0.5).a * 255.0 - 128.0) / 127.0;
+            float depth = (relief.eval(p).a * 255.0 - 128.0) / 127.0;
             return picture.eval(p - shift * depth);
         }
     """)
@@ -112,13 +110,21 @@ private class WallpaperWarp(image: Picture, frame: IntRect, relief: WallpaperRel
         val pixels = ByteArray(w * h) {
             (128 + (relief.depth(it % w, it / w) * 127).roundToInt()).toByte()
         }
-        builder.uniform("origin", frame.left.toFloat(), frame.top.toFloat())
-        builder.uniform("scale", MESH_COLUMNS.toFloat() / frame.width, relief.rows.toFloat() / frame.height)
         image.texture(FilterMode.LINEAR).use { builder.child("picture", it) }
         val info = ImageInfo(w, h, ColorType.ALPHA_8, ColorAlphaType.PREMUL)
-        Image.makeRaster(info, pixels, w).use { field ->
-            field.makeShader(FilterTileMode.CLAMP, FilterTileMode.CLAMP, SamplingMode.LINEAR, null).use {
-                builder.child("relief", it)
+        // Интерполируем от центров крайних вершин, как WallpaperRelief.at.
+        // Один байт на пиксель, один раз на размер и тему, только при первом движении.
+        val area = Rect.makeWH(frame.width.toFloat(), frame.height.toFloat())
+        val source = Rect.makeLTRB(.5f, .5f, w - .5f, h - .5f)
+        val origin = Matrix33.makeTranslate(frame.left.toFloat(), frame.top.toFloat())
+        Surface.makeRaster(ImageInfo(frame.width, frame.height, ColorType.ALPHA_8, ColorAlphaType.PREMUL)).use { mask ->
+            Image.makeRaster(info, pixels, w).use { field ->
+                mask.canvas.drawImageRect(field, source, area, SamplingMode.LINEAR, null, false)
+            }
+            mask.makeImageSnapshot().use { cached ->
+                cached.makeShader(FilterTileMode.CLAMP, FilterTileMode.CLAMP, SamplingMode.DEFAULT, origin).use {
+                    builder.child("relief", it)
+                }
             }
         }
     }

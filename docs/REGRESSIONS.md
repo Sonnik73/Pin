@@ -15,6 +15,7 @@
 | android | ui.QuickAddFieldTest | tagsLoadOnlyWhileTypingHash | Подсказки тегов запрашиваются после ввода решётки |
 | android | ui.WallpaperParallaxTest | scrollPausesBackgroundThroughFling | Пауза движения фона до конца прокрутки |
 | windows | desktop.ParallaxTest | scrollPausesBackgroundThroughFling | Пауза фона во время прокрутки |
+| windows | desktop.ParallaxTest | wheelFreezesIntermediateFrameAndResumesTowardsLatestPointer | Прокрутка удерживает промежуточный кадр без скачка, затем фон следует за последним положением мыши |
 | shared | data.TaskEditsTest | earlyBirthdayCompletion | Поздравление за два дня, защита следующего года и снятие отметки |
 | shared | data.TaskEditsTest | birthdayLeadIncludesReminderAndLeapYear | Период раннего поздравления и 29 февраля |
 | shared | data.MdFilesTest | mergedJournalUsesWholeSecondAndHonorsUndo | Слияние совпадающих отметок и их отмен с секундной точностью |

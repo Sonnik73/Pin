@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
@@ -64,9 +65,16 @@ internal fun Modifier.softDepth(shape: Shape, elevation: Dp = 4.dp, first: Boole
             1f to shade,
         )
         val stroke = Stroke(1.dp.toPx())
+        // Между бликами заливка полностью прозрачна. Не смешиваем её с
+        // текстом и фоном всей карточки при каждом шаге прокрутки.
+        val strip = kotlin.math.ceil(edge * size.height)
         onDrawWithContent {
             drawContent()
-            drawOutline(outline, sheen)
+            if (strip * 2 >= size.height) drawOutline(outline, sheen)
+            else {
+                if (first) clipRect(bottom = strip) { drawOutline(outline, sheen) }
+                if (last) clipRect(top = size.height - strip) { drawOutline(outline, sheen) }
+            }
             drawOutline(outline, rim, style = stroke)
         }
     }

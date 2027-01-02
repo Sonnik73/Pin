@@ -323,6 +323,53 @@ jobs:
           path: launch-out/
           if-no-files-found: ignore
 
+  # Только по метке [frames] в сообщении коммита dev. Две ревизии на одной
+  # машине, один и тот же тест, обратный порядок во второй паре прогонов.
+  windows-frames:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && contains(github.event.head_commit.message, '[frames]')
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
+      - name: Сравнить движение мыши и прокрутку с родительским коммитом
+        shell: bash
+        env:
+          PIN_FRAMES: '1'
+        run: |
+          set -euo pipefail
+          before="$(cygpath -u "$RUNNER_TEMP")/before"
+          out="$PWD/frames"
+          mkdir -p "$before" "$out"
+          git rev-parse HEAD^ HEAD > "$out/revisions.txt"
+          git archive HEAD^ | tar -xf - -C "$before"
+          tests=desktop/src/test/kotlin/com/sonnik/pin/desktop
+          cp "$tests"/{Interaction,Search}FramesTest.kt "$before/$tests/"
+          measure() (
+            cd "$1"
+            ./gradlew -PdesktopOnly=true :desktop:test --rerun \
+              --tests '*InteractionFramesTest' --tests '*SearchFramesTest'
+            mkdir -p "$out/$2"
+            cp desktop/build/visual/{interaction-*.png,interaction-frames.tsv,search-frames.tsv} "$out/$2/"
+          )
+          measure "$before" before-1
+          measure "$PWD" after-1
+          measure "$PWD" after-2
+          measure "$before" before-2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-frames
+          path: frames/
+          if-no-files-found: error
+          overwrite: true
+
   # Программа для Windows: тот же Pin.zip, что у телефона. Установщик .msi собирается на Windows.
   desktop:
     runs-on: windows-latest
