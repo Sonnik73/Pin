@@ -56,3 +56,18 @@ internal fun checkMovingWallpaper() {
         }
     }
 }
+
+internal fun checkScrollPause() {
+    val pause = BackdropScroll()
+    val drag = androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput
+    val fling = androidx.compose.ui.input.nestedscroll.NestedScrollSource.SideEffect
+    check(pause.onPreScroll(Offset.Zero, drag) == Offset.Zero && !pause.paused)
+    check(pause.onPreScroll(Offset(0f, 20f), drag) == Offset.Zero && pause.paused)
+    pause.frame(0L)
+    check(pause.onPreScroll(Offset(0f, -5f), fling) == Offset.Zero)
+    pause.frame(110_000_000L)
+    pause.frame(250_000_000L)
+    check(pause.paused)
+    pause.frame(270_000_000L)
+    check(!pause.paused)
+}

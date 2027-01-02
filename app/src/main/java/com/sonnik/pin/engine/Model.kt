@@ -20,7 +20,11 @@ enum class EntryType {
     val contractKind: String get() = name.lowercase()
 
     companion object {
-        fun parse(value: String?): EntryType? = entries.firstOrNull { it.name.equals(value?.trim(), ignoreCase = true) }
+        private val names = entries.associateBy { it.name }
+        fun parse(value: String?): EntryType? {
+            val name = value?.trim() ?: return null
+            return names[name] ?: entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        }
     }
 }
 
@@ -57,7 +61,10 @@ enum class TaskStatus {
     FAILED;
 
     companion object {
-        fun parse(value: String?): TaskStatus = entries.firstOrNull { it.name.equals(value?.trim(), ignoreCase = true) } ?: OPEN
+        fun parse(value: String?): TaskStatus {
+            val name = value?.trim() ?: return OPEN
+            return entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: OPEN
+        }
     }
 }
 

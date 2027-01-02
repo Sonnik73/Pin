@@ -404,7 +404,7 @@ private fun MoreMenu(items: () -> List<Pair<String, () -> Unit>>) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.clip(chipShape()).clickable { open = true }.padding(horizontal = 8.dp, vertical = 2.dp),
         )
-        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        if (open) androidx.compose.material3.DropdownMenu(expanded = true, onDismissRequest = { open = false }) {
             items().forEach { (label, act) ->
                 androidx.compose.material3.DropdownMenuItem(text = { Text(label) }, onClick = { open = false; act() })
             }

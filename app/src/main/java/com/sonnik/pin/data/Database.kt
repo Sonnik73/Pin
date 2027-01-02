@@ -33,6 +33,10 @@ interface EntryDao {
     @Query("SELECT * FROM entries WHERE deleted = 0")
     suspend fun all(): List<EntryEntity>
 
+    // Сохраняем нестандартные написания импортированных типов для EntryType.parse.
+    @Query("SELECT * FROM entries WHERE deleted = 0 AND type NOT IN (:otherTypes)")
+    suspend fun habitCandidates(otherTypes: List<String>): List<EntryEntity>
+
     /** Варианты вложений при конфликте находятся в extra, даже когда основной список пуст. */
     @Query("SELECT * FROM entries WHERE deleted = 0 AND (attachments IS NOT NULL OR extra IS NOT NULL)")
     suspend fun attachmentCandidates(): List<EntryEntity>
@@ -161,14 +165,14 @@ interface JournalDao {
     """)
     fun observeStats(from: Long): Flow<List<JournalEntity>>
 
-    @Query("SELECT * FROM journal WHERE kind = 'HABIT' AND event = 'DONE' AND day >= :from")
-    fun observeHabitDoneSince(from: Long): Flow<List<JournalEntity>>
+    @Query("SELECT entryId, day, at FROM journal WHERE kind = 'HABIT' AND event = 'DONE' AND day >= :from")
+    fun observeHabitDoneSince(from: Long): Flow<List<RecordEdits.HabitMark>>
 
     @Query("SELECT * FROM journal WHERE entryId = :entryId AND kind = 'HABIT' AND event = 'DONE' AND day = :day LIMIT 1")
     suspend fun habitDoneOn(entryId: String, day: Long): JournalEntity?
 
-    @Query("SELECT * FROM journal WHERE kind = 'HABIT' AND event = 'DONE' AND day BETWEEN :from AND :to")
-    suspend fun habitDoneBetween(from: Long, to: Long): List<JournalEntity>
+    @Query("SELECT entryId, day, at FROM journal WHERE kind = 'HABIT' AND event = 'DONE' AND day BETWEEN :from AND :to")
+    suspend fun habitDoneBetween(from: Long, to: Long): List<RecordEdits.HabitMark>
 
     @Query("SELECT * FROM journal WHERE day BETWEEN :from AND :to ORDER BY at, id")
     suspend fun between(from: Long, to: Long): List<JournalEntity>

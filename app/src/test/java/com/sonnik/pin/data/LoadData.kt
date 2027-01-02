@@ -2,6 +2,8 @@ package com.sonnik.pin.data
 
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Priority
+import com.sonnik.pin.engine.StatEvent
+import com.sonnik.pin.engine.Stats
 import com.sonnik.pin.engine.TaskStatus
 import java.io.File
 import kotlin.random.Random
@@ -146,4 +148,21 @@ object LoadData {
         }
         return Generated(entries, people, lists, journal)
     }
+}
+
+/** Два пятилетних отрезка и одна правка в прошлом. Контрольный полный расчёт вне замера. */
+fun LoadReport.checkDecade(events: List<StatEvent>, today: Long, tags: (String) -> List<String>) {
+    val past = events.map { it.copy(day = it.day - 1826, occurrenceDay = it.occurrenceDay?.minus(1826)) }
+    val ten = past + events
+    val history = Stats.History()
+    val from = today - 3651
+    val first = measure("Статистика за 10 лет, первый расчёт", 20_000) {
+        history.summary(ten, from, today, today, tags)
+    }
+    val changed = ten + StatEvent("extra", "DONE", today - 1000, EntryType.ONE_TIME, 1, 0, true)
+    val second = measure("Статистика за 10 лет, правка одного дня", 20_000) {
+        history.summary(changed, from, today, today, tags)
+    }
+    assertTrue(second.done == first.done + 1)
+    assertTrue(second == Stats.summary(changed, from, today, today, tags))
 }

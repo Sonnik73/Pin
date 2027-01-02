@@ -87,7 +87,7 @@ class MdFilesTest {
     @Test
     fun zipBufferGrowthKeepsStreamingBytes() {
         val files = List(48) { MdFiles.File("notes/заметка-$it.md", "Ссылка [[документ $it]]") }
-        val attachments = listOf("attachments/id/данные.bin" to kotlin.random.Random(42).nextBytes(131_072))
+        val attachments = listOf("attachments/id/данные.bin" to kotlin.random.Random(42).nextBytes(2_100_000))
         val streamed = java.io.ByteArrayOutputStream()
         Archive.write(streamed, files, attachments)
         val bytes = Archive.toBytes(files, attachments)

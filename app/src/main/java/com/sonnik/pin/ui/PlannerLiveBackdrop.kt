@@ -1,10 +1,8 @@
 package com.sonnik.pin.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -19,22 +17,59 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Один источник времени с остальными эффектами Compose. Отдельный таймер с delay
-// может ждать блокировку кадров в ImageComposeScene одновременно с отрисовкой.
-// За 24 секунды меняем слой бликов 360 раз независимо от частоты экрана.
+/** Прокрутка списка, в том числе по инерции, не должна двигать ещё и панораму.
+ * Не забираем ни одного пикселя у дочерних списков. Состояние читается только
+ * в часах фона и при слежении за указателем, список не пересобирается. */
+internal class BackdropScroll : NestedScrollConnection {
+    var paused by mutableStateOf(false)
+        private set
+    private var moving = false
+    private var lastScroll = 0L
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (available != Offset.Zero) {
+            moving = true
+            paused = true
+        }
+        return Offset.Zero
+    }
+
+    fun frame(nanos: Long) {
+        if (moving) {
+            lastScroll = nanos
+            moving = false
+        } else if (paused && nanos - lastScroll >= 150_000_000L) {
+            paused = false
+        }
+    }
+}
+
+// 360 положений за 24 секунды. Время остановки не прибавляем к фазе бликов.
 @Composable
-private fun backdropClock(): State<Float> {
-    val clock = rememberInfiniteTransition(label = "wallpaper").animateFloat(
-        0f, 1f, infiniteRepeatable(tween(24_000, easing = LinearEasing)), label = "lights",
-    )
-    return remember(clock) { derivedStateOf { (clock.value * 360f).toInt() / 360f } }
+private fun backdropClock(scroll: BackdropScroll): State<Float> {
+    val clock = remember(scroll) { mutableFloatStateOf(0f) }
+    LaunchedEffect(scroll) {
+        var previous: Long? = null
+        var phase = 0L
+        while (true) withInfiniteAnimationFrameNanos { time ->
+            val last = previous
+            val stopped = scroll.paused
+            scroll.frame(time)
+            if (last != null && !stopped) {
+                phase = (phase + time - last) % 24_000_000_000L
+                clock.floatValue = (phase * 360 / 24_000_000_000L) / 360f
+            }
+            previous = time
+        }
+    }
+    return clock
 }
 
 @Composable
 internal fun Modifier.liveBackdrop(
-    scene: Panorama?, source: IntSize, opacity: Float, motion: WallpaperMotion?,
+    scene: Panorama?, source: IntSize, opacity: Float, motion: WallpaperMotion?, scroll: BackdropScroll,
 ): Modifier {
-    val clock = backdropClock()
+    val clock = backdropClock(scroll)
     val colors = MaterialTheme.colorScheme
     val dark = colors.background.luminance() < .5f
     val accent = if (scene == null) hackerAccents().first else colors.primary

@@ -18,7 +18,10 @@ import com.sonnik.pin.engine.Tags
 import com.sonnik.pin.engine.tr
 
 @Composable
-internal fun QuickTagHints(text: String, ranked: List<String>, onText: (String) -> Unit) {
+internal fun QuickTagHints(text: String, loadTags: @Composable () -> List<String>, onText: (String) -> Unit) {
+    // При обычном открытии экрана не читаем и не ранжируем теги всех записей.
+    if (!Tags.hasQuickPrefix(text)) return
+    val ranked = loadTags()
     val matches = remember(text, ranked) { Tags.quickSuggestions(ranked, text) }
     if (matches.isNotEmpty()) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

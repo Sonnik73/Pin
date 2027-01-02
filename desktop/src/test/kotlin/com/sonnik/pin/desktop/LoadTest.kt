@@ -3,6 +3,8 @@ package com.sonnik.pin.desktop
 import com.sonnik.pin.data.Assignments
 import com.sonnik.pin.data.LoadData
 import com.sonnik.pin.data.LoadReport
+import com.sonnik.pin.data.checkDecade
+import com.sonnik.pin.data.toStatEvent
 import com.sonnik.pin.engine.Reminders
 import com.sonnik.pin.engine.Search
 import com.sonnik.pin.engine.SearchFilter
@@ -105,6 +107,7 @@ class LoadTest {
         report.measure("Повторное открытие после сохранения", 30_000) { data = PinData.read(zip, zone, now) }
         assertEquals(edited.entries.size, data.entries.size)
 
+        report.checkDecade(gen.journal.map { it.toStatEvent() }, today) { start.byId[it]?.tagList.orEmpty() }
         report.write(File("build/load-report.md"))
         report.assertWithinLimits()
     }

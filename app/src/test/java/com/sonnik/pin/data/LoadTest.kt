@@ -162,6 +162,8 @@ class LoadTest {
         } finally {
             fresh.close()
         }
+        val historyTags = gen.entries.associate { it.id to it.tagList }
+        report.checkDecade(gen.journal.map { it.toStatEvent() }, today) { historyTags[it].orEmpty() }
         report.write(File("build/load-report.md"))
         report.assertWithinLimits()
     }

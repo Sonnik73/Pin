@@ -130,4 +130,15 @@ class QuickAddFieldTest {
         assertEquals(RepeatRule.Yearly(3, 8), picked)
         assertFalse("$picked", picked == RepeatRule.Yearly(12, 14))
     }
+
+    @Test fun tagsLoadOnlyWhileTypingHash() {
+        var requests = 0
+        show { QuickAddField(today, {}, rankedTags = { requests++; listOf("дом") }) }
+        compose.onNode(hasSetTextAction()).performTextReplacement("Письмо")
+        compose.waitForIdle()
+        assertEquals(0, requests)
+        compose.onNode(hasSetTextAction()).performTextReplacement("Письмо #до")
+        compose.onNodeWithText("#дом").assertExists()
+        assertTrue(requests > 0)
+    }
 }

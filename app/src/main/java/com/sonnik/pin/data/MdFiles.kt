@@ -476,10 +476,12 @@ object MdFiles {
     }
 
     /** Имя файла записи до очистки знаков: у одноразовой задачи с днём и у важной даты с днём впереди стоит дата, иначе — заголовок. */
-    fun entryName(e: EntryEntity): String = when {
+    fun entryName(e: EntryEntity): String = entryName(e, ExportDates())
+
+    private fun entryName(e: EntryEntity, dates: ExportDates): String = when {
         e.entryType == EntryType.NOTE -> e.id
-        e.entryType == EntryType.ONE_TIME && e.dueDay != null -> "${MdDoc.formatDay(e.dueDay)} ${e.title}"
-        e.entryType == EntryType.MOMENT && e.momentDay != null -> "${MdDoc.formatDay(e.momentDay)} ${e.title}"
+        e.entryType == EntryType.ONE_TIME && e.dueDay != null -> "${dates.day(e.dueDay)} ${e.title}"
+        e.entryType == EntryType.MOMENT && e.momentDay != null -> "${dates.day(e.momentDay)} ${e.title}"
         else -> e.title
     }
 
@@ -493,7 +495,7 @@ object MdFiles {
         lists: List<ListEntity> = emptyList(),
     ): List<File> {
         val files = ArrayList<File>(entries.size + people.size + lists.size + 64)
-        val used = HashSet<String>()
+        val used = HashSet<String>(entries.size + people.size + lists.size)
         // [name] — уже по правилу имён ([MdDoc.fileName]): у записей он берётся из кэша вместе с текстом.
         fun unique(folder: String, name: String, id: String): String {
             var path = "$folder/$name.md"
@@ -525,7 +527,7 @@ object MdFiles {
             val names = if (e.personId == null && e.personIds == null) null
                 else e.personIdList.mapNotNull { byId[it]?.name }.takeIf { it.isNotEmpty() }
             val key = EntryTextKey(e, names, e.listId?.let { listsById[it]?.name }, zone)
-            val ready = entryTexts.get(key) { Rendered(MdDoc.fileName(entryName(e)), entryToDoc(e, byId, listsById, dates).render()) }
+            val ready = entryTexts.get(key) { Rendered(MdDoc.fileName(entryName(e, dates)), entryToDoc(e, byId, listsById, dates).render()) }
             files += File(unique(folderOf(e.entryType), ready.name, e.id), ready.text, entryKey(e.id))
         }
         if (journal.isNotEmpty()) {

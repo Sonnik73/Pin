@@ -128,6 +128,9 @@ class ParallaxTest {
     fun movingMeshPreservesColorAndIntensity() = checkMovingWallpaper()
 
     @Test
+    fun scrollPausesBackgroundThroughFling() = com.sonnik.pin.ui.checkScrollPause()
+
+    @Test
     fun differentDepthsMoveAtDifferentRatesAndMeshCannotFold() {
         val image = ImageBitmap(1774, 887)
         for (scene in listOf(null) + Panorama.entries) for (dark in listOf(false, true)) {

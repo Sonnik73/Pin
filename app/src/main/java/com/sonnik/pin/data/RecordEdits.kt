@@ -403,14 +403,25 @@ object RecordEdits {
     fun toggleHabit(habit: EntryEntity, day: Long, today: Long, existing: JournalEntity?, now: Long): Change? =
         setHabit(habit, day, today, existing == null, existing, now)
 
-    /** При совпадении двух отметок берём раннюю, как при слиянии архивов. */
+    data class HabitMark(val entryId: String, val day: Long, val at: Long)
+
     fun habitMarks(events: List<JournalEntity>, zone: java.time.ZoneId): Map<String, Map<Long, Int>> =
-        events.filter { it.kind == EntryType.HABIT.name && it.event == JournalEvent.DONE }
-            .groupBy { it.entryId }.mapValues { (_, rows) ->
-                rows.groupBy { it.day }.mapValues { (_, marks) ->
-                    java.time.Instant.ofEpochMilli(marks.minOf { it.at }).atZone(zone).toLocalTime().toSecondOfDay() / 60
-                }
-            }
+        habitTimes(events.asSequence()
+            .filter { it.kind == EntryType.HABIT.name && it.event == JournalEvent.DONE }
+            .map { HabitMark(it.entryId, it.day, it.at) }, zone)
+
+    /** Берём ранний момент до перевода в местное время. Не строим список на каждый день. */
+    fun habitTimes(events: Sequence<HabitMark>, zone: java.time.ZoneId): Map<String, Map<Long, Int>> {
+        val earliest = HashMap<String, MutableMap<Long, Long>>()
+        for ((id, day, at) in events) {
+            val marks = earliest.getOrPut(id) { LinkedHashMap() }
+            val old = marks[day]
+            if (old == null || at < old) marks[day] = at
+        }
+        return earliest.mapValues { (_, marks) -> marks.mapValues { (_, at) ->
+            java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalTime().toSecondOfDay() / 60
+        } }
+    }
 
     /** Второй тап по тому же кружку привычки раньше этого срока после первого — двойное нажатие, а не «снять отметку». */
     const val HABIT_TAP_GUARD_MS = 600L

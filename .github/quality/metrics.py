@@ -3,6 +3,8 @@ import json
 import sys
 from pathlib import Path
 
+import performance
+
 
 def load_timings(path, category):
     values = {}
@@ -48,6 +50,15 @@ def measurements(root):
     return values
 
 
+def slower(name, value, old):
+    if old is None or old <= 0 or value < 1.25 * old:
+        return False
+    if not name.endswith(', мс'):
+        return True
+    minimum = 3 if ' · прокрутка · ' in name else 30 if ' · отклик поиска' in name else 100
+    return value - old >= minimum
+
+
 def compare(current, previous):
     rows = ['| Показатель | Сейчас | Раньше | Изменение |', '|---|---:|---:|---:|']
     for name, value in current.items():
@@ -57,7 +68,7 @@ def compare(current, previous):
             delta = (value - old) / old
             change = f'{delta:+.1%}'
             # Одна виртуальная машина — один замер. Шум в десятки мс не считаем замедлением.
-            if delta >= 0.25 and (not name.endswith(', мс') or value - old >= 100):
+            if slower(name, value, old):
                 change += ' ⚠️'
         rows.append(f'| {name} | {value} | {old if old is not None else "—"} | {change} |')
     return '\n'.join(rows)
@@ -72,11 +83,53 @@ def previous_release(release):
         names[a['name']] + ', байт': a['size'] for a in release['assets'] if a['name'] in names})
 
 
-def report(root, baseline, version, commit):
+def report(root, baseline, version, commit, recent=None, launch=None):
     values = measurements(root)
+    values.update(performance.optional(performance.windows, root) or {})
+    pair = None
+    if launch:
+        warm = launch / 'return-start.txt'
+        if warm.exists():
+            values.update(performance.launch_time(warm, 'возврат из фона'))
+        if (launch / 'search.txt').exists():
+            current_phone = performance.optional(performance.android, launch)
+            if current_phone:
+                count, phone = current_phone
+                values.update(phone)
+                if (launch / 'compare-run').exists():
+                    prior_phone = performance.optional(performance.android, launch, 'prior-')
+                    if prior_phone and prior_phone[0] == count:
+                        pair = (phone, prior_phone[1])
+                    else:
+                        print('::warning::На Android нет сопоставимой серии для старой сборки', file=sys.stderr)
+        elif recent:
+            print('::warning::Нет замеров прокрутки и поиска Android', file=sys.stderr)
     current = dict(version=version, sha=commit, values=values)
     (root / 'metrics.json').write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding='utf-8')
     print(f'## Pin {version} · {commit[:8]}')
+    print('\n⚠️ Рост от 25%. Для времени дополнительно требуется рост на 100 мс, '
+          'для отклика поиска на 30 мс и для прокрутки на 3 мс. Это повод повторить замер.')
+    if recent and (recent / 'metrics.json').exists():
+        prior = read_json(recent / 'metrics.json')
+        before = prior['values'].copy()
+        if (recent / 'windows/search-frames.tsv').exists():
+            before.update(performance.optional(performance.windows, recent) or {})
+        print(f"\n### Предыдущая успешная сборка dev · {prior['sha'][:8]}")
+        # Для пробы Android нужна полная пара с одного эмулятора.
+        for key in list(before):
+            if key.startswith(('Android · прокрутка · ', 'Android · отклик поиска (', 'Android · холодный запуск,')):
+                del before[key]
+        if pair:
+            print('\nПоиск и прокрутка Android измерены на одном эмуляторе API 34. '
+                  'Для прокрутки показано полное время кадра по пяти парам свайпов.')
+            before.update(pair[1])
+        print('\n' + compare(values, before))
+        for name, value in values.items():
+            if slower(name, value, before.get(name)):
+                print(f'::warning::{name} — {before[name]} → {value}. Повторите замер.', file=sys.stderr)
+    elif recent:
+        print('\nОтчёт предыдущей сборки dev недоступен.')
+    print('\n### Последний выпуск')
     if (baseline / 'metrics.json').exists():
         old = read_json(baseline / 'metrics.json')
         print(f"\nСравнение с Pin {old['version']} · {old['sha'][:8]}.")
@@ -90,7 +143,6 @@ def report(root, baseline, version, commit):
     else:
         old = {'values': {}}
         print('\nНет предыдущего отчёта. Это первый замер.')
-    print('\nРост от 25 % отмечен ⚠️, для времени учитываем разницу от 100 мс. Это повод повторить замер.')
     print('\n' + compare(values, old['values']))
 
 
@@ -98,4 +150,5 @@ if __name__ == '__main__':
     if sys.argv[1] == 'load':
         print(f'Проверено замеров под нагрузкой — {len(load_reports(Path(sys.argv[2])))}')
     else:
-        report(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4])
+        report(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4],
+               Path(sys.argv[5]) if len(sys.argv) > 5 else None, Path('launch'))

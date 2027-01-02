@@ -73,13 +73,22 @@ class PinRepository(
     val lists: Flow<List<ListEntity>> = listDao.observe()
 
     /** Для текущей и лучшей серий нужны отметки с начала ведения привычки. */
-    val habitMarks = journal.observeHabitDoneSince(Long.MIN_VALUE).map {
-        RecordEdits.habitMarks(it, clock().zone)
+    val habitMarks = journal.observeHabitDoneSince(Long.MIN_VALUE).map { marks ->
+        withContext(Dispatchers.Default) { RecordEdits.habitTimes(marks.asSequence(), clock().zone) }
+    }.distinctUntilChanged()
+
+    private val otherTypes = EntryType.entries.filterNot { it == EntryType.HABIT }.map { it.name }
+    private suspend fun habits() = entries.habitCandidates(otherTypes).filter { it.entryType == EntryType.HABIT }
+
+    private fun List<RecordEdits.HabitMark>.daysByHabit(): Map<String, Set<Long>> {
+        val days = LinkedHashMap<String, MutableSet<Long>>()
+        for (mark in this) days.getOrPut(mark.entryId) { LinkedHashSet() }.add(mark.day)
+        return days
     }
 
     /** Отметки привычек: id → дни. Учитываются дни начиная с [from]. */
     fun habitDoneSince(from: Long): Flow<Map<String, Set<Long>>> = journal.observeHabitDoneSince(from).map { list ->
-        list.groupBy({ it.entryId }, { it.day }).mapValues { it.value.toSet() }
+        list.daysByHabit()
     }
 
     val habitDone: Flow<Map<String, Set<Long>>> = habitDoneSince(Long.MIN_VALUE)
@@ -969,9 +978,9 @@ class PinRepository(
     /** Привычки с напоминанием и их отметки вокруг сегодняшнего дня — для будильника. */
     suspend fun habitAlarms(): List<HabitAlarm> {
         val today = logicalDay().today()
-        val habits = entries.all().filter { it.entryType == EntryType.HABIT && !it.disabled && it.timeMinutes != null }
+        val habits = habits().filter { !it.disabled && it.timeMinutes != null }
         if (habits.isEmpty()) return emptyList()
-        val done = journal.habitDoneBetween(today - 1, today + 1).groupBy({ it.entryId }, { it.day }).mapValues { it.value.toSet() }
+        val done = journal.habitDoneBetween(today - 1, today + 1).daysByHabit()
         return habits.map { HabitAlarm(HabitInfo(it.id, it.rule, it.repeatAnchor ?: today, done[it.id].orEmpty(), breaks = it.habitDesign().breaks), it.title, it.timeMinutes!!) }
     }
 
@@ -1199,10 +1208,9 @@ class PinRepository(
 
     /** Привычки по дням для Крепости: сколько отмечено и сколько было запланировано. */
     suspend fun habitDays(from: Long, to: Long): List<Triple<Long, Int, Int>> {
-        val done = journal.habitDoneBetween(from, to).groupBy({ it.entryId }, { it.day }).mapValues { it.value.toSet() }
+        val done = journal.habitDoneBetween(from, to).daysByHabit()
         val today = logicalDay().today()
-        val habits = entries.all().filter { it.entryType == EntryType.HABIT }
-            .map { HabitInfo(it.id, it.rule, it.repeatAnchor ?: today, done[it.id].orEmpty(), breaks = it.habitDesign().breaks) }
+        val habits = habits().map { HabitInfo(it.id, it.rule, it.repeatAnchor ?: today, done[it.id].orEmpty(), breaks = it.habitDesign().breaks) }
         return (from..to).map { d -> Habits.dayCounts(habits, d).let { (n, total) -> Triple(d, n, total) } }
     }
 

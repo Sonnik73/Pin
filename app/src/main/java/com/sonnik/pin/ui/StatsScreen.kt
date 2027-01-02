@@ -70,8 +70,9 @@ fun StatsScreen(
     val today = ui.today
     val from = period.start(today)
     val openToday = ui.board.openCount
+    val history = remember { Stats.History() }
     val summary = remember(events, from, today, ui.entries, openToday) {
-        Stats.summary(events, from, today, today, { ui.entries[it]?.tagList.orEmpty() }, mapOf(today to openToday))
+        history.summary(events, from, today, today, { ui.entries[it]?.tagList.orEmpty() }, mapOf(today to openToday))
     }
     val buckets = remember(summary.days, period, Strings.lang) { Stats.buckets(summary.days, period == StatsPeriod.YEAR) }
     val stuck = Stats.stuck(ui.board)

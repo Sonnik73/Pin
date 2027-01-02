@@ -1619,4 +1619,17 @@ class RepositoryTest {
         assertEquals(expected.take(3), repo.dayStats(now - 3, now - 1))
         assertTrue(repo.dayStats(now, now - 1).isEmpty())
     }
+
+    @Test fun habitProjectionMatchesImportedTypesAndEarlierMark() = runBlocking {
+        val day = today()
+        val h = EntryEntity("alpha", " habit ", "Вода", repeatAnchor = day, timeMinutes = 430, createdAt = 1, updatedAt = 1)
+        db.entries().upsertAll(listOf(h, h.copy(id = "beta", type = "HABIT", deleted = true),
+            h.copy(id = "plan", type = "PLAN")))
+        val first = JournalEntity(entryId = h.id, event = "DONE", day = day, at = 60_000L, kind = "HABIT", priority = 1, rollovers = 0)
+        val rows = listOf(first.copy(at = 120_000L), first, first.copy(event = "-DONE"), first.copy(kind = "NOTE"))
+        db.journal().insertAll(rows)
+        assertEquals(RecordEdits.habitMarks(rows, zone), repo.habitMarks.first())
+        assertEquals(listOf(Triple(day - 1, 0, 0), Triple(day, 1, 1)), repo.habitDays(day - 1, day))
+        assertEquals(setOf(day), repo.habitAlarms().single().habit.doneDays)
+    }
 }

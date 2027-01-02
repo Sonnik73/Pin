@@ -147,7 +147,7 @@ fun QuickAddField(
     modifier: Modifier = Modifier,
     autoFocus: Boolean = false,
     initialText: String = "",
-    rankedTags: List<String> = emptyList(),
+    rankedTags: @Composable () -> List<String> = { emptyList() },
 ) {
     var text by rememberSaveable { mutableStateOf(initialText) }
     val context = LocalContext.current
@@ -330,9 +330,11 @@ class QuickAddActivity : ComponentActivity() {
                                     if (shared != null) tr("📌 Задача из «Поделиться»") else tr("📌 Новая задача"),
                                     HelpTopic.QUICK,
                                 )
-                                val entries by repo.allEntries.collectAsState(initial = emptyList())
                                 QuickAddField(
-                                    rankedTags = remember(entries) { com.sonnik.pin.engine.Tags.ranked(entries.flatMap { it.tagList }) },
+                                    rankedTags = {
+                                        val entries by repo.allEntries.collectAsState(initial = emptyList())
+                                        remember(entries) { com.sonnik.pin.engine.Tags.ranked(entries.flatMap { it.tagList }) }
+                                    },
                                     today = today,
                                     autoFocus = true,
                                     initialText = shared?.line.orEmpty(),

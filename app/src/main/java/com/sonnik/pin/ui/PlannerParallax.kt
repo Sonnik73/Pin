@@ -45,10 +45,12 @@ internal class WallpaperMotion(scene: Panorama?, dark: Boolean) {
         position = if ((next - target).getDistanceSquared() < .000009f) target else next
     }
 
-    suspend fun follow() {
-        snapshotFlow { target }.collect {
+    suspend fun follow(scroll: BackdropScroll? = null) {
+        snapshotFlow { if (scroll?.paused == true) null else target }.collect { next ->
+            if (next == null) return@collect
             var previous = 0L
-            while (position != target) withFrameNanos { time ->
+            while (position != target && scroll?.paused != true) withFrameNanos { time ->
+                if (scroll?.paused == true) return@withFrameNanos
                 advance(if (previous == 0L) 16f else (time - previous) / 1_000_000f)
                 previous = time
             }
@@ -57,9 +59,9 @@ internal class WallpaperMotion(scene: Panorama?, dark: Boolean) {
 }
 
 @Composable
-internal fun rememberWallpaperMotion(scene: Panorama?, dark: Boolean): WallpaperMotion {
+internal fun rememberWallpaperMotion(scene: Panorama?, dark: Boolean, scroll: BackdropScroll? = null): WallpaperMotion {
     val motion = remember(scene, dark) { WallpaperMotion(scene, dark) }
-    LaunchedEffect(motion) { motion.follow() }
+    LaunchedEffect(motion, scroll) { motion.follow(scroll) }
     return motion
 }
 

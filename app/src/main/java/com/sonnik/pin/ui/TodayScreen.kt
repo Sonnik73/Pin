@@ -226,7 +226,7 @@ fun TodayScreen(
                 }
             }
             if (quickOn) item(key = "quick") {
-                QuickAddField(ui.today, onQuickAdd, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), rankedTags = ui.rankedTags)
+                QuickAddField(ui.today, onQuickAdd, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), rankedTags = { ui.rankedTags })
             }
             if (listsOn && ui.lists.isNotEmpty()) {
                 item(key = "lists") {
@@ -504,7 +504,7 @@ private fun RowMenu(items: () -> List<Pair<String, () -> Unit>>) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = tr("Ещё"), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        if (open) DropdownMenu(expanded = true, onDismissRequest = { open = false }) {
             items().forEach { (label, run) ->
                 DropdownMenuItem(text = { Text(label) }, onClick = { open = false; run() })
             }

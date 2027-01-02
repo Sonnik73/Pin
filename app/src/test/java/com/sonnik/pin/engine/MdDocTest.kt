@@ -197,4 +197,28 @@ class MdDocTest {
         assertNull(parsed.itemsDone)
         assertNull(parsed.itemsTotal)
     }
+
+    @Test fun utcSecondsAcrossEpochAndLargeYears() {
+        val random = kotlin.random.Random(42)
+        val limits = listOf(Long.MIN_VALUE, Long.MAX_VALUE, -86400001, -1001, -999, -1, 0, 1, 1000, 86399999)
+        for (ms in limits + List(500) { random.nextLong() }) {
+            val expected = java.time.Instant.ofEpochSecond(Math.floorDiv(ms, 1000L)).toString()
+            assertEquals(expected, MdDoc.formatInstant(ms))
+        }
+    }
+
+    @Test fun journalShortRowsDoNotInheritCells() {
+        val rows = JournalTable.parse("""| id | event | day | kind | priority | rollovers | on_time | occurrence | items_done |
+            | a | DONE | 2024-02-29 | gift | 2 | 4 | true | 2024-02-28 | 4 |
+            | b | DoNe | 2024-03-01 |
+            | c | MISSED | 2024-03-02 | plan | | 1 | |
+        """, java.time.ZoneOffset.UTC)
+        assertEquals(3, rows.size)
+        assertEquals("ONE_TIME", rows[1].kind)
+        assertEquals(0, rows[1].rollovers)
+        assertEquals(false, rows[1].onTime)
+        assertNull(rows[1].occurrence)
+        assertNull(rows[1].itemsDone)
+        assertEquals("PLAN", rows[2].kind)
+    }
 }

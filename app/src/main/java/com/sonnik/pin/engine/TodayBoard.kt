@@ -38,17 +38,30 @@ data class TodayBoard(
             upcomingDays: Int = UPCOMING_DAYS,
         ): TodayBoard {
             // Праздники — события дня, а не задачи; их показывают отдельно.
-            val visible = tasks.filter { it.type != EntryType.HOLIDAY }
-            val open = visible.filter { it.status == TaskStatus.OPEN }
-            val rolled = open
-                .filter { it.currentDay <= today && (it.rollovers > 0 || it.currentDay < today) }
-                .sortedWith(compareByDescending<TaskSnapshot> { it.rollovers + (today - it.currentDay) }.then(dayOrder))
-            val rolledIds = rolled.mapTo(HashSet()) { it.id }
-            val todays = open.filter { it.currentDay == today && it.id !in rolledIds }.sortedWith(dayOrder)
-            val done = visible.filter { it.status == TaskStatus.DONE && doneDayOf(it) == today }.sortedWith(dayOrder)
-            val upcoming = open
-                .filter { it.currentDay > today && it.currentDay <= today + upcomingDays }
-                .sortedWith(compareBy<TaskSnapshot> { it.currentDay }.then(dayOrder))
+            val rolled = ArrayList<TaskSnapshot>()
+            val todays = ArrayList<TaskSnapshot>()
+            val done = ArrayList<TaskSnapshot>()
+            val upcoming = ArrayList<TaskSnapshot>()
+            for (task in tasks) {
+                if (task.type == EntryType.HOLIDAY) continue
+                when (task.status) {
+                    TaskStatus.DONE -> if (doneDayOf(task) == today) done.add(task)
+                    TaskStatus.OPEN -> when {
+                        task.currentDay > today -> if (task.currentDay <= today + upcomingDays) upcoming.add(task)
+                        task.rollovers > 0 || task.currentDay < today -> rolled.add(task)
+                        else -> todays.add(task)
+                    }
+                    else -> Unit
+                }
+            }
+            if (rolled.isNotEmpty() && todays.isNotEmpty()) {
+                val rolledIds = rolled.mapTo(HashSet()) { it.id }
+                todays.removeAll { it.id in rolledIds }
+            }
+            rolled.sortWith(compareByDescending<TaskSnapshot> { it.rollovers + (today - it.currentDay) }.then(dayOrder))
+            todays.sortWith(dayOrder)
+            done.sortWith(dayOrder)
+            upcoming.sortWith(compareBy<TaskSnapshot> { it.currentDay }.then(dayOrder))
             return TodayBoard(rolled, todays, done, upcoming)
         }
 

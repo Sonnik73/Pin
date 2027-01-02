@@ -76,8 +76,12 @@ object Habits {
 
     fun isScheduled(habit: HabitInfo, day: Long): Boolean {
         if (day < habit.startDay || habit.breaks.any { day in it }) return false
-        val rule = habit.rule ?: return true
-        return rule.nextAfter(day - 1, habit.startDay) == day
+        return when (val rule = habit.rule) {
+            null, RepeatRule.Daily -> true
+            is RepeatRule.EveryNDays -> (day - habit.startDay) % rule.n == 0L
+            is RepeatRule.Weekly -> LocalDate.ofEpochDay(day).dayOfWeek in rule.days
+            else -> rule.nextAfter(day - 1, habit.startDay) == day
+        }
     }
 
     fun stats(habit: HabitInfo, today: Long): HabitStats {

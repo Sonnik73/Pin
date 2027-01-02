@@ -201,7 +201,7 @@ fi
 for i in 1 2; do
   adb shell input keyevent 3
   sleep 2
-  launch >/dev/null
+  launch > "$OUT/return-start.txt"
   state "$TO — запуск $((i + 1))" "5-to-relaunch-$i"
 done
 adb shell input keyevent 3
@@ -227,7 +227,7 @@ seed_scroll() {
 search_frames() {
   local prefix=$1 i
   adb shell am force-stop "$PKG" || return 1
-  launch >/dev/null
+  launch > "$OUT/${prefix}cold-start.txt"
   sleep 4
   dump && tap_node 'content-desc="Search and all entries"' || return 1
   sleep 2

@@ -100,8 +100,9 @@ internal fun StatsPane(data: PinData, today: Long, onFocus: () -> Unit = {}) {
     val events = remember(data) { data.statEvents() }
     val currentBoard = remember(data, today) { data.board(today) }
     val openToday = currentBoard.openCount
+    val history = remember { Stats.History() }
     val summary = remember(events, from, today, data.byId, openToday) {
-        Stats.summary(events, from, today, today, { data.byId[it]?.tagList.orEmpty() }, mapOf(today to openToday))
+        history.summary(events, from, today, today, { data.byId[it]?.tagList.orEmpty() }, mapOf(today to openToday))
     }
     val buckets = remember(summary.days, period, Strings.lang) { Stats.buckets(summary.days, period == StatsPeriod.YEAR) }
     val stuck = Stats.stuck(currentBoard)

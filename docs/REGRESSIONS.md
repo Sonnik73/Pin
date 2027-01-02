@@ -6,6 +6,13 @@
 
 | Прогон | Класс | Метод | Что защищаем |
 |---|---|---|---|
+| shared | engine.StatsTest | dayCacheFollowsEditsUndoAndTags | Дневные итоги после правок в прошлом, отмены и смены тегов |
+| shared | engine.MdDocTest | utcSecondsAcrossEpochAndLargeYears | Формат дат до начала эпохи и за границами четырёхзначных лет |
+| shared | engine.MdDocTest | journalShortRowsDoNotInheritCells | Короткая строка журнала не получает значения предыдущей |
+| android | data.RepositoryTest | habitProjectionMatchesImportedTypesAndEarlierMark | Импортированные привычки и более ранняя отметка |
+| android | ui.QuickAddFieldTest | tagsLoadOnlyWhileTypingHash | Подсказки тегов запрашиваются после ввода решётки |
+| android | ui.WallpaperParallaxTest | scrollPausesBackgroundThroughFling | Пауза движения фона до конца прокрутки |
+| windows | desktop.ParallaxTest | scrollPausesBackgroundThroughFling | Пауза фона во время прокрутки |
 | shared | data.TaskEditsTest | earlyBirthdayCompletion | Поздравление за два дня, защита следующего года и снятие отметки |
 | shared | data.TaskEditsTest | birthdayLeadIncludesReminderAndLeapYear | Период раннего поздравления и 29 февраля |
 | shared | data.MdFilesTest | mergedJournalUsesWholeSecondAndHonorsUndo | Слияние совпадающих отметок и их отмен с секундной точностью |

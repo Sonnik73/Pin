@@ -105,4 +105,7 @@ class WallpaperParallaxTest {
 
     @Test
     fun movingMeshPreservesColorAndIntensity() = checkMovingWallpaper()
+
+    @Test
+    fun scrollPausesBackgroundThroughFling() = com.sonnik.pin.ui.checkScrollPause()
 }

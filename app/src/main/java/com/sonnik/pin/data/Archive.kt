@@ -15,12 +15,50 @@ object Archive {
     const val ROOT = "Pin"
     private const val FIXED_TIME = 1_577_836_800_000L // 2020-01-01
 
-    // ZipOutputStream в JDK пишет заголовки и оглавление побайтно. Буфер принадлежит одному
-    // вызову toBytes и никогда не выходит наружу. При расширении и для блоков данных оставляем
-    // обычный ByteArrayOutputStream. Начальный размер — оценка по числу файлов с потолком 8 МиБ.
-    private class ZipBytes(fileCount: Int) : ByteArrayOutputStream(fileCount.coerceIn(1, 16_384) * 512) {
+    // Поток создаётся для одной упаковки. Заголовки JDK пишет побайтно, содержимое
+    // блоками. На больших профилях не удваиваем и не копируем накопленный ZIP при
+    // каждом росте буфера. В один массив собираем только готовый файл.
+    private class ZipBytes(fileCount: Int) : OutputStream() {
+        private val chunks = ArrayList<ByteArray>()
+        private var current = ByteArray(fileCount.coerceIn(1, 512) * 512)
+        private var used = 0
+        private var previous = 0
+
+        private fun next() {
+            if (previous > Int.MAX_VALUE - current.size) throw java.io.IOException(tr("Файл слишком большой"))
+            chunks.add(current)
+            previous += current.size
+            current = ByteArray((current.size * 2).coerceIn(8192, 1024 * 1024))
+            used = 0
+        }
+
         override fun write(b: Int) {
-            if (count < buf.size) buf[count++] = b.toByte() else super.write(b)
+            if (used == current.size) next()
+            current[used++] = b.toByte()
+        }
+
+        override fun write(bytes: ByteArray, off: Int, len: Int) {
+            if (off < 0 || len < 0 || off > bytes.size - len) throw IndexOutOfBoundsException()
+            var pos = off
+            while (pos < off + len) {
+                if (used == current.size) next()
+                val count = minOf(current.size - used, off + len - pos)
+                bytes.copyInto(current, used, pos, pos + count)
+                used += count
+                pos += count
+            }
+        }
+
+        fun toByteArray(): ByteArray {
+            if (previous > Int.MAX_VALUE - used) throw java.io.IOException(tr("Файл слишком большой"))
+            val result = ByteArray(previous + used)
+            var offset = 0
+            for (chunk in chunks) {
+                chunk.copyInto(result, offset)
+                offset += chunk.size
+            }
+            current.copyInto(result, offset, 0, used)
+            return result
         }
     }
 

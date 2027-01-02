@@ -286,7 +286,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=2" bash .github/emulator/search-probe.sh "$RUNNER_TEMP/probe.apk" </dev/null
-          prior=$(gh run list -w build.yml --event push --branch dev --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          prior=$(bash .github/quality/previous-dev.sh)
           if [ -n "$prior" ]; then
             gh run download "$prior" --name apk --dir "$RUNNER_TEMP/prior"
             echo "$prior" > "$RUNNER_TEMP/compare-run"
@@ -549,11 +549,29 @@ jobs:
             echo "::warning::Нет предыдущего отчёта, сохраняем замеры текущей версии"
           fi
 
+      - name: Get previous dev measurements
+        if: github.ref == 'refs/heads/dev'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -s launch/compare-run ]; then
+            prior=$(cat launch/compare-run)
+          else
+            prior=$(bash .github/quality/previous-dev.sh || true)
+          fi
+          if [[ "$prior" =~ ^[0-9]+$ ]] && gh run download "$prior" --name pin-quality --dir dev-baseline; then
+            echo "Отчёт предыдущей сборки dev $prior"
+          else
+            echo "::warning::Нет предыдущего отчёта dev, сохраняем текущие показатели"
+          fi
+
       - name: Compare measurements and screen pixels
         run: |
           cp launch/android.json quality/
           version=$(sed -n 's/^appVersion=//p' gradle.properties)
-          python3 .github/quality/metrics.py quality previous "$version" "$GITHUB_SHA" > quality/report.md
+          recent=()
+          if [ "$GITHUB_REF" = refs/heads/dev ]; then recent=(dev-baseline); fi
+          python3 .github/quality/metrics.py quality previous "$version" "$GITHUB_SHA" "${recent[@]}" > quality/report.md
           java -Djava.awt.headless=true .github/quality/CompareImages.java quality previous >> quality/report.md
           cat quality/report.md >> "$GITHUB_STEP_SUMMARY"
 

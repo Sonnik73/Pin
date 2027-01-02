@@ -1,6 +1,5 @@
 package com.sonnik.pin.engine
 
-import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -69,8 +68,26 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
          * разные байты, и устройства в разных поясах на каждой синхронизации перезаписывали общий файл (а в режиме папки —
          * все файлы туда и обратно). Читается как раньше — смещение у момента своё.
          */
-        fun formatInstant(millis: Long): String =
-            Instant.ofEpochSecond(Math.floorDiv(millis, 1000L)).toString()
+        fun formatInstant(millis: Long): String {
+            // Всегда целая секунда UTC. Деление вниз сохраняет день до начала эпохи.
+            val seconds = Math.floorDiv(millis, 1000L)
+            val date = LocalDate.ofEpochDay(Math.floorDiv(seconds, 86400L))
+            val time = Math.floorMod(seconds, 86400L).toInt()
+            return buildString(20) {
+                append(date).append('T')
+                twoDigits(time / 3600)
+                append(':')
+                twoDigits(time / 60 % 60)
+                append(':')
+                twoDigits(time % 60)
+                append('Z')
+            }
+        }
+
+        private fun StringBuilder.twoDigits(n: Int) {
+            if (n < 10) append('0')
+            append(n)
+        }
 
         fun formatDay(day: Long): String = LocalDate.ofEpochDay(day).toString()
 
@@ -336,7 +353,10 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
          * и файла «Поделиться людьми» ([PeopleFile.fileName]).
          */
         fun fileName(base: String): String {
-            val cleaned = base.replace(FILE_ILLEGAL, " ").replace(SPACES, " ").trim().trimEnd('.')
+            // Для обычных названий не создаём две регулярные замены.
+            val simple = base.all { it.isLetterOrDigit() || it in " ._()-" } && "  " !in base
+            val safe = if (simple) base else base.replace(FILE_ILLEGAL, " ").replace(SPACES, " ")
+            val cleaned = safe.trim().trimEnd('.')
             return RuText.cut(Attachments.notDevice(cleaned), 80).trim().ifEmpty { "без названия" }
         }
     }
@@ -369,12 +389,14 @@ object JournalTable {
         val times = HashMap<Long, String>()
         fun day(d: Long) = days[d] ?: MdDoc.formatDay(d).also { if (days.size < 256) days[d] = it }
         fun time(t: Long) = times[t] ?: MdDoc.formatInstant(t).also { if (times.size < 256) times[t] = it }
+        val kinds = HashMap<String, String>()
+        fun kind(name: String) = kinds[name] ?: name.lowercase().also { if (kinds.size < 32) kinds[name] = it }
         val ordered = if ((1 until rows.size).all { rows[it - 1].at <= rows[it].at }) rows
             else rows.sortedWith { a, b -> a.at.compareTo(b.at) }
         for (r in ordered) {
             append("| ").append(day(r.day)).append(" | ").append(r.event)
                 .append(" | ").append(r.entryId).append(" | ").append(time(r.at))
-                .append(" | ").append(r.kind.lowercase()).append(" | ").append(r.priority)
+                .append(" | ").append(kind(r.kind)).append(" | ").append(r.priority)
                 .append(" | ").append(r.rollovers).append(" | ")
             if (r.event == "DONE") append(r.onTime)
             append(" | ")
@@ -417,17 +439,37 @@ object JournalTable {
             return times[value] ?: MdDoc.parseInstant(value, zone)?.also { if (times.size < 256) times[value] = it }
         }
         val result = ArrayList<Row>()
+        // Храним только ячейки из заголовка. Не разрезаем строку дважды
+        // (split и последующий trim) и не создаём список на каждое событие.
+        val cells = Array(header.size) { "" }
+        val kinds = HashMap<String, String>()
+        val actions = HashMap<String, String>()
+        fun upper(value: String, cache: MutableMap<String, String>): String =
+            cache[value] ?: value.uppercase().also { if (cache.size < 32) cache[value] = it }
         for (line in lines) {
-            val cells = line.trim('|').split('|')
-            fun get(column: Int) = cells.getOrNull(column)?.trim().orEmpty()
+            var start = 0
+            var end = line.length
+            while (start < end && line[start] == '|') start++
+            while (end > start && line[end - 1] == '|') end--
+            var count = 0
+            while (start < end && count < cells.size) {
+                val bar = line.indexOf('|', start)
+                var last = if (bar < 0 || bar > end) end else bar
+                val next = last + 1
+                while (start < last && line[start].isWhitespace()) start++
+                while (last > start && line[last - 1].isWhitespace()) last--
+                cells[count++] = line.substring(start, last)
+                start = next
+            }
+            fun get(column: Int) = if (column in 0 until count) cells[column] else ""
             val day = date(get(dayColumn)) ?: continue
-            val event = get(eventColumn).uppercase()
+            val event = upper(get(eventColumn), actions)
             val id = get(idColumn)
             if (id.isEmpty() || event.isEmpty()) continue
             result += Row(
                 day = day, event = event, entryId = id,
                 at = time(get(atColumn)) ?: LocalDate.ofEpochDay(day).atStartOfDay(zone).toInstant().toEpochMilli(),
-                kind = get(kindColumn).uppercase().ifEmpty { EntryType.ONE_TIME.name },
+                kind = upper(get(kindColumn), kinds).ifEmpty { EntryType.ONE_TIME.name },
                 priority = get(priorityColumn).toIntOrNull() ?: Priority.NORMAL.level,
                 rollovers = get(rolloversColumn).toIntOrNull() ?: 0,
                 onTime = get(onTimeColumn).equals("true", ignoreCase = true),

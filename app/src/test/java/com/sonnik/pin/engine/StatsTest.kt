@@ -117,4 +117,23 @@ class StatsTest {
         assertEquals(0 to 0, Stats.streaks(other, today))
         assertEquals(2 to 2, Stats.streaks(other + events, today))
     }
+
+    @Test fun dayCacheFollowsEditsUndoAndTags() {
+        val history = Stats.History()
+        fun verify(rows: List<StatEvent>, day: Long, open: Int, tag: String) {
+            val tags = { id: String -> listOf(tag, id, tag) }
+            for (extent in listOf(6L, 30L, 3651L, 1L)) {
+                val expected = Stats.summary(rows, day - extent, day, day, tags, mapOf(day to open))
+                assertEquals(expected, history.summary(rows, day - extent, day, day, tags, mapOf(day to open)))
+            }
+        }
+        verify(events, today, 1, "дом")
+        verify(events, today, 0, "новое")
+        val past = events + ev("old", "FAILED", today - 800) + ev("a", "DONE", today - 2)
+        verify(past, today, 4, "а")
+        verify(past.dropLast(1) + past.last().copy(onTime = false, itemsDone = 2), today, 1, "а")
+        verify(past, today + 1, 0, "б")
+        verify(events, today, 0, "дом")
+        verify(emptyList(), today, 0, "")
+    }
 }

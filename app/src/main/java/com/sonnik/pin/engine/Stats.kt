@@ -127,6 +127,11 @@ object Stats {
             }
         }
 
+        fun add(e: StatEvent) = add(
+            e.event, 1, if (e.onTime) 1 else 0, if (e.priority >= Priority.HIGH.level) 1 else 0,
+            if (e.rollovers == 0) 1 else 0,
+        )
+
         fun result(day: Long, open: Int) = DayStat(
             day, done + rolled + missedSameDay + open, done, onTime, rolled, missed, important, missedSameDay,
         )
@@ -137,10 +142,7 @@ object Stats {
         val totals = (from..to).map { DayCounts() }
         for (e in events) {
             if (e.day !in from..to || e.kind in NOT_TASKS) continue
-            totals[(e.day - from).toInt()].add(
-                e.event, 1, if (e.onTime) 1 else 0, if (e.priority >= Priority.HIGH.level) 1 else 0,
-                if (e.rollovers == 0) 1 else 0,
-            )
+            totals[(e.day - from).toInt()].add(e)
         }
         return totals.mapIndexed { i, total -> total.result(from + i, openByDay[from + i] ?: 0) }
     }
@@ -151,12 +153,16 @@ object Stats {
      */
     fun streaks(events: List<StatEvent>, today: Long): Pair<Int, Int> {
         var first = today
-        val debts = sortedSetOf<Long>()
+        val debts = HashSet<Long>()
         for (event in events) {
             if (event.day >= today || !isTaskEvent(event)) continue
             first = minOf(first, event.day)
             if (isDebt(event)) debts += event.day
         }
+        return streaksFromDays(first, today, debts.toLongArray().apply { sort() })
+    }
+
+    private fun streaksFromDays(first: Long, today: Long, debts: LongArray): Pair<Int, Int> {
         var best = 0L
         var start = first
         for (day in debts) {
@@ -167,6 +173,48 @@ object Stats {
         return current.toInt() to maxOf(best, current).toInt()
     }
 
+    /**
+     * Кэш одного открытого экрана. Room и PinData публикуют новый список при изменении
+     * журнала. При смене периода используем тот же индекс, после правки сравниваем дни
+     * по всем полям событий. Удалённые дни в новый индекс не переходят.
+     */
+    internal class History {
+        private class Day(val rows: List<StatEvent>) {
+            val counts = DayCounts().apply { rows.forEach { add(it) } }
+            val details = rows.filter { it.event == "DONE" || it.event == "FAILED" }
+        }
+
+        private var source: List<StatEvent>? = null
+        private var index = emptyMap<Long, Day>()
+        private var streakDay: Long? = null
+        private var series = 0 to 0
+
+        fun summary(
+            events: List<StatEvent>, from: Long, to: Long, today: Long, tagsOf: (String) -> List<String>,
+            openByDay: Map<Long, Int> = emptyMap(),
+        ): StatsSummary {
+            if (events !== source) {
+                val rows = events.asSequence().filter(::isTaskEvent).groupBy { it.day }
+                index = rows.mapValues { (day, group) -> index[day]?.takeIf { it.rows == group } ?: Day(group) }
+                source = events
+                streakDay = null
+            }
+            if (streakDay != today) {
+                series = streaks(events, today)
+                streakDay = today
+            }
+            val empty = DayCounts()
+            val details = ArrayList<StatEvent>()
+            val days = (from..to).map { day ->
+                val item = index[day]
+                if (item != null && item.details.isNotEmpty()) details.addAll(item.details)
+                (item?.counts ?: empty).result(day, openByDay[day] ?: 0)
+            }
+            // Теги и открытые задачи меняются даже без записи в журнал.
+            return totals(details, from, to, days, series, tagsOf)
+        }
+    }
+
     fun summary(
         events: List<StatEvent>,
         from: Long,
@@ -175,7 +223,13 @@ object Stats {
         tagsOf: (String) -> List<String>,
         openByDay: Map<Long, Int> = emptyMap(),
     ): StatsSummary {
-        val days = days(events, from, to, openByDay)
+        return totals(events, from, to, days(events, from, to, openByDay), streaks(events, today), tagsOf)
+    }
+
+    private fun totals(
+        events: List<StatEvent>, from: Long, to: Long, days: List<DayStat>,
+        streaks: Pair<Int, Int>, tagsOf: (String) -> List<String>,
+    ): StatsSummary {
         val byKind = mutableMapOf<EntryType, Int>()
         val byTag = mutableMapOf<String, Int>()
         fun countTag(tag: String) { byTag[tag] = (byTag[tag] ?: 0) + 1 }
@@ -191,10 +245,14 @@ object Stats {
             when (tags.size) {
                 0 -> countTag("")
                 1 -> countTag(tags[0])
+                2 -> {
+                    countTag(tags[0])
+                    if (tags[1] != tags[0]) countTag(tags[1])
+                }
                 else -> tags.toSet().forEach(::countTag)
             }
         }
-        val (current, best) = streaks(events, today)
+        val (current, best) = streaks
         return StatsSummary(
             days = days,
             done = days.sumOf { it.done },

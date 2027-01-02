@@ -5,6 +5,7 @@ from pathlib import Path
 
 import gate
 import metrics
+import performance
 import retry
 
 
@@ -83,3 +84,40 @@ class ReleaseChecks(unittest.TestCase):
         (self.root / 'android.json').write_text('{"start_ms":0,"pss_kib":1}')
         with self.assertRaises(ValueError):
             metrics.measurements(self.root)
+
+
+class PerformanceChecks(unittest.TestCase):
+    def test_thresholds(self):
+        self.assertTrue(metrics.slower('Windows · прокрутка · P95, мс', 15, 12))
+        self.assertFalse(metrics.slower('Windows · прокрутка · P95, мс', 10, 8))
+        self.assertFalse(metrics.slower('Android · отклик поиска · медиана, мс', 129, 100))
+        self.assertTrue(metrics.slower('Android · отклик поиска · медиана, мс', 130, 100))
+        self.assertFalse(metrics.slower('Открытие, мс', 900, 800))
+        self.assertFalse(metrics.slower('Память', 90, None))
+
+    def test_frames(self):
+        block = """---PROFILEDATA---
+Flags,IntendedVsync,FrameCompleted
+0,1,10000001
+0,2,9223372036854775807
+1,3,20000000
+0,4,0
+---PROFILEDATA---"""
+        self.assertEqual(list(performance.android_frames(block * 2)), [10])
+        self.assertEqual(performance.samples('A', range(1, 21))['A · P95, мс'], 19)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            xml = '<root><node text="Found: 56"/><node text="Scrollrow1"/></root>'
+            (root / 'list.xml').write_text(xml)
+            (root / 'moved.xml').write_text(xml.replace('row1', 'row7'))
+            (root / 'search.txt').write_text('search_ms=5,4 1,2 2,3 4,1 3,5')
+            (root / 'cold-start.txt').write_text('TotalTime: 291\n')
+            for i in range(1, 6):
+                (root / f'scroll-{i}.txt').write_text(block)
+            count, data = performance.android(root)
+            self.assertEqual(count, 'Found: 56')
+            self.assertEqual(data['Android · холодный запуск, мс'], 291)
+            self.assertEqual(data['Android · прокрутка · P95, мс'], 10)
+            (root / 'moved.xml').write_text(xml)
+            with self.assertRaises(ValueError):
+                performance.android(root)

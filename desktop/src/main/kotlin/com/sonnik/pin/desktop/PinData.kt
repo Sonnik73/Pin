@@ -73,8 +73,7 @@ class PinData(
     fun board(today: Long): TodayBoard {
         // Зависшая «выполненной» периодическая показывается открытой на сегодняшнем повторе — телефон откроет её при переносе;
         // невыполненная с прошлых дней — перенесённой на сегодня. Расчёт общий (settledToday) — тот же, что в карточке и правке.
-        val dated = live.filter { it.dueDay != null }.map { it.settledToday(today) }
-        return todayBoard(dated, byId, today)
+        return todayBoard(entries, byId, today, settle = true)
     }
 
     private val habitMarks by lazy { com.sonnik.pin.data.RecordEdits.habitMarks(journal, systemZone()) }
@@ -185,31 +184,31 @@ class PinData(
         }
 
         fun fromFiles(files: List<Pair<String, String>>, blobs: List<Pair<String, ByteArray>>, zone: ZoneId, now: Long): PinData {
-            val docs = files.map { (path, text) -> path to runCatching { MdFiles.parseFile(path, text) }.getOrNull() }
             val people = LinkedHashMap<String, PersonEntity>()
             val lists = LinkedHashMap<String, ListEntity>()
             val entries = LinkedHashMap<String, EntryEntity>()
             val journal = ArrayList<JournalEntity>()
-            for ((_, doc) in docs) {
-                if (doc == null || !MdFiles.isPerson(doc)) continue
-                val p = MdFiles.docToPerson(doc, null, zone, now) ?: continue
-                people[p.id] = RecordMerge.person(people[p.id], p)
-            }
-            for ((_, doc) in docs) {
-                if (doc == null || !MdFiles.isList(doc)) continue
-                val l = MdFiles.docToList(doc, null, zone, now) ?: continue
-                lists[l.id] = RecordMerge.list(lists[l.id], l)
+            // Справочники нужны до чтения задач. Сразу разбираем их и месяцы журнала,
+            // чтобы не держать в памяти все таблицы и не обходить их ещё дважды.
+            val pending = ArrayList<com.sonnik.pin.engine.MdDoc>()
+            for ((path, text) in files) {
+                val doc = runCatching { MdFiles.parseFile(path, text) }.getOrNull() ?: continue
+                when {
+                    MdFiles.isPerson(doc) -> {
+                        val person = MdFiles.docToPerson(doc, null, zone, now) ?: continue
+                        people[person.id] = RecordMerge.person(people[person.id], person)
+                    }
+                    MdFiles.isList(doc) -> {
+                        val list = MdFiles.docToList(doc, null, zone, now) ?: continue
+                        lists[list.id] = RecordMerge.list(lists[list.id], list)
+                    }
+                    MdFiles.isJournal(path, doc) -> JournalTable.parse(doc, zone).mapTo(journal, MdFiles::journalEntity)
+                    !path.startsWith(".pin/") -> pending.add(doc)
+                }
             }
             val peopleList = people.values.toList()
             val listList = lists.values.toList()
-            for ((path, doc) in docs) {
-                if (doc == null || MdFiles.isPerson(doc) || MdFiles.isList(doc)) continue
-                if (MdFiles.isJournal(path, doc)) {
-                    // Удаления и дубли учитывает один общий проход purgeRemoved ниже.
-                    JournalTable.parse(doc, zone).mapTo(journal, MdFiles::journalEntity)
-                    continue
-                }
-                if (path.startsWith(".pin/")) continue
+            for (doc in pending) {
                 val e = MdFiles.docToEntry(doc, null, peopleList, zone, now, listList) ?: continue
                 val old = entries[e.id]
                 entries[e.id] = if (old == null) e else com.sonnik.pin.data.TaskMerge.merge(old, e)

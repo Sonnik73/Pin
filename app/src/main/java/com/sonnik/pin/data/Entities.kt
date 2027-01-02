@@ -194,10 +194,19 @@ data class EntryEntity(
 
 /** У повтора уже может быть следующий срок. Добавляем его сегодняшнее выполнение
  * только если оно ещё не представлено самой записью. */
-internal fun todayBoard(entries: Collection<EntryEntity>, byId: Map<String, EntryEntity>, today: Long): TodayBoard {
+internal fun todayBoard(
+    entries: Collection<EntryEntity>, byId: Map<String, EntryEntity>, today: Long, settle: Boolean = false,
+): TodayBoard {
     val tasks = buildList {
-        for (entry in entries) {
-            if (entry.deleted || entry.disabled) continue
+        for (raw in entries) {
+            val due = raw.dueDay ?: continue
+            if (raw.deleted || raw.disabled || raw.entryType == EntryType.HOLIDAY) continue
+            // Файл Windows может содержать завершённый повтор, который пора открыть.
+            // Остальные старые выполнения и далёкие сроки не нужны на первом экране.
+            val revive = settle && raw.entryStatus == TaskStatus.DONE && raw.entryType == EntryType.RECURRING
+            if (!revive && raw.completedDay != today &&
+                (raw.entryStatus != TaskStatus.OPEN || due > today + TodayBoard.UPCOMING_DAYS)) continue
+            val entry = if (settle) raw.settledToday(today) else raw
             val task = entry.toSnapshot() ?: continue
             add(task)
             if (entry.completedDay == today && task.status != TaskStatus.DONE && entry.schedule != null) {

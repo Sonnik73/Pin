@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -145,16 +146,16 @@ internal fun Modifier.wallpaper(previewLevel: Int? = null): Modifier {
     val shadows = LocalShadows.current
     val muted = shadows == null && previewLevel == null
     val scene = style.panorama
-    val live = previewLevel == null && ambientMotion()
-    val motion = if (live && LocalPlanner.current.parallaxEnabled) {
-        rememberWallpaperMotion(scene, MaterialTheme.colorScheme.background.luminance() < .5f)
+    val scroll = if (previewLevel == null && ambientMotion()) remember { BackdropScroll() } else null
+    val motion = if (scroll != null && LocalPlanner.current.parallaxEnabled) {
+        rememberWallpaperMotion(scene, MaterialTheme.colorScheme.background.luminance() < .5f, scroll)
     } else null
     val input = if (motion != null) parallaxInput(motion) else this
     val opacity = strength * (if (muted) .18f else 1f)
     val still = if (scene == null) input.cityBackdrop(image, strength, muted, previewLevel != null, motion)
         else input.panoramaBackdrop(image, scene, opacity, previewLevel != null, motion)
-    val base = if (live) {
-        still.liveBackdrop(scene, IntSize(image.width, image.height / 2 - 2), opacity, motion)
+    val base = if (scroll != null) {
+        still.nestedScroll(scroll).liveBackdrop(scene, IntSize(image.width, image.height / 2 - 2), opacity, motion, scroll)
     } else still
     if (shadows == null) return base
     val colors = MaterialTheme.colorScheme

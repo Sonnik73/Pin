@@ -25,6 +25,8 @@ object Tags {
     private val hashWord = Regex("""[\p{L}\d_-]+""")
 
     /** Подсказываем только последнее #слово. Уже записанные теги не дублируем. */
+    fun hasQuickPrefix(text: String) = '#' in text && hashAtEnd.containsMatchIn(text)
+
     fun quickSuggestions(ranked: List<String>, text: String): List<String> {
         val prefix = hashAtEnd.find(text)?.groupValues?.get(1)?.lowercase() ?: return emptyList()
         val used = text.substringBeforeLast('#').split(Regex("""\s+"""))
