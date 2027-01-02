@@ -209,6 +209,31 @@ sleep 2
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 state "$TO — запуск, как с рабочего стола" "6-to-monkey"
 
+# Измеряем после обязательных проверок обновления и запуска, до чистой установки.
+# Отдельная проба только для dev. На её время влияют эмулятор и загрузка сервера.
+if [ "$API" = "34" ] && [ -n "$FROM_APK" ] && [ "${GITHUB_REF:-}" = "refs/heads/dev" ]; then
+  if dump && tap_node 'content-desc="Search and all entries"'; then
+    sleep 2
+    timeout 90 bash .github/emulator/search-probe.sh > "$OUT/search.txt" 2>&1
+    grep 'search_ms=' "$OUT/search.txt" || echo "::warning::Нет замера поиска, см. search.txt"
+    sleep 1
+    if dump && center 'class="android.widget.EditText"' > /dev/null; then
+      adb shell dumpsys gfxinfo "$PKG" reset >/dev/null
+      # Та же область экрана Pixel 5, три движения пальца вверх и вниз.
+      for i in 1 2 3; do
+        adb shell input swipe 530 1060 530 520 380
+        sleep 0.5
+        adb shell input swipe 530 520 530 1060 380
+        sleep 0.5
+        adb shell dumpsys gfxinfo "$PKG" framestats > "$OUT/scroll-$i.txt"
+        adb shell dumpsys gfxinfo "$PKG" reset >/dev/null
+      done
+    fi
+  else
+    echo "::warning::Поиск на эмуляторе не открылся для замера"
+  fi
+fi
+
 if [ -n "$FROM_APK" ]; then
   echo "### Ставим $TO начисто (язык системы — английский)"
   adb uninstall "$PKG" >/dev/null 2>&1
