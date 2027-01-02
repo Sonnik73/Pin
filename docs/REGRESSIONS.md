@@ -89,6 +89,8 @@
 | android | data.RepositoryTest | unchangedNoteDoesNotNotifyObserversAgain | Сохранение неизменённой заметки не вызывает повторное обновление |
 | android | ui.NotePreviewTest | longPersonHistoryCanOpenLastReference | Переход по сотому упоминанию в карточке человека |
 | windows | desktop.NotesPaneTest | longPersonHistoryScrollsWithMouse | Колесо мыши прокручивает список до последнего упоминания |
+| android | ui.NotePreviewTest | personHistoryFilterWithLargeText | На ширине 320 dp при шрифте 200 % подпись фильтра видна целиком, после переключения открываются 33-я и 32-я строки |
+| windows | desktop.NotesPaneTest | personHistoryWheelAfterFilterChange | В окне 320 × 480 колесо и щелчок достигают последней строки при переходе с 32 упоминаний на 33 и обратно |
 | shared | data.NotebookTest | suggestionsKeepPrefixOrderAndLateMatches | Подсказки ссылок учитывают точное начало названия после первых 12 совпадений |
 | shared | engine.SearchTest | mixedResultsKeepRelevanceDatesAndStableTies | Поиск сохраняет приоритет названия, порядок по дате и порядок равных совпадений |
 | windows | desktop.EditsTest | togglingTaskPreservesOrderAndOtherEvents | Отметка задачи и её снятие сохраняют соседние строки и события журнала |

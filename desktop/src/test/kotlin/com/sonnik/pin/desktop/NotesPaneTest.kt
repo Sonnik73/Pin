@@ -4,6 +4,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -238,28 +241,48 @@ class NotesPaneTest {
         }
     }
 
-    @Test fun longPersonHistoryScrollsWithMouse() {
-        val person = PersonEntity("p", "Ира", "OTHER", createdAt = 1, updatedAt = 1)
-        val entries = (1..100).map {
-            EntryEntity("e$it", "ONE_TIME", "Акт $it", "Станок $it — [[Ира]]", createdAt = 1, updatedAt = 1)
-        }
-        val opened = mutableListOf<String>()
-        val access = DocumentAccess(Documents(entries, listOf(person), emptyList())) { opened.add(it.id) }
-        Scene(320, 480, 1f) {
+    private fun personHistory(docs: Documents, opened: MutableCollection<String>): Scene {
+        val access = DocumentAccess(docs) { opened.add(it.id) }
+        return Scene(320, 480, 1f) {
             PinTheme(dark = false) {
                 CompositionLocalProvider(LocalDocuments provides access) {
-                    Surface { Column { DocumentLinks("people/p") } }
+                    Surface {
+                        Column(Modifier.verticalScroll(rememberScrollState())) { DocumentLinks("people/p") }
+                    }
                 }
             }
-        }.use { window ->
+        }
+    }
+
+    private fun Scene.scrollHistoryToEnd() {
+        val mouse = listOf(ComposeScenePointer(PointerId(0), Offset(80f, 160f), false, PointerType.Mouse))
+        scene.sendPointerEvent(PointerEventType.Move, mouse)
+        scene.sendPointerEvent(PointerEventType.Scroll, mouse, scrollDelta = Offset(0f, 500f))
+        repeat(6) { render() }
+    }
+
+    @Test fun longPersonHistoryScrollsWithMouse() {
+        val opened = mutableListOf<String>()
+        personHistory(personHistorySample(100), opened).use { window ->
             window.click(48, 48)
             assertEquals(listOf("e1"), opened)
-            val mouse = listOf(ComposeScenePointer(PointerId(0), Offset(80f, 160f), false, PointerType.Mouse))
-            window.scene.sendPointerEvent(PointerEventType.Move, mouse)
-            window.scene.sendPointerEvent(PointerEventType.Scroll, mouse, scrollDelta = Offset(0f, 500f))
-            repeat(6) { window.render() }
+            window.scrollHistoryToEnd()
             window.click(48, 354)
             assertEquals("e100", opened.last())
+        }
+    }
+
+    @Test fun personHistoryWheelAfterFilterChange() {
+        val opened = mutableListOf<String>()
+        personHistory(personHistorySample(33, lastClosed = true), opened).use { window ->
+            window.click(90, 24) // Включаем выполненные. У списка появляется своя прокрутка.
+            window.scrollHistoryToEnd()
+            window.click(48, 404)
+            assertEquals(listOf("e33"), opened)
+            window.click(90, 24) // Скрываем выполненные. Теперь прокручивается вся карточка.
+            window.scrollHistoryToEnd()
+            window.click(48, 456)
+            assertEquals(listOf("e33", "e32"), opened)
         }
     }
 
@@ -271,14 +294,7 @@ class NotesPaneTest {
         val docs = Documents(listOf(task, task.copy(id = "done", title = "Ремонт", status = "DONE"), note),
             people, emptyList())
         val opened = linkedSetOf<String>()
-        val access = DocumentAccess(docs) { opened.add(it.id) }
-        Scene(320, 480, 1f) {
-            PinTheme(dark = false) {
-                CompositionLocalProvider(LocalDocuments provides access) {
-                    Surface { Column { DocumentLinks("people/p") } }
-                }
-            }
-        }.use { window ->
+        personHistory(docs, opened).use { window ->
             fun visible(): Set<String> {
                 opened.clear()
                 for (y in 124..360 step 20) window.click(48, y)

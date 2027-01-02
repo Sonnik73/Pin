@@ -10,9 +10,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sonnik.pin.data.*
@@ -21,6 +25,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "ru-w360dp-h720dp-xhdpi")
@@ -57,7 +62,7 @@ class NotePreviewTest {
         }
     }
 
-    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun androidPrintReflowsAndDrawsSelectedPages() {
         val body = (1..100).joinToString("\n") { "Дрель $it — [[people/p|Ира]]" }
         val printer = AndroidNotePrinter(compose.activity,
@@ -132,16 +137,15 @@ class NotePreviewTest {
         }
     }
 
-    @Test fun longPersonHistoryCanOpenLastReference() {
-        val person = PersonEntity("p", "Ира", "other", createdAt = 1, updatedAt = 1)
-        val entries = (1..100).map {
-            EntryEntity("e$it", "ONE_TIME", "Акт $it", "Станок $it — [[Ира]]", createdAt = 1, updatedAt = 1)
-        }
-        val access = DocumentAccess(Documents(entries, listOf(person), emptyList())) { opened.add(it.id) }
+    private fun showPersonHistory(docs: Documents, fontScale: Float = 1f) {
+        val access = DocumentAccess(docs) { opened.add(it.id) }
         compose.runOnUiThread {
             compose.activity.setContent {
                 PinTheme {
-                    CompositionLocalProvider(LocalDocuments provides access) {
+                    CompositionLocalProvider(
+                        LocalDocuments provides access,
+                        LocalDensity provides Density(LocalDensity.current.density, fontScale),
+                    ) {
                         androidx.compose.foundation.layout.Column(Modifier.verticalScroll(rememberScrollState())) {
                             DocumentLinks("people/p")
                         }
@@ -149,11 +153,41 @@ class NotePreviewTest {
                 }
             }
         }
+    }
+
+    @Test fun longPersonHistoryCanOpenLastReference() {
+        showPersonHistory(personHistorySample(100))
         compose.onNodeWithText("Обратные ссылки · 100").assertIsDisplayed()
         compose.onNodeWithText("Станок 100").assertDoesNotExist()
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(99)
         compose.onNodeWithText("Станок 100").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(listOf("e100"), opened) }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [34], qualifiers = "ru-w320dp-h480dp-xhdpi")
+    @Test fun personHistoryFilterWithLargeText() {
+        showPersonHistory(personHistorySample(33, lastClosed = true), fontScale = 2f)
+        val label = "Показывать выполненные и закрытые задачи"
+        val filter = compose.onNodeWithText(label)
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(label, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        assertEquals(2f, layout.layoutInput.density.fontScale, 0f)
+        assertTrue("Подпись фильтра должна переноситься", layout.lineCount > 1)
+        assertFalse("Подпись фильтра обрезана", layout.hasVisualOverflow)
+        compose.onNodeWithText("Обратные ссылки · 32").assertIsDisplayed()
+        filter.assertIsOff().assertHeightIsAtLeast(48.dp).performTouchInput { click() }
+        filter.assertIsOn()
+        compose.onNodeWithText("Обратные ссылки · 33").assertIsDisplayed()
+        compose.onNode(hasScrollToIndexAction()).performScrollTo().performScrollToIndex(32)
+        compose.onNodeWithText("Станок 33").assertIsDisplayed().performTouchInput { click() }
+        filter.performScrollTo().performTouchInput { click() }
+        filter.assertIsOff()
+        compose.onNodeWithText("Обратные ссылки · 32").assertIsDisplayed()
+        compose.onNodeWithText("Станок 32").performScrollTo().assertIsDisplayed().performTouchInput { click() }
+        compose.runOnIdle { assertEquals(listOf("e33", "e32"), opened) }
     }
 
     @Test fun personHistoryFiltersAreIndependent() {
@@ -165,15 +199,7 @@ class NotePreviewTest {
             active.copy(id = "b", status = "DONE", body = "Стол — [[Ира]]"),
             active.copy(id = "c", status = "FAILED", body = "", personId = "p", title = "Возврат")),
             listOf(person), emptyList())
-        compose.runOnUiThread {
-            compose.activity.setContent {
-                PinTheme {
-                    CompositionLocalProvider(LocalDocuments provides DocumentAccess(docs) {}) {
-                        androidx.compose.foundation.layout.Column { DocumentLinks("people/p") }
-                    }
-                }
-            }
-        }
+        showPersonHistory(docs)
         fun count(n: Int) = compose.onNodeWithText("Обратные ссылки · " + n).assertIsDisplayed()
         val closed = compose.onNodeWithText("Показывать выполненные и закрытые задачи")
         val archive = compose.onNodeWithText("Показывать заметки из архива")

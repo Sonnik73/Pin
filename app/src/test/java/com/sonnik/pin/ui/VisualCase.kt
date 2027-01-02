@@ -1,10 +1,22 @@
 package com.sonnik.pin.ui
 
+import com.sonnik.pin.data.Documents
 import com.sonnik.pin.data.EntryEntity
+import com.sonnik.pin.data.PersonEntity
 import com.sonnik.pin.engine.EntryType
 import com.sonnik.pin.engine.Lang
 import com.sonnik.pin.engine.PinStyle
 import java.io.File
+
+/** Одинаковый порядок строк для проверки касанием и колесом мыши. */
+internal fun personHistorySample(count: Int, lastClosed: Boolean = false): Documents {
+    val person = PersonEntity("p", "Ира", "OTHER", createdAt = 1, updatedAt = 1)
+    val entries = (1..count).map {
+        EntryEntity("e$it", "ONE_TIME", "Акт $it", "Станок $it — [[Ира]]",
+            status = if (lastClosed && it == count) "DONE" else "OPEN", createdAt = 1, updatedAt = 1)
+    }
+    return Documents(entries, listOf(person), emptyList())
+}
 
 /** Одни и те же сценарии на обеих платформах. Размер не масштабируем вместе с содержимым. */
 internal data class VisualCase(
