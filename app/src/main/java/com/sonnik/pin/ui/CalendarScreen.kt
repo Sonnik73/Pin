@@ -599,14 +599,7 @@ private fun DayItemRow(item: DayItem, today: Long, day: Long, onOpen: () -> Unit
     var expanded by rememberSaveable(entry.id, item::class.simpleName) { mutableStateOf(false) }
     // Отметка ставится сразу, а строка на мгновение «уходит»: пока запись не ответила (строка не сменилась), второе нажатие
     // по галочке не отправляется — двойное нажатие иначе закрывало бы два повтора периодической задачи (так же, как [TaskRow]).
-    var completing by remember(entry.id, item::class.simpleName) { mutableStateOf(false) }
-    LaunchedEffect(completing) {
-        // Правило отказало, и данные не изменились: галочка снимается сама.
-        if (completing) {
-            kotlinx.coroutines.delay(REJECT_RESET_MS)
-            completing = false
-        }
-    }
+    var completing by rememberCompleting(entry.id, item::class.simpleName)
     // Подпункты раскрываются только у задачи, которую ещё можно отметить; будущие повторы и выполненное — только смотреть.
     val canExpand = item is DayItem.Open && entry.entryType != EntryType.HOLIDAY && entry.entryType != EntryType.BIRTHDAY
     PinCard(

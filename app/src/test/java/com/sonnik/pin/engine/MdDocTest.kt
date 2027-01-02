@@ -12,6 +12,29 @@ class MdDocTest {
     private val zone = ZoneId.of("Europe/Moscow")
 
     @Test
+    fun canonicalTimesKeepIsoPrecisionAndDateFallback() {
+        for (iso in listOf("0000-01-01T00:00:00Z", "1969-12-31T23:59:59Z", "2024-02-29T05:06:07Z",
+            "2024-02-29T05:06:07.683Z", "2024-02-29T05:06:07-02:30", "9999-12-31T23:59:59Z")) {
+            assertEquals(java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli(), MdDoc.parseInstant(iso, zone))
+        }
+        assertNull(MdDoc.parseInstant("2023-02-29T06:00:00Z", zone))
+        assertNull(MdDoc.parseInstant("20a6-10-10T00:00:00Z", zone))
+        val local = LocalDate.of(2026, 10, 10)
+        assertEquals(local.atStartOfDay(zone).toInstant().toEpochMilli(), MdDoc.parseInstant("2026-10-10T25:00:00Z", zone))
+        assertEquals(local.toEpochDay(), MdDoc.parse("---\nday: 2026-10-10T12:00Z\n---\n").day("day"))
+    }
+
+    @Test
+    fun simpleScalarsKeepYamlQuotingAndIndentedListSyntax() {
+        val tags = listOf("0123", "12.000", "Задача 12", "1: вещь", "False", "название #1", "abcde-", " a,b", "yes", "1.2.3.4")
+        val doc = MdDoc(linkedMapOf("tags" to tags), "")
+        assertTrue(doc.render().contains("""[0123, "12.000", Задача 12, "1: вещь", "False", "название #1", abcde-, " a,b", "yes", "1.2.3.4"]"""))
+        assertEquals(tags, MdDoc.parse(doc.render()).list("tags"))
+        val source = "\uFEFF---\r\nitems:\r\n- плоский\r\n  - с отступом\r\n---\r\n"
+        assertEquals(listOf("плоский", "с отступом"), MdDoc.parse(source).list("items"))
+    }
+
+    @Test
     fun `запись и чтение туда и обратно`() {
         val doc = MdDoc(
             linkedMapOf(

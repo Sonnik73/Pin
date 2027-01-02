@@ -213,7 +213,7 @@ internal fun deleteDocument(context: Context, uri: Uri) {
 internal fun exportArchive(context: Context, uri: Uri, files: List<MdFiles.File>, blobs: List<Pair<String, File>>) {
     val tmp = File.createTempFile("export", ".zip", context.cacheDir)
     try {
-        tmp.outputStream().use { o -> Archive.writeSources(o, files, blobs.map { (path, f) -> path to { f.inputStream() } }) }
+        tmp.outputStream().buffered().use { o -> Archive.writeSources(o, files, blobs.map { (path, f) -> path to { f.inputStream() } }) }
         try {
             val out = context.contentResolver.openOutputStream(uri, "wt") ?: error(tr("Не удалось открыть файл"))
             out.use { o -> tmp.inputStream().use { it.copyTo(o) } }

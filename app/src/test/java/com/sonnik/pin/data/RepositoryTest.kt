@@ -100,6 +100,21 @@ class RepositoryTest {
     }
 
     @Test
+    fun sequentialExportKeepsJournalOrderAndIdenticalBytes() = runBlocking {
+        val day = today()
+        fun row(name: String, at: Long, date: Long = day) = JournalEntity(
+            entryId = name, event = "DONE", day = date, at = at, kind = "ONE_TIME",
+            priority = 1, rollovers = 0, onTime = true, occurrenceDay = date,
+        )
+        db.journal().insertAll(listOf(row("позже", 5000), row("первый", 3000), row("второй", 3000),
+            row("другой месяц", 3000, day - 40), row("раньше", 1000)))
+        val expected = MdFiles.export(emptyList(), emptyList(), db.journal().all(), zone, includeDeleted = true)
+        val actual = repo.exportFiles(includeDeleted = true).filter { it.path.startsWith("journal/") }
+        assertEquals(expected, actual)
+        org.junit.Assert.assertArrayEquals(Archive.toBytes(expected), Archive.toBytes(actual))
+    }
+
+    @Test
     fun chatNotesInRoomKeepLocalChanges() = runBlocking {
         val notes = ChatNotes.read(ChatNotesTest.archive().inputStream())
         val original = notes.single()

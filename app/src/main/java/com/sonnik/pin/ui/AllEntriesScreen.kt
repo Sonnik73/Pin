@@ -92,12 +92,6 @@ fun AllEntriesScreen(
     var important by rememberSaveable { mutableStateOf(false) }
     var state by rememberSaveable { mutableStateOf(initialState) }
     var list by rememberSaveable { mutableStateOf<String?>(null) }
-    // Фильтрация на большой базе тяжёлая — гоняем её не на каждую букву, а когда ввод приостановился.
-    var settledQuery by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(query) {
-        kotlinx.coroutines.delay(250)
-        settledQuery = query
-    }
     val filter = SearchFilter(types = types, tag = if (com.sonnik.pin.engine.Feature.TAGS.on()) tag else null,
         importantOnly = important, state = state)
     val disabled = LocalDisabledFeatures.current
@@ -106,7 +100,7 @@ fun AllEntriesScreen(
         Search.filter(all, filter, ui.today) { ui.entries[it]?.rollovers ?: 0 }
             .let { found -> if (list == null) found else found.filter { ui.entries[it.id]?.listId == list } }
     }
-    val results = remember(selected, settledQuery) { Search.within(selected, settledQuery) }
+    val results = rememberSearchResults(selected, query)
     // После отметки список ещё мгновение показывает данные, какие были на нажатии ([ListHold]): строку с галочкой видно
     // (в плоском списке она никуда не уезжает — без задержки галочка мигнула бы и снялась у периодической, вставшей на следующий повтор).
     // Сама отметка уходит в базу сразу.
@@ -131,7 +125,7 @@ fun AllEntriesScreen(
                 actions = {
                     HelpButton(if (state == SearchState.DONE) HelpTopic.ARCHIVE else HelpTopic.SEARCH)
                     if (resettable) {
-                        PinTextButton(onClick = { query = ""; settledQuery = ""; types = emptySet(); tag = null; important = false; state = initialState; list = null }) {
+                        PinTextButton(onClick = { query = ""; types = emptySet(); tag = null; important = false; state = initialState; list = null }) {
                             Text(tr("Сбросить"))
                         }
                     }
@@ -190,14 +184,14 @@ fun AllEntriesScreen(
                         }
                     }
                     Text(
-                        tr("Найдено: {0}", shown.size),
+                        if (shown == null) "…" else tr("Найдено: {0}", shown.size),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }
-            if (shown.isEmpty()) {
+            if (shown != null && shown.isEmpty()) {
                 item(key = "empty") {
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                         androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -207,7 +201,7 @@ fun AllEntriesScreen(
                     }
                 }
             }
-            items(shown, key = { it.id }, contentType = { it.taskRow }) { item ->
+            items(shown.orEmpty(), key = { it.id }, contentType = { it.taskRow }) { item ->
                 val entry = shownUi.entries[item.id] ?: return@items
                 if (item.taskRow) {
                     val task = remember(entry) { Assignments.snapshotOf(entry) }

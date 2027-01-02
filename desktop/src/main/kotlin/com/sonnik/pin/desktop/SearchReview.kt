@@ -3,6 +3,7 @@ package com.sonnik.pin.desktop
 import com.sonnik.pin.engine.HelpTopic
 import com.sonnik.pin.data.ReviewAction
 import com.sonnik.pin.ui.ReviewCardContent
+import com.sonnik.pin.ui.rememberSearchResults
 import com.sonnik.pin.ui.tertiaryInk
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -98,7 +99,6 @@ import com.sonnik.pin.engine.TaskStatus
 import com.sonnik.pin.engine.TaskTypeFilter
 import com.sonnik.pin.engine.tr
 import java.time.LocalDate
-import kotlinx.coroutines.delay
 
 /** Записи для поиска: с именем человека, поводом и списком (как на телефоне). Задачи показываются карточкой задачи ([TaskCard]). */
 internal fun PinData.searchItems(disabled: Set<Feature> = emptySet()): List<SearchItem> =
@@ -471,9 +471,6 @@ internal fun DateFilterPanel(
 /** Типы в фильтре — как в строке типов раньше: привычки сюда не входят. */
 private val FILTER_TYPES = TaskTypeFilter.ALL.types.toList() + Search.otherFilterTypes
 
-/** Пауза после знака в строке поиска, прежде чем фильтровать: на каждую букву иначе шёл полный проход по всем записям. */
-internal const val SEARCH_DEBOUNCE_MS = 250L
-
 /** «Поиск» и «Архив и поиск»: запрос и фильтры — состоянием, типом, важностью, списком и тегом, в архиве ещё и датой выполнения.
  *  Фильтры — выпадающими списками с выбором нескольких ([SearchFilterRow]), одной строкой над задачами: раньше каждый тег, список
  *  и состояние лежали в шапке своей кнопкой, и при многих тегах задачам почти не оставалось экрана. */
@@ -481,15 +478,6 @@ internal const val SEARCH_DEBOUNCE_MS = 250L
 internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, key: Int) {
     val actions = LocalActions.current
     var query by remember(key) { mutableStateOf("") }
-    // Искать — с паузой после последнего знака ([SEARCH_DEBOUNCE_MS]): поиск идёт по всем записям и описаниях на потоке интерфейса,
-    // на десятках тысяч задач каждая буква без паузы замирала бы.
-    var asked by remember(key) { mutableStateOf("") }
-    LaunchedEffect(query) {
-        if (query != asked) {
-            delay(SEARCH_DEBOUNCE_MS)
-            asked = query
-        }
-    }
     var types by remember(key) { mutableStateOf(setOf<EntryType>()) }
     var tags by remember(key) { mutableStateOf(setOf<String>()) }
     var important by remember(key) { mutableStateOf(false) }
@@ -507,7 +495,7 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
         Search.filter(all, filter, today) { data.byId[it]?.rollovers ?: 0 }
             .let { found -> if (inLists.isEmpty()) found else found.filter { data.byId[it.id]?.listId in inLists } }
     }
-    val results = remember(selected, asked) { Search.within(selected, asked) }
+    val results = rememberSearchResults(selected, query)
     val archive = isArchive(states)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
@@ -521,10 +509,10 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
                 val filters: @Composable () -> Unit = {
                     // Дата — в архиве, по дню выполнения. Кнопка первой в правой части строки: панель открывается под ней.
                     if (archive) DateFilter(fromDay, toDay, today, onRange = { f, t -> fromDay = f; toDay = t }, modifier = Modifier.padding(end = 16.dp))
-                    Text(tr("Найдено: {0}", results.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (asked.isNotBlank() || !filter.isEmpty || inLists.isNotEmpty() || query != asked) {
+                    Text(if (results == null) "…" else tr("Найдено: {0}", results.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (query.isNotEmpty() || !filter.isEmpty || inLists.isNotEmpty()) {
                         PinTextButton(onClick = {
-                            query = ""; asked = ""; types = emptySet(); tags = emptySet(); important = false; states = emptySet(); inLists = emptySet(); fromDay = null; toDay = null
+                            query = ""; types = emptySet(); tags = emptySet(); important = false; states = emptySet(); inLists = emptySet(); fromDay = null; toDay = null
                         }) { Text(tr("Сбросить")) }
                     }
                 }
@@ -576,8 +564,8 @@ internal fun SearchPane(data: PinData, today: Long, initialState: SearchState, k
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item { Spacer(Modifier.height(4.dp)) }
-            if (results.isEmpty()) item { Box(Modifier.height(160.dp)) { Centered(tr("Ничего не найдено")) } }
-            items(results, key = { it.id }, contentType = { it.taskRow }) { item ->
+            if (results != null && results.isEmpty()) item { Box(Modifier.height(160.dp)) { Centered(tr("Ничего не найдено")) } }
+            items(results.orEmpty(), key = { it.id }, contentType = { it.taskRow }) { item ->
                 val e = data.byId[item.id] ?: return@items
                 if (item.taskRow) {
                     val task = remember(e, today) { Assignments.snapshotOf(Edits.rolled(e, today)) }

@@ -29,10 +29,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,7 +49,6 @@ import com.sonnik.pin.engine.Matrix
 import com.sonnik.pin.engine.MatrixItem
 import com.sonnik.pin.engine.Quadrant
 import com.sonnik.pin.engine.RuText
-import kotlinx.coroutines.delay
 import com.sonnik.pin.engine.tr
 
 /** Открытые задачи и планы — то, что раскладывается по матрице; правило общее с Windows ([matrixItems]) и со списком квадранта. */
@@ -188,14 +185,7 @@ private fun QuadrantRow(
     onImportant: (String, Boolean) -> Unit,
 ) {
     val entry = ui.entries[item.id] ?: return
-    var completing by remember(item.id, item) { mutableStateOf(false) }
-    LaunchedEffect(completing) {
-        // Правило отказало, и данные не изменились: галочка снимается сама.
-        if (completing) {
-            delay(REJECT_RESET_MS)
-            completing = false
-        }
-    }
+    var completing by rememberCompleting(item.id, item)
     Row(Modifier.fillMaxWidth().clickable { onOpen(item.id) }, verticalAlignment = Alignment.CenterVertically) {
         if (item.type == EntryType.PLAN) {
             // Место галочки пустое: название стоит там же, где у остальных строк.

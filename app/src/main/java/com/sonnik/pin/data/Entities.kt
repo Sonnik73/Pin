@@ -161,7 +161,12 @@ data class EntryEntity(
     val entryType: EntryType get() = EntryType.parse(type) ?: EntryType.ONE_TIME
     val entryStatus: TaskStatus get() = TaskStatus.parse(status)
     val entryPriority: Priority get() = Priority.ofLevel(priority)
-    val tagList: List<String> get() = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    val tagList: List<String>
+        get() = when {
+            tags.isEmpty() -> emptyList()
+            ',' !in tags -> listOfNotNull(tags.trim().takeIf { it.isNotEmpty() })
+            else -> tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        }
 
     /** Ответственные задачи: несколько из [personIds], иначе один из [personId] — как [tagList] для тегов. */
     val personIdList: List<String>

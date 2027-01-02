@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
@@ -23,6 +24,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -106,6 +109,21 @@ class SearchRowsTest {
 
         compose.onNodeWithContentDescription("Поиск и все записи").performClick()
         compose.onNodeWithText("Все записи").assertIsDisplayed()
+
+        // Новый запрос и очистка не должны дожидаться ответа на старый запрос.
+        val searchField = compose.onNode(hasSetTextAction())
+        searchField.performTextReplacement("неттакойзадачи")
+        searchField.performTextReplacement("созв")
+        await(compose, "результата последнего запроса") {
+            compose.onAllNodesWithText("Найдено: 1").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithText("Созвон").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onAllNodesWithText("Отчёт").assertCountEquals(0)
+        searchField.performTextReplacement("неттакойзадачи")
+        searchField.performTextClearance()
+        await(compose, "возврата всех задач после очистки") {
+            compose.onAllNodesWithText("Отчёт").fetchSemanticsNodes().isNotEmpty()
+        }
 
         // Открытые задачи — строка с галочкой, день при каждой; у плана галочки нет — он остался строкой результата.
         inRow(compose, "Отчёт", isToggleable()).assertExists()

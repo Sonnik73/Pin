@@ -1255,7 +1255,7 @@ class PinRepository(
 
     /** Ссылки на вложения и тексты берутся из одних записей. Room свободна, пока готовится Markdown. */
     private suspend fun snapshot() = db.withTransaction {
-        Snapshot(entries.allWithDeleted(), peopleDao.allWithDeleted(), journal.all(), listDao.allWithDeleted())
+        Snapshot(entries.allWithDeleted(), peopleDao.allWithDeleted(), journal.forExport(), listDao.allWithDeleted())
     }
 
     private suspend fun Snapshot.render(includeDeleted: Boolean, zone: ZoneId) = withContext(Dispatchers.Default) {

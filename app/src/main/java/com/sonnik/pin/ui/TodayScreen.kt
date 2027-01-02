@@ -410,14 +410,7 @@ internal fun TaskLine(
     val dayShown = showDay && entry.dueDay != null
     // Отметка поставлена, ответ базы ещё не пришёл: строка выглядит выполненной и не отмечается второй раз (как [TaskRow]).
     // Снимок строки сменился — запись ответила: строка показывает своё настоящее состояние.
-    var completing by remember(task.id, task) { mutableStateOf(false) }
-    LaunchedEffect(completing) {
-        // Правило отказало, и данные не изменились: «уходящий» вид снимается сам.
-        if (completing) {
-            kotlinx.coroutines.delay(REJECT_RESET_MS)
-            completing = false
-        }
-    }
+    var completing by rememberCompleting(task.id, task)
     val requestHold = LocalRowHold.current.takeIf { LocalPlanner.current.motion }
     val check: (Boolean) -> Unit = { checked ->
         when {
@@ -506,13 +499,12 @@ internal fun failWithConfirm(onFail: (String) -> Unit): (TaskSnapshot, EntryEnti
  * В меню у действия есть название.
  */
 @Composable
-private fun RowMenu(items: List<Pair<String, () -> Unit>>) {
-    if (items.isEmpty()) return
+private fun RowMenu(items: () -> List<Pair<String, () -> Unit>>) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = tr("Ещё"), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            items.forEach { (label, run) ->
+            items().forEach { (label, run) ->
                 DropdownMenuItem(text = { Text(label) }, onClick = { open = false; run() })
             }
         }
@@ -572,11 +564,7 @@ internal fun TaskRow(
     val commentAsk = rememberCommentAsk()
     // Меню строки: «На завтра», затем редкое «Не получилось выполнить».
     val quick = quickMenu(entry, today, done, LocalQuickActions.current.takeUnless { canToggle == false }, body)
-    val menu = buildList {
-        onTomorrow?.let { add(tr("На завтра") to it) }
-        onFail?.let { add(tr("Не получилось выполнить") to it) }
-        addAll(quick)
-    }
+    val hasMenu = onTomorrow != null || onFail != null || quick != null
     // На «Сегодня» кружок отмечает важность, цвет списка остаётся рядом с его названием.
     val ring = when {
         part == null && list != null -> list.color()
@@ -604,7 +592,7 @@ internal fun TaskRow(
     ) {
     Column {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 4.dp, end = if (menu.isNotEmpty() || trailing != null) 4.dp else 14.dp, top = 4.dp, bottom = 4.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 4.dp, end = if (hasMenu || trailing != null) 4.dp else 14.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Место галочки пустое: название стоит там же, где у остальных строк раздела.
@@ -679,7 +667,13 @@ internal fun TaskRow(
             if (part == null || expanded) ChecklistProgress(body)
         }
         trailing?.invoke()
-        RowMenu(menu)
+        if (hasMenu) RowMenu {
+            buildList {
+                onTomorrow?.let { add(tr("На завтра") to it) }
+                onFail?.let { add(tr("Не получилось выполнить") to it) }
+                quick?.let { addAll(it()) }
+            }
+        }
     }
     if (expanded) {
         val under = Modifier.fillMaxWidth().padding(start = 52.dp, end = 14.dp)

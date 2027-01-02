@@ -92,6 +92,18 @@ internal const val ROW_HOLD_MS = 450L
  */
 internal const val REJECT_RESET_MS = 3_000L
 
+/** Таймер нужен только после нажатия. При прокрутке новые строки не запускают корутину.
+ * Смена снимка записи, как и раньше, сразу снимает временную отметку. */
+@Composable
+internal fun rememberCompleting(id: String, snapshot: Any?, resetMs: Long = REJECT_RESET_MS): MutableState<Boolean> {
+    val completing = remember(id, snapshot) { mutableStateOf(false) }
+    if (completing.value) LaunchedEffect(completing) {
+        kotlinx.coroutines.delay(resetMs)
+        completing.value = false
+    }
+    return completing
+}
+
 /**
  * Задержка показа после отметки. Отметка уходит в базу сразу — если писать её по таймеру внутри строки, строка могла уйти
  * из композиции (прокрутка, другая вкладка) раньше конца задержки, и отметка терялась. А список ещё [ROW_HOLD_MS] показывает

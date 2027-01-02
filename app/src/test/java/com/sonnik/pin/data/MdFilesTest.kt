@@ -85,6 +85,19 @@ class MdFilesTest {
         "created: 2026-11-01T18:05:00Z\nupdated: 2026-11-05T05:12:44Z\nник: anya\nгород: Казань\n---\nлюбит кофе\n"
 
     @Test
+    fun zipBufferGrowthKeepsStreamingBytes() {
+        val files = List(48) { MdFiles.File("notes/заметка-$it.md", "Ссылка [[документ $it]]") }
+        val attachments = listOf("attachments/id/данные.bin" to kotlin.random.Random(42).nextBytes(131_072))
+        val streamed = java.io.ByteArrayOutputStream()
+        Archive.write(streamed, files, attachments)
+        val bytes = Archive.toBytes(files, attachments)
+        org.junit.Assert.assertArrayEquals(streamed.toByteArray(), bytes)
+        val restored = Archive.readContent(bytes.inputStream(), expectedEntries = Archive.entryCount(bytes))
+        assertEquals(files.map { it.path to it.text }, restored.files)
+        org.junit.Assert.assertArrayEquals(attachments.single().second, restored.blobs.single().second)
+    }
+
+    @Test
     fun `неизвестные поля человека читаются в extra и пишутся обратно`() {
         // В правленном руками файле чужие поля стояли где попало — Pin пишет их в конце шапки.
         val hand = personText.replace("ник: anya\nгород: Казань\n", "").replace("relation: wife\n", "relation: wife\nник: anya\nгород: Казань\n")

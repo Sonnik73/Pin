@@ -126,6 +126,11 @@ interface JournalDao {
     @Query("SELECT * FROM journal ORDER BY at, id")
     suspend fun all(): List<JournalEntity>
 
+    // Для архива читаем таблицу последовательно. Журнал каждого месяца сортируется по at
+    // при записи, при равном времени стабильная сортировка сохраняет порядок id.
+    @Query("SELECT * FROM journal ORDER BY id")
+    suspend fun forExport(): List<JournalEntity>
+
     @Query("SELECT * FROM journal ORDER BY at, id")
     fun observeAll(): Flow<List<JournalEntity>>
 

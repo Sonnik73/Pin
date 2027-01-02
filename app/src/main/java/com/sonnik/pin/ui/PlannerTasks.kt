@@ -65,10 +65,15 @@ internal fun weekend(day: Long): Long {
     return day + (6 - weekday).let { if (it <= 0) it + 7 else it }
 }
 
+internal val EntryEntity.hasTaskMenu: Boolean
+    get() = entryType == EntryType.ONE_TIME || entryType == EntryType.RECURRING
+
+/** Сам выбор даты живёт в строке и не исчезает при закрытии меню. Подписи и действия
+ * создаём только при открытии меню, а не для каждой строки, попавшей на экран. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun quickMenu(entry: EntryEntity, today: Long, done: Boolean, actions: QuickActions?, body: String): List<Pair<String, () -> Unit>> {
-    if (actions == null || entry.entryType !in setOf(EntryType.ONE_TIME, EntryType.RECURRING)) return emptyList()
+internal fun quickMenu(entry: EntryEntity, today: Long, done: Boolean, actions: QuickActions?, body: String): (() -> List<Pair<String, () -> Unit>>)? {
+    if (actions == null || !entry.hasTaskMenu) return null
     var picking by remember(entry.id) { mutableStateOf(false) }
     if (picking) {
         val picker = rememberDatePickerState(initialSelectedDateMillis = maxOf(today, entry.dueDay ?: today) * 86400000L)
@@ -83,7 +88,7 @@ internal fun quickMenu(entry: EntryEntity, today: Long, done: Boolean, actions: 
             dismissButton = { PinTextButton(onClick = { picking = false }) { Text(tr("Отмена")) } },
         ) { PlannerDatePicker(state = picker) }
     }
-    return buildList {
+    return fun(): List<Pair<String, () -> Unit>> = buildList {
         if (!done) {
             add(tr("На вечер") + " · 18:00" to {
                 val now = LocalDateTime.now()

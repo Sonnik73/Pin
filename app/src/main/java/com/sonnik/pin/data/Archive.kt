@@ -15,11 +15,19 @@ object Archive {
     const val ROOT = "Pin"
     private const val FIXED_TIME = 1_577_836_800_000L // 2020-01-01
 
-    fun toBytes(files: List<MdFiles.File>): ByteArray =
-        java.io.ByteArrayOutputStream().also { write(it, files) }.toByteArray()
+    // ZipOutputStream в JDK пишет заголовки и оглавление побайтно. Буфер принадлежит одному
+    // вызову toBytes и никогда не выходит наружу. При расширении и для блоков данных оставляем
+    // обычный ByteArrayOutputStream. Начальный размер — оценка по числу файлов с потолком 8 МиБ.
+    private class ZipBytes(fileCount: Int) : ByteArrayOutputStream(fileCount.coerceIn(1, 16_384) * 512) {
+        override fun write(b: Int) {
+            if (count < buf.size) buf[count++] = b.toByte() else super.write(b)
+        }
+    }
+
+    fun toBytes(files: List<MdFiles.File>): ByteArray = toBytes(files, emptyList())
 
     fun toBytes(files: List<MdFiles.File>, blobs: List<Pair<String, ByteArray>>): ByteArray =
-        java.io.ByteArrayOutputStream().also { write(it, files, blobs) }.toByteArray()
+        ZipBytes(files.size).also { write(it, files, blobs) }.toByteArray()
 
     /** [blobs] — вложения: путь вида «attachments/<id>/<имя>» и содержимое. */
     fun write(out: OutputStream, files: List<MdFiles.File>, blobs: List<Pair<String, ByteArray>> = emptyList()) =

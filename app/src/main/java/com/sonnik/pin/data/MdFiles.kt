@@ -79,11 +79,12 @@ object MdFiles {
     }
 
     fun entryToDoc(e: EntryEntity, people: Map<String, PersonEntity>, zone: ZoneId, lists: Map<String, ListEntity> = emptyMap()): MdDoc {
-        val f = LinkedHashMap<String, Any>()
+        val type = e.entryType
+        val f = LinkedHashMap<String, Any>(20)
         val extra = decodeExtra(e.extra)
         f["id"] = e.id
         // Тип, которого эта версия не знает (файл из более новой), лежит в extra и пишется обратно; папка файла — как у выведенного типа.
-        f["type"] = extra[UNKNOWN_TYPE] ?: e.entryType.name.lowercase()
+        f["type"] = extra[UNKNOWN_TYPE] ?: type.name.lowercase()
         f["title"] = e.title
         e.dueDay?.let { f["due"] = MdDoc.formatDay(it) }
         e.originalDay?.takeIf { it != e.dueDay }?.let { f["original"] = MdDoc.formatDay(it) }
@@ -97,8 +98,8 @@ object MdFiles {
         // Несколько напоминаний; «remind_before» остаётся для старых версий. Пустой список — «не напоминать».
         if (e.untimedReminders) f["untimed_reminders"] = "true"
         e.reminders?.let { f["reminders"] = com.sonnik.pin.engine.Reminders.parse(it, 0) }
-        if (e.entryType != EntryType.NOTE && e.entryType != EntryType.HOLIDAY && e.entryType != EntryType.GIFT && e.entryType != EntryType.MOMENT) f["priority"] = priorityName(e.priority)
-        if (e.tagList.isNotEmpty()) f["tags"] = e.tagList
+        if (type != EntryType.NOTE && type != EntryType.HOLIDAY && type != EntryType.GIFT && type != EntryType.MOMENT) f["priority"] = priorityName(e.priority)
+        e.tagList.takeIf { it.isNotEmpty() }?.let { f["tags"] = it }
         com.sonnik.pin.engine.Attachments.parse(e.attachments).takeIf { it.isNotEmpty() }?.let { list ->
             f["attachments"] = list.map { "${it.id}/${it.name}" }
         }
@@ -107,7 +108,7 @@ object MdFiles {
             f["list_id"] = id
         }
         if (e.rollovers > 0) f["rollovers"] = e.rollovers
-        if (e.dueDay != null && e.entryType != EntryType.HOLIDAY) f["status"] = e.status.lowercase()
+        if (e.dueDay != null && type != EntryType.HOLIDAY) f["status"] = e.status.lowercase()
         e.completedAt?.let { f["completed"] = MdDoc.formatInstant(it) }
         e.completedDay?.let { f["completed_day"] = MdDoc.formatDay(it) }
         e.completedBody?.let { f["completed_body"] = it }
@@ -138,8 +139,8 @@ object MdFiles {
         if (e.deleted) f["deleted"] = "true"
         f["created"] = MdDoc.formatInstant(e.createdAt)
         f["updated"] = MdDoc.formatInstant(e.updatedAt)
-        if (e.entryType == EntryType.NOTE && extra["archived"] == "true") f["archived"] = true
-        extra.filterKeys { it != UNKNOWN_TYPE }.forEach { (k, v) -> if (k !in f) f[k] = v }
+        if (type == EntryType.NOTE && extra["archived"] == "true") f["archived"] = true
+        for ((k, v) in extra) if (k != UNKNOWN_TYPE && k !in f) f[k] = v
         return MdDoc(f, e.body)
     }
 
@@ -452,7 +453,7 @@ object MdFiles {
         includeDeleted: Boolean,
         lists: List<ListEntity> = emptyList(),
     ): List<File> {
-        val files = ArrayList<File>()
+        val files = ArrayList<File>(entries.size + people.size + lists.size + 64)
         val used = HashSet<String>()
         // [name] — уже по правилу имён ([MdDoc.fileName]): у записей он берётся из кэша вместе с текстом.
         fun unique(folder: String, name: String, id: String): String {
@@ -481,7 +482,9 @@ object MdFiles {
         for (e in entries.sortedWith(BY_DAY_TITLE)) {
             if (e.deleted && !includeDeleted) continue
             // Имя и текст файла зависят только от записи, имён людей и списка и часового пояса — неизменные не пересчитываем.
-            val key = EntryTextKey(e, e.personIdList.mapNotNull { byId[it]?.name }.takeIf { it.isNotEmpty() }, e.listId?.let { listsById[it]?.name }, zone)
+            val names = if (e.personId == null && e.personIds == null) null
+                else e.personIdList.mapNotNull { byId[it]?.name }.takeIf { it.isNotEmpty() }
+            val key = EntryTextKey(e, names, e.listId?.let { listsById[it]?.name }, zone)
             val ready = entryTexts.get(key) { Rendered(MdDoc.fileName(entryName(e)), entryToDoc(e, byId, zone, listsById).render()) }
             files += File(unique(folderOf(e.entryType), ready.name, e.id), ready.text, entryKey(e.id))
         }

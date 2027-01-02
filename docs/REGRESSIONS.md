@@ -6,6 +6,10 @@
 
 | Прогон | Класс | Метод | Что защищаем |
 |---|---|---|---|
+| shared | data.MdFilesTest | zipBufferGrowthKeepsStreamingBytes | Архив в памяти и потоковая запись дают одинаковые байты при расширении буфера |
+| shared | engine.MdDocTest | canonicalTimesKeepIsoPrecisionAndDateFallback | Даты Pin, смещения и доли секунды читаются без изменения времени |
+| shared | engine.MdDocTest | simpleScalarsKeepYamlQuotingAndIndentedListSyntax | Кавычки и списки YAML сохраняют прежний смысл |
+| android | data.RepositoryTest | sequentialExportKeepsJournalOrderAndIdenticalBytes | Последовательная выгрузка из базы сохраняет порядок журнала и байты архива |
 | shared | data.MdFilesTest | uniquePathsForRepeatedIdPrefix | При совпадении названий и начала id все записи получают разные пути |
 | shared | data.MdFilesTest | zipCountIncludesDirectoriesAndIgnoresSignatureInsideComment | Оглавление ZIP учитывает каталоги и комментарии |
 | shared | data.MdFilesTest | cannotWriteUnreadableMarkdown | Экспорт не создаёт файл за пределом чтения |

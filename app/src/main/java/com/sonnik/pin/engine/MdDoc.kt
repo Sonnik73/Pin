@@ -4,6 +4,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 
 /**
  * Файл записи: YAML-шапка и тело в markdown. Поддерживается то подмножество YAML, которое пишет Pin и которое
@@ -32,12 +33,12 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
     }
 
     /** Дата `YYYY-MM-DD` → эпохальный день. */
-    fun day(key: String): Long? = string(key)?.trim()?.let { runCatching { LocalDate.parse(it.take(10)).toEpochDay() }.getOrNull() }
+    fun day(key: String): Long? = string(key)?.trim()?.let { runCatching { readDate(it.take(10)).toEpochDay() }.getOrNull() }
 
     /** Дата-время ISO-8601 (со смещением или без) → epoch millis. */
     fun instant(key: String, zone: ZoneId): Long? = string(key)?.trim()?.let { MdDoc.parseInstant(it, zone) }
 
-    fun render(): String = buildString {
+    fun render(): String = buildString(32 + fields.size * 24 + body.length) {
         append("---\n")
         for ((k, v) in fields) {
             append(k).append(": ")
@@ -66,10 +67,37 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
 
         fun formatDay(day: Long): String = LocalDate.ofEpochDay(day).toString()
 
-        fun parseInstant(text: String, zone: ZoneId): Long? =
-            runCatching { OffsetDateTime.parse(text).toInstant().toEpochMilli() }.getOrNull()
+        // Основной формат Pin имеет фиксированную ширину. Для него не создаём дерево
+        // форматтера на каждое поле. Високосные годы и границы времени проверяет java.time.
+        private fun digits(s: String, from: Int, count: Int): Int {
+            var n = 0
+            for (i in from until from + count) {
+                val d = s[i] - '0'
+                require(d in 0..9)
+                n = n * 10 + d
+            }
+            return n
+        }
+
+        private fun readDate(s: String): LocalDate =
+            if (s.length == 10 && s[4] == '-' && s[7] == '-') isoDate(s) else LocalDate.parse(s)
+
+        private fun isoDate(s: String): LocalDate =
+            LocalDate.of(digits(s, 0, 4), digits(s, 5, 2), digits(s, 8, 2))
+
+        fun parseInstant(text: String, zone: ZoneId): Long? {
+            if (text.length == 20 && text[19] == 'Z' && text[10] == 'T' && text[4] == '-' &&
+                text[7] == '-' && text[13] == ':' && text[16] == ':') {
+                runCatching {
+                    isoDate(text).atTime(digits(text, 11, 2), digits(text, 14, 2), digits(text, 17, 2))
+                        .toEpochSecond(ZoneOffset.UTC) * 1000L
+                }.getOrNull()?.let { return it }
+            }
+            // Сторонние файлы могут содержать доли секунды, другое смещение или только дату.
+            return runCatching { OffsetDateTime.parse(text).toInstant().toEpochMilli() }.getOrNull()
                 ?: runCatching { java.time.LocalDateTime.parse(text).atZone(zone).toInstant().toEpochMilli() }.getOrNull()
                 ?: runCatching { LocalDate.parse(text.take(10)).atStartOfDay(zone).toInstant().toEpochMilli() }.getOrNull()
+        }
 
         private val NEEDS_QUOTES = Regex("""^\s|\s$|^[\[{>|*&!%@`#'"-]|: | #|^(true|false|yes|no|null|~)$|^[\d.:+-]+$""", RegexOption.IGNORE_CASE)
         private val PLAIN = Regex("""^-?\d+$|^\d{4}-\d{2}-\d{2}(T[\d:.+-]+Z?)?$""")
@@ -82,6 +110,12 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
          */
         private fun quoteIfNeeded(s: String, inList: Boolean): String {
             if (s.isEmpty()) return "\"\""
+            // Частые значения без знаков разметки пропускают две регулярные проверки.
+            // Слова YAML вроде true и null короче шести знаков. Для точек, дефисов
+            // и двоеточий без букв действует исходное правило (например, «1.0»).
+            if (s.all { it in '0'..'9' }) return s
+            if (s.length > 5 && s.first().isLetterOrDigit() && s.last() != ' ' &&
+                s.all { it.isLetterOrDigit() || it in " _-.:" } && s.any { it.isLetter() } && ": " !in s) return s
             val needs = !PLAIN.matches(s) &&
                 (NEEDS_QUOTES.containsMatchIn(s) || s.contains('\n') || s.any(::unusual) ||
                     (inList && s.any { it in ",[]{}\"'" }))
@@ -108,7 +142,7 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
          * экспорте Pin записывал уже искажённое.
          */
         fun parse(text: String): MdDoc {
-            val normalized = text.replace("\r\n", "\n").removePrefix("\uFEFF")
+            val normalized = (if ('\r' in text) text.replace("\r\n", "\n") else text).removePrefix("\uFEFF")
             val fields = LinkedHashMap<String, Any>()
             val start = HEADER_START.find(normalized) ?: return MdDoc(fields, normalized)
             val end = HEADER_END.find(normalized, start.range.last + 1) ?: return MdDoc(fields, normalized)
@@ -140,8 +174,11 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
                     closeBlock()
                 }
                 if (raw.isBlank() || raw.trimStart().startsWith("#")) continue
-                val openList = lastKey != null && fields[lastKey] is List<*>
-                val item = ITEM.matchEntire(raw) ?: if (openList) ITEM_FLAT.matchEntire(raw) else null
+                val item = when {
+                    raw.first().isLetterOrDigit() -> null
+                    raw.startsWith('-') && lastKey != null && fields[lastKey] is List<*> -> ITEM_FLAT.matchEntire(raw)
+                    else -> ITEM.matchEntire(raw)
+                }
                 if (item != null && lastKey != null) {
                     @Suppress("UNCHECKED_CAST")
                     val list = (fields[lastKey] as? MutableList<String>) ?: ArrayList<String>().also { fields[lastKey!!] = it }
@@ -152,7 +189,7 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
                 val indented = raw.startsWith(" ") || raw.startsWith("\t")
                 val name = if (colon > 0) raw.substring(0, colon).trim() else null
                 // Продолжение значения на следующей строке с отступом: «title: Очень длинный» и ниже «  заголовок».
-                val previous = lastKey?.let { fields[it] }
+                val previous = if (indented) lastKey?.let { fields[it] } else null
                 if (indented && name != null && previous is String && previous.isNotEmpty()) {
                     fields[lastKey!!] = previous.trimEnd() + " " + raw.trim()
                     continue
@@ -162,7 +199,8 @@ data class MdDoc(val fields: LinkedHashMap<String, Any>, val body: String) {
                     continue
                 }
                 val key = name!!
-                val value = raw.substring(colon + 1).trim()
+                val from = if (raw.getOrNull(colon + 1) == ' ') colon + 2 else colon + 1
+                val value = raw.substring(from).trim()
                 lastKey = key
                 if (value in BLOCK_SCALARS) {
                     blockKey = key
@@ -313,18 +351,25 @@ object JournalTable {
         val itemsTotal: Int? = null,
     )
 
-    fun render(month: String, rows: List<Row>, zone: ZoneId): String = buildString {
+    fun render(month: String, rows: List<Row>, zone: ZoneId): String = buildString(rows.size * 96 + 256) {
         append("---\ntype: journal\nmonth: ").append(month).append("\n---\n")
         append("| ").append(COLUMNS.joinToString(" | ")).append(" |\n")
         append("|").append(COLUMNS.joinToString("|") { "---" }).append("|\n")
-        for (r in rows.sortedBy { it.at }) {
-            append("| ").append(MdDoc.formatDay(r.day)).append(" | ").append(r.event)
-                .append(" | ").append(r.entryId).append(" | ").append(MdDoc.formatInstant(r.at))
+        // В пределах месяца дни и моменты ночного переноса повторяются сотни раз.
+        val days = HashMap<Long, String>()
+        val times = HashMap<Long, String>()
+        fun day(d: Long) = days[d] ?: MdDoc.formatDay(d).also { if (days.size < 256) days[d] = it }
+        fun time(t: Long) = times[t] ?: MdDoc.formatInstant(t).also { if (times.size < 256) times[t] = it }
+        val ordered = if ((1 until rows.size).all { rows[it - 1].at <= rows[it].at }) rows
+            else rows.sortedWith { a, b -> a.at.compareTo(b.at) }
+        for (r in ordered) {
+            append("| ").append(day(r.day)).append(" | ").append(r.event)
+                .append(" | ").append(r.entryId).append(" | ").append(time(r.at))
                 .append(" | ").append(r.kind.lowercase()).append(" | ").append(r.priority)
                 .append(" | ").append(r.rollovers).append(" | ")
             if (r.event == "DONE") append(r.onTime)
             append(" | ")
-            r.occurrence?.let { append(MdDoc.formatDay(it)) }
+            r.occurrence?.let { append(day(it)) }
             append(" | ")
             r.itemsDone?.let { append(it) }
             append(" | ")

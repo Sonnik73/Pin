@@ -9,7 +9,8 @@ import com.sonnik.pin.ui.LocalPlanner
 import com.sonnik.pin.ui.CompletionTick
 import com.sonnik.pin.ui.TaskTitle
 import com.sonnik.pin.ui.ROW_HOLD_MS
-import androidx.compose.runtime.LaunchedEffect
+import com.sonnik.pin.ui.hasTaskMenu
+import com.sonnik.pin.ui.rememberCompleting
 import com.sonnik.pin.ui.primaryInk
 import com.sonnik.pin.ui.PinButton
 import com.sonnik.pin.ui.PinOutlinedButton
@@ -148,13 +149,7 @@ internal fun TaskCard(
     val scope = rememberCoroutineScope()
     val done = task.status == TaskStatus.DONE
     val hold = LocalRowHold.current.takeIf { LocalPlanner.current.motion }
-    var completing by remember(task.id, task) { mutableStateOf(false) }
-    LaunchedEffect(completing) {
-        if (completing) {
-            kotlinx.coroutines.delay(ROW_HOLD_MS)
-            completing = false
-        }
-    }
+    var completing by rememberCompleting(task.id, task, ROW_HOLD_MS)
     val checked = done || completing
     // Без дня задачу правила закрыть не могут (не с чего снять снимок выполнения): у такой строки кружок не нажимается —
     // только открыть и перенести на день.
@@ -182,11 +177,12 @@ internal fun TaskCard(
     val quick = actions.duplicate?.takeIf { canToggle }?.let { duplicate ->
         com.sonnik.pin.ui.QuickActions(duplicate) { _, day, minute -> move(day, minute) }
     }
-    val menu = taskMenu(entry, done, today, actions, focusMenu, canToggle, { move(it, null) }) { confirm = it } +
-        com.sonnik.pin.ui.quickMenu(entry, today, done, quick, body)
+    val shortcuts = com.sonnik.pin.ui.quickMenu(entry, today, done, quick, body)
+    fun menu() = taskMenu(entry, done, today, actions, focusMenu, canToggle, { move(it, null) }) { confirm = it } +
+        shortcuts?.invoke().orEmpty()
     // Строка «только посмотреть» (будущий повтор в дне) не правит запись и галочками в описании: они меняли бы текущий повтор.
     val locked = completed || !canToggle
-    androidx.compose.foundation.ContextMenuArea(items = { menu.map { (label, act) -> androidx.compose.foundation.ContextMenuItem(label, act) } }) {
+    androidx.compose.foundation.ContextMenuArea(items = { menu().map { (label, act) -> androidx.compose.foundation.ContextMenuItem(label, act) } }) {
     val spacing = when {
         Appearance.planner.compact -> 5.dp
         part != null -> 8.dp
@@ -242,7 +238,7 @@ internal fun TaskCard(
                         modifier = Modifier.clip(chipShape()).clickable { actions.setImportant(entry, !importance) }.padding(horizontal = 8.dp),
                     )
                 }
-                if (menu.isNotEmpty()) MoreMenu(menu)
+                if (entry.hasTaskMenu) MoreMenu(::menu)
             }
             // Тег и список в карточке ведут своими задачами строками «Сегодня» (окно списка); остальное в строке сведений — только текст.
             val hacker = LocalStyle.current == PinStyle.HACKER
@@ -370,7 +366,7 @@ internal fun taskMenu(
     move: (Long) -> Unit = {},
     confirm: ((TaskConfirm) -> Unit)? = null,
 ): List<Pair<String, () -> Unit>> {
-    if (entry.entryType != EntryType.ONE_TIME && entry.entryType != EntryType.RECURRING) return emptyList()
+    if (!entry.hasTaskMenu) return emptyList()
     return buildList {
         add(tr("Открыть задачу") to { actions.open(entry) })
         if (canToggle) {
@@ -398,7 +394,7 @@ internal fun taskMenu(
 }
 
 @Composable
-internal fun MoreMenu(items: List<Pair<String, () -> Unit>>) {
+private fun MoreMenu(items: () -> List<Pair<String, () -> Unit>>) {
     var open by remember { mutableStateOf(false) }
     Box {
         Text(
@@ -408,7 +404,7 @@ internal fun MoreMenu(items: List<Pair<String, () -> Unit>>) {
             modifier = Modifier.clip(chipShape()).clickable { open = true }.padding(horizontal = 8.dp, vertical = 2.dp),
         )
         androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            items.forEach { (label, act) ->
+            items().forEach { (label, act) ->
                 androidx.compose.material3.DropdownMenuItem(text = { Text(label) }, onClick = { open = false; act() })
             }
         }
