@@ -405,14 +405,14 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
 
-      # Для 1.29 проверяем обновление с опубликованной 1.28.2 и её сохранённый ярлык.
-      # Дальше проверяем сохранение идентификатора на двух сборках с разными ProductCode.
+      # Для 1.48 проверяем обновление с опубликованной 1.47.1 и её сохранённый ярлык.
+      # В остальных сборках проверяем две версии с разными ProductCode.
       - name: Prepare earlier MSI for shortcut test
         run: |
           BEFORE="$(cygpath -u "$RUNNER_TEMP")/Pin-before.msi"
-          if grep -q '^appVersion=1\.29\s*$' gradle.properties; then
-            curl -fsSL --retry 3 https://github.com/Sonnik73/Pin/releases/download/v1.28.2/Pin-1.28.2.msi -o "$BEFORE"
-            echo "fbe884ebf769295735a643bbe99668c4d8ad9c36607e38f76418d3cd4774168b  $BEFORE" | sha256sum -c -
+          if grep -q '^appVersion=1\.48\s*$' gradle.properties; then
+            curl -fsSL --retry 3 https://github.com/Sonnik73/Pin/releases/download/v1.47.1/Pin-1.47.1.msi -o "$BEFORE"
+            echo "c38fa131819a82dc00647b16ab71483a4ba9c9945fbbeed48a472c7983e57eaa  $BEFORE" | sha256sum -c -
           else
             ./gradlew --no-daemon -PdesktopOnly=true -PappVersionCode=1 :desktop:packageMsi
             mv desktop/build/compose/binaries/main/msi/*.msi "$BEFORE"

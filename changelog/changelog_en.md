@@ -1,5 +1,14 @@
 # Pin changelog
 
+## 1.48
+
+- You can now mark a birthday greeting as done in advance. If you wish someone a happy birthday two days early, the task stays checked.
+- When you add a task using Quick Add, Pin keeps the last character even if you press Enter immediately after typing it.
+- Searching notes and choosing link targets are faster. Text and buttons are easier to reach on narrow screens. On Windows, Tab now moves through editor fields in the correct order.
+- Contact cards open faster and statistics take less time to calculate. Long task and habit lists scroll more smoothly. On Windows, moving the mouse with parallax enabled uses fewer resources.
+- Pin does less work at startup. On Android, checking a long history of completed tasks is much faster.
+- Pin.zip is better protected against incomplete writes. On Windows, when you switch files, Pin keeps unsaved changes to the previous file in memory until it saves them to the local copy.
+
 ## 1.47.1
 
 - On Windows, lists scroll more smoothly with parallax enabled. When the mouse stops moving, Pin reuses the last background frame as you scroll.

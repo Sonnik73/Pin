@@ -320,7 +320,11 @@ fi
 
 if [ -n "$FROM_APK" ]; then
   echo "### Ставим $TO начисто (язык системы — английский)"
-  adb uninstall "$PKG" >/dev/null 2>&1
+  # На API 34 отложенное удаление прежней задачи могло завершить уже новый
+  # процесс с тем же именем. Закрываем окно до удаления и даём системе закончить очистку.
+  adb shell am force-stop "$PKG" || exit 1
+  adb uninstall "$PKG" || exit 1
+  sleep 2
   adb install "$TO_APK" || exit 1
   grant
   launch
