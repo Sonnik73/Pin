@@ -209,28 +209,42 @@ sleep 2
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 state "$TO — запуск, как с рабочего стола" "6-to-monkey"
 
-# Измеряем после обязательных проверок обновления и запуска, до чистой установки.
-# Отдельная проба только для dev. На её время влияют эмулятор и загрузка сервера.
+# Проба после обязательных проверок обновления и запуска, до чистой установки.
+# Каждая версия стартует заново, с теми же четырьмя задачами и без перезапуска эмулятора.
+search_frames() {
+  local prefix=$1
+  adb shell am force-stop "$PKG" || return 1
+  launch >/dev/null
+  sleep 4
+  dump && tap_node 'content-desc="Search and all entries"' || return 1
+  sleep 2
+  adb shell am instrument -w com.sonnik.pinprobe/.SearchProbe > "$OUT/${prefix}search.txt" 2>&1
+  grep 'search_ms=' "$OUT/${prefix}search.txt" || echo "::warning::Нет замера поиска в ${prefix}search.txt"
+  sleep 1
+  dump && center 'class="android.widget.EditText"' > /dev/null || return 1
+  # Одинаковые жесты на Pixel 5. Системное кольцо последних кадров читаем отдельно на каждой паре.
+  for i in 1 2 3; do
+    adb shell dumpsys gfxinfo "$PKG" reset >/dev/null
+    adb shell input swipe 530 1060 530 520 380
+    sleep 0.5
+    adb shell input swipe 530 520 530 1060 380
+    sleep 0.5
+    adb shell dumpsys gfxinfo "$PKG" framestats > "$OUT/${prefix}scroll-$i.txt"
+  done
+}
+
 if [ "$API" = "34" ] && [ -n "$FROM_APK" ] && [ "${GITHUB_REF:-}" = "refs/heads/dev" ]; then
-  if dump && tap_node 'content-desc="Search and all entries"'; then
-    sleep 2
-    timeout 90 bash .github/emulator/search-probe.sh > "$OUT/search.txt" 2>&1
-    grep 'search_ms=' "$OUT/search.txt" || echo "::warning::Нет замера поиска, см. search.txt"
-    sleep 1
-    if dump && center 'class="android.widget.EditText"' > /dev/null; then
-      adb shell dumpsys gfxinfo "$PKG" reset >/dev/null
-      # Та же область экрана Pixel 5, три движения пальца вверх и вниз.
-      for i in 1 2 3; do
-        adb shell input swipe 530 1060 530 520 380
-        sleep 0.5
-        adb shell input swipe 530 520 530 1060 380
-        sleep 0.5
-        adb shell dumpsys gfxinfo "$PKG" framestats > "$OUT/scroll-$i.txt"
-        adb shell dumpsys gfxinfo "$PKG" reset >/dev/null
-      done
+  if [ -s "$RUNNER_TEMP/probe.apk" ] && adb install -r "$RUNNER_TEMP/probe.apk"; then
+    search_frames "" || echo "::warning::Не удалось измерить поиск текущей сборки"
+    if [ -s "$RUNNER_TEMP/compare-run" ]; then
+      previous=$(find "$RUNNER_TEMP/prior" -name 'Pin-*.apk' | head -1)
+      # Android разрешает замену только при совпадении подписи и подходящем коде версии.
+      if [ -s "$previous" ] && adb install -r "$previous"; then
+        cp "$RUNNER_TEMP/compare-run" "$OUT/"
+        search_frames "prior-" || echo "::warning::Не удалось измерить поиск исходной сборки"
+      fi
     fi
-  else
-    echo "::warning::Поиск на эмуляторе не открылся для замера"
+    adb uninstall com.sonnik.pinprobe
   fi
 fi
 

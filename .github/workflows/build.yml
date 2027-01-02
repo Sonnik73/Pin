@@ -232,6 +232,9 @@ jobs:
   # была зелёной. Ставится предыдущий выпуск, открывается, обновляется новым и открывается снова, затем — начисто.
   # Падение или закрытое после запуска приложение — ошибка проверки: выпуск не публикуется.
   launch:
+    permissions:
+      contents: read
+      actions: read
     needs: build
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
     runs-on: ubuntu-latest
@@ -271,6 +274,22 @@ jobs:
           if [ -z "$PREV" ] || [ ! -s "Pin-$PREV.apk" ]; then
             if [ "$API" = 34 ]; then echo "::error::Обязательный тест обновления требует APK $PREV"; exit 1; fi
             echo "::warning::Нет APK $PREV, на API $API только чистая установка"
+          fi
+
+      # Сначала собираем измеритель без нагрузки эмулятора. Берём только свой предыдущий
+      # успешный push в dev. Старая сборка нужна для сравнения на том же виртуальном устройстве.
+      - name: Подготовка сравнения отклика поиска
+        if: github.ref == 'refs/heads/dev' && matrix.api == 34 && hashFiles('dist/**/*.apk') != ''
+        timeout-minutes: 4
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=2" bash .github/emulator/search-probe.sh "$RUNNER_TEMP/probe.apk" </dev/null
+          prior=$(gh run list -w build.yml --event push --branch dev --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -n "$prior" ]; then
+            gh run download "$prior" --name apk --dir "$RUNNER_TEMP/prior"
+            echo "$prior" > "$RUNNER_TEMP/compare-run"
           fi
 
       - name: KVM

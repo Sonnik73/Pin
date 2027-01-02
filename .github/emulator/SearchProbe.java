@@ -43,7 +43,7 @@ public final class SearchProbe extends Instrumentation {
         if (!field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
             throw new IllegalStateException("Ввод отклонён");
         }
-        waitFor(expected);
+        if (expected != null) waitFor(expected);
         return (SystemClock.elapsedRealtimeNanos() - start) / 1000000;
     }
 
@@ -58,7 +58,7 @@ public final class SearchProbe extends Instrumentation {
                 long hit = change("Buy milk", "Found: 1");
                 if (i >= 0) rows.append(miss).append(',').append(hit).append(' ');
             }
-            change("", "Buy milk");
+            change("", null);
             result.putString("search_ms", rows.toString());
         } catch (RuntimeException error) {
             result.putString("probe_error", error.toString());
