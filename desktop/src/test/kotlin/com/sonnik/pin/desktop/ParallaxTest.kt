@@ -140,6 +140,11 @@ class ParallaxTest {
             motion.aim(Offset(1f, 0f))
             repeat(3) { render() }
             val partial = motion.position
+            // Положение уже изменилось в withFrameNanos, а снимок Compose ещё может
+            // показывать прошлый кадр. Применяем сдвиг без следующего шага движения.
+            Snapshot.sendApplyNotifications()
+            window.redraw()
+            assertEquals(partial, motion.position)
             val moving = art()
             assertFalse(motion.stationary)
             assertFalse(original.contentEquals(moving))

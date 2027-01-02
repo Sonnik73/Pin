@@ -69,6 +69,11 @@ internal class Scene(width: Int, height: Int, val density: Float, content: @Comp
     /** Следующий кадр — на секунду вперёд: анимации успевают закончиться. */
     fun render() {
         clock += 1_000_000_000L
+        redraw()
+    }
+
+    /** Перерисовать текущее состояние, не сдвигая часы анимации. */
+    fun redraw() {
         val png = scene.render(clock).encodeToData(EncodedImageFormat.PNG) ?: error("снимок не закодировался")
         image = ImageIO.read(ByteArrayInputStream(png.bytes))
     }
