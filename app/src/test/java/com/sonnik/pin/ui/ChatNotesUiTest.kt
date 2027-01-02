@@ -1,5 +1,6 @@
 package com.sonnik.pin.ui
 
+import android.os.Looper
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -14,6 +15,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -46,7 +48,10 @@ class ChatNotesUiTest {
             compose.onNodeWithText("Скопировать запрос").performClick()
             assertEquals(ChatNotes.prompt, clipboard())
             compose.onNodeWithText("Выбрать ZIP").assertIsDisplayed().performClick()
-            compose.waitUntil(10000) {
+            // Чтение ZIP и поиск задач завершаются в разных фоновых очередях.
+            // Как в EntryListTest, доставляем ответы в главную очередь Robolectric между кадрами.
+            compose.waitUntil(10_000) {
+                shadowOf(Looper.getMainLooper()).idle()
                 compose.onAllNodes(hasText("Добавить заметки") or hasText("Не удалось прочитать", substring = true))
                     .fetchSemanticsNodes().isNotEmpty()
             }
